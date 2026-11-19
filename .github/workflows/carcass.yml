@@ -1,0 +1,42 @@
+# Optional cloud mode: runs the pipeline every 30 minutes on GitHub's servers,
+# so nothing has to stay on at home. Only use with a PRIVATE repository -
+# client files and deliverables get committed to it.
+#
+# Setup: Settings -> Secrets and variables -> Actions -> add
+#   OPENROUTER_API_KEY (required), NTFY_TOPIC (optional)
+# Drop jobs into data/inbox/ (GitHub web/mobile "Add file -> Upload files").
+# Scheduled runs only fire from the default branch, so merge this branch first.
+name: carcass
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    paths: ["data/inbox/**"]
+
+concurrency: carcass
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get install -y -qq ffmpeg
+      - name: Process inbox
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DAILY_BUDGET_USD: "5"
+        run: |
+          mkdir -p data/inbox
+          uv run carcass once
+      - name: Save state and deliverables
+        run: |
+          git config user.name "carcass-bot"
+          git config user.email "carcass-bot@users.noreply.github.com"
+          git add -f data/
+          if ! git diff --cached --quiet; then git commit -m "carcass: pipeline run" && git push; fi

@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Client files stay off GitHub by default. The GitHub Actions workflow force-adds them;
+# only use that mode if this repository is PRIVATE.
+data/
