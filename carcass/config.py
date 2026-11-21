@@ -11,6 +11,18 @@ def _env(name: str, default: str) -> str:
 DATA_DIR = Path(_env("CARCASS_DATA_DIR", str(Path.cwd() / "data")))
 DB_PATH = DATA_DIR / "carcass.db"
 
+# Off-site database backup to any S3-compatible bucket (Cloudflare R2, AWS S3...).
+# Needed on hosts whose disk is wiped on restart, such as Cloudflare Containers.
+# For R2 the endpoint is https://<ACCOUNT_ID>.r2.cloudflarestorage.com.
+BACKUP_BUCKET = _env("CARCASS_BACKUP_BUCKET", "")
+BACKUP_ENDPOINT = _env("CARCASS_BACKUP_ENDPOINT", "") or (
+    f"https://{_env('R2_ACCOUNT_ID', '')}.r2.cloudflarestorage.com" if _env("R2_ACCOUNT_ID", "") else ""
+)
+BACKUP_ACCESS_KEY = _env("CARCASS_BACKUP_ACCESS_KEY", "") or _env("R2_ACCESS_KEY_ID", "")
+BACKUP_SECRET_KEY = _env("CARCASS_BACKUP_SECRET_KEY", "") or _env("R2_SECRET_ACCESS_KEY", "")
+BACKUP_KEY = _env("CARCASS_BACKUP_KEY", "carcass.db")
+BACKUP_EVERY_SECONDS = int(_env("CARCASS_BACKUP_EVERY", "300"))
+
 # The owner's password for workspace 1. Leave unset only on your own computer.
 OWNER_TOKEN = _env("CARCASS_OWNER_TOKEN", "")
 # Let anyone create their own workspace from the login screen.

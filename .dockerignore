@@ -1,0 +1,10 @@
+.git
+.venv
+node_modules
+.wrangler
+data
+tests
+cloudflare
+README.md
+LAUNCH.md
+CLOUDFLARE.md

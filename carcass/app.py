@@ -1,5 +1,6 @@
 """HTTP API and web UI for the Carcass ecosystem."""
 
+import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
@@ -9,21 +10,25 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import catalog, config, db, payments, scheduler
+from . import backup, catalog, config, db, payments, scheduler
 
 STATIC = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await asyncio.to_thread(backup.restore)
     db.init()
     bootstrap_crew()
-    workers = []
+    tasks = []
     if os.environ.get("CARCASS_NO_WORKER") != "1":
-        workers = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
+        tasks = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
+    if backup.enabled():
+        tasks.append(asyncio.create_task(backup.loop()))
     yield
-    for w in workers:
-        w.cancel()
+    for t in tasks:
+        t.cancel()
+    await asyncio.to_thread(backup.snapshot)  # last save before the host wipes the disk
 
 
 app = FastAPI(title="Carcass", lifespan=lifespan)

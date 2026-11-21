@@ -255,3 +255,44 @@ def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
         with TestClient(app_mod.app) as client:
             names = [a["name"] for a in client.get("/api/agents").json()]
     assert names == ["Scout", "Scribe", "Clerk", "Market Analyst", "Product Smith", "Atlas"]
+
+
+def test_backup_round_trip(env, monkeypatch, tmp_path):
+    """Snapshot goes to the bucket; a fresh machine with no database restores it."""
+    from carcass import backup
+
+    bucket = {}
+
+    class FakeS3:
+        def upload_file(self, path, b, key):
+            bucket[(b, key)] = open(path, "rb").read()
+
+        def download_file(self, b, key, path):
+            if (b, key) not in bucket:
+                raise FileNotFoundError(key)
+            open(path, "wb").write(bucket[(b, key)])
+
+    importlib.reload(backup)
+    monkeypatch.setattr(env.config, "BACKUP_BUCKET", "carcass-backups")
+    monkeypatch.setattr(env.config, "BACKUP_ENDPOINT", "https://acct.r2.cloudflarestorage.com")
+    monkeypatch.setattr(env.config, "BACKUP_ACCESS_KEY", "k")
+    monkeypatch.setattr(env.config, "BACKUP_SECRET_KEY", "s")
+    monkeypatch.setattr(backup, "client", lambda: FakeS3())
+
+    install(env, "scout", "Survivor")
+    assert backup.snapshot() is True and bucket
+
+    # New machine: empty disk, same bucket.
+    fresh = tmp_path / "fresh" / "carcass.db"
+    monkeypatch.setattr(env.config, "DB_PATH", fresh)
+    assert backup.restore() is True
+    env.db.init(fresh)
+    assert [a["name"] for a in env.db.list_agents(env.db.owner_workspace()["id"])] == ["Survivor"]
+    assert backup.restore() is False  # never overwrites an existing database
+
+
+def test_backup_off_without_settings(env):
+    from carcass import backup
+
+    importlib.reload(backup)
+    assert backup.enabled() is False and backup.snapshot() is False and backup.restore() is False
