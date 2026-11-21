@@ -73,6 +73,17 @@ CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", N
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
 DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"
 
+# ---- where the agents' thinking comes from ---------------------------------
+# "anthropic" (cloud, needs a key and internet) or "local" (any OpenAI-compatible server on this
+# machine: Ollama, LM Studio, llama.cpp, vLLM). OFFLINE=1 defaults to local, refuses any model
+# endpoint that is not this machine, drops the web tools and switches payments off.
+OFFLINE = _env("CARCASS_OFFLINE", "0") == "1"
+PROVIDER = _env("CARCASS_PROVIDER", "local" if OFFLINE else "anthropic").strip().lower()
+LOCAL_BASE_URL = _env("CARCASS_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1")
+LOCAL_MODEL = _env("CARCASS_LOCAL_MODEL", "llama3.1:8b")
+LOCAL_API_KEY = _env("CARCASS_LOCAL_API_KEY", "local")  # most local servers ignore this
+LOCAL_TIMEOUT = float(_env("CARCASS_LOCAL_TIMEOUT", "300"))  # local models are slow; be patient
+
 
 def price_for(model: str) -> tuple[float, float]:
     return MODEL_PRICES.get(model, MODEL_PRICES["claude-opus-5-5"])

@@ -370,3 +370,101 @@ def test_web_budget_is_enforced_and_haiku_skips_server_fallback(env):
     assert asyncio.run(env.scheduler.work_once(fake)) is True
     assert "fallbacks" not in fake.requests[0] and "betas" not in fake.requests[0]
     assert fake.requests[0]["output_config"]["effort"] == "low"
+
+
+# ---- offline: a local model instead of Claude ----------------------------
+
+def test_local_backend_speaks_openai_and_needs_no_network():
+    import json as _json
+
+    import httpx
+
+    from carcass.local_llm import LocalClient
+
+    seen = {}
+
+    def handler(request):
+        seen["body"] = _json.loads(request.content)
+        return httpx.Response(200, json={
+            "model": "llama3.1:8b",
+            "choices": [{"message": {"content": "", "tool_calls": [{
+                "id": "c1", "type": "function",
+                "function": {"name": "save_memory", "arguments": "{\"note\": \"x\"}"}}]}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    client = LocalClient(transport=httpx.MockTransport(handler))
+    reply = asyncio.run(client.beta.messages.create(
+        model="llama3.1:8b", max_tokens=100,
+        system=[{"type": "text", "text": "be brief", "cache_control": {"type": "ephemeral"}}],
+        tools=[{"name": "save_memory", "description": "d",
+                "input_schema": {"type": "object", "properties": {"note": {"type": "string"}}}},
+               {"type": "web_search_20260209", "name": "web_search", "max_uses": 8}],
+        messages=[{"role": "user", "content": "hi"}]))
+    # Anthropic-shaped reply, so the runtime does not care which model answered.
+    assert reply.stop_reason == "tool_use"
+    assert reply.content[0].name == "save_memory" and reply.content[0].input == {"note": "x"}
+    assert reply.usage.input_tokens == 10 and reply.usage.output_tokens == 5
+    # OpenAI-shaped request: system folded into a message, server tools dropped.
+    body = seen["body"]
+    assert body["messages"][0] == {"role": "system", "content": "be brief"}
+    assert [t["function"]["name"] for t in body["tools"]] == ["save_memory"]
+
+
+def test_offline_refuses_a_model_endpoint_that_is_not_this_machine(env, monkeypatch):
+    import httpx
+
+    from carcass.local_llm import LocalClient, LocalModelError
+
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    client = LocalClient(base_url="https://api.example.com/v1", transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={})))
+    with pytest.raises(LocalModelError, match="Offline mode only talks to this machine"):
+        asyncio.run(client.beta.messages.create(model="m", messages=[{"role": "user", "content": "x"}]))
+
+
+def test_offline_drops_web_tools_and_costs_nothing(env, monkeypatch):
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    monkeypatch.setattr(env.config, "PROVIDER", "local")
+    s = install(env, "scout")  # the listing ships with web=True
+    names = {t["name"] for t in env.runtime.build_tools(env.db.get_agent(s["id"]))}
+    assert "web_search" not in names and "web_fetch" not in names
+    assert "delegate_task" in names  # ecosystem tools still work offline
+    assert env.runtime.usage_cost("llama3.1:8b", usage(), free=True) == 0.0
+
+
+def test_a_whole_run_completes_on_a_local_model(env, monkeypatch):
+    import json as _json
+
+    import httpx
+
+    from carcass.local_llm import LocalClient
+
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    monkeypatch.setattr(env.config, "PROVIDER", "local")
+    monkeypatch.setattr(env.config, "LOCAL_MODEL", "llama3.1:8b")
+    s = install(env, "clerk")
+    env.client.post(f"/api/agents/{s['id']}/tasks", json={"prompt": "brief me"})
+
+    seen = {"n": 0}
+
+    def handler(request):
+        seen["n"] += 1
+        seen["model"] = _json.loads(request.content)["model"]
+        if seen["n"] == 1:
+            message = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": "post_to_board",
+                "arguments": _json.dumps({"channel": "results", "body": "done"})}}]}
+        else:
+            message = {"content": "All good.\nNext: nothing"}
+        return httpx.Response(200, json={"model": "llama3.1:8b",
+                                         "choices": [{"message": message}],
+                                         "usage": {"prompt_tokens": 5, "completion_tokens": 2}})
+
+    client = LocalClient(transport=httpx.MockTransport(handler))
+    assert asyncio.run(env.scheduler.work_once(client)) is True
+    task = env.db.row("SELECT * FROM tasks")
+    assert task["status"] == "done" and "All good" in task["result"]
+    assert task["cost_usd"] == 0.0                      # local runs are free, and logged as free
+    assert seen["model"] == "llama3.1:8b"               # the local model, not claude-opus-5-5
+    assert env.db.row("SELECT COUNT(*) n FROM board WHERE body = 'done'")["n"] == 1

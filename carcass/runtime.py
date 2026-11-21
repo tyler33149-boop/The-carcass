@@ -5,6 +5,7 @@ import logging
 import anthropic
 
 from . import catalog, config, db
+from .local_llm import LocalModelError
 from .tools import TOOL_DEFS, ToolContext, run_tool
 
 log = logging.getLogger("carcass.runtime")
@@ -39,7 +40,9 @@ def build_system(agent: dict) -> list[dict]:
 
 def build_tools(agent: dict) -> list[dict]:
     tools = list(TOOL_DEFS)
-    if agent["web"]:
+    if agent["web"] and config.PROVIDER == "anthropic" and not config.OFFLINE:
+        # Web search and fetch are Anthropic server tools: they exist only when a cloud model is
+        # answering. Offline, or on a local model, agents work from what they are given.
         # allowed_callers=["direct"] keeps max_uses honest. On web_search_20260209 and later the
         # default routes searches through code execution (dynamic filtering), and searches run that
         # way do not count against max_uses, so the per-run web budget would silently not hold.
@@ -61,7 +64,9 @@ def build_user_turn(agent: dict, task: dict) -> str:
     )
 
 
-def usage_cost(model: str, usage) -> float:
+def usage_cost(model: str, usage, free: bool = False) -> float:
+    if free:
+        return 0.0  # a local model costs nothing per token, so nothing is billed
     pin, pout = config.price_for(model)
     g = lambda name: getattr(usage, name, 0) or 0  # noqa: E731
     cost = (
@@ -100,6 +105,9 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
     agent = db.get_agent(task["agent_id"])
     ctx = ToolContext(agent, task)
     cap = config.PER_RUN_CAP_USD * (3 if agent["tier"] == "apex" else 1)
+    # One local model serves every agent, so the agent's model only matters on the cloud.
+    local = getattr(client, "provider", "anthropic") != "anthropic"
+    model = config.LOCAL_MODEL if local else agent["model"]
     system = build_system(agent)
     tools = build_tools(agent)
     messages: list = [{"role": "user", "content": build_user_turn(agent, task)}]
@@ -112,12 +120,12 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
         try:
             # Server-side fallback retries a refusal on a better-suited model. Haiku 5.5 has none,
             # so asking for it on a Haiku agent is a rejected request rather than a no-op.
-            fallback = {} if "haiku" in agent["model"] else {
+            fallback = {} if (local or "haiku" in model) else {
                 "betas": ["server-side-fallback-2026-07-01"],
                 "fallbacks": "default",
             }
             response = await client.beta.messages.create(
-                model=agent["model"],
+                model=model,
                 max_tokens=16000,
                 system=system,
                 tools=tools,
@@ -131,8 +139,10 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
             return "error", f"Model API error {e.status_code}: {e.message}", cost
         except anthropic.APIConnectionError:
             return "error", "Could not reach the model API.", cost
+        except LocalModelError as e:
+            return "error", str(e), cost
 
-        step = usage_cost(agent["model"], response.usage)
+        step = usage_cost(model, response.usage, free=local)
         cost += step
         charge(agent, task, step, turn)
         last_text = _text(response.content) or last_text

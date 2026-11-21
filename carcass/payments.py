@@ -6,7 +6,8 @@ from . import config, db
 
 
 def enabled() -> bool:
-    return bool(config.STRIPE_SECRET_KEY and config.STRIPE_WEBHOOK_SECRET)
+    # Taking card payments needs the internet, so it is off in offline mode by definition.
+    return bool(not config.OFFLINE and config.STRIPE_SECRET_KEY and config.STRIPE_WEBHOOK_SECRET)
 
 
 def _client() -> stripe.StripeClient:
