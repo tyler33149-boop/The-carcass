@@ -53,6 +53,25 @@ docker run -p 8787:8787 -v carcass-data:/data \
 
 Any VPS or container host works (Fly.io, Render, Railway, a $5 droplet).
 
+### Run it for $0 while you test it
+
+On your own machine it costs nothing but the AI calls:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+export CARCASS_OWNER_TOKEN=$(openssl rand -hex 24)
+uv run uvicorn carcass.app:app --port 8787
+```
+
+If you want a temporary public URL without paying for hosting, any free tunnel service works while
+the machine stays on. Two things to know before you sell anything that way: the URL changes on
+restart, and free hosting tiers (Render free, Koyeb free) sleep when idle, which stops the
+background workers, so schedules and autonomous runs need an always-on instance.
+
+**The app now refuses to start without `CARCASS_OWNER_TOKEN`.** That is deliberate: with no token
+set, a public instance used to hand owner powers to anyone who opened it. For a throwaway local
+run with no login at all, set `CARCASS_ALLOW_ANONYMOUS_OWNER=1`.
+
 ## Put it online
 
 **Render (simplest):** push this repo to GitHub, then in Render choose **New -> Blueprint** and
@@ -68,7 +87,10 @@ Use a host with a persistent disk; free tiers that wipe the disk lose every agen
 ## Selling it to other people
 
 1. Set `CARCASS_OPEN_SIGNUP=1`. Anyone can create a workspace from the sign-in screen and gets
-   `CARCASS_SIGNUP_CREDITS` (default 200 = $2) to try it.
+   `CARCASS_SIGNUP_CREDITS` (default 50 = $0.50) to try it. Sign-up asks for an email (your only
+   recovery path if a customer loses their token), is rate limited per IP and per day, and can be
+   locked behind an invite code with `CARCASS_SIGNUP_CODE`. Every free workspace costs you real
+   API money, so watch `CARCASS_SIGNUPS_PER_DAY` before you advertise the link.
 2. Turn on card payments: create a Stripe account, then set `STRIPE_SECRET_KEY` and
    `CARCASS_PUBLIC_URL`. In Stripe -> Developers -> Webhooks, add
    `https://YOUR-URL/api/stripe/webhook` for `checkout.session.completed` and
@@ -79,13 +101,28 @@ Use a host with a persistent disk; free tiers that wipe the disk lose every agen
 
 1 credit = 1 cent. The owner workspace is never charged for usage (you pay the API bill directly).
 
+### Looking after customers
+
+- A customer who loses their token is locked out: there is no password reset. You reset it for
+  them from the owner workspace, `POST /api/admin/workspaces/{id}/token`, and send them the new
+  token. Their agents, board and credits are untouched.
+- The scheduler serves workspaces in turn, oldest-waiting first, so one busy station cannot starve
+  the others. A station that hits `CARCASS_QUEUE_LIMIT` is told to wait, not queued forever.
+- Every workspace has its own daily cap (`CARCASS_DAILY_CAP_USD`) and the platform has one too
+  (`CARCASS_PLATFORM_CAP_USD`). Those two numbers are the most you can lose in a day to abuse.
+
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `CARCASS_OWNER_TOKEN` | *(unset)* | Your login. Unset = no login (only on your own computer). |
 | `CARCASS_OPEN_SIGNUP` | `0` | `1` lets anyone create their own workspace. |
-| `CARCASS_SIGNUP_CREDITS` | `200` | Free credits for new workspaces. |
+| `CARCASS_SIGNUP_CREDITS` | `50` | Free credits for new workspaces (about $0.33 of AI at cost). |
+| `CARCASS_SIGNUP_CODE` | *(unset)* | If set, sign-up requires this invite code. |
+| `CARCASS_SIGNUPS_PER_IP_HOUR` | `3` | Sign-ups allowed per IP per hour. |
+| `CARCASS_SIGNUPS_PER_DAY` | `20` | Sign-ups allowed per day across the whole platform. |
+| `CARCASS_QUEUE_LIMIT` | `25` | Queued + running tasks one workspace may hold. |
+| `CARCASS_ALLOW_ANONYMOUS_OWNER` | `0` | Local only: no token means owner. Never on a public host. |
 | `CARCASS_MARKUP` | `1.5` | Multiplier on AI cost charged to customers' credits. |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(unset)* | Turn on card payments. |
 | `CARCASS_PUBLIC_URL` | `http://localhost:8787` | Where Stripe sends buyers back to. |

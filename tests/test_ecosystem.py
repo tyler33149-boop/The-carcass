@@ -11,6 +11,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
+    monkeypatch.setenv("CARCASS_ALLOW_ANONYMOUS_OWNER", "1")
     monkeypatch.setenv("CARCASS_OPEN_SIGNUP", "1")
     monkeypatch.setenv("CARCASS_BOOTSTRAP", "0")
     from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
@@ -162,8 +163,8 @@ def test_custom_skill_and_owner_token(env, monkeypatch):
     assert me["is_owner"] is True
 
 
-def signup(env, name="Customer"):
-    r = env.client.post("/api/signup", json={"name": name})
+def signup(env, name="Customer", email=None):
+    r = env.client.post("/api/signup", json={"name": name, "email": email or f"{name.lower()}@example.com"})
     assert r.status_code == 200, r.text
     return {"x-token": r.json()["token"]}
 
@@ -246,6 +247,7 @@ def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.setenv("CARCASS_BOOTSTRAP", "1")
+    monkeypatch.setenv("CARCASS_ALLOW_ANONYMOUS_OWNER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
     from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
 
@@ -255,3 +257,97 @@ def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
         with TestClient(app_mod.app) as client:
             names = [a["name"] for a in client.get("/api/agents").json()]
     assert names == ["Scout", "Scribe", "Clerk", "Market Analyst", "Product Smith", "Atlas"]
+
+
+# ---- the three launch blockers, as tests ---------------------------------
+
+def _fresh_app(monkeypatch, tmp_path, **env):
+    monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CARCASS_NO_WORKER", "1")
+    monkeypatch.setenv("CARCASS_BOOTSTRAP", "0")
+    for k, v in env.items():
+        if v is None:
+            monkeypatch.delenv(k, raising=False)
+        else:
+            monkeypatch.setenv(k, v)
+    from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
+
+    for m in (config, db, catalog, tools, runtime, scheduler, payments, app_mod):
+        importlib.reload(m)
+    return NS(client=TestClient(app_mod.app), db=db, config=config, app=app_mod)
+
+
+def test_public_instance_without_owner_token_refuses_to_start(tmp_path, monkeypatch):
+    """A missing CARCASS_OWNER_TOKEN must lock everyone out, never let everyone in."""
+    e = _fresh_app(monkeypatch, tmp_path, CARCASS_OWNER_TOKEN=None, CARCASS_ALLOW_ANONYMOUS_OWNER=None)
+    with pytest.raises(RuntimeError, match="CARCASS_OWNER_TOKEN"):
+        with e.client:
+            pass
+
+
+def test_anonymous_owner_needs_the_local_opt_in(tmp_path, monkeypatch):
+    e = _fresh_app(monkeypatch, tmp_path, CARCASS_OWNER_TOKEN="s3cret", CARCASS_ALLOW_ANONYMOUS_OWNER=None)
+    with e.client as client:
+        assert client.get("/api/state").status_code == 401
+        assert client.get("/api/state", headers={"x-token": "s3cret"}).json()["is_owner"] is True
+
+
+def test_signup_needs_email_and_is_rate_limited(env):
+    assert env.client.post("/api/signup", json={"name": "NoEmail"}).status_code == 422
+    assert env.client.post("/api/signup", json={"name": "Bad", "email": "nope"}).status_code == 422
+    for i in range(env.config.SIGNUPS_PER_IP_HOUR):
+        signup(env, name=f"Customer{i}")
+    r = env.client.post("/api/signup", json={"name": "One too many", "email": "more@example.com"})
+    assert r.status_code == 429
+    # The email is kept so a lost token can be recovered.
+    assert env.db.row("SELECT email FROM workspaces WHERE id = 2")["email"] == "customer0@example.com"
+
+
+def test_signup_code_gate(env, monkeypatch):
+    monkeypatch.setattr(env.config, "SIGNUP_CODE", "let-me-in")
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com"}).status_code == 403
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com",
+                                               "code": "wrong"}).status_code == 403
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com",
+                                               "code": "let-me-in"}).status_code == 200
+
+
+def test_queue_limit_returns_429_instead_of_unbounded_growth(env, monkeypatch):
+    monkeypatch.setattr(env.config, "QUEUE_LIMIT", 3)
+    scout = install(env, "scout")
+    for _ in range(3):
+        assert env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "x"}).status_code == 200
+    assert env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "x"}).status_code == 429
+
+
+def test_busy_workspace_cannot_starve_a_quiet_one(env, monkeypatch):
+    """The scheduler serves the workspace that has waited longest, not the biggest backlog."""
+    monkeypatch.setattr(env.config, "QUEUE_LIMIT", 10)
+    monkeypatch.setattr(env.config, "DAILY_SPEND_CAP_USD", 100.0)
+    atlas = install(env, "business-architect", "Atlas")          # weight 5, owner workspace
+    h = signup(env)
+    env.client.post("/api/credits", json={"amount": 5000, "workspace_id": 2})
+    scout = env.client.post("/api/market/scout/install", json={}, headers=h).json()  # weight 1
+    for _ in range(10):                                          # flood from the quiet station
+        env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "mine"}, headers=h)
+    env.client.post(f"/api/agents/{atlas['id']}/tasks", json={"prompt": "owner work"})
+
+    claimed = []
+    for _ in range(4):
+        t = env.db.claim_task()
+        claimed.append(t["workspace_id"])
+        env.db.finish_task(t["id"], "done", "x", 0.0)
+    # The single owner task is not stuck behind the ten queued customer tasks.
+    assert claimed[0] == 1
+    assert claimed[1:].count(2) >= 2
+
+
+def test_owner_can_reissue_a_lost_customer_token(env):
+    h = signup(env)
+    assert env.client.get("/api/state", headers=h).status_code == 200
+    r = env.client.post("/api/admin/workspaces/2/token")
+    assert r.status_code == 200
+    new = {"x-token": r.json()["token"]}
+    assert env.client.get("/api/state", headers=h).status_code == 401      # old token is dead
+    assert env.client.get("/api/state", headers=new).json()["workspace"] == "Customer"
+    assert env.client.post("/api/admin/workspaces/1/token").status_code == 400  # owner token is env-driven
