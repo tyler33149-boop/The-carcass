@@ -3,34 +3,74 @@
 import os
 from pathlib import Path
 
-DATA_DIR = Path(os.environ.get("CARCASS_DATA_DIR", Path.cwd() / "data"))
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+DATA_DIR = Path(_env("CARCASS_DATA_DIR", str(Path.cwd() / "data")))
 DB_PATH = DATA_DIR / "carcass.db"
 
-# Default model for every agent unless a listing says otherwise.
-DEFAULT_MODEL = os.environ.get("CARCASS_MODEL", "claude-opus-5-5")
+# The owner's password for workspace 1. Leave unset only on your own computer.
+OWNER_TOKEN = _env("CARCASS_OWNER_TOKEN", "")
+# Let anyone create their own workspace from the login screen.
+OPEN_SIGNUP = _env("CARCASS_OPEN_SIGNUP", "0") == "1"
 
-# USD per 1M tokens (input, output). Used for the cost ledger and budgets.
+# Default model for every agent unless a listing says otherwise.
+DEFAULT_MODEL = _env("CARCASS_MODEL", "claude-opus-5-5")
+
+# USD per 1M tokens (input, output). Used for the cost ledger, budgets and credit charges.
 MODEL_PRICES = {
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
 }
 
-# Safety rails. The platform refuses to start runs past these.
-DAILY_SPEND_CAP_USD = float(os.environ.get("CARCASS_DAILY_CAP_USD", "10"))
-MAX_TOOL_TURNS_PER_RUN = int(os.environ.get("CARCASS_MAX_TURNS", "12"))
-MAX_DELEGATION_DEPTH = int(os.environ.get("CARCASS_MAX_DEPTH", "3"))
-MAX_WEB_USES_PER_RUN = int(os.environ.get("CARCASS_MAX_WEB_USES", "8"))
-# A single run stops once it has cost this much (apex agents get 3x).
-PER_RUN_CAP_USD = float(os.environ.get("CARCASS_RUN_CAP_USD", "1.00"))
+# ---- safety rails ----------------------------------------------------------
+DAILY_SPEND_CAP_USD = float(_env("CARCASS_DAILY_CAP_USD", "10"))  # per workspace
+PLATFORM_DAILY_CAP_USD = float(_env("CARCASS_PLATFORM_CAP_USD", "50"))  # all workspaces together
+MAX_TOOL_TURNS_PER_RUN = int(_env("CARCASS_MAX_TURNS", "12"))
+MAX_DELEGATION_DEPTH = int(_env("CARCASS_MAX_DEPTH", "3"))
+MAX_WEB_USES_PER_RUN = int(_env("CARCASS_MAX_WEB_USES", "8"))
+PER_RUN_CAP_USD = float(_env("CARCASS_RUN_CAP_USD", "1.00"))  # apex agents get 3x
 WEB_SEARCH_USD = 0.01  # per search request
+MIN_SCHEDULE_HOURS = 1
 
-# Credits every new workspace starts with in the marketplace (internal currency).
-STARTING_CREDITS = int(os.environ.get("CARCASS_STARTING_CREDITS", "100"))
+# ---- credits (the marketplace currency) ------------------------------------
+CREDIT_USD = 0.01  # 1 credit = 1 cent
+# Model usage is charged to non-owner workspaces at cost x MARKUP. The difference is your margin.
+MARKUP = float(_env("CARCASS_MARKUP", "1.5"))
+STARTING_CREDITS = int(_env("CARCASS_STARTING_CREDITS", "5000"))  # owner workspace
+SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "200"))  # free trial for new users
+
+# ---- payments (Stripe) -----------------------------------------------------
+STRIPE_SECRET_KEY = _env("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = _env("STRIPE_WEBHOOK_SECRET", "")
+# Render sets RENDER_EXTERNAL_URL itself, so there's nothing to fill in there.
+PUBLIC_URL = (_env("CARCASS_PUBLIC_URL", "") or _env("RENDER_EXTERNAL_URL", "") or "http://localhost:8787").rstrip("/")
+# id -> (price in cents, credits). Bigger packs carry a bonus.
+CREDIT_PACKS = {
+    "starter": (500, 500),
+    "builder": (2000, 2200),
+    "operator": (5000, 6000),
+}
+
+# On first start, give the owner a ready crew (free): Scout, Scribe, Clerk, Market Analyst,
+# Product Smith and Business Architect ("Atlas"). Set to "0" to start empty.
+BOOTSTRAP_CREW = _env("CARCASS_BOOTSTRAP", "1") == "1"
+CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", None),
+        ("product-smith", None), ("business-architect", "Atlas")]
 
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
-DRY_RUN = os.environ.get("CARCASS_DRY_RUN", "0") == "1"
+DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"
 
 
 def price_for(model: str) -> tuple[float, float]:
     return MODEL_PRICES.get(model, MODEL_PRICES["claude-opus-5-5"])
+
+
+def usage_credits(cost_usd: float) -> int:
+    """Credits to charge a (non-owner) workspace for a model cost, rounded up to whole credits."""
+    import math
+
+    return math.ceil(cost_usd * MARKUP / CREDIT_USD) if cost_usd > 0 else 0

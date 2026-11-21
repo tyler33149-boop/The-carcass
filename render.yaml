@@ -1,0 +1,21 @@
+# One-click deploy on Render: dashboard -> New -> Blueprint -> pick this repo.
+# The only thing Render asks you for is your Claude API key.
+services:
+  - type: web
+    name: carcass
+    runtime: docker
+    plan: starter            # needed for the persistent disk (free instances lose data on restart)
+    healthCheckPath: /health
+    disk:
+      name: carcass-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false          # Render asks you for it during setup
+      - key: CARCASS_OWNER_TOKEN
+        generateValue: true  # your login: copy it from the Environment tab after deploy
+      - key: CARCASS_OPEN_SIGNUP
+        value: "0"           # change to 1 when you want other people to sign up
+      # Add STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET later in the Environment tab
+      # when you're ready to take card payments (see LAUNCH.md, step 6).

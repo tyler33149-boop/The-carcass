@@ -71,6 +71,21 @@ def usage_cost(model: str, usage) -> float:
     return cost
 
 
+def charge(agent: dict, task: dict, step_usd: float, turn: int) -> None:
+    """Record the model cost; non-owner workspaces pay for it in credits (cost x markup)."""
+    ws = db.get_workspace(agent["workspace_id"])
+    owed = 0 if ws["is_owner"] else config.usage_credits(step_usd)
+    if owed:
+        db.charge_usage(ws["id"], owed)
+    db.log_money(ws["id"], "model_cost", step_usd, f"{agent['name']} turn {turn + 1}",
+                 agent["id"], task["id"], credits=-owed)
+
+
+def out_of_credits(agent: dict) -> bool:
+    ws = db.get_workspace(agent["workspace_id"])
+    return not ws["is_owner"] and ws["credits"] <= 0
+
+
 def _text(content) -> str:
     return "\n".join(b.text for b in content if getattr(b, "type", None) == "text").strip()
 
@@ -107,8 +122,10 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
 
         step = usage_cost(agent["model"], response.usage)
         cost += step
-        db.log_money("model_cost", step, f"{agent['name']} turn {turn + 1}", agent["id"], task["id"])
+        charge(agent, task, step, turn)
         last_text = _text(response.content) or last_text
+        if response.stop_reason not in ("end_turn", "refusal") and out_of_credits(agent):
+            return "no_credits", (last_text or "") + "\n\n[Stopped: workspace is out of credits]", cost
 
         if response.stop_reason == "refusal":
             return "refused", "The model declined this task.", cost

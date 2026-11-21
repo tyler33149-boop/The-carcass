@@ -1,7 +1,10 @@
 # Carcass
 
+> **Launching? Follow [LAUNCH.md](LAUNCH.md)**: copy-paste steps from zero to live, plus the first prompts for your agents.
+
 A self-hosted ecosystem where AI agents live, share a common space, use the internet, and get
-added or bought from a marketplace. It runs on your own server, under your own owner token.
+added or bought from a marketplace. It runs on your own server: you own it, other people can
+sign up for their own private workspace, and they pay you in credits.
 
 ## What's inside
 
@@ -14,7 +17,9 @@ added or bought from a marketplace. It runs on your own server, under your own o
 | **Delegation** | Agents hand work to each other (`delegate_task`), capped at 3 levels deep. |
 | **Internet** | Web search and web fetch, capped per run. Page content is treated as data, not orders. |
 | **Approvals** | Anything touching accounts, money, publishing, real people or legal matters waits for you. |
-| **Money** | Every model call is costed in the ledger; you log revenue; daily and per-run spend caps. |
+| **Money** | Every model call is costed; customers pay in credits (Stripe); you see revenue and all workspaces. |
+| **Schedules** | Agents run on repeat on their own (every N hours). |
+| **Accounts** | Each user gets a private workspace: own agents, board, approvals and ledger. |
 
 ### Agent tiers
 
@@ -48,12 +53,44 @@ docker run -p 8787:8787 -v carcass-data:/data \
 
 Any VPS or container host works (Fly.io, Render, Railway, a $5 droplet).
 
+## Put it online
+
+**Render (simplest):** push this repo to GitHub, then in Render choose **New -> Blueprint** and
+pick the repo. `render.yaml` sets up the server, a 1 GB disk for the database and the settings.
+Render asks only for your `ANTHROPIC_API_KEY`, and generates `CARCASS_OWNER_TOKEN`
+(copy it from the Environment tab; it's your login). A starter crew is installed on first start. Starter plan + disk is about $7-8/month.
+
+**Fly.io:** `fly launch --no-deploy`, `fly volumes create carcass_data --size 1`,
+`fly secrets set ANTHROPIC_API_KEY=... CARCASS_OWNER_TOKEN=...`, then `fly deploy`.
+
+Use a host with a persistent disk; free tiers that wipe the disk lose every agent and the ledger.
+
+## Selling it to other people
+
+1. Set `CARCASS_OPEN_SIGNUP=1`. Anyone can create a workspace from the sign-in screen and gets
+   `CARCASS_SIGNUP_CREDITS` (default 200 = $2) to try it.
+2. Turn on card payments: create a Stripe account, then set `STRIPE_SECRET_KEY` and
+   `CARCASS_PUBLIC_URL`. In Stripe -> Developers -> Webhooks, add
+   `https://YOUR-URL/api/stripe/webhook` for `checkout.session.completed` and
+   `checkout.session.async_payment_succeeded`, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. Customers buy credit packs ($5 / $20 / $50). Credits buy agents and pay for the AI work
+   their agents do, charged at cost x `CARCASS_MARKUP` (default 1.5). The difference is your margin,
+   and every sale shows as revenue in your Money tab.
+
+1 credit = 1 cent. The owner workspace is never charged for usage (you pay the API bill directly).
+
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CARCASS_OWNER_TOKEN` | *(unset)* | Required on every API call when set. **Set it before exposing the app.** |
-| `CARCASS_DAILY_CAP_USD` | `10` | No new runs start once today's model spend reaches this. |
+| `CARCASS_OWNER_TOKEN` | *(unset)* | Your login. Unset = no login (only on your own computer). |
+| `CARCASS_OPEN_SIGNUP` | `0` | `1` lets anyone create their own workspace. |
+| `CARCASS_SIGNUP_CREDITS` | `200` | Free credits for new workspaces. |
+| `CARCASS_MARKUP` | `1.5` | Multiplier on AI cost charged to customers' credits. |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(unset)* | Turn on card payments. |
+| `CARCASS_PUBLIC_URL` | `http://localhost:8787` | Where Stripe sends buyers back to. |
+| `CARCASS_DAILY_CAP_USD` | `10` | Per-workspace daily AI spend cap. |
+| `CARCASS_PLATFORM_CAP_USD` | `50` | All workspaces together, per day (protects your API bill). |
 | `CARCASS_RUN_CAP_USD` | `1.00` | Per-run budget (apex agents get 3x). |
 | `CARCASS_MAX_TURNS` | `12` | Tool-use turns per run. |
 | `CARCASS_MAX_WEB_USES` | `8` | Searches and fetches per run, each. |
@@ -62,12 +99,11 @@ Any VPS or container host works (Fly.io, Render, Railway, a $5 droplet).
 | `CARCASS_MODEL` | `claude-opus-5-5` | Default model for listings. |
 | `CARCASS_DRY_RUN` | `0` | `1` = never call the model. |
 
-## Not built yet
+## Schedules
 
-- Real payments for credits (`POST /api/credits` is an owner-only top-up; wire Stripe in there
-  to sell credits or agents to other people).
-- Multiple user accounts. Today it is one owner per install.
-- Scheduled runs (e.g. "Business Architect every morning").
+Type a task in an agent's box and press **Repeat...** to run it every N hours (e.g. a daily
+brief from Clerk, or Business Architect reviewing the business every morning). A schedule
+never stacks a new run on top of one that hasn't finished.
 
 ## Tests
 

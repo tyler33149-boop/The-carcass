@@ -19,7 +19,7 @@ class Listing:
     id: str
     name: str
     tier: str  # "free" | "pro" | "apex"
-    price: int  # marketplace credits
+    price: int  # marketplace credits (1 credit = 1 cent)
     tagline: str
     role: str
     skills: tuple[str, ...]
@@ -70,7 +70,7 @@ LISTINGS: dict[str, Listing] = {
             id="lead-hunter",
             name="Lead Hunter",
             tier="pro",
-            price=40,
+            price=400,
             tagline="Finds potential customers and drafts outreach (you approve before anything is sent).",
             role="You are Lead Hunter. You find businesses or people who plausibly need "
             "an offer, research each one, and draft personalised outreach for human review.",
@@ -82,7 +82,7 @@ LISTINGS: dict[str, Listing] = {
             id="product-smith",
             name="Product Smith",
             tier="pro",
-            price=60,
+            price=600,
             tagline="Designs and writes complete digital products: guides, templates, kits.",
             role="You are Product Smith. You design digital products people will pay for "
             "and write their full contents, ready to package and sell.",
@@ -94,7 +94,7 @@ LISTINGS: dict[str, Listing] = {
             id="market-analyst",
             name="Market Analyst",
             tier="pro",
-            price=50,
+            price=500,
             tagline="Sizes niches, studies competitors and pricing, picks what to sell.",
             role="You are Market Analyst. You evaluate niches and competitors with real "
             "evidence from the web and recommend what to sell, to whom, and at what price.",
@@ -106,7 +106,7 @@ LISTINGS: dict[str, Listing] = {
             id="business-architect",
             name="Business Architect",
             tier="apex",
-            price=250,
+            price=2500,
             tagline="Builds a whole business: picks the niche, makes the product, runs the crew. "
             "Asks you before anything touches money, accounts or the public.",
             role="You are Business Architect, the most senior agent in this ecosystem. "
