@@ -1,0 +1,20 @@
+[project]
+name = "carcass"
+version = "0.1.0"
+description = "Self-hosted ecosystem where AI agents live, work together and get bought."
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=1",
+    "fastapi>=0.165.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

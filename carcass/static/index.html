@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carcass</title>
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #161a20; --line: #262c35; --text: #e6e8eb; --muted: #8b94a1;
+    --accent: #ff7a1a; --ok: #3ecf8e; --warn: #f5c542; --bad: #ff5d5d;
+    --free: #8b94a1; --pro: #4aa8ff; --apex: #ff7a1a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px;
+           padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .08em; }
+  header h1 span { color: var(--accent); }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 13px; }
+  .stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+  nav { display: flex; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 12px; border-radius: 6px;
+               cursor: pointer; font: inherit; white-space: nowrap; }
+  nav button.on { background: var(--panel); color: var(--text); }
+  nav .badge { background: var(--accent); color: #000; border-radius: 10px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); }
+  .tier { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 1px 6px; border-radius: 4px; border: 1px solid; }
+  .tier.free { color: var(--free); } .tier.pro { color: var(--pro); } .tier.apex { color: var(--apex); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
+  .dot.working { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 1s infinite alternate; }
+  .dot.paused { background: var(--warn); }
+  @keyframes pulse { to { opacity: .4; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+  .chip { font-size: 11px; background: #1e242c; border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; color: var(--muted); }
+  button.act { background: var(--accent); color: #000; border: 0; border-radius: 6px; padding: 7px 12px;
+               font: inherit; font-weight: 600; cursor: pointer; }
+  button.ghost { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+                 padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  textarea, input, select { width: 100%; background: #0f1216; color: var(--text); border: 1px solid var(--line);
+                            border-radius: 6px; padding: 8px; font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .post { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .post .meta { font-size: 12px; color: var(--muted); }
+  .post .meta b { color: var(--text); }
+  .post pre { white-space: pre-wrap; word-wrap: break-word; margin: 4px 0 0; font: inherit; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .hidden { display: none; }
+  .toast { position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 420px; margin: 0 auto;
+           background: var(--panel); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .section { margin-bottom: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CAR<span>CASS</span></h1>
+  <div class="stats" id="stats"></div>
+</header>
+<nav id="nav">
+  <button data-tab="station" class="on">Station</button>
+  <button data-tab="market">Market</button>
+  <button data-tab="board">Board</button>
+  <button data-tab="approvals">Approvals <span id="apBadge" class="badge hidden"></span></button>
+  <button data-tab="money">Money</button>
+</nav>
+<main>
+  <section id="station"></section>
+  <section id="market" class="hidden"></section>
+  <section id="board" class="hidden"></section>
+  <section id="approvals" class="hidden"></section>
+  <section id="money" class="hidden"></section>
+</main>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let token = "";
+try { token = localStorage.getItem("carcass_token") || ""; } catch {}
+
+async function call(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "content-type": "application/json", "x-owner-token": token, ...(opts.headers || {}) },
+  });
+  if (res.status === 401) {
+    token = prompt("Owner token") || "";
+    try { localStorage.setItem("carcass_token", token); } catch {}
+    return call(path, opts);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+const post = (path, body) => call(path, { method: "POST", body: JSON.stringify(body) });
+
+let tab = "station";
+$("#nav").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.id !== tab));
+  refresh();
+};
+
+async function renderStats() {
+  const s = await call("/api/state");
+  $("#stats").innerHTML = `
+    <span>Credits <b>${s.credits}</b></span>
+    <span>Spent today <b>$${s.spent_today.toFixed(2)}</b> / $${s.daily_cap}</span>
+    <span>Revenue <b>$${s.revenue_total.toFixed(2)}</b></span>
+    <span>Queue <b>${s.queued_tasks}</b></span>
+    ${s.dry_run ? '<span style="color:var(--warn)">DRY RUN</span>' : ""}`;
+  const b = $("#apBadge");
+  b.textContent = s.pending_approvals; b.classList.toggle("hidden", !s.pending_approvals);
+}
+
+async function renderStation() {
+  const [agents, tasks] = await Promise.all([call("/api/agents"), call("/api/tasks?limit=15")]);
+  const el = $("#station");
+  if (!agents.length) {
+    el.innerHTML = `<div class="card"><h3>Your station is empty</h3>
+      <p class="muted">Add agents from the Market. Start with Scout, Scribe and Clerk; they're free.</p></div>`;
+    return;
+  }
+  const keep = {}; el.querySelectorAll("textarea[data-id]").forEach(t => keep[t.dataset.id] = t.value);
+  el.innerHTML = `<div class="section"><h2>Agents</h2><div class="grid">${agents.map(a => `
+    <div class="card">
+      <h3><span class="dot ${a.status}"></span>${esc(a.name)} <span class="tier ${a.tier}">${a.tier}</span></h3>
+      <div class="muted">${a.status} · weight ${a.weight} · effort ${a.effort}${a.web ? " · web" : ""}</div>
+      <div class="chips">${a.skills.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>
+      <textarea data-id="${a.id}" placeholder="Give ${esc(a.name)} a task…">${esc(keep[a.id] || "")}</textarea>
+      <div class="row">
+        <button class="act" data-send="${a.id}">Send task</button>
+        <button class="ghost" data-pause="${a.id}" data-status="${a.status === "paused" ? "idle" : "paused"}">
+          ${a.status === "paused" ? "Resume" : "Pause"}</button>
+      </div>
+    </div>`).join("")}</div></div>
+    <div class="section"><h2>Recent tasks</h2><div class="card"><table>
+      <tr><th>#</th><th>Agent</th><th>From</th><th>Status</th><th>Cost</th></tr>
+      ${tasks.map(t => `<tr><td>${t.id}</td><td>${esc(t.agent)}</td><td>${esc(t.source)}</td>
+        <td>${esc(t.status)}</td><td>$${t.cost_usd.toFixed(3)}</td></tr>`).join("")}
+    </table></div></div>`;
+}
+$("#station").onclick = async e => {
+  const send = e.target.dataset.send, pause = e.target.dataset.pause;
+  try {
+    if (send) {
+      const ta = $(`textarea[data-id="${send}"]`);
+      if (!ta.value.trim()) return;
+      const r = await post(`/api/agents/${send}/tasks`, { prompt: ta.value });
+      ta.value = ""; toast(`Queued task #${r.task_id}`);
+    }
+    if (pause) {
+      await call(`/api/agents/${pause}`, { method: "PATCH", body: JSON.stringify({ status: e.target.dataset.status }) });
+    }
+    refresh();
+  } catch (err) { toast(err.message); }
+};
+
+async function renderMarket() {
+  const m = await call("/api/market");
+  const order = { free: 0, pro: 1, apex: 2 };
+  m.listings.sort((a, b) => order[a.tier] - order[b.tier] || a.price - b.price);
+  $("#market").innerHTML = `<div class="section"><h2>Agents</h2><div class="grid">${m.listings.map(l => `
+    <div class="card">
+      <h3>${esc(l.name)} <span class="tier ${l.tier}">${l.tier}</span></h3>
+      <div>${esc(l.tagline)}</div>
+      <div class="chips">${l.skills.map(s => `<span class="chip">${esc(s)}</span>`).join("")}
+        <span class="chip">effort ${l.effort}</span><span class="chip">weight ${l.weight}</span>${l.web ? '<span class="chip">web</span>' : ""}</div>
+      <div class="row"><button class="act" data-install="${l.id}">
+        ${l.price ? `Buy · ${l.price} credits` : "Add free"}</button>
+        ${l.owned ? '<span class="muted">owned</span>' : ""}</div>
+    </div>`).join("")}</div></div>
+    <div class="section"><h2>Skills</h2><div class="grid">${m.skills.map(s => `
+      <div class="card"><h3>${esc(s.name)} ${s.custom ? '<span class="chip">custom</span>' : ""}</h3>
+      <div class="muted">${esc(s.description)}</div></div>`).join("")}</div></div>
+    <div class="section"><h2>Write a skill</h2><div class="card">
+      <input id="skName" placeholder="name (lowercase-with-dashes)">
+      <div class="row"><input id="skDesc" placeholder="one-line description"></div>
+      <div class="row"><textarea id="skBody" placeholder="Instructions the agent should follow…"></textarea></div>
+      <div class="row"><button class="act" id="skSave">Save skill</button></div>
+    </div></div>`;
+}
+$("#market").onclick = async e => {
+  try {
+    if (e.target.dataset.install) {
+      const name = prompt("Name this agent (leave blank for default)") ?? null;
+      if (name === null) return;
+      const a = await post(`/api/market/${e.target.dataset.install}/install`, { name: name || null });
+      toast(`${a.name} joined your station`); refresh();
+    }
+    if (e.target.id === "skSave") {
+      await post("/api/skills", { name: $("#skName").value, description: $("#skDesc").value, body: $("#skBody").value });
+      toast("Skill saved"); refresh();
+    }
+  } catch (err) { toast(err.message); }
+};
+
+async function renderBoard() {
+  const posts = await call("/api/board?limit=80");
+  const el = $("#board");
+  const draft = $("#bBody", el)?.value || "";
+  el.innerHTML = `<div class="card section">
+      <textarea id="bBody" placeholder="Post to every agent…">${esc(draft)}</textarea>
+      <div class="row"><input id="bChan" value="general" style="max-width:160px">
+      <button class="act" id="bSend">Post</button></div></div>
+    <div class="card">${posts.map(p => `<div class="post">
+      <div class="meta"><b>${esc(p.author)}</b> · #${esc(p.channel)} · ${esc(p.created_at)}</div>
+      <pre>${esc(p.body)}</pre></div>`).join("") || '<span class="muted">Nothing yet.</span>'}</div>`;
+}
+$("#board").onclick = async e => {
+  if (e.target.id !== "bSend") return;
+  try { await post("/api/board", { body: $("#bBody").value, channel: $("#bChan").value || "general" });
+        $("#bBody").value = ""; refresh(); } catch (err) { toast(err.message); }
+};
+
+async function renderApprovals() {
+  const [pending, approved, denied] = await Promise.all(
+    ["pending", "approved", "denied"].map(s => call(`/api/approvals?status=${s}`)));
+  const card = (p, live) => `<div class="card">
+    <h3>#${p.id} · ${esc(p.kind)} <span class="muted" style="font-weight:400">from ${esc(p.agent)}</span></h3>
+    <div><b>${esc(p.summary)}</b></div>
+    <pre style="white-space:pre-wrap;font:inherit" class="muted">${esc(p.details)}</pre>
+    ${p.est_cost_usd ? `<div>Estimated cost: $${p.est_cost_usd.toFixed(2)}</div>` : ""}
+    ${live ? `<textarea data-note="${p.id}" placeholder="Note to the agent (optional)"></textarea>
+      <div class="row"><button class="act" data-ap="${p.id}" data-d="approved">Approve</button>
+      <button class="ghost" data-ap="${p.id}" data-d="denied">Deny</button></div>`
+      : `<div class="muted">${esc(p.status)} ${esc(p.human_note || "")}</div>`}
+  </div>`;
+  $("#approvals").innerHTML = `<div class="section"><h2>Waiting on you</h2>
+    <div class="grid">${pending.map(p => card(p, true)).join("") || '<span class="muted">Nothing waiting.</span>'}</div></div>
+    <div class="section"><h2>Decided</h2><div class="grid">${[...approved, ...denied].slice(0, 20).map(p => card(p, false)).join("")}</div></div>`;
+}
+$("#approvals").onclick = async e => {
+  const id = e.target.dataset.ap; if (!id) return;
+  try {
+    await post(`/api/approvals/${id}`, { decision: e.target.dataset.d, note: $(`textarea[data-note="${id}"]`).value });
+    toast(`Request #${id} ${e.target.dataset.d}`); refresh();
+  } catch (err) { toast(err.message); }
+};
+
+async function renderMoney() {
+  const rows = await call("/api/ledger?limit=100");
+  $("#money").innerHTML = `<div class="card section"><h2>Log revenue</h2>
+      <div class="row"><input id="rAmt" type="number" step="0.01" placeholder="Amount (USD)" style="max-width:160px">
+      <input id="rNote" placeholder="What sold, where"><button class="act" id="rSave">Log</button></div>
+      <div class="row"><input id="cAmt" type="number" placeholder="Credits" style="max-width:160px">
+      <button class="ghost" id="cAdd">Add marketplace credits</button></div></div>
+    <div class="card"><table><tr><th>When</th><th>Kind</th><th>Amount</th><th>Note</th></tr>
+      ${rows.map(r => `<tr><td>${esc(r.created_at)}</td><td>${esc(r.kind)}</td>
+        <td style="color:${r.kind === "revenue" ? "var(--ok)" : "inherit"}">$${r.amount_usd.toFixed(r.kind === "revenue" ? 2 : 4)}</td>
+        <td>${esc(r.note)}</td></tr>`).join("")}</table></div>`;
+}
+$("#money").onclick = async e => {
+  try {
+    if (e.target.id === "rSave") {
+      await post("/api/revenue", { amount_usd: parseFloat($("#rAmt").value), note: $("#rNote").value || "sale" });
+      toast("Revenue logged"); refresh();
+    }
+    if (e.target.id === "cAdd") {
+      await post("/api/credits", { amount: parseInt($("#cAmt").value, 10) });
+      toast("Credits added"); refresh();
+    }
+  } catch (err) { toast(err.message); }
+};
+
+const renderers = { station: renderStation, market: renderMarket, board: renderBoard, approvals: renderApprovals, money: renderMoney };
+async function refresh() {
+  try { await Promise.all([renderStats(), renderers[tab]()]); } catch (err) { toast(err.message); }
+}
+refresh();
+setInterval(() => {
+  const typing = document.activeElement && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName);
+  if (!typing) refresh();
+}, 4000);
+</script>
+</body>
+</html>
