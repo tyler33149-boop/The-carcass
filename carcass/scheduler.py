@@ -1,4 +1,4 @@
-"""Background workers that let agents run side by side, sharing one budget."""
+"""Background workers that let agents run side by side, plus the clock for scheduled runs."""
 
 import asyncio
 import logging
@@ -12,8 +12,9 @@ log = logging.getLogger("carcass.scheduler")
 
 
 async def work_once(client) -> bool:
-    """Run the next queued task, if any. Returns True if a task was handled."""
-    if db.spent_today() >= config.DAILY_SPEND_CAP_USD:
+    """Queue any due schedules, then run the next runnable task. Returns True if one ran."""
+    db.enqueue_due_schedules()
+    if db.spent_today() >= config.PLATFORM_DAILY_CAP_USD:
         return False
     task = db.claim_task()
     if not task:
@@ -31,6 +32,7 @@ async def work_once(client) -> bool:
     db.finish_task(task["id"], status, result, cost)
     db.set_agent_status(agent["id"], "idle")
     db.post(
+        agent["workspace_id"],
         agent["name"],
         f"Task #{task['id']} {status} (${cost:.3f}).\n{result[:4000]}",
         "results",
@@ -56,5 +58,6 @@ def make_client():
 
 
 def start(concurrency: int = 2) -> list[asyncio.Task]:
+    db.requeue_stuck()
     client = make_client()
     return [asyncio.create_task(worker(client)) for _ in range(concurrency)]

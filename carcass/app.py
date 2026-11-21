@@ -2,18 +2,16 @@
 
 import json
 import os
-import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import catalog, config, db, scheduler
+from . import catalog, config, db, payments, scheduler
 
 STATIC = Path(__file__).parent / "static"
-OWNER_TOKEN = os.environ.get("CARCASS_OWNER_TOKEN", "")
 
 
 @asynccontextmanager
@@ -30,13 +28,27 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Carcass", lifespan=lifespan)
 
 
-def owner(x_owner_token: str = Header(default="")) -> None:
-    """Your jurisdiction: when CARCASS_OWNER_TOKEN is set, every API call must carry it."""
-    if OWNER_TOKEN and not secrets.compare_digest(x_owner_token, OWNER_TOKEN):
-        raise HTTPException(401, "Owner token required.")
+def workspace(x_token: str = Header(default="")) -> dict:
+    """Every call acts inside one workspace, picked by its token.
+
+    With no CARCASS_OWNER_TOKEN set (your own computer), a call without a token is the owner.
+    """
+    if not x_token and not config.OWNER_TOKEN:
+        return db.owner_workspace()
+    ws = db.workspace_for_token(x_token) if x_token else None
+    if not ws:
+        raise HTTPException(401, "Sign in with your token.")
+    return ws
 
 
-api = Depends(owner)
+def owner_only(ws: dict = Depends(workspace)) -> dict:
+    if not ws["is_owner"]:
+        raise HTTPException(403, "Only the owner can do that.")
+    return ws
+
+
+WS = Depends(workspace)
+OWNER = Depends(owner_only)
 
 
 @app.get("/")
@@ -44,29 +56,57 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
-# ---- overview -----------------------------------------------------------
+@app.get("/health")
+def health():
+    return {"ok": True}
 
-@app.get("/api/state", dependencies=[api])
-def state():
-    revenue = db.row("SELECT COALESCE(SUM(amount_usd),0) s FROM ledger WHERE kind='revenue'")["s"]
-    costs = db.row("SELECT COALESCE(SUM(amount_usd),0) s FROM ledger WHERE kind='model_cost'")["s"]
+
+# ---- accounts ------------------------------------------------------------
+
+@app.get("/api/public")
+def public_info():
+    return {"open_signup": config.OPEN_SIGNUP, "auth_required": bool(config.OWNER_TOKEN)}
+
+
+class Signup(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+@app.post("/api/signup")
+def signup(body: Signup):
+    if not config.OPEN_SIGNUP:
+        raise HTTPException(403, "Sign-ups are closed.")
+    ws, token = db.create_workspace(body.name.strip())
+    db.post(ws["id"], "system", f"Welcome, {ws['name']}. You have {ws['credits']} free credits. "
+            "Add agents from the Market to get started.")
+    return {"token": token, "workspace": {"id": ws["id"], "name": ws["name"], "credits": ws["credits"]}}
+
+
+@app.get("/api/state")
+def state(ws: dict = WS):
+    one = lambda sql, *p: db.row(sql, (ws["id"], *p))  # noqa: E731
     return {
-        "credits": db.credits(),
-        "spent_today": round(db.spent_today(), 4),
+        "workspace": ws["name"],
+        "is_owner": bool(ws["is_owner"]),
+        "credits": db.credits(ws["id"]),
+        "spent_today": round(db.spent_today(ws["id"]), 4),
         "daily_cap": config.DAILY_SPEND_CAP_USD,
-        "revenue_total": round(revenue, 2),
-        "cost_total": round(costs, 4),
-        "pending_approvals": db.row("SELECT COUNT(*) n FROM approvals WHERE status='pending'")["n"],
-        "queued_tasks": db.row("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running')")["n"],
+        "revenue_total": round(one("SELECT COALESCE(SUM(amount_usd),0) s FROM ledger WHERE workspace_id=? AND kind='revenue'")["s"], 2),
+        "cost_total": round(one("SELECT COALESCE(SUM(amount_usd),0) s FROM ledger WHERE workspace_id=? AND kind='model_cost'")["s"], 4),
+        "pending_approvals": one("SELECT COUNT(*) n FROM approvals WHERE workspace_id=? AND status='pending'")["n"],
+        "queued_tasks": one("SELECT COUNT(*) n FROM tasks WHERE workspace_id=? AND status IN ('queued','running')")["n"],
         "dry_run": config.DRY_RUN,
+        "payments": payments.enabled(),
+        "packs": {k: {"usd": c / 100, "credits": n} for k, (c, n) in config.CREDIT_PACKS.items()},
+        "markup": config.MARKUP,
     }
 
 
 # ---- marketplace ---------------------------------------------------------
 
-@app.get("/api/market", dependencies=[api])
-def market():
-    owned = {a["listing_id"] for a in db.list_agents()}
+@app.get("/api/market")
+def market(ws: dict = WS):
+    owned = {a["listing_id"] for a in db.list_agents(ws["id"])}
     return {
         "listings": [
             {**l.__dict__, "skills": list(l.skills), "owned": l.id in owned}
@@ -80,35 +120,74 @@ class Install(BaseModel):
     name: str | None = Field(default=None, max_length=40)
 
 
-@app.post("/api/market/{listing_id}/install", dependencies=[api])
-def install(listing_id: str, body: Install):
+@app.post("/api/market/{listing_id}/install")
+def install(listing_id: str, body: Install, ws: dict = WS):
     listing = catalog.LISTINGS.get(listing_id)
     if not listing:
         raise HTTPException(404, "No such listing.")
     name = (body.name or listing.name).strip()
-    if db.get_agent_by_name(name):
+    if db.get_agent_by_name(ws["id"], name):
         raise HTTPException(409, f"An agent named {name!r} already exists. Pick another name.")
-    if listing.price and not db.spend_credits(listing.price):
-        raise HTTPException(402, f"Not enough credits ({listing.price} needed, {db.credits()} available).")
+    if listing.price and not db.spend_credits(ws["id"], listing.price):
+        raise HTTPException(402, f"Not enough credits ({listing.price} needed, {db.credits(ws['id'])} available).")
     aid = db.execute(
-        """INSERT INTO agents (name, listing_id, tier, role, model, effort, weight, skills, web, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?)""",
-        (name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
+        """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        (ws["id"], name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
          listing.weight, json.dumps(list(listing.skills)), int(listing.web), db.now()),
     )
-    db.post("system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.", "general")
+    if listing.price:
+        db.log_money(ws["id"], "agent_purchase", listing.price * config.CREDIT_USD,
+                     f"Bought {listing.name}", aid, credits=-listing.price)
+        owner = db.owner_workspace()
+        if owner["id"] != ws["id"]:
+            db.log_money(owner["id"], "revenue", listing.price * config.CREDIT_USD,
+                         f"{ws['name']} bought {listing.name} (credits)")
+    db.post(ws["id"], "system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.")
     return db.get_agent(aid)
 
 
+class Checkout(BaseModel):
+    pack: str
+
+
+@app.post("/api/checkout")
+def checkout(body: Checkout, ws: dict = WS):
+    if not payments.enabled():
+        raise HTTPException(503, "Card payments aren't switched on yet.")
+    if body.pack not in config.CREDIT_PACKS:
+        raise HTTPException(404, "No such pack.")
+    return {"url": payments.create_checkout(ws["id"], body.pack)}
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request, stripe_signature: str = Header(default="")):
+    if not payments.enabled():
+        raise HTTPException(503, "Payments disabled.")
+    payload = await request.body()
+    try:
+        event = payments.verify_event(payload, stripe_signature)
+    except Exception:
+        raise HTTPException(400, "Bad signature.")
+    if event["type"] in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        payments.apply_paid_session(event["data"]["object"])
+    return {"received": True}
+
+
 class TopUp(BaseModel):
-    amount: int = Field(gt=0, le=100_000)
+    amount: int = Field(gt=0, le=1_000_000)
+    workspace_id: int | None = None
 
 
-@app.post("/api/credits", dependencies=[api])
-def top_up(body: TopUp):
-    # Owner-only manual top-up. Hook a payment processor in here to sell credits to others.
-    db.add_credits(body.amount)
-    return {"credits": db.credits()}
+@app.post("/api/credits")
+def top_up(body: TopUp, ws: dict = OWNER):
+    """Owner-only: grant credits for free (to yourself, or to another workspace)."""
+    target = body.workspace_id or ws["id"]
+    if not db.get_workspace(target):
+        raise HTTPException(404, "No such workspace.")
+    db.add_credits(target, body.amount)
+    db.log_money(target, "credit_grant", 0, "Granted by owner", credits=body.amount)
+    return {"credits": db.credits(target)}
 
 
 class NewSkill(BaseModel):
@@ -117,8 +196,9 @@ class NewSkill(BaseModel):
     body: str = Field(max_length=20_000)
 
 
-@app.post("/api/skills", dependencies=[api])
-def add_skill(body: NewSkill):
+@app.post("/api/skills")
+def add_skill(body: NewSkill, ws: dict = OWNER):
+    """Skills are shared by every workspace, so only the owner can publish them."""
     try:
         catalog.save_custom_skill(body.name, body.description, body.body)
     except ValueError as e:
@@ -126,11 +206,28 @@ def add_skill(body: NewSkill):
     return {"ok": True, "skills": catalog.list_skills()}
 
 
+@app.get("/api/admin/workspaces")
+def admin_workspaces(ws: dict = OWNER):
+    return db.rows(
+        """SELECT w.id, w.name, w.credits, w.is_owner, w.created_at,
+                  (SELECT COUNT(*) FROM agents a WHERE a.workspace_id = w.id) AS agents,
+                  (SELECT COALESCE(SUM(amount_usd),0) FROM payments p WHERE p.workspace_id = w.id) AS paid_usd
+           FROM workspaces w ORDER BY w.id"""
+    )
+
+
 # ---- agents & tasks ------------------------------------------------------
 
-@app.get("/api/agents", dependencies=[api])
-def agents():
-    return db.list_agents()
+def _agent(agent_id: int, ws: dict) -> dict:
+    a = db.get_agent(agent_id, ws["id"])
+    if not a:
+        raise HTTPException(404, "No such agent.")
+    return a
+
+
+@app.get("/api/agents")
+def agents(ws: dict = WS):
+    return db.list_agents(ws["id"])
 
 
 class AgentPatch(BaseModel):
@@ -141,11 +238,9 @@ class AgentPatch(BaseModel):
     remove_skill: str | None = None
 
 
-@app.patch("/api/agents/{agent_id}", dependencies=[api])
-def patch_agent(agent_id: int, body: AgentPatch):
-    a = db.get_agent(agent_id)
-    if not a:
-        raise HTTPException(404, "No such agent.")
+@app.patch("/api/agents/{agent_id}")
+def patch_agent(agent_id: int, body: AgentPatch, ws: dict = WS):
+    a = _agent(agent_id, ws)
     skills = a["skills"]
     if body.add_skill:
         if not catalog.load_skill(body.add_skill):
@@ -165,49 +260,95 @@ class NewTask(BaseModel):
     prompt: str = Field(min_length=1, max_length=20_000)
 
 
-@app.post("/api/agents/{agent_id}/tasks", dependencies=[api])
-def new_task(agent_id: int, body: NewTask):
-    if not db.get_agent(agent_id):
-        raise HTTPException(404, "No such agent.")
-    tid = db.add_task(agent_id, body.prompt, source="owner")
-    return {"task_id": tid}
+@app.post("/api/agents/{agent_id}/tasks")
+def new_task(agent_id: int, body: NewTask, ws: dict = WS):
+    _agent(agent_id, ws)
+    return {"task_id": db.add_task(agent_id, body.prompt, source="owner")}
 
 
-@app.get("/api/tasks", dependencies=[api])
-def tasks(limit: int = 30):
+@app.get("/api/tasks")
+def tasks(limit: int = 30, ws: dict = WS):
     return db.rows(
         """SELECT t.*, a.name AS agent FROM tasks t JOIN agents a ON a.id = t.agent_id
-           ORDER BY t.id DESC LIMIT ?""",
-        (min(limit, 200),),
+           WHERE t.workspace_id = ? ORDER BY t.id DESC LIMIT ?""",
+        (ws["id"], min(limit, 200)),
     )
+
+
+@app.get("/api/tasks/{task_id}")
+def task(task_id: int, ws: dict = WS):
+    t = db.row("SELECT * FROM tasks WHERE id = ? AND workspace_id = ?", (task_id, ws["id"]))
+    if not t:
+        raise HTTPException(404, "No such task.")
+    return t
+
+
+# ---- schedules -----------------------------------------------------------
+
+class NewSchedule(BaseModel):
+    prompt: str = Field(min_length=1, max_length=5000)
+    every_hours: int = Field(ge=config.MIN_SCHEDULE_HOURS, le=24 * 30)
+
+
+@app.get("/api/schedules")
+def schedules(ws: dict = WS):
+    return db.rows(
+        """SELECT s.*, a.name AS agent FROM schedules s JOIN agents a ON a.id = s.agent_id
+           WHERE s.workspace_id = ? ORDER BY s.id""",
+        (ws["id"],),
+    )
+
+
+@app.post("/api/agents/{agent_id}/schedules")
+def add_schedule(agent_id: int, body: NewSchedule, ws: dict = WS):
+    _agent(agent_id, ws)
+    return {"schedule_id": db.add_schedule(agent_id, body.prompt, body.every_hours)}
+
+
+class SchedulePatch(BaseModel):
+    enabled: bool
+
+
+@app.patch("/api/schedules/{schedule_id}")
+def patch_schedule(schedule_id: int, body: SchedulePatch, ws: dict = WS):
+    if not db.row("SELECT 1 FROM schedules WHERE id = ? AND workspace_id = ?", (schedule_id, ws["id"])):
+        raise HTTPException(404, "No such schedule.")
+    db.execute("UPDATE schedules SET enabled = ? WHERE id = ?", (int(body.enabled), schedule_id))
+    return {"ok": True}
+
+
+@app.delete("/api/schedules/{schedule_id}")
+def delete_schedule(schedule_id: int, ws: dict = WS):
+    db.execute("DELETE FROM schedules WHERE id = ? AND workspace_id = ?", (schedule_id, ws["id"]))
+    return {"ok": True}
 
 
 # ---- board ---------------------------------------------------------------
 
-@app.get("/api/board", dependencies=[api])
-def board(limit: int = 60, channel: str | None = None):
-    return db.board(min(limit, 200), channel)
+@app.get("/api/board")
+def board(limit: int = 60, channel: str | None = None, ws: dict = WS):
+    return db.board(ws["id"], min(limit, 200), channel)
 
 
 class Post(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
-    channel: str = "general"
+    channel: str = Field(default="general", max_length=40)
 
 
-@app.post("/api/board", dependencies=[api])
-def owner_post(body: Post):
-    db.post("owner", body.body, body.channel)
+@app.post("/api/board")
+def owner_post(body: Post, ws: dict = WS):
+    db.post(ws["id"], "owner", body.body, body.channel)
     return {"ok": True}
 
 
-# ---- approvals (the owner's gate) -----------------------------------------
+# ---- approvals (the human's gate) -----------------------------------------
 
-@app.get("/api/approvals", dependencies=[api])
-def approvals(status: str = "pending"):
+@app.get("/api/approvals")
+def approvals(status: str = "pending", ws: dict = WS):
     return db.rows(
         """SELECT p.*, a.name AS agent FROM approvals p JOIN agents a ON a.id = p.agent_id
-           WHERE p.status = ? ORDER BY p.id DESC""",
-        (status,),
+           WHERE p.workspace_id = ? AND p.status = ? ORDER BY p.id DESC""",
+        (ws["id"], status),
     )
 
 
@@ -216,9 +357,9 @@ class Decision(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
-@app.post("/api/approvals/{approval_id}", dependencies=[api])
-def decide(approval_id: int, body: Decision):
-    p = db.row("SELECT * FROM approvals WHERE id = ?", (approval_id,))
+@app.post("/api/approvals/{approval_id}")
+def decide(approval_id: int, body: Decision, ws: dict = WS):
+    p = db.row("SELECT * FROM approvals WHERE id = ? AND workspace_id = ?", (approval_id, ws["id"]))
     if not p:
         raise HTTPException(404, "No such approval.")
     if p["status"] != "pending":
@@ -239,24 +380,24 @@ def decide(approval_id: int, body: Decision):
         )
     )
     db.add_task(p["agent_id"], follow, source="owner:approval")
-    db.post("owner", f"{body.decision} #{approval_id}: {p['summary']}", "approvals")
+    db.post(ws["id"], "owner", f"{body.decision} #{approval_id}: {p['summary']}", "approvals")
     return {"ok": True}
 
 
 # ---- money ---------------------------------------------------------------
 
-@app.get("/api/ledger", dependencies=[api])
-def ledger(limit: int = 100):
-    return db.rows("SELECT * FROM ledger ORDER BY id DESC LIMIT ?", (min(limit, 500),))
+@app.get("/api/ledger")
+def ledger(limit: int = 100, ws: dict = WS):
+    return db.rows("SELECT * FROM ledger WHERE workspace_id = ? ORDER BY id DESC LIMIT ?", (ws["id"], min(limit, 500)))
 
 
 class Revenue(BaseModel):
-    amount_usd: float = Field(gt=0)
+    amount_usd: float = Field(gt=0, le=1_000_000)
     note: str = Field(max_length=300)
 
 
-@app.post("/api/revenue", dependencies=[api])
-def revenue(body: Revenue):
-    db.log_money("revenue", body.amount_usd, body.note)
-    db.post("owner", f"Revenue logged: ${body.amount_usd:.2f} ({body.note})", "results")
+@app.post("/api/revenue")
+def revenue(body: Revenue, ws: dict = WS):
+    db.log_money(ws["id"], "revenue", body.amount_usd, body.note)
+    db.post(ws["id"], "owner", f"Revenue logged: ${body.amount_usd:.2f} ({body.note})", "results")
     return {"ok": True}

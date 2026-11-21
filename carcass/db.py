@@ -1,22 +1,29 @@
-"""SQLite storage for the ecosystem: agents, tasks, the shared board, approvals, money."""
+"""SQLite storage. Every user owns a workspace; agents, board, approvals and money live inside it."""
 
+import hashlib
 import json
+import secrets
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS wallet (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    credits INTEGER NOT NULL
+CREATE TABLE IF NOT EXISTS workspaces (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    credits INTEGER NOT NULL,
+    is_owner INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS agents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    name TEXT NOT NULL,
     listing_id TEXT NOT NULL,
     tier TEXT NOT NULL,
     role TEXT NOT NULL,
@@ -26,10 +33,12 @@ CREATE TABLE IF NOT EXISTS agents (
     skills TEXT NOT NULL DEFAULT '[]',
     web INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'idle',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    UNIQUE (workspace_id, name)
 );
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     agent_id INTEGER NOT NULL REFERENCES agents(id),
     prompt TEXT NOT NULL,
     source TEXT NOT NULL,
@@ -42,6 +51,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE TABLE IF NOT EXISTS board (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     author TEXT NOT NULL,
     channel TEXT NOT NULL DEFAULT 'general',
     body TEXT NOT NULL,
@@ -55,6 +65,7 @@ CREATE TABLE IF NOT EXISTS memory (
 );
 CREATE TABLE IF NOT EXISTS approvals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     agent_id INTEGER NOT NULL REFERENCES agents(id),
     task_id INTEGER,
     kind TEXT NOT NULL,
@@ -68,11 +79,30 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE TABLE IF NOT EXISTS ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     agent_id INTEGER,
     task_id INTEGER,
     kind TEXT NOT NULL,
     amount_usd REAL NOT NULL,
+    credits INTEGER NOT NULL DEFAULT 0,
     note TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    agent_id INTEGER NOT NULL REFERENCES agents(id),
+    prompt TEXT NOT NULL,
+    every_hours INTEGER NOT NULL,
+    next_run_at TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payments (
+    stripe_session_id TEXT PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    credits INTEGER NOT NULL,
+    amount_usd REAL NOT NULL,
     created_at TEXT NOT NULL
 );
 """
@@ -85,6 +115,14 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def hours_from_now(h: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=h)).isoformat(timespec="seconds")
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 def init(path: Path | None = None) -> None:
     """Open (or create) the database. Call once at startup; tests pass a temp path."""
     global _conn
@@ -95,12 +133,10 @@ def init(path: Path | None = None) -> None:
             _conn.close()
         _conn = sqlite3.connect(path, check_same_thread=False)
         _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA journal_mode=WAL")
         _conn.executescript(SCHEMA)
-        _conn.execute(
-            "INSERT OR IGNORE INTO wallet (id, credits) VALUES (1, ?)",
-            (config.STARTING_CREDITS,),
-        )
         _conn.commit()
+    ensure_owner()
 
 
 @contextmanager
@@ -131,6 +167,66 @@ def execute(sql: str, params: tuple = ()) -> int:
         return c.execute(sql, params).lastrowid
 
 
+# ---- workspaces ----------------------------------------------------------
+
+def ensure_owner() -> None:
+    """Workspace 1 belongs to the owner. Its token is CARCASS_OWNER_TOKEN (or open, locally)."""
+    token = config.OWNER_TOKEN or "local-dev"
+    with tx() as c:
+        existing = c.execute("SELECT id FROM workspaces WHERE is_owner = 1").fetchone()
+        if existing:
+            c.execute("UPDATE workspaces SET token_hash = ? WHERE id = ?", (hash_token(token), existing["id"]))
+        else:
+            c.execute(
+                "INSERT INTO workspaces (name, token_hash, credits, is_owner, created_at) VALUES (?,?,?,1,?)",
+                ("owner", hash_token(token), config.STARTING_CREDITS, now()),
+            )
+
+
+def owner_workspace() -> dict:
+    return row("SELECT * FROM workspaces WHERE is_owner = 1")
+
+
+def workspace_for_token(token: str) -> dict | None:
+    return row("SELECT * FROM workspaces WHERE token_hash = ?", (hash_token(token),))
+
+
+def get_workspace(ws_id: int) -> dict | None:
+    return row("SELECT * FROM workspaces WHERE id = ?", (ws_id,))
+
+
+def create_workspace(name: str) -> tuple[dict, str]:
+    token = "crc_" + secrets.token_urlsafe(24)
+    ws_id = execute(
+        "INSERT INTO workspaces (name, token_hash, credits, created_at) VALUES (?,?,?,?)",
+        (name, hash_token(token), config.SIGNUP_CREDITS, now()),
+    )
+    return get_workspace(ws_id), token
+
+
+def credits(ws_id: int) -> int:
+    return row("SELECT credits FROM workspaces WHERE id = ?", (ws_id,))["credits"]
+
+
+def spend_credits(ws_id: int, amount: int) -> bool:
+    """Take credits if the balance covers them. Returns False (and takes nothing) otherwise."""
+    with tx() as c:
+        cur = c.execute("SELECT credits FROM workspaces WHERE id = ?", (ws_id,)).fetchone()["credits"]
+        if cur < amount:
+            return False
+        c.execute("UPDATE workspaces SET credits = credits - ? WHERE id = ?", (amount, ws_id))
+        return True
+
+
+def charge_usage(ws_id: int, amount: int) -> None:
+    """Model usage is charged after the fact and may take the balance below zero."""
+    execute("UPDATE workspaces SET credits = credits - ? WHERE id = ?", (amount, ws_id))
+
+
+def add_credits(ws_id: int, amount: int) -> None:
+    execute("UPDATE workspaces SET credits = credits + ? WHERE id = ?", (amount, ws_id))
+
+
 # ---- agents -------------------------------------------------------------
 
 def agent_out(a: dict | None) -> dict | None:
@@ -140,16 +236,20 @@ def agent_out(a: dict | None) -> dict | None:
     return a
 
 
-def get_agent(agent_id: int) -> dict | None:
-    return agent_out(row("SELECT * FROM agents WHERE id = ?", (agent_id,)))
+def get_agent(agent_id: int, ws_id: int | None = None) -> dict | None:
+    if ws_id is None:
+        return agent_out(row("SELECT * FROM agents WHERE id = ?", (agent_id,)))
+    return agent_out(row("SELECT * FROM agents WHERE id = ? AND workspace_id = ?", (agent_id, ws_id)))
 
 
-def get_agent_by_name(name: str) -> dict | None:
-    return agent_out(row("SELECT * FROM agents WHERE lower(name) = lower(?)", (name,)))
+def get_agent_by_name(ws_id: int, name: str) -> dict | None:
+    return agent_out(row(
+        "SELECT * FROM agents WHERE workspace_id = ? AND lower(name) = lower(?)", (ws_id, name)
+    ))
 
 
-def list_agents() -> list[dict]:
-    return [agent_out(a) for a in rows("SELECT * FROM agents ORDER BY id")]
+def list_agents(ws_id: int) -> list[dict]:
+    return [agent_out(a) for a in rows("SELECT * FROM agents WHERE workspace_id = ? ORDER BY id", (ws_id,))]
 
 
 def set_agent_status(agent_id: int, status: str) -> None:
@@ -159,19 +259,31 @@ def set_agent_status(agent_id: int, status: str) -> None:
 # ---- tasks --------------------------------------------------------------
 
 def add_task(agent_id: int, prompt: str, source: str, depth: int = 0) -> int:
+    ws_id = row("SELECT workspace_id FROM agents WHERE id = ?", (agent_id,))["workspace_id"]
     return execute(
-        "INSERT INTO tasks (agent_id, prompt, source, depth, created_at) VALUES (?,?,?,?,?)",
-        (agent_id, prompt, source, depth, now()),
+        "INSERT INTO tasks (workspace_id, agent_id, prompt, source, depth, created_at) VALUES (?,?,?,?,?,?)",
+        (ws_id, agent_id, prompt, source, depth, now()),
     )
 
 
-def claim_task() -> dict | None:
-    """Atomically take the next queued task (higher-weight agents first) and mark it running."""
+def claim_task(min_credits: int = 1) -> dict | None:
+    """Atomically take the next runnable task (higher-weight agents first) and mark it running.
+
+    Skips paused agents, workspaces out of credits (the owner's never runs dry) and workspaces
+    that hit today's spend cap.
+    """
+    today = datetime.now(timezone.utc).date().isoformat()
     with tx() as c:
         t = c.execute(
-            """SELECT t.* FROM tasks t JOIN agents a ON a.id = t.agent_id
+            """SELECT t.* FROM tasks t
+               JOIN agents a ON a.id = t.agent_id
+               JOIN workspaces w ON w.id = t.workspace_id
                WHERE t.status = 'queued' AND a.status != 'paused'
-               ORDER BY a.weight DESC, t.id ASC LIMIT 1"""
+                 AND (w.is_owner = 1 OR w.credits >= ?)
+                 AND (SELECT COALESCE(SUM(amount_usd), 0) FROM ledger l
+                      WHERE l.workspace_id = w.id AND l.kind = 'model_cost' AND l.created_at >= ?) < ?
+               ORDER BY a.weight DESC, t.id ASC LIMIT 1""",
+            (min_credits, today, config.DAILY_SPEND_CAP_USD),
         ).fetchone()
         if not t:
             return None
@@ -186,66 +298,82 @@ def finish_task(task_id: int, status: str, result: str, cost: float) -> None:
     )
 
 
-# ---- board, memory, ledger ---------------------------------------------
+def requeue_stuck() -> None:
+    """Tasks left 'running' by a crash or restart go back in the queue."""
+    execute("UPDATE tasks SET status = 'queued' WHERE status = 'running'")
+    execute("UPDATE agents SET status = 'idle' WHERE status = 'working'")
 
-def post(author: str, body: str, channel: str = "general") -> int:
+
+# ---- schedules ----------------------------------------------------------
+
+def add_schedule(agent_id: int, prompt: str, every_hours: int) -> int:
+    ws_id = row("SELECT workspace_id FROM agents WHERE id = ?", (agent_id,))["workspace_id"]
     return execute(
-        "INSERT INTO board (author, channel, body, created_at) VALUES (?,?,?,?)",
-        (author, channel, body, now()),
+        """INSERT INTO schedules (workspace_id, agent_id, prompt, every_hours, next_run_at, created_at)
+           VALUES (?,?,?,?,?,?)""",
+        (ws_id, agent_id, prompt, every_hours, now(), now()),
     )
 
 
-def board(limit: int = 50, channel: str | None = None) -> list[dict]:
+def enqueue_due_schedules() -> int:
+    """Turn every schedule whose time has come into a task. Returns how many were queued."""
+    due = rows(
+        """SELECT s.* FROM schedules s JOIN agents a ON a.id = s.agent_id
+           WHERE s.enabled = 1 AND a.status != 'paused' AND s.next_run_at <= ?""",
+        (now(),),
+    )
+    for s in due:
+        # Don't pile up runs if the last scheduled one hasn't finished.
+        busy = row(
+            "SELECT 1 FROM tasks WHERE agent_id = ? AND source = ? AND status IN ('queued','running')",
+            (s["agent_id"], f"schedule:{s['id']}"),
+        )
+        execute("UPDATE schedules SET next_run_at = ? WHERE id = ?", (hours_from_now(s["every_hours"]), s["id"]))
+        if not busy:
+            add_task(s["agent_id"], s["prompt"], source=f"schedule:{s['id']}")
+    return len(due)
+
+
+# ---- board, memory, ledger ---------------------------------------------
+
+def post(ws_id: int, author: str, body: str, channel: str = "general") -> int:
+    return execute(
+        "INSERT INTO board (workspace_id, author, channel, body, created_at) VALUES (?,?,?,?,?)",
+        (ws_id, author, channel, body, now()),
+    )
+
+
+def board(ws_id: int, limit: int = 50, channel: str | None = None) -> list[dict]:
     if channel:
         return rows(
-            "SELECT * FROM board WHERE channel = ? ORDER BY id DESC LIMIT ?", (channel, limit)
+            "SELECT * FROM board WHERE workspace_id = ? AND channel = ? ORDER BY id DESC LIMIT ?",
+            (ws_id, channel, limit),
         )
-    return rows("SELECT * FROM board ORDER BY id DESC LIMIT ?", (limit,))
+    return rows("SELECT * FROM board WHERE workspace_id = ? ORDER BY id DESC LIMIT ?", (ws_id, limit))
 
 
 def remember(agent_id: int, note: str) -> None:
-    execute(
-        "INSERT INTO memory (agent_id, note, created_at) VALUES (?,?,?)", (agent_id, note, now())
-    )
+    execute("INSERT INTO memory (agent_id, note, created_at) VALUES (?,?,?)", (agent_id, note, now()))
 
 
 def memories(agent_id: int, limit: int = 20) -> list[str]:
-    found = rows(
-        "SELECT note FROM memory WHERE agent_id = ? ORDER BY id DESC LIMIT ?", (agent_id, limit)
-    )
+    found = rows("SELECT note FROM memory WHERE agent_id = ? ORDER BY id DESC LIMIT ?", (agent_id, limit))
     return [m["note"] for m in reversed(found)]
 
 
-def log_money(kind: str, amount: float, note: str, agent_id=None, task_id=None) -> None:
+def log_money(ws_id: int, kind: str, amount: float, note: str, agent_id=None, task_id=None, credits: int = 0) -> None:
     execute(
-        "INSERT INTO ledger (agent_id, task_id, kind, amount_usd, note, created_at) VALUES (?,?,?,?,?,?)",
-        (agent_id, task_id, kind, amount, note, now()),
+        """INSERT INTO ledger (workspace_id, agent_id, task_id, kind, amount_usd, credits, note, created_at)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (ws_id, agent_id, task_id, kind, amount, credits, note, now()),
     )
 
 
-def spent_today() -> float:
+def spent_today(ws_id: int | None = None) -> float:
     today = datetime.now(timezone.utc).date().isoformat()
-    r = row(
-        "SELECT COALESCE(SUM(amount_usd), 0) AS s FROM ledger WHERE kind = 'model_cost' AND created_at >= ?",
-        (today,),
-    )
-    return float(r["s"])
-
-
-# ---- wallet -------------------------------------------------------------
-
-def credits() -> int:
-    return row("SELECT credits FROM wallet WHERE id = 1")["credits"]
-
-
-def spend_credits(amount: int) -> bool:
-    with tx() as c:
-        cur = c.execute("SELECT credits FROM wallet WHERE id = 1").fetchone()["credits"]
-        if cur < amount:
-            return False
-        c.execute("UPDATE wallet SET credits = ? WHERE id = 1", (cur - amount,))
-        return True
-
-
-def add_credits(amount: int) -> None:
-    execute("UPDATE wallet SET credits = credits + ? WHERE id = 1", (amount,))
+    sql = "SELECT COALESCE(SUM(amount_usd), 0) AS s FROM ledger WHERE kind = 'model_cost' AND created_at >= ?"
+    params: tuple = (today,)
+    if ws_id is not None:
+        sql += " AND workspace_id = ?"
+        params += (ws_id,)
+    return float(row(sql, params)["s"])

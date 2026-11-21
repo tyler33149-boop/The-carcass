@@ -11,12 +11,14 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
-    from carcass import app as app_mod, catalog, config, db, runtime, scheduler, tools
+    monkeypatch.setenv("CARCASS_OPEN_SIGNUP", "1")
+    from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
 
-    for m in (config, db, catalog, tools, runtime, scheduler, app_mod):
+    for m in (config, db, catalog, tools, runtime, scheduler, payments, app_mod):
         importlib.reload(m)
     with TestClient(app_mod.app) as client:
-        yield NS(client=client, db=db, runtime=runtime, scheduler=scheduler, app=app_mod, config=config)
+        yield NS(client=client, db=db, runtime=runtime, scheduler=scheduler, app=app_mod,
+                 config=config, payments=payments)
 
 
 def usage(i=1000, o=500):
@@ -50,19 +52,20 @@ def install(env, listing, name=None):
 def test_marketplace_free_and_paid(env):
     scout = install(env, "scout")
     assert scout["tier"] == "free" and scout["web"] is True
-    # Apex costs 250, wallet starts at 100.
+    # Apex costs 2500; drain the owner's wallet below that first.
+    ws = env.db.owner_workspace()
+    env.db.execute("UPDATE workspaces SET credits = 1000 WHERE id = ?", (ws["id"],))
     r = env.client.post("/api/market/business-architect/install", json={})
     assert r.status_code == 402
-    env.client.post("/api/credits", json={"amount": 200})
+    env.client.post("/api/credits", json={"amount": 2000})
     boss = install(env, "business-architect", "Atlas")
     assert boss["name"] == "Atlas" and boss["weight"] == 5
-    assert env.client.get("/api/state").json()["credits"] == 50
+    assert env.client.get("/api/state").json()["credits"] == 500
     # Duplicate names are refused.
     assert env.client.post("/api/market/scout/install", json={}).status_code == 409
 
 
 def test_agent_run_delegates_and_asks_for_approval(env):
-    env.client.post("/api/credits", json={"amount": 200})
     boss = install(env, "business-architect")
     install(env, "scribe")
     tid = env.client.post(f"/api/agents/{boss['id']}/tasks", json={"prompt": "Start a business"}).json()["task_id"]
@@ -127,7 +130,7 @@ def test_no_web_agent_and_daily_cap(env):
     assert not any(t.get("name") in ("web_search", "web_fetch") for t in tools)
 
     env.client.post(f"/api/agents/{clerk['id']}/tasks", json={"prompt": "brief me"})
-    env.db.log_money("model_cost", env.config.DAILY_SPEND_CAP_USD, "test")
+    env.db.log_money(env.db.owner_workspace()["id"], "model_cost", env.config.DAILY_SPEND_CAP_USD, "test")
     assert asyncio.run(env.scheduler.work_once(FakeClient([]))) is False  # cap blocks new runs
 
 
@@ -150,6 +153,89 @@ def test_custom_skill_and_owner_token(env, monkeypatch):
     assert "tiktok-hooks" in a["skills"]
     assert env.client.post("/api/skills", json={"name": "Bad Name", "description": "", "body": ""}).status_code == 400
 
-    monkeypatch.setattr(env.app, "OWNER_TOKEN", "s3cret")
+    monkeypatch.setattr(env.config, "OWNER_TOKEN", "s3cret")
+    env.db.ensure_owner()
     assert env.client.get("/api/state").status_code == 401
-    assert env.client.get("/api/state", headers={"x-owner-token": "s3cret"}).status_code == 200
+    assert env.client.get("/api/state", headers={"x-token": "wrong"}).status_code == 401
+    me = env.client.get("/api/state", headers={"x-token": "s3cret"}).json()
+    assert me["is_owner"] is True
+
+
+def signup(env, name="Customer"):
+    r = env.client.post("/api/signup", json={"name": name})
+    assert r.status_code == 200, r.text
+    return {"x-token": r.json()["token"]}
+
+
+def test_workspaces_are_isolated_and_owner_powers(env):
+    install(env, "scout")
+    h = signup(env)
+    st = env.client.get("/api/state", headers=h).json()
+    assert st["is_owner"] is False and st["credits"] == env.config.SIGNUP_CREDITS
+    assert env.client.get("/api/agents", headers=h).json() == []          # can't see owner's agents
+    owner_agent = env.db.list_agents(env.db.owner_workspace()["id"])[0]
+    assert env.client.post(f"/api/agents/{owner_agent['id']}/tasks", json={"prompt": "x"}, headers=h).status_code == 404
+    # Same agent name is fine in another workspace.
+    r = env.client.post("/api/market/scout/install", json={}, headers=h)
+    assert r.status_code == 200
+    # Owner-only actions.
+    assert env.client.post("/api/credits", json={"amount": 999}, headers=h).status_code == 403
+    assert env.client.post("/api/skills", json={"name": "x-y", "description": "", "body": ""}, headers=h).status_code == 403
+    assert env.client.get("/api/admin/workspaces", headers=h).status_code == 403
+    assert len(env.client.get("/api/admin/workspaces").json()) == 2
+    # Buying a paid agent shows up as owner revenue.
+    env.client.post("/api/credits", json={"amount": 400, "workspace_id": 2})
+    assert env.client.post("/api/market/lead-hunter/install", json={}, headers=h).status_code == 200
+    assert env.client.get("/api/state").json()["revenue_total"] == 4.0
+
+
+def test_usage_charges_credits_with_markup_and_stops_when_empty(env):
+    h = signup(env)
+    scout = env.client.post("/api/market/scout/install", json={}, headers=h).json()
+    env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "research"}, headers=h)
+    fake = FakeClient([
+        NS(stop_reason="tool_use", usage=usage(10_000, 5_000), content=[tool_use("a", "save_memory", {"note": "x"})]),
+        NS(stop_reason="end_turn", usage=usage(), content=[NS(type="text", text="done")]),
+    ])
+    before = env.client.get("/api/state", headers=h).json()["credits"]
+    asyncio.run(env.scheduler.work_once(fake))
+    task = env.db.row("SELECT * FROM tasks WHERE workspace_id = 2")
+    charged = before - env.client.get("/api/state", headers=h).json()["credits"]
+    assert charged == sum(env.config.usage_credits(r["amount_usd"]) for r in
+                          env.db.rows("SELECT amount_usd FROM ledger WHERE workspace_id=2 AND kind='model_cost'"))
+    assert charged >= task["cost_usd"] * 100 * env.config.MARKUP - 2
+    # Out of credits: no new runs for this workspace; the owner's own runs are never charged.
+    env.db.execute("UPDATE workspaces SET credits = 0 WHERE id = 2")
+    env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "again"}, headers=h)
+    assert asyncio.run(env.scheduler.work_once(FakeClient([]))) is False
+
+
+def test_schedules_queue_tasks_without_piling_up(env):
+    s = install(env, "clerk")
+    sid = env.client.post(f"/api/agents/{s['id']}/schedules", json={"prompt": "Daily brief", "every_hours": 24}).json()["schedule_id"]
+    assert env.db.enqueue_due_schedules() == 1
+    assert env.db.row("SELECT COUNT(*) n FROM tasks WHERE source = ?", (f"schedule:{sid}",))["n"] == 1
+    assert env.db.enqueue_due_schedules() == 0                       # next run is 24h away
+    env.db.execute("UPDATE schedules SET next_run_at = '2000-01-01' WHERE id = ?", (sid,))
+    env.db.enqueue_due_schedules()                                    # previous run still queued
+    assert env.db.row("SELECT COUNT(*) n FROM tasks WHERE source = ?", (f"schedule:{sid}",))["n"] == 1
+    assert env.client.post(f"/api/agents/{s['id']}/schedules", json={"prompt": "x", "every_hours": 0}).status_code == 422
+
+
+def test_stripe_payment_credits_once(env, monkeypatch):
+    h = signup(env)
+    monkeypatch.setattr(env.config, "STRIPE_SECRET_KEY", "sk_test_x")
+    monkeypatch.setattr(env.config, "STRIPE_WEBHOOK_SECRET", "whsec_x")
+    session = {"id": "cs_1", "payment_status": "paid",
+               "metadata": {"workspace_id": "2", "pack": "builder", "credits": "999999"}}
+    monkeypatch.setattr(env.payments, "verify_event",
+                        lambda payload, sig: {"type": "checkout.session.completed", "data": {"object": session}})
+    before = env.client.get("/api/state", headers=h).json()["credits"]
+    for _ in range(2):  # Stripe may deliver the same event twice
+        assert env.client.post("/api/stripe/webhook", content=b"{}", headers={"stripe-signature": "t"}).status_code == 200
+    after = env.client.get("/api/state", headers=h).json()["credits"]
+    assert after - before == env.config.CREDIT_PACKS["builder"][1]   # price table wins over metadata
+    assert env.client.get("/api/state").json()["revenue_total"] == 20.0
+
+    monkeypatch.setattr(env.payments, "verify_event", lambda *a: (_ for _ in ()).throw(ValueError("bad sig")))
+    assert env.client.post("/api/stripe/webhook", content=b"{}", headers={"stripe-signature": "t"}).status_code == 400

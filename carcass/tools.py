@@ -90,7 +90,7 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
         if name == "read_board":
             channel = args.get("channel") or "all"
             limit = max(1, min(int(args.get("limit") or 20), 50))
-            posts = db.board(limit, None if channel == "all" else channel)
+            posts = db.board(agent["workspace_id"], limit, None if channel == "all" else channel)
             if not posts:
                 return "The board is empty.", False
             return "\n".join(
@@ -99,7 +99,7 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
             ), False
 
         if name == "post_to_board":
-            db.post(agent["name"], args["body"], args.get("channel") or "general")
+            db.post(agent["workspace_id"], agent["name"], args["body"], args.get("channel") or "general")
             return "Posted.", False
 
         if name == "list_agents":
@@ -107,13 +107,13 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 [
                     {"name": a["name"], "tier": a["tier"], "skills": a["skills"],
                      "status": a["status"], "role": a["role"][:160]}
-                    for a in db.list_agents()
+                    for a in db.list_agents(agent["workspace_id"])
                 ],
                 indent=1,
             ), False
 
         if name == "delegate_task":
-            target = db.get_agent_by_name(args["agent_name"])
+            target = db.get_agent_by_name(agent["workspace_id"], args["agent_name"])
             if not target:
                 return f"No agent named {args['agent_name']!r}. Use list_agents.", True
             if target["id"] == agent["id"]:
@@ -139,12 +139,12 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
         if name == "request_human_approval":
             kind = args["kind"] if args["kind"] in APPROVAL_KINDS else "other"
             aid = db.execute(
-                """INSERT INTO approvals (agent_id, task_id, kind, summary, details, est_cost_usd, created_at)
-                   VALUES (?,?,?,?,?,?,?)""",
-                (agent["id"], task["id"], kind, args["summary"], args["details"],
+                """INSERT INTO approvals (workspace_id, agent_id, task_id, kind, summary, details, est_cost_usd, created_at)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (agent["workspace_id"], agent["id"], task["id"], kind, args["summary"], args["details"],
                  float(args.get("est_cost_usd") or 0), db.now()),
             )
-            db.post(agent["name"], f"Requested approval #{aid} ({kind}): {args['summary']}", "approvals")
+            db.post(agent["workspace_id"], agent["name"], f"Requested approval #{aid} ({kind}): {args['summary']}", "approvals")
             return (
                 f"Approval #{aid} is pending with the owner. Carry on with other work; "
                 "you'll get the decision as a new task."
