@@ -3,7 +3,11 @@
 import asyncio
 import json
 import os
+import re
+import threading
+import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -58,11 +62,15 @@ def bootstrap_crew() -> None:
 def workspace(x_token: str = Header(default="")) -> dict:
     """Every call acts inside one workspace, picked by its token.
 
-    With no CARCASS_OWNER_TOKEN set (your own computer), a call without a token is the owner.
+    A tokenless call is the owner only when the app was started with no owner token AND the
+    local-only opt-in is on. Otherwise a token is always required, so a missing env var on a
+    public host locks everyone out instead of letting everyone in.
     """
-    if not x_token and not config.OWNER_TOKEN:
-        return db.owner_workspace()
-    ws = db.workspace_for_token(x_token) if x_token else None
+    if not x_token:
+        if config.ALLOW_ANONYMOUS_OWNER and not config.OWNER_TOKEN:
+            return db.owner_workspace()
+        raise HTTPException(401, "Sign in with your token.")
+    ws = db.workspace_for_token(x_token)
     if not ws:
         raise HTTPException(401, "Sign in with your token.")
     return ws
@@ -92,18 +100,63 @@ def health():
 
 @app.get("/api/public")
 def public_info():
-    return {"open_signup": config.OPEN_SIGNUP, "auth_required": bool(config.OWNER_TOKEN)}
+    return {
+        "open_signup": config.OPEN_SIGNUP,
+        "auth_required": bool(config.OWNER_TOKEN),
+        "signup_needs_code": bool(config.SIGNUP_CODE),
+        "signup_credits": config.SIGNUP_CREDITS,
+    }
 
 
 class Signup(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    email: str = Field(min_length=3, max_length=120)
+    code: str = Field(default="", max_length=80)
+
+
+# Free credits are real money out of the owner's API budget, so sign-ups are rate limited.
+# In-process on purpose: one instance, one counter, no extra service to run.
+_signup_times: dict[str, list[float]] = {}
+_signup_day = {"day": "", "count": 0}
+_signup_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _reserve_signup(request: Request) -> None:
+    """Charge one sign-up against the per-IP and per-day budgets, or raise 429."""
+    ip = _client_ip(request)
+    stamp = time.time()
+    day = datetime.now(timezone.utc).date().isoformat()
+    with _signup_lock:
+        if _signup_day["day"] != day:
+            _signup_day.update(day=day, count=0)
+        if _signup_day["count"] >= config.SIGNUPS_PER_DAY:
+            raise HTTPException(429, "All free stations for today are taken. Try again tomorrow.")
+        recent = [t for t in _signup_times.get(ip, []) if stamp - t < 3600]
+        _signup_times[ip] = recent
+        if len(recent) >= config.SIGNUPS_PER_IP_HOUR:
+            raise HTTPException(429, "Too many stations created from here. Try again in an hour.")
+        recent.append(stamp)
+        _signup_day["count"] += 1
 
 
 @app.post("/api/signup")
-def signup(body: Signup):
+def signup(body: Signup, request: Request):
     if not config.OPEN_SIGNUP:
         raise HTTPException(403, "Sign-ups are closed.")
-    ws, token = db.create_workspace(body.name.strip())
+    if config.SIGNUP_CODE and body.code.strip() != config.SIGNUP_CODE:
+        raise HTTPException(403, "That invite code isn't right.")
+    email = body.email.strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
+        raise HTTPException(422, "That doesn't look like an email address.")
+    _reserve_signup(request)
+    ws, token = db.create_workspace(body.name.strip(), email.lower())
     db.post(ws["id"], "system", f"Welcome, {ws['name']}. You have {ws['credits']} free credits. "
             "Add agents from the Market to get started.")
     return {"token": token, "workspace": {"id": ws["id"], "name": ws["name"], "credits": ws["credits"]}}
@@ -123,6 +176,9 @@ def state(ws: dict = WS):
         "pending_approvals": one("SELECT COUNT(*) n FROM approvals WHERE workspace_id=? AND status='pending'")["n"],
         "queued_tasks": one("SELECT COUNT(*) n FROM tasks WHERE workspace_id=? AND status IN ('queued','running')")["n"],
         "dry_run": config.DRY_RUN,
+        "offline": config.OFFLINE,
+        "provider": config.PROVIDER,
+        "model": config.LOCAL_MODEL if config.PROVIDER != "anthropic" else config.DEFAULT_MODEL,
         "payments": payments.enabled(),
         "packs": {k: {"usd": c / 100, "credits": n} for k, (c, n) in config.CREDIT_PACKS.items()},
         "markup": config.MARKUP,
@@ -227,6 +283,19 @@ def add_skill(body: NewSkill, ws: dict = OWNER):
     return {"ok": True, "skills": catalog.list_skills()}
 
 
+@app.post("/api/admin/workspaces/{ws_id}/token")
+def admin_reissue_token(ws_id: int, ws: dict = OWNER):
+    """Recovery path: a customer who lost their token gets a new one (the old stops working)."""
+    try:
+        token = db.reissue_token(ws_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not token:
+        raise HTTPException(404, "No such workspace.")
+    db.post(ws_id, "system", "Your access token was reset by the owner. The old one no longer works.")
+    return {"token": token}
+
+
 @app.get("/api/admin/workspaces")
 def admin_workspaces(ws: dict = OWNER):
     return db.rows(
@@ -284,7 +353,10 @@ class NewTask(BaseModel):
 @app.post("/api/agents/{agent_id}/tasks")
 def new_task(agent_id: int, body: NewTask, ws: dict = WS):
     _agent(agent_id, ws)
-    return {"task_id": db.add_task(agent_id, body.prompt, source="owner")}
+    try:
+        return {"task_id": db.add_task(agent_id, body.prompt, source="owner")}
+    except db.QueueFull as e:
+        raise HTTPException(429, str(e))
 
 
 @app.get("/api/tasks")
@@ -400,7 +472,11 @@ def decide(approval_id: int, body: Decision, ws: dict = WS):
             else "Do not do it. Adjust the plan and continue."
         )
     )
-    db.add_task(p["agent_id"], follow, source="owner:approval")
+    try:
+        db.add_task(p["agent_id"], follow, source="owner:approval")
+    except db.QueueFull:
+        db.post(ws["id"], "system", f"Decision #{approval_id} recorded, but that station's queue is "
+                "full, so the agent was not told yet.", "approvals")
     db.post(ws["id"], "owner", f"{body.decision} #{approval_id}: {p['summary']}", "approvals")
     return {"ok": True}
 

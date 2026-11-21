@@ -54,6 +54,10 @@ async def worker(client, poll_seconds: float = 2.0) -> None:
 def make_client():
     if config.DRY_RUN:
         return None
+    if config.PROVIDER == "local":
+        from .local_llm import LocalClient
+
+        return LocalClient()
     return anthropic.AsyncAnthropic()
 
 

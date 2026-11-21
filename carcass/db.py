@@ -15,9 +15,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS workspaces (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    email TEXT,
     token_hash TEXT NOT NULL UNIQUE,
     credits INTEGER NOT NULL,
     is_owner INTEGER NOT NULL DEFAULT 0,
+    last_claimed_at TEXT,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS agents (
@@ -135,8 +137,18 @@ def init(path: Path | None = None) -> None:
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.executescript(SCHEMA)
+        _migrate(_conn)
         _conn.commit()
     ensure_owner()
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """Bring a database created by an older version up to the current schema."""
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(workspaces)")}
+    if "email" not in cols:
+        c.execute("ALTER TABLE workspaces ADD COLUMN email TEXT")
+    if "last_claimed_at" not in cols:
+        c.execute("ALTER TABLE workspaces ADD COLUMN last_claimed_at TEXT")
 
 
 @contextmanager
@@ -169,9 +181,24 @@ def execute(sql: str, params: tuple = ()) -> int:
 
 # ---- workspaces ----------------------------------------------------------
 
+class QueueFull(Exception):
+    """The workspace already holds as many queued or running tasks as it is allowed."""
+
+
 def ensure_owner() -> None:
-    """Workspace 1 belongs to the owner. Its token is CARCASS_OWNER_TOKEN (or open, locally)."""
-    token = config.OWNER_TOKEN or "local-dev"
+    """Workspace 1 belongs to the owner. Its token is CARCASS_OWNER_TOKEN.
+
+    Fail closed: an instance with no owner token and no explicit local-only opt-in refuses to
+    start, instead of quietly handing owner powers to anyone who opens the site.
+    """
+    token = config.OWNER_TOKEN
+    if not token:
+        if not config.ALLOW_ANONYMOUS_OWNER:
+            raise RuntimeError(
+                "CARCASS_OWNER_TOKEN is not set. Set it to a long random secret, or set "
+                "CARCASS_ALLOW_ANONYMOUS_OWNER=1 if this instance is only reachable by you."
+            )
+        token = "local-dev"
     with tx() as c:
         existing = c.execute("SELECT id FROM workspaces WHERE is_owner = 1").fetchone()
         if existing:
@@ -195,13 +222,25 @@ def get_workspace(ws_id: int) -> dict | None:
     return row("SELECT * FROM workspaces WHERE id = ?", (ws_id,))
 
 
-def create_workspace(name: str) -> tuple[dict, str]:
+def create_workspace(name: str, email: str | None = None) -> tuple[dict, str]:
     token = "crc_" + secrets.token_urlsafe(24)
     ws_id = execute(
-        "INSERT INTO workspaces (name, token_hash, credits, created_at) VALUES (?,?,?,?)",
-        (name, hash_token(token), config.SIGNUP_CREDITS, now()),
+        "INSERT INTO workspaces (name, email, token_hash, credits, created_at) VALUES (?,?,?,?,?)",
+        (name, email, hash_token(token), config.SIGNUP_CREDITS, now()),
     )
     return get_workspace(ws_id), token
+
+
+def reissue_token(ws_id: int) -> str | None:
+    """New access token for a customer who lost theirs. The old token stops working."""
+    ws = get_workspace(ws_id)
+    if not ws:
+        return None
+    if ws["is_owner"]:
+        raise ValueError("The owner's token comes from CARCASS_OWNER_TOKEN, not from here.")
+    token = "crc_" + secrets.token_urlsafe(24)
+    execute("UPDATE workspaces SET token_hash = ? WHERE id = ?", (hash_token(token), ws_id))
+    return token
 
 
 def credits(ws_id: int) -> int:
@@ -258,8 +297,20 @@ def set_agent_status(agent_id: int, status: str) -> None:
 
 # ---- tasks --------------------------------------------------------------
 
+def queue_size(ws_id: int) -> int:
+    return row(
+        "SELECT COUNT(*) n FROM tasks WHERE workspace_id = ? AND status IN ('queued','running')",
+        (ws_id,),
+    )["n"]
+
+
 def add_task(agent_id: int, prompt: str, source: str, depth: int = 0) -> int:
     ws_id = row("SELECT workspace_id FROM agents WHERE id = ?", (agent_id,))["workspace_id"]
+    if queue_size(ws_id) >= config.QUEUE_LIMIT:
+        raise QueueFull(
+            f"This station already has {config.QUEUE_LIMIT} tasks queued or running. "
+            "Wait for some to finish."
+        )
     return execute(
         "INSERT INTO tasks (workspace_id, agent_id, prompt, source, depth, created_at) VALUES (?,?,?,?,?,?)",
         (ws_id, agent_id, prompt, source, depth, now()),
@@ -274,20 +325,32 @@ def claim_task(min_credits: int = 1) -> dict | None:
     """
     today = datetime.now(timezone.utc).date().isoformat()
     with tx() as c:
-        t = c.execute(
-            """SELECT t.* FROM tasks t
-               JOIN agents a ON a.id = t.agent_id
-               JOIN workspaces w ON w.id = t.workspace_id
-               WHERE t.status = 'queued' AND a.status != 'paused'
+        # Fair share first: pick the workspace that has waited longest since its last run, so a
+        # busy station cannot starve everyone else. Then take that station's best task.
+        w = c.execute(
+            """SELECT w.id FROM workspaces w
+               WHERE EXISTS (
+                   SELECT 1 FROM tasks t JOIN agents a ON a.id = t.agent_id
+                   WHERE t.workspace_id = w.id AND t.status = 'queued' AND a.status != 'paused')
                  AND (w.is_owner = 1 OR w.credits >= ?)
                  AND (SELECT COALESCE(SUM(amount_usd), 0) FROM ledger l
                       WHERE l.workspace_id = w.id AND l.kind = 'model_cost' AND l.created_at >= ?) < ?
-               ORDER BY a.weight DESC, t.id ASC LIMIT 1""",
+               ORDER BY (w.last_claimed_at IS NULL) DESC, w.last_claimed_at ASC, w.id ASC
+               LIMIT 1""",
             (min_credits, today, config.DAILY_SPEND_CAP_USD),
+        ).fetchone()
+        if not w:
+            return None
+        t = c.execute(
+            """SELECT t.* FROM tasks t JOIN agents a ON a.id = t.agent_id
+               WHERE t.workspace_id = ? AND t.status = 'queued' AND a.status != 'paused'
+               ORDER BY a.weight DESC, t.id ASC LIMIT 1""",
+            (w["id"],),
         ).fetchone()
         if not t:
             return None
         c.execute("UPDATE tasks SET status = 'running' WHERE id = ?", (t["id"],))
+        c.execute("UPDATE workspaces SET last_claimed_at = ? WHERE id = ?", (now(), w["id"]))
         return dict(t) | {"status": "running"}
 
 
@@ -330,7 +393,10 @@ def enqueue_due_schedules() -> int:
         )
         execute("UPDATE schedules SET next_run_at = ? WHERE id = ?", (hours_from_now(s["every_hours"]), s["id"]))
         if not busy:
-            add_task(s["agent_id"], s["prompt"], source=f"schedule:{s['id']}")
+            try:
+                add_task(s["agent_id"], s["prompt"], source=f"schedule:{s['id']}")
+            except QueueFull:
+                pass  # this station is backed up; it gets the next slot instead
     return len(due)
 
 

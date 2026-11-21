@@ -91,11 +91,18 @@ Only when you want strangers to sign up and buy credits:
 STRIPE_SECRET_KEY = sk_live_...
 STRIPE_WEBHOOK_SECRET = whsec_...
 CARCASS_OPEN_SIGNUP = 1
+CARCASS_SIGNUP_CODE = your-invite-code    # optional: keeps strangers out until you are ready
 ```
 
-5. Save (Render restarts it). New users sign up from the login page, get $2 of free credits,
-   and buy packs ($5 / $20 / $50) in **Money**. You earn the 1.5x markup on their AI use plus
-   whatever they spend on agents. You see everyone under **Money -> Workspaces**.
+5. Save (Render restarts it). New users sign up from the login page with an email, get 50 free
+   credits ($0.50), and buy packs ($5 / $20 / $50) in **Money**. You earn the 1.5x markup on their
+   AI use plus whatever they spend on agents. You see everyone under **Money -> Workspaces**.
+
+Before you post the sign-up link anywhere public, know the three limits that protect your API
+bill: `CARCASS_SIGNUPS_PER_IP_HOUR` (3), `CARCASS_SIGNUPS_PER_DAY` (20) and
+`CARCASS_PLATFORM_CAP_USD` ($50/day, all workspaces). If a customer ever loses their token, you
+reset it for them with `POST /api/admin/workspaces/{id}/token` from your own station. Their data
+is untouched; the old token stops working.
 
 ---
 

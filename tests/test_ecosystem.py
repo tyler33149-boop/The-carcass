@@ -11,6 +11,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
+    monkeypatch.setenv("CARCASS_ALLOW_ANONYMOUS_OWNER", "1")
     monkeypatch.setenv("CARCASS_OPEN_SIGNUP", "1")
     monkeypatch.setenv("CARCASS_BOOTSTRAP", "0")
     from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
@@ -162,8 +163,8 @@ def test_custom_skill_and_owner_token(env, monkeypatch):
     assert me["is_owner"] is True
 
 
-def signup(env, name="Customer"):
-    r = env.client.post("/api/signup", json={"name": name})
+def signup(env, name="Customer", email=None):
+    r = env.client.post("/api/signup", json={"name": name, "email": email or f"{name.lower()}@example.com"})
     assert r.status_code == 200, r.text
     return {"x-token": r.json()["token"]}
 
@@ -246,6 +247,7 @@ def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.setenv("CARCASS_BOOTSTRAP", "1")
+    monkeypatch.setenv("CARCASS_ALLOW_ANONYMOUS_OWNER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
     from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
 
@@ -296,3 +298,214 @@ def test_backup_off_without_settings(env):
 
     importlib.reload(backup)
     assert backup.enabled() is False and backup.snapshot() is False and backup.restore() is False
+
+
+# ---- the three launch blockers, as tests ---------------------------------
+
+def _fresh_app(monkeypatch, tmp_path, **env):
+    monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CARCASS_NO_WORKER", "1")
+    monkeypatch.setenv("CARCASS_BOOTSTRAP", "0")
+    for k, v in env.items():
+        if v is None:
+            monkeypatch.delenv(k, raising=False)
+        else:
+            monkeypatch.setenv(k, v)
+    from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
+
+    for m in (config, db, catalog, tools, runtime, scheduler, payments, app_mod):
+        importlib.reload(m)
+    return NS(client=TestClient(app_mod.app), db=db, config=config, app=app_mod)
+
+
+def test_public_instance_without_owner_token_refuses_to_start(tmp_path, monkeypatch):
+    """A missing CARCASS_OWNER_TOKEN must lock everyone out, never let everyone in."""
+    e = _fresh_app(monkeypatch, tmp_path, CARCASS_OWNER_TOKEN=None, CARCASS_ALLOW_ANONYMOUS_OWNER=None)
+    with pytest.raises(RuntimeError, match="CARCASS_OWNER_TOKEN"):
+        with e.client:
+            pass
+
+
+def test_anonymous_owner_needs_the_local_opt_in(tmp_path, monkeypatch):
+    e = _fresh_app(monkeypatch, tmp_path, CARCASS_OWNER_TOKEN="s3cret", CARCASS_ALLOW_ANONYMOUS_OWNER=None)
+    with e.client as client:
+        assert client.get("/api/state").status_code == 401
+        assert client.get("/api/state", headers={"x-token": "s3cret"}).json()["is_owner"] is True
+
+
+def test_signup_needs_email_and_is_rate_limited(env):
+    assert env.client.post("/api/signup", json={"name": "NoEmail"}).status_code == 422
+    assert env.client.post("/api/signup", json={"name": "Bad", "email": "nope"}).status_code == 422
+    for i in range(env.config.SIGNUPS_PER_IP_HOUR):
+        signup(env, name=f"Customer{i}")
+    r = env.client.post("/api/signup", json={"name": "One too many", "email": "more@example.com"})
+    assert r.status_code == 429
+    # The email is kept so a lost token can be recovered.
+    assert env.db.row("SELECT email FROM workspaces WHERE id = 2")["email"] == "customer0@example.com"
+
+
+def test_signup_code_gate(env, monkeypatch):
+    monkeypatch.setattr(env.config, "SIGNUP_CODE", "let-me-in")
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com"}).status_code == 403
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com",
+                                               "code": "wrong"}).status_code == 403
+    assert env.client.post("/api/signup", json={"name": "A", "email": "a@example.com",
+                                               "code": "let-me-in"}).status_code == 200
+
+
+def test_queue_limit_returns_429_instead_of_unbounded_growth(env, monkeypatch):
+    monkeypatch.setattr(env.config, "QUEUE_LIMIT", 3)
+    scout = install(env, "scout")
+    for _ in range(3):
+        assert env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "x"}).status_code == 200
+    assert env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "x"}).status_code == 429
+
+
+def test_busy_workspace_cannot_starve_a_quiet_one(env, monkeypatch):
+    """The scheduler serves the workspace that has waited longest, not the biggest backlog."""
+    monkeypatch.setattr(env.config, "QUEUE_LIMIT", 10)
+    monkeypatch.setattr(env.config, "DAILY_SPEND_CAP_USD", 100.0)
+    atlas = install(env, "business-architect", "Atlas")          # weight 5, owner workspace
+    h = signup(env)
+    env.client.post("/api/credits", json={"amount": 5000, "workspace_id": 2})
+    scout = env.client.post("/api/market/scout/install", json={}, headers=h).json()  # weight 1
+    for _ in range(10):                                          # flood from the quiet station
+        env.client.post(f"/api/agents/{scout['id']}/tasks", json={"prompt": "mine"}, headers=h)
+    env.client.post(f"/api/agents/{atlas['id']}/tasks", json={"prompt": "owner work"})
+
+    claimed = []
+    for _ in range(4):
+        t = env.db.claim_task()
+        claimed.append(t["workspace_id"])
+        env.db.finish_task(t["id"], "done", "x", 0.0)
+    # The single owner task is not stuck behind the ten queued customer tasks.
+    assert claimed[0] == 1
+    assert claimed[1:].count(2) >= 2
+
+
+def test_owner_can_reissue_a_lost_customer_token(env):
+    h = signup(env)
+    assert env.client.get("/api/state", headers=h).status_code == 200
+    r = env.client.post("/api/admin/workspaces/2/token")
+    assert r.status_code == 200
+    new = {"x-token": r.json()["token"]}
+    assert env.client.get("/api/state", headers=h).status_code == 401      # old token is dead
+    assert env.client.get("/api/state", headers=new).json()["workspace"] == "Customer"
+    assert env.client.post("/api/admin/workspaces/1/token").status_code == 400  # owner token is env-driven
+
+
+def test_web_budget_is_enforced_and_haiku_skips_server_fallback(env):
+    """Both tool versions are real, but their defaults would quietly break two of our rails."""
+    s = install(env, "scout")
+    web = {t["name"]: t for t in env.runtime.build_tools(env.db.get_agent(s["id"]))
+           if t.get("name") in ("web_search", "web_fetch")}
+    # Without this, searches route through code execution and ignore max_uses.
+    assert web["web_search"]["allowed_callers"] == ["direct"]
+    assert web["web_fetch"]["allowed_callers"] == ["direct"]
+    assert web["web_search"]["max_uses"] == env.config.MAX_WEB_USES_PER_RUN
+
+    # Haiku 5.5 has no server-side fallback, so the request must not ask for one.
+    env.db.execute("UPDATE agents SET model = 'claude-haiku-5-5' WHERE id = ?", (s["id"],))
+    env.client.post(f"/api/agents/{s['id']}/tasks", json={"prompt": "brief"})
+    fake = FakeClient([NS(stop_reason="end_turn", usage=usage(), content=[NS(type="text", text="ok")])])
+    assert asyncio.run(env.scheduler.work_once(fake)) is True
+    assert "fallbacks" not in fake.requests[0] and "betas" not in fake.requests[0]
+    assert fake.requests[0]["output_config"]["effort"] == "low"
+
+
+# ---- offline: a local model instead of Claude ----------------------------
+
+def test_local_backend_speaks_openai_and_needs_no_network():
+    import json as _json
+
+    import httpx
+
+    from carcass.local_llm import LocalClient
+
+    seen = {}
+
+    def handler(request):
+        seen["body"] = _json.loads(request.content)
+        return httpx.Response(200, json={
+            "model": "llama3.1:8b",
+            "choices": [{"message": {"content": "", "tool_calls": [{
+                "id": "c1", "type": "function",
+                "function": {"name": "save_memory", "arguments": "{\"note\": \"x\"}"}}]}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    client = LocalClient(transport=httpx.MockTransport(handler))
+    reply = asyncio.run(client.beta.messages.create(
+        model="llama3.1:8b", max_tokens=100,
+        system=[{"type": "text", "text": "be brief", "cache_control": {"type": "ephemeral"}}],
+        tools=[{"name": "save_memory", "description": "d",
+                "input_schema": {"type": "object", "properties": {"note": {"type": "string"}}}},
+               {"type": "web_search_20260209", "name": "web_search", "max_uses": 8}],
+        messages=[{"role": "user", "content": "hi"}]))
+    # Anthropic-shaped reply, so the runtime does not care which model answered.
+    assert reply.stop_reason == "tool_use"
+    assert reply.content[0].name == "save_memory" and reply.content[0].input == {"note": "x"}
+    assert reply.usage.input_tokens == 10 and reply.usage.output_tokens == 5
+    # OpenAI-shaped request: system folded into a message, server tools dropped.
+    body = seen["body"]
+    assert body["messages"][0] == {"role": "system", "content": "be brief"}
+    assert [t["function"]["name"] for t in body["tools"]] == ["save_memory"]
+
+
+def test_offline_refuses_a_model_endpoint_that_is_not_this_machine(env, monkeypatch):
+    import httpx
+
+    from carcass.local_llm import LocalClient, LocalModelError
+
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    client = LocalClient(base_url="https://api.example.com/v1", transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={})))
+    with pytest.raises(LocalModelError, match="Offline mode only talks to this machine"):
+        asyncio.run(client.beta.messages.create(model="m", messages=[{"role": "user", "content": "x"}]))
+
+
+def test_offline_drops_web_tools_and_costs_nothing(env, monkeypatch):
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    monkeypatch.setattr(env.config, "PROVIDER", "local")
+    s = install(env, "scout")  # the listing ships with web=True
+    names = {t["name"] for t in env.runtime.build_tools(env.db.get_agent(s["id"]))}
+    assert "web_search" not in names and "web_fetch" not in names
+    assert "delegate_task" in names  # ecosystem tools still work offline
+    assert env.runtime.usage_cost("llama3.1:8b", usage(), free=True) == 0.0
+
+
+def test_a_whole_run_completes_on_a_local_model(env, monkeypatch):
+    import json as _json
+
+    import httpx
+
+    from carcass.local_llm import LocalClient
+
+    monkeypatch.setattr(env.config, "OFFLINE", True)
+    monkeypatch.setattr(env.config, "PROVIDER", "local")
+    monkeypatch.setattr(env.config, "LOCAL_MODEL", "llama3.1:8b")
+    s = install(env, "clerk")
+    env.client.post(f"/api/agents/{s['id']}/tasks", json={"prompt": "brief me"})
+
+    seen = {"n": 0}
+
+    def handler(request):
+        seen["n"] += 1
+        seen["model"] = _json.loads(request.content)["model"]
+        if seen["n"] == 1:
+            message = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": "post_to_board",
+                "arguments": _json.dumps({"channel": "results", "body": "done"})}}]}
+        else:
+            message = {"content": "All good.\nNext: nothing"}
+        return httpx.Response(200, json={"model": "llama3.1:8b",
+                                         "choices": [{"message": message}],
+                                         "usage": {"prompt_tokens": 5, "completion_tokens": 2}})
+
+    client = LocalClient(transport=httpx.MockTransport(handler))
+    assert asyncio.run(env.scheduler.work_once(client)) is True
+    task = env.db.row("SELECT * FROM tasks")
+    assert task["status"] == "done" and "All good" in task["result"]
+    assert task["cost_usd"] == 0.0                      # local runs are free, and logged as free
+    assert seen["model"] == "llama3.1:8b"               # the local model, not claude-opus-5-5
+    assert env.db.row("SELECT COUNT(*) n FROM board WHERE body = 'done'")["n"] == 1

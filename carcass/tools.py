@@ -124,12 +124,15 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                     f"Delegation chain too deep (max {config.MAX_DELEGATION_DEPTH}). "
                     "Do the work yourself or post it to the board for the owner."
                 ), True
-            tid = db.add_task(
-                target["id"],
-                f"Brief from {agent['name']}:\n{args['brief']}",
-                source=f"agent:{agent['name']}",
-                depth=depth,
-            )
+            try:
+                tid = db.add_task(
+                    target["id"],
+                    f"Brief from {agent['name']}:\n{args['brief']}",
+                    source=f"agent:{agent['name']}",
+                    depth=depth,
+                )
+            except db.QueueFull as e:
+                return f"Could not delegate: {e} Post the brief to the board instead.", True
             return f"Queued as task #{tid} for {target['name']}. Its result will appear on the board.", False
 
         if name == "save_memory":

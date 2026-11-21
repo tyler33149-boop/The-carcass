@@ -23,8 +23,11 @@ BACKUP_SECRET_KEY = _env("CARCASS_BACKUP_SECRET_KEY", "") or _env("R2_SECRET_ACC
 BACKUP_KEY = _env("CARCASS_BACKUP_KEY", "carcass.db")
 BACKUP_EVERY_SECONDS = int(_env("CARCASS_BACKUP_EVERY", "300"))
 
-# The owner's password for workspace 1. Leave unset only on your own computer.
+# The owner's password for workspace 1. Required on any instance others can reach.
 OWNER_TOKEN = _env("CARCASS_OWNER_TOKEN", "")
+# Local-only escape hatch: with no OWNER_TOKEN, a request that carries no token acts as the
+# owner. Only set this on a machine nobody else can reach; the app refuses to start otherwise.
+ALLOW_ANONYMOUS_OWNER = _env("CARCASS_ALLOW_ANONYMOUS_OWNER", "0") == "1"
 # Let anyone create their own workspace from the login screen.
 OPEN_SIGNUP = _env("CARCASS_OPEN_SIGNUP", "0") == "1"
 
@@ -53,7 +56,13 @@ CREDIT_USD = 0.01  # 1 credit = 1 cent
 # Model usage is charged to non-owner workspaces at cost x MARKUP. The difference is your margin.
 MARKUP = float(_env("CARCASS_MARKUP", "1.5"))
 STARTING_CREDITS = int(_env("CARCASS_STARTING_CREDITS", "5000"))  # owner workspace
-SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "200"))  # free trial for new users
+SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "50"))  # free trial for new users
+# Sign-up gates: free credits are real money out of your API budget, so cap how fast they leak.
+SIGNUP_CODE = _env("CARCASS_SIGNUP_CODE", "")  # if set, sign-up requires this invite code
+SIGNUPS_PER_IP_HOUR = int(_env("CARCASS_SIGNUPS_PER_IP_HOUR", "3"))
+SIGNUPS_PER_DAY = int(_env("CARCASS_SIGNUPS_PER_DAY", "20"))  # across the whole platform
+# Most queued/running tasks one workspace may hold, so one customer cannot flood the workers.
+QUEUE_LIMIT = int(_env("CARCASS_QUEUE_LIMIT", "25"))
 
 # ---- payments (Stripe) -----------------------------------------------------
 STRIPE_SECRET_KEY = _env("STRIPE_SECRET_KEY", "")
@@ -75,6 +84,17 @@ CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", N
 
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
 DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"
+
+# ---- where the agents' thinking comes from ---------------------------------
+# "anthropic" (cloud, needs a key and internet) or "local" (any OpenAI-compatible server on this
+# machine: Ollama, LM Studio, llama.cpp, vLLM). OFFLINE=1 defaults to local, refuses any model
+# endpoint that is not this machine, drops the web tools and switches payments off.
+OFFLINE = _env("CARCASS_OFFLINE", "0") == "1"
+PROVIDER = _env("CARCASS_PROVIDER", "local" if OFFLINE else "anthropic").strip().lower()
+LOCAL_BASE_URL = _env("CARCASS_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1")
+LOCAL_MODEL = _env("CARCASS_LOCAL_MODEL", "llama3.1:8b")
+LOCAL_API_KEY = _env("CARCASS_LOCAL_API_KEY", "local")  # most local servers ignore this
+LOCAL_TIMEOUT = float(_env("CARCASS_LOCAL_TIMEOUT", "300"))  # local models are slow; be patient
 
 
 def price_for(model: str) -> tuple[float, float]:
