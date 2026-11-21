@@ -5,6 +5,7 @@ description = "Self-hosted ecosystem where AI agents live, work together and get
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=1",
+    "boto3>=1.44.9",
     "fastapi>=0.165.0",
     "httpx>=0.28.1",
     "stripe>=17.1.0",

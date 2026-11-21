@@ -1,0 +1,48 @@
+// Cloudflare deployment for Carcass: a Worker in front of a Container that runs the app.
+// Deploy: see CLOUDFLARE.md in the repo root.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "carcass",
+	"main": "cloudflare/src/index.js",
+	"compatibility_date": "2026-11-01",
+	"observability": { "enabled": true },
+
+	// The container image is the same Dockerfile Render uses.
+	"containers": [
+		{
+			"class_name": "Carcass",
+			"scheduling_policy": "durable_object",
+			"images": {
+				"base": { "dockerfile": "./Dockerfile", "build_context": "." }
+			}
+		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "CARCASS", "class_name": "Carcass" }]
+	},
+	"exports": {
+		"Carcass": { "type": "durable-object", "storage": "sqlite" }
+	},
+
+	// Every 10 minutes: keep the container awake so agents, schedules and backups keep running.
+	"triggers": { "crons": ["*/10 * * * *"] },
+
+	// Non-secret settings. Change here or in the dashboard.
+	"vars": {
+		"CARCASS_OPEN_SIGNUP": "0",
+		"CARCASS_BACKUP_BUCKET": "carcass-backups",
+		"CARCASS_INSTANCE": "basic"
+	},
+
+	// Deploy refuses to go out until these are set (dashboard -> Settings -> Variables and Secrets,
+	// or `npx wrangler secret put NAME`). STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET are optional.
+	"secrets": {
+		"required": [
+			"ANTHROPIC_API_KEY",
+			"CARCASS_OWNER_TOKEN",
+			"R2_ACCOUNT_ID",
+			"R2_ACCESS_KEY_ID",
+			"R2_SECRET_ACCESS_KEY"
+		]
+	}
+}
