@@ -1,4 +1,5 @@
 # One-click deploy on Render: dashboard -> New -> Blueprint -> pick this repo.
+# The only thing Render asks you for is your Claude API key.
 services:
   - type: web
     name: carcass
@@ -13,12 +14,8 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false          # Render asks you for it during setup
       - key: CARCASS_OWNER_TOKEN
-        generateValue: true  # copy it from the Environment tab after deploy
-      - key: CARCASS_PUBLIC_URL
-        sync: false          # e.g. https://carcass.onrender.com
+        generateValue: true  # your login: copy it from the Environment tab after deploy
       - key: CARCASS_OPEN_SIGNUP
-        value: "0"
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
+        value: "0"           # change to 1 when you want other people to sign up
+      # Add STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET later in the Environment tab
+      # when you're ready to take card payments (see LAUNCH.md, step 6).

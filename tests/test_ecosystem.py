@@ -12,6 +12,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CARCASS_NO_WORKER", "1")
     monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
     monkeypatch.setenv("CARCASS_OPEN_SIGNUP", "1")
+    monkeypatch.setenv("CARCASS_BOOTSTRAP", "0")
     from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
 
     for m in (config, db, catalog, tools, runtime, scheduler, payments, app_mod):
@@ -239,3 +240,18 @@ def test_stripe_payment_credits_once(env, monkeypatch):
 
     monkeypatch.setattr(env.payments, "verify_event", lambda *a: (_ for _ in ()).throw(ValueError("bad sig")))
     assert env.client.post("/api/stripe/webhook", content=b"{}", headers={"stripe-signature": "t"}).status_code == 400
+
+
+def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARCASS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CARCASS_NO_WORKER", "1")
+    monkeypatch.setenv("CARCASS_BOOTSTRAP", "1")
+    monkeypatch.delenv("CARCASS_OWNER_TOKEN", raising=False)
+    from carcass import app as app_mod, catalog, config, db, payments, runtime, scheduler, tools
+
+    for m in (config, db, catalog, tools, runtime, scheduler, payments, app_mod):
+        importlib.reload(m)
+    for _ in range(2):  # restarting must not duplicate the crew
+        with TestClient(app_mod.app) as client:
+            names = [a["name"] for a in client.get("/api/agents").json()]
+    assert names == ["Scout", "Scribe", "Clerk", "Market Analyst", "Product Smith", "Atlas"]

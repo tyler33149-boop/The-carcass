@@ -46,13 +46,20 @@ SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "200"))  # free trial for ne
 # ---- payments (Stripe) -----------------------------------------------------
 STRIPE_SECRET_KEY = _env("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = _env("STRIPE_WEBHOOK_SECRET", "")
-PUBLIC_URL = _env("CARCASS_PUBLIC_URL", "http://localhost:8787").rstrip("/")
+# Render sets RENDER_EXTERNAL_URL itself, so there's nothing to fill in there.
+PUBLIC_URL = (_env("CARCASS_PUBLIC_URL", "") or _env("RENDER_EXTERNAL_URL", "") or "http://localhost:8787").rstrip("/")
 # id -> (price in cents, credits). Bigger packs carry a bonus.
 CREDIT_PACKS = {
     "starter": (500, 500),
     "builder": (2000, 2200),
     "operator": (5000, 6000),
 }
+
+# On first start, give the owner a ready crew (free): Scout, Scribe, Clerk, Market Analyst,
+# Product Smith and Business Architect ("Atlas"). Set to "0" to start empty.
+BOOTSTRAP_CREW = _env("CARCASS_BOOTSTRAP", "1") == "1"
+CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", None),
+        ("product-smith", None), ("business-architect", "Atlas")]
 
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
 DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"

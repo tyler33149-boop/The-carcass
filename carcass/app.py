@@ -17,6 +17,7 @@ STATIC = Path(__file__).parent / "static"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
+    bootstrap_crew()
     workers = []
     if os.environ.get("CARCASS_NO_WORKER") != "1":
         workers = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
@@ -26,6 +27,27 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Carcass", lifespan=lifespan)
+
+
+def create_agent(ws_id: int, listing: catalog.Listing, name: str) -> int:
+    aid = db.execute(
+        """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        (ws_id, name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
+         listing.weight, json.dumps(list(listing.skills)), int(listing.web), db.now()),
+    )
+    db.post(ws_id, "system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.")
+    return aid
+
+
+def bootstrap_crew() -> None:
+    """First start only: the owner gets a full crew so there's nothing to set up."""
+    owner = db.owner_workspace()
+    if not config.BOOTSTRAP_CREW or db.list_agents(owner["id"]):
+        return
+    for listing_id, name in config.CREW:
+        create_agent(owner["id"], catalog.LISTINGS[listing_id], name or catalog.LISTINGS[listing_id].name)
+    db.post(owner["id"], "system", "Your crew is ready. Open Station and give Atlas its first task.")
 
 
 def workspace(x_token: str = Header(default="")) -> dict:
@@ -130,12 +152,7 @@ def install(listing_id: str, body: Install, ws: dict = WS):
         raise HTTPException(409, f"An agent named {name!r} already exists. Pick another name.")
     if listing.price and not db.spend_credits(ws["id"], listing.price):
         raise HTTPException(402, f"Not enough credits ({listing.price} needed, {db.credits(ws['id'])} available).")
-    aid = db.execute(
-        """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-        (ws["id"], name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
-         listing.weight, json.dumps(list(listing.skills)), int(listing.web), db.now()),
-    )
+    aid = create_agent(ws["id"], listing, name)
     if listing.price:
         db.log_money(ws["id"], "agent_purchase", listing.price * config.CREDIT_USD,
                      f"Bought {listing.name}", aid, credits=-listing.price)
@@ -143,7 +160,6 @@ def install(listing_id: str, body: Install, ws: dict = WS):
         if owner["id"] != ws["id"]:
             db.log_money(owner["id"], "revenue", listing.price * config.CREDIT_USD,
                          f"{ws['name']} bought {listing.name} (credits)")
-    db.post(ws["id"], "system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.")
     return db.get_agent(aid)
 
 
