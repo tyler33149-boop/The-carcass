@@ -351,3 +351,22 @@ def test_owner_can_reissue_a_lost_customer_token(env):
     assert env.client.get("/api/state", headers=h).status_code == 401      # old token is dead
     assert env.client.get("/api/state", headers=new).json()["workspace"] == "Customer"
     assert env.client.post("/api/admin/workspaces/1/token").status_code == 400  # owner token is env-driven
+
+
+def test_web_budget_is_enforced_and_haiku_skips_server_fallback(env):
+    """Both tool versions are real, but their defaults would quietly break two of our rails."""
+    s = install(env, "scout")
+    web = {t["name"]: t for t in env.runtime.build_tools(env.db.get_agent(s["id"]))
+           if t.get("name") in ("web_search", "web_fetch")}
+    # Without this, searches route through code execution and ignore max_uses.
+    assert web["web_search"]["allowed_callers"] == ["direct"]
+    assert web["web_fetch"]["allowed_callers"] == ["direct"]
+    assert web["web_search"]["max_uses"] == env.config.MAX_WEB_USES_PER_RUN
+
+    # Haiku 5.5 has no server-side fallback, so the request must not ask for one.
+    env.db.execute("UPDATE agents SET model = 'claude-haiku-5-5' WHERE id = ?", (s["id"],))
+    env.client.post(f"/api/agents/{s['id']}/tasks", json={"prompt": "brief"})
+    fake = FakeClient([NS(stop_reason="end_turn", usage=usage(), content=[NS(type="text", text="ok")])])
+    assert asyncio.run(env.scheduler.work_once(fake)) is True
+    assert "fallbacks" not in fake.requests[0] and "betas" not in fake.requests[0]
+    assert fake.requests[0]["output_config"]["effort"] == "low"

@@ -40,9 +40,14 @@ def build_system(agent: dict) -> list[dict]:
 def build_tools(agent: dict) -> list[dict]:
     tools = list(TOOL_DEFS)
     if agent["web"]:
+        # allowed_callers=["direct"] keeps max_uses honest. On web_search_20260209 and later the
+        # default routes searches through code execution (dynamic filtering), and searches run that
+        # way do not count against max_uses, so the per-run web budget would silently not hold.
         tools += [
-            {"type": "web_search_20260209", "name": "web_search", "max_uses": config.MAX_WEB_USES_PER_RUN},
-            {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": config.MAX_WEB_USES_PER_RUN},
+            {"type": "web_search_20260209", "name": "web_search",
+             "max_uses": config.MAX_WEB_USES_PER_RUN, "allowed_callers": ["direct"]},
+            {"type": "web_fetch_20260209", "name": "web_fetch",
+             "max_uses": config.MAX_WEB_USES_PER_RUN, "allowed_callers": ["direct"]},
         ]
     return tools
 
@@ -105,6 +110,12 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
         if cost >= cap:
             return "budget", (last_text or "") + "\n\n[Stopped: run budget exceeded]", cost
         try:
+            # Server-side fallback retries a refusal on a better-suited model. Haiku 5.5 has none,
+            # so asking for it on a Haiku agent is a rejected request rather than a no-op.
+            fallback = {} if "haiku" in agent["model"] else {
+                "betas": ["server-side-fallback-2026-07-01"],
+                "fallbacks": "default",
+            }
             response = await client.beta.messages.create(
                 model=agent["model"],
                 max_tokens=16000,
@@ -112,8 +123,7 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
                 tools=tools,
                 messages=messages,
                 output_config={"effort": agent["effort"]},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
+                **fallback,
             )
         except anthropic.RateLimitError:
             return "error", "Rate limited by the model provider. Re-queue later.", cost
