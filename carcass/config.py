@@ -11,8 +11,11 @@ def _env(name: str, default: str) -> str:
 DATA_DIR = Path(_env("CARCASS_DATA_DIR", str(Path.cwd() / "data")))
 DB_PATH = DATA_DIR / "carcass.db"
 
-# The owner's password for workspace 1. Leave unset only on your own computer.
+# The owner's password for workspace 1. Required on any instance others can reach.
 OWNER_TOKEN = _env("CARCASS_OWNER_TOKEN", "")
+# Local-only escape hatch: with no OWNER_TOKEN, a request that carries no token acts as the
+# owner. Only set this on a machine nobody else can reach; the app refuses to start otherwise.
+ALLOW_ANONYMOUS_OWNER = _env("CARCASS_ALLOW_ANONYMOUS_OWNER", "0") == "1"
 # Let anyone create their own workspace from the login screen.
 OPEN_SIGNUP = _env("CARCASS_OPEN_SIGNUP", "0") == "1"
 
@@ -41,7 +44,13 @@ CREDIT_USD = 0.01  # 1 credit = 1 cent
 # Model usage is charged to non-owner workspaces at cost x MARKUP. The difference is your margin.
 MARKUP = float(_env("CARCASS_MARKUP", "1.5"))
 STARTING_CREDITS = int(_env("CARCASS_STARTING_CREDITS", "5000"))  # owner workspace
-SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "200"))  # free trial for new users
+SIGNUP_CREDITS = int(_env("CARCASS_SIGNUP_CREDITS", "50"))  # free trial for new users
+# Sign-up gates: free credits are real money out of your API budget, so cap how fast they leak.
+SIGNUP_CODE = _env("CARCASS_SIGNUP_CODE", "")  # if set, sign-up requires this invite code
+SIGNUPS_PER_IP_HOUR = int(_env("CARCASS_SIGNUPS_PER_IP_HOUR", "3"))
+SIGNUPS_PER_DAY = int(_env("CARCASS_SIGNUPS_PER_DAY", "20"))  # across the whole platform
+# Most queued/running tasks one workspace may hold, so one customer cannot flood the workers.
+QUEUE_LIMIT = int(_env("CARCASS_QUEUE_LIMIT", "25"))
 
 # ---- payments (Stripe) -----------------------------------------------------
 STRIPE_SECRET_KEY = _env("STRIPE_SECRET_KEY", "")

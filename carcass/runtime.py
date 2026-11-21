@@ -102,6 +102,8 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
     last_text = ""
 
     for turn in range(config.MAX_TOOL_TURNS_PER_RUN):
+        if cost >= cap:
+            return "budget", (last_text or "") + "\n\n[Stopped: run budget exceeded]", cost
         try:
             response = await client.beta.messages.create(
                 model=agent["model"],
