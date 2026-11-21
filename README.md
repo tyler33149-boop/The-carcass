@@ -53,6 +53,13 @@ docker run -p 8787:8787 -v carcass-data:/data \
 
 Any VPS or container host works (Fly.io, Render, Railway, a $5 droplet).
 
+### Run it offline (no API key, no internet)
+
+Carcass can think with a model on your own machine instead of Claude: `CARCASS_OFFLINE=1` points
+the agents at any OpenAI-compatible local server (Ollama, LM Studio, llama.cpp, vLLM). The board,
+memory, delegation, approvals and schedules all work the same; web search and card payments switch
+off. On Windows, `start-offline.ps1` sets it all up. Details in [OFFLINE.md](OFFLINE.md).
+
 ### Run it for $0 while you test it
 
 On your own machine it costs nothing but the AI calls:
