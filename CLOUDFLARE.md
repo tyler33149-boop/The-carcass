@@ -32,13 +32,30 @@ Files: `wrangler.jsonc` (config), `cloudflare/src/index.js` (Worker), `Dockerfil
 
 1. **Workers & Pages** -> **Create application** -> **Import a repository** -> GitHub ->
    pick **the-carcass**.
-2. Project name: `carcass` (must match `name` in `wrangler.jsonc`).
+2. Project name: `the-carcass` (must match `name` in `wrangler.jsonc`).
 3. Branch: `main`. Root directory: leave empty (the repo root). Deploy command: `npx wrangler deploy`.
-4. **Save and Deploy**. The first build will stop and say secrets are missing. That's expected.
+4. **Save and Deploy**. The first build will stop. That's expected until steps 2b and 3 are done.
+
+## 2b. Give the build permission to use Containers (2 min)
+
+The token Cloudflare creates for builds can't publish containers by default, so the build fails
+with `A request to the Cloudflare API (/accounts/.../containers/me) failed`.
+
+1. Top right avatar -> **My Profile** -> **API Tokens**.
+2. Find the token named like **the-carcass build token** (or "Workers Builds") -> **...** -> **Edit**.
+3. **Add more** -> **Account** -> **Containers** -> **Edit**. (While you're there, make sure
+   **Workers Scripts: Edit** and **Account Settings: Read** are on the list.)
+4. **Continue to summary** -> **Update token**.
+
+If you can't find it: **Create Token** -> template **Edit Cloudflare Workers** -> add
+**Account / Containers / Edit** -> Create. Then **the-carcass** Worker -> **Settings** -> **Build**
+-> **API token** -> pick the new token -> Save.
+
+Containers also need the **Workers Paid** plan from step 1; on the free plan this same error appears.
 
 ## 3. Add your secrets (3 min)
 
-**carcass** Worker -> **Settings** -> **Variables and Secrets** -> **Add** -> type **Secret** for each:
+**the-carcass** Worker -> **Settings** -> **Variables and Secrets** -> **Add** -> type **Secret** for each:
 
 | Name | Value |
 |---|---|
@@ -55,7 +72,7 @@ Then **Deployments** -> **Retry build** (or push any commit).
 
 ## 4. Open it
 
-Your address is shown on the Worker page, like `https://carcass.<you>.workers.dev`.
+Your address is shown on the Worker page, like `https://the-carcass.<you>.workers.dev`.
 The first visit takes ~10-30 seconds while the container starts. Sign in with your
 `CARCASS_OWNER_TOKEN`. The starter crew (including Atlas) is already installed.
 
@@ -80,7 +97,8 @@ npx wrangler deploy
 | Problem | Fix |
 |---|---|
 | Build says required secrets are missing | Add them in step 3, then retry the build. |
-| Build says the name doesn't match | The Worker must be called `carcass`, or change `name` in `wrangler.jsonc`. |
+| Build says the name doesn't match | The Worker must be called `the-carcass`, or change `name` in `wrangler.jsonc`. |
+| `.../containers/me) failed` | The build token lacks **Containers: Edit**, or the account isn't on Workers Paid. See step 2b. |
 | Page shows an error on first visit | Wait 30 seconds and refresh; the container is starting. Check **Logs** on the Worker. |
 | Agents and data vanished after a deploy | The R2 settings are wrong or missing. Check the container logs for "Backup upload failed". |
 | Tasks sit in the queue | Wrong or empty `ANTHROPIC_API_KEY`, or no credit at console.anthropic.com. |
