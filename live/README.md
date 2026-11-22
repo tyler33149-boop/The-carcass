@@ -8,8 +8,8 @@ It is a single self-contained page. It runs inside claude.ai, where it uses:
 - **Claude** (`sample`) to run every agent
 - **a shared database** (`db`) for the crew, tasks, board, files, reports, approvals, orders and settings
 - **downloads** to save files and exports
-- **connectors** (`mcp`): TinyFish (read-only web lookup), Google Drive, vidIQ, and Astral for broker accounts (Astral's trading tools need its Pro plan)
-- **file builders** loaded on demand from jsDelivr: pptxgenjs 3.12.0, xlsx 0.18.5 and jspdf 2.5.1
+- **connectors** (`mcp`): TinyFish (web lookup, plus browser actions in Full access mode), ElevenLabs (voiceovers), Claude Docs (export a file as a doc), Google Drive, vidIQ, and Astral for broker accounts (Astral's trading tools need its Pro plan)
+- **file builders** loaded on demand from jsDelivr: pptxgenjs 3.12.0, xlsx 0.18.5, jspdf 2.5.1 and docx 8.5.0
 
 The Python server in `carcass/` is a separate, older build of the same idea and doesn't have the features below.
 
@@ -19,7 +19,11 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
 - Departments: Command, Research, Product, Marketing and Finance, each with leads and workers
 - **Autopilot:** Atlas plans the next steps whenever the queue empties, within a run allowance you set
 - **Modes:** Survival, Momentum or Dominion. **Directives:** Standby, Normal, Elevated or Critical (with your objective)
-- **Per agent:** abilities, job description, skills, priority, working hours, permissions, and pause or resume
+- **Per agent:** abilities, job description, skills, priority, working hours, permissions, a Brain setting, and pause or resume
+- **Runs on smaller Claude plans:**
+  - each agent's Brain is Auto, Quick, Standard or Advanced. Auto gives workers the quick model in Survival mode and gives Atlas and the leads the deepest model in Dominion
+  - Lean prompts send a shorter board and lighter context with every job
+  - a job that runs out of room continues up to two more times
 - **Pre-flight check:** flags agents missing an ability or connector their job needs
 - **Inbox:** every agent reports what it did, its issues and its questions, and you answer in place
 - **Approvals** with a word-for-word decisions log
@@ -28,10 +32,16 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   - a paper portfolio
   - real trading accounts: any broker where you place the orders, or a broker connected through Astral
   - limits on every account, and a kill switch
-- **Read-only web lookup:** open web or approved sites only, with no logins, forms, checkout or posting, and every lookup logged
+- **Web access, three levels:**
+  - approved sites only
+  - open web, read-only (no logins, forms, checkout or posting)
+  - full access, switched on only after the owner ticks a risk acknowledgement: any site, plus real browser actions (search a site, filter, collect data, fill simple forms). Each browser action asks the owner first unless they also allow safe actions to run on their own. Purchases, payments, passwords, sign-ups and anything public or sent to people always need approval, and private network addresses are always blocked
+  - every lookup and action is logged
 - **Armory:** gear lockers you equip per agent:
-  - tools that build real files: PowerPoint (.pptx), Excel (.xlsx), video captions (.srt) with shot lists, and PDF export
-  - connections: TinyFish web lookup, Google Drive, vidIQ video research, and Astral trading
+  - tools that build real files: PowerPoint (.pptx), Excel (.xlsx), Word (.docx), charts (.svg), landing pages (.html), video captions (.srt) with shot lists, and PDF export
+  - a calculator for exact prices, fees, margins and forecasts, and one-step deep research (search plus reading the top pages)
+  - connections: TinyFish web lookup and browser actions, ElevenLabs voiceovers (each one needs the owner's approval because it spends credits, and it is generated exactly once), Google Drive, vidIQ video research, and Astral trading
+  - any text file can be opened in Claude Docs with one click
   - 10 installable logic packs
 - **Workshop:** hire custom agents, write skills, and export or import blueprints
 - **Customize:**
