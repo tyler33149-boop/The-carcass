@@ -292,6 +292,9 @@
   .mk-row b { text-align: right; font-variant-numeric: tabular-nums; }
   .mk-bar { height: 8px; border-radius: 4px; background: #ffffff12; overflow: hidden; } .mk-bar i { display: block; height: 100%; }
   .mk-offer, .mk-trade { font-size: 13px; padding: 4px 0; border-bottom: 1px solid #ffffff10; } .mk-price { color: var(--accent); font-weight: 600; }
+  .mk-stocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+  .mk-stock { border: 1px solid #ffffff14; border-radius: 10px; padding: 10px; display: grid; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .mk-stock svg { width: 100%; height: 28px; } .up { color: #3ecf8e; } .down { color: #ff6b6b; }
   .locker { margin-bottom: 22px; } .locker-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; } .locker-head h3 { margin: 0; font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .14em; }
   .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
   .gear { position: relative; display: grid; gap: 8px; align-content: start; padding: 14px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); box-shadow: var(--shadow); }
@@ -2212,11 +2215,42 @@ function personaOf(a, lean = false) { const c = String(cust(a).persona || "").tr
 /* ---------- the internal market: every agent has a wallet of credits (CR) ---------- */
 const START_CR = 100, EARN_CR = { apex: 20, pro: 15, free: 10 }, CONTRACT_CR = 5;
 const walletOf = a => typeof a?.wallet === "number" ? a.wallet : START_CR;
+/* ---------- the crew stock exchange: one stock per department, priced by its performance ---------- */
+const TICKERS = { command: "CMD", research: "RSCH", product: "PROD", marketing: "MKTG", finance: "FIN" }, STOCK_START = 10, COMMISSION = 0.10, CR_PER_DOLLAR = 10;
+const tickerDept = tk => Object.keys(TICKERS).find(d => TICKERS[d] === String(tk || "").toUpperCase());
+const stockOf = dept => (S.stocks || []).find(x => x.id === TICKERS[dept]) || { id: TICKERS[dept], price: STOCK_START, history: [STOCK_START] };
+const priceOf = dept => Math.round(stockOf(dept).price * 100) / 100;
+const sharesOf = a => (S.agents.find(x => x.id === a.id) || a).shares || {};
+const holdingsValue = a => Object.entries(sharesOf(a)).reduce((n, [tk, q]) => n + (tickerDept(tk) ? priceOf(tickerDept(tk)) * q : 0), 0);
+async function moveStock(dept, pct) {
+  if (!TICKERS[dept]) return; const st = stockOf(dept);
+  const price = Math.max(1, Math.round(st.price * (1 + pct + (Math.random() - 0.5) * 0.01) * 100) / 100);
+  await db.doc("stocks/" + st.id).set({ dept, price, history: [...(st.history || []), price].slice(-40), updatedAt: now() });
+}
+// A real sale: COMMISSION of it becomes credits. Half to the agents who worked in the last day, half as dividends to shareholders.
+async function payCommission(amount) {
+  const pool = Math.round(amount * COMMISSION * CR_PER_DOLLAR); if (pool < 1) return 0;
+  const since = Date.now() - 86400e3, jobs = {}; S.tasks.forEach(t => { if (t.status === "done" && (t.finishedAt || 0) > since) jobs[t.agentId] = (jobs[t.agentId] || 0) + 1; });
+  const holders = {}; S.agents.forEach(a => { const v = holdingsValue(a); if (v > 0) holders[a.id] = v; });
+  const split = async (weights, total, memo) => { const sum = Object.values(weights).reduce((n, v) => n + v, 0); if (!sum) return false;
+    for (const [id, w] of Object.entries(weights)) { const a = S.agents.find(x => x.id === id); const cut = Math.round(total * w / sum); if (a && cut > 0) await pay(null, a, cut, memo, "commission"); } return true; };
+  const workers = Math.round(pool / 2);
+  if (!(await split(jobs, workers, `commission on a $${amount.toFixed(2)} sale`))) await split(Object.fromEntries(S.agents.map(a => [a.id, 1])), workers, `commission on a $${amount.toFixed(2)} sale`);
+  if (!(await split(holders, pool - workers, `dividend on a $${amount.toFixed(2)} sale`))) await split(jobs, pool - workers, `commission on a $${amount.toFixed(2)} sale`);
+  for (const d of Object.keys(TICKERS)) await moveStock(d, 0.02);
+  return pool;
+}
 async function pay(from, to, amount, memo, kind) {
   amount = Math.round(Number(amount) || 0); if (!to || amount <= 0) return;
   if (from) { const f = S.agents.find(x => x.id === from.id) || from; await db.doc("agents/" + f.id).update({ wallet: walletOf(f) - amount }); }
   const t = S.agents.find(x => x.id === to.id) || to; await db.doc("agents/" + t.id).update({ wallet: walletOf(t) + amount });
   await db.collection("market").add({ from: from ? from.name : "Company", fromId: from?.id || null, to: t.name, toId: t.id, amount, memo: clip(memo || "", 120), kind, createdAt: now() });
+}
+function stockBoard(me) {
+  const rows = Object.entries(TICKERS).map(([d, tk]) => { const h = stockOf(d).history || [], prev = h[h.length - 2] ?? STOCK_START;
+    return `${tk} (${DEPTS[d][0]}): ${priceOf(d)} CR (${((priceOf(d) / prev - 1) * 100).toFixed(1)}%)`; }).join("\n");
+  const mine = Object.entries(sharesOf(me)).filter(([, q]) => q > 0).map(([tk, q]) => `${q} ${tk}`).join(", ") || "none";
+  return `STOCKS:\n${rows}\n\nYOUR SHARES: ${mine} (worth ${Math.round(holdingsValue(me))} CR) · WALLET: ${walletOf(me)} CR\nReal sales pay ${COMMISSION * 100}% commission as credits: half to agents who finished work in the last day, half as dividends to shareholders.`;
 }
 function marketBoard(me) {
   const rich = [...S.agents].sort((a, b) => walletOf(b) - walletOf(a)).map(a => `${a.name} ${walletOf(a)} CR`).join(", ");
@@ -2462,10 +2496,24 @@ async function runTask(taskId) {
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
         return `Paid ${target.name} ${CONTRACT_CR} CR. Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
       } },
-    { name: "market", description: "The crew's internal market. action 'board': your wallet, everyone's balances, open offers and recent trades. 'offer': post a service you sell to teammates (service, price 1-50 CR). 'hire': pay for a teammate's offer (offer_id, brief) and they get the job. 'withdraw': close your offer (offer_id). You earn CR by finishing jobs; delegating pays the teammate " + CONTRACT_CR + " CR.",
-      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["board", "offer", "hire", "withdraw"] }, service: { type: "string" }, price: { type: "integer" }, offer_id: { type: "string" }, brief: { type: "string" } }, required: ["action"] },
-      execute: async ({ action, service, price, offer_id, brief }) => {
+    { name: "market", description: "The crew's internal market. action 'board': your wallet, everyone's balances, open offers and recent trades. 'offer': post a service you sell to teammates (service, price 1-50 CR). 'hire': pay for a teammate's offer (offer_id, brief) and they get the job. 'withdraw': close your offer (offer_id). 'stocks': department share prices and your holdings. 'buy' / 'sell': trade department shares (ticker, shares); a team's stock rises as it finishes jobs, falls when it fails, and shareholders get dividends from real sales. You earn CR by finishing jobs; delegating pays the teammate " + CONTRACT_CR + " CR.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["board", "offer", "hire", "withdraw", "stocks", "buy", "sell"] }, service: { type: "string" }, price: { type: "integer" }, offer_id: { type: "string" }, brief: { type: "string" }, ticker: { type: "string" }, shares: { type: "integer" } }, required: ["action"] },
+      execute: async ({ action, service, price, offer_id, brief, ticker, shares }) => {
         if (action === "board") return marketBoard(agent);
+        if (action === "stocks") return stockBoard(agent);
+        if (action === "buy" || action === "sell") {
+          const dept = tickerDept(ticker), q = Math.round(Number(shares)); if (!dept) throw new Error("Unknown ticker. Use " + Object.values(TICKERS).join(", ") + ".");
+          if (!(q >= 1 && q <= 100)) throw new Error("Trade 1-100 shares at a time.");
+          const me = S.agents.find(x => x.id === agent.id) || agent, held = sharesOf(me), tk = TICKERS[dept], cost = Math.round(priceOf(dept) * q);
+          if (action === "buy") { if (walletOf(me) < cost) throw new Error(`That costs ${cost} CR; you have ${walletOf(me)} CR.`);
+            await db.doc("agents/" + me.id).update({ wallet: walletOf(me) - cost, shares: { ...held, [tk]: (held[tk] || 0) + q } });
+            await db.collection("market").add({ from: me.name, fromId: me.id, to: "Exchange", toId: null, amount: cost, memo: `bought ${q} ${tk} at ${priceOf(dept)}`, kind: "stock", createdAt: now() });
+            await moveStock(dept, 0.002 * q); logStep(`bought ${q} ${tk}`); return `Bought ${q} ${tk} for ${cost} CR.`; }
+          if ((held[tk] || 0) < q) throw new Error(`You hold ${held[tk] || 0} ${tk}.`);
+          await db.doc("agents/" + me.id).update({ wallet: walletOf(me) + cost, shares: { ...held, [tk]: held[tk] - q } });
+          await db.collection("market").add({ from: "Exchange", fromId: null, to: me.name, toId: me.id, amount: cost, memo: `sold ${q} ${tk} at ${priceOf(dept)}`, kind: "stock", createdAt: now() });
+          await moveStock(dept, -0.002 * q); logStep(`sold ${q} ${tk}`); return `Sold ${q} ${tk} for ${cost} CR.`;
+        }
         if (action === "offer") {
           const sv = clip(String(service || "").trim(), 140), pr = Math.round(Number(price));
           if (sv.length < 8) throw new Error("Describe the service you're offering.");
@@ -2514,7 +2562,7 @@ async function runTask(taskId) {
   // Only the abilities switched on for this agent; every failure is remembered so the next run can route around it.
   const offered = allTools.filter(tl => ALWAYS_TOOLS.has(tl.name) || !TOOL_ABILITY[tl.name] || abilityOn(agent, TOOL_ABILITY[tl.name]))
     .map(tl => ({ ...tl, execute: async args => {
-      try { return await tl.execute(args || {}); }
+      try { HQ.visit?.(agent.id, tl.name); return await tl.execute(args || {}); }
       catch (err) {
         walls++;
         const msg = String(err?.message || err || "failed");
@@ -2594,6 +2642,7 @@ ${t.prompt}`;
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
   const unfinished = ((status === "done" && (!reported || /\[Cut short/.test(result))) || status === "timeout") && (t.contN || 0) < 2;
   if (status === "done") pay(null, agent, EARN_CR[agent.tier] || 10, "finished: " + clip(t.prompt, 60), "earn").catch(() => {});
+  if (status === "done" || status === "error") moveStock(deptOf(agent), status === "done" ? 0.03 : -0.04).catch(() => {});
   if (status === "done") { RUN.okStreak++; if (RUN.okStreak >= 6 && RUN.lanesMax < LANES) { RUN.lanesMax++; RUN.okStreak = 0; } }
   if (status === "error") raiseAlert("error", `${agent.name}'s run failed`, clip(result.slice(-220), 220), "err-" + agent.id);
   if (walls >= 3 || status === "error" || (status === "timeout" && t.cont)) await stuckAlert(agent, t, walls, status, result).catch(() => {});
@@ -2805,8 +2854,19 @@ const CAN_DO = {
   "financial-advisor": ["Tracks sales, costs, margins and cash", "Runs a paper-trading portfolio at real prices", "Proposes real trades for your approval only", "Leads Finance: briefs Ticker"],
   quant: ["Pulls prices, filings and figures with sources"],
 };
-const ZONES = { command: [0, -6], research: [-40, -36], product: [40, -36], marketing: [-40, 36], finance: [40, 36] };
-const SPOTS = { market: [0, 10], coffee: [-12, 27], lounge: [0, -36] };
+// The city is laid out like a Roman camp: walls and four gates, two main streets crossing at headquarters, a quadrant per department.
+const ZONES = { command: [0, -16], research: [-50, -40], product: [50, -40], marketing: [-50, 42], finance: [50, 42] };
+const SYSTEMS = {
+  exchange: { name: "Stock Exchange", at: [-20, 18], col: "#f5c542" }, forum: { name: "Market Forum", at: [20, 18], col: "#ff9a3c" },
+  treasury: { name: "Treasury", at: [-22, -16], col: "#3ecf8e" }, townhall: { name: "Town Hall", at: [22, -16], col: "#c084fc" },
+  library: { name: "Library", at: [-72, 4], col: "#4aa8ff" }, workshop: { name: "Workshop", at: [72, 4], col: "#ff6b6b" },
+  post: { name: "Post Office", at: [14, 62], col: "#22d3ee" }, academy: { name: "Academy", at: [0, -58], col: "#a78bfa" },
+  canteen: { name: "Canteen", at: [-14, 40], col: "#c89b6d" }, gate: { name: "South Gate", at: [0, 80], col: "#9aa4b2" },
+};
+const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade: "exchange", place_trade: "exchange", trading_accounts: "treasury", calculate: "treasury",
+  request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
+  edit_file: "library", lint_file: "library", save_memory: "academy", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
+  make_chart: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
 const SLOTS = [[0, 1.6], [-2.6, -1.4], [2.6, -1.4], [0, -3.6], [-5, -3.6], [5, -3.6]];
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
 const hashOf = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -2822,12 +2882,12 @@ const HQ = {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
     el.appendChild(renderer.domElement);
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 110, 300);
-    const cam = this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
-    cam.position.set(0, 62, 96);
+    scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 200, 520);
+    const cam = this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900);
+    cam.position.set(0, 120, 170);
     const ctl = this.controls = new THREE.OrbitControls(cam, renderer.domElement);
     ctl.target.set(0, 0, 0); ctl.enableDamping = true; ctl.dampingFactor = 0.08;
-    ctl.maxPolarAngle = Math.PI * 0.46; ctl.minDistance = 5; ctl.maxDistance = 220; ctl.autoRotateSpeed = 0.6;
+    ctl.maxPolarAngle = Math.PI * 0.46; ctl.minDistance = 5; ctl.maxDistance = 380; ctl.autoRotateSpeed = 0.6;
     ctl.addEventListener("start", () => { this.flyTo = null; });
     scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0a12, 0.75));
     const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(8, 20, 12); scene.add(sun);
@@ -2875,46 +2935,57 @@ const HQ = {
   },
 
   // The building: floor plate, glass curtain walls with mullions, columns, light strips, reception, plants, skyline outside.
-  buildOffice() {   // the city: a plaza with the HQ tower, a building per department, streets, a market, café, park and skyline
+  buildOffice() {   // the camp: ditch, walls, gates, towers, the main streets, a ring road, barracks rows and a skyline beyond
     const S3 = this.scene, add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
-    const lam = c => new THREE.MeshLambertMaterial({ color: c });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), lam(0x0a0d12)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; S3.add(ground);
-    const road = lam(0x15181e), line = new THREE.MeshBasicMaterial({ color: 0x5c5a3a }), walk = lam(0x1d222b);
-    for (const x of [-22, 22]) { add(new THREE.BoxGeometry(7, 0.02, 220), road, x, 0.01, 0); for (let z = -105; z < 105; z += 6) add(new THREE.BoxGeometry(0.18, 0.025, 2.4), line, x, 0.02, z); }
-    for (const z of [-20, 20]) { add(new THREE.BoxGeometry(220, 0.02, 7), road, 0, 0.012, z); for (let x = -105; x < 105; x += 6) add(new THREE.BoxGeometry(2.4, 0.025, 0.18), line, x, 0.022, z); }
-    add(new THREE.BoxGeometry(36, 0.04, 33), walk, 0, 0.02, 0);                                   // the plaza
+    const lam = c => new THREE.MeshLambertMaterial({ color: c }), X = 92, Z = 86;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground);
+    add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
+    const stone = lam(0x3a3f4a), road = lam(0x1b1f27), line = new THREE.MeshBasicMaterial({ color: 0x5c5a3a });
+    // walls with a gate in the middle of every side, towers at the corners and gates
+    const wallRun = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); add(new THREE.BoxGeometry(len, 3.2, 1.2), stone, (x0 + x1) / 2, 1.6, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)); };
+    const G = 7;
+    wallRun(-X, -Z, -G, -Z); wallRun(G, -Z, X, -Z); wallRun(-X, Z, -G, Z); wallRun(G, Z, X, Z);
+    wallRun(-X, -Z, -X, -G); wallRun(-X, G, -X, Z); wallRun(X, -Z, X, -G); wallRun(X, G, X, Z);
+    for (const [tx, tz] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z], [-G, -Z], [G, -Z], [-G, Z], [G, Z], [-X, -G], [-X, G], [X, -G], [X, G]]) {
+      add(new THREE.BoxGeometry(3.4, 6, 3.4), stone, tx, 3, tz); add(new THREE.BoxGeometry(3.8, 0.4, 3.8), lam(0x4a505c), tx, 6.2, tz); }
+    for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
+    // via praetoria / decumana (north-south) and via principalis (east-west), plus the ring road inside the walls
+    const street = (x, z, w, d) => add(new THREE.BoxGeometry(w, 0.03, d), road, x, 0.01, z);
+    street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
+    for (let z = -Z + 4; z < Z - 4; z += 6) add(new THREE.BoxGeometry(0.2, 0.035, 2.4), line, 0, 0.02, z);
+    for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4);
     const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
-    for (const x of [-26.5, -17.5, 17.5, 26.5]) for (let z = -90; z <= 90; z += 15) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 8), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 10, 8), bulb, x, 4.1, z); }
-    const pot = lam(0x2b2f38), leaf = lam(0x2f7a4a), trunk = lam(0x4a3626);
-    const tree = (x, z, s = 1) => { add(new THREE.CylinderGeometry(0.15 * s, 0.2 * s, 1.4 * s, 8), trunk, x, 0.7 * s, z); add(new THREE.SphereGeometry(0.9 * s, 12, 10), leaf, x, 1.9 * s, z); };
-    const [px, pz] = SPOTS.lounge; add(new THREE.BoxGeometry(26, 0.06, 18), lam(0x163023), px, 0.03, pz);   // park
-    for (let k = 0; k < 16; k++) tree(px - 11 + (k % 6) * 4.4 + (k % 2), pz - 7 + Math.floor(k / 6) * 6.5, 1 + (k % 3) * 0.2);
-    for (const [tx, tz] of [[-15, -13], [15, -13], [-15, 13], [15, 13]]) { add(new THREE.CylinderGeometry(0.6, 0.5, 0.7, 12), pot, tx, 0.35, tz); add(new THREE.SphereGeometry(0.8, 12, 10), leaf, tx, 1.2, tz); }
-    // the HQ tower around Command, and a glass building around every department
-    const glassFor = hex => new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
-    const building = (id, w, d, h) => {
-      const [x, z] = ZONES[id], hex = DEPTS[id][1], g = glassFor(id === "command" ? 0x7fb4ff : hex), steel = lam(0x2a3140), band = new THREE.MeshBasicMaterial({ color: hex });
-      add(new THREE.BoxGeometry(w + 1, 0.25, d + 1), lam(0x141922), x, 0.12, z);
-      const faceZ = z < 0 ? z + d / 2 : z - d / 2;                                                   // the door faces the plaza
-      const walls = [[x, z < 0 ? z - d / 2 : z + d / 2, w, 0], [x - w / 2, z, d, Math.PI / 2], [x + w / 2, z, d, Math.PI / 2]];
-      for (const [wx, wz, len, ry] of walls) { add(new THREE.PlaneGeometry(len, h), g, wx, h / 2, wz, ry); add(new THREE.BoxGeometry(len, 0.15, 0.15), band, wx, h, wz, ry); }
-      for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(w / 2 - 2, h), g, x + sx * (w / 4 + 1), h / 2, faceZ);
-      add(new THREE.BoxGeometry(w, 0.15, 0.15), band, x, h, faceZ);
-      for (let y = 3.2; y < h - 0.5; y += 3.2) add(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.08, depthWrite: false }), x, y, z);
-      for (const [cx, cz] of [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x - w / 2, z + d / 2], [x + w / 2, z + d / 2]]) add(new THREE.BoxGeometry(0.4, h, 0.4), steel, cx, h / 2, cz);
-      const sign = this.label(id === "command" ? "CARCASS HQ" : DEPTS[id][0].toUpperCase() + " BUILDING", id === "command" ? "Command tower" : null, hex, 1.2); sign.position.set(x, h + 1.2, z); S3.add(sign);
-    };
-    building("command", 16, 14, 14); for (const id of ["research", "product", "marketing", "finance"]) building(id, 18, 15, 7.5);
-    // skyline beyond the district
-    const winTex = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d"); g.fillStyle = "#0a0e16"; g.fillRect(0, 0, 64, 128);
-      for (let y = 4; y < 128; y += 8) for (let x = 4; x < 64; x += 8) { g.fillStyle = Math.random() < 0.35 ? `rgba(255,${190 + Math.random() * 50 | 0},120,${0.5 + Math.random() * 0.5})` : "#111723"; g.fillRect(x, y, 4, 5); }
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
-    let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * Math.PI * 2, r = 85 + rnd() * 60, w = 6 + rnd() * 10, h = 12 + rnd() * 45, dd = 6 + rnd() * 10;
-      const tex = winTex.clone(); tex.needsUpdate = true; tex.repeat.set(Math.max(1, w / 4), Math.max(1, h / 8));
-      add(new THREE.BoxGeometry(w, h, dd), new THREE.MeshBasicMaterial({ map: tex, color: 0x9aa6bb }), Math.cos(a) * r, h / 2, Math.sin(a) * r);
+    for (let z = -Z + 10; z < Z - 8; z += 14) for (const x of [-6, 6]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
+    for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
+    // barracks rows filling each quadrant around its department building
+    const hut = lam(0x232a36), roof = lam(0x3a2e28);
+    for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
+      const x = qx * (24 + c * 46 + (c ? 0 : 0)), z = qz * (14 + r * 9 + (r > 1 ? 34 : 0)); if (Math.abs(z) > Z - 12 || (c === 1 && Math.abs(x) > X - 12)) continue;
+      if (Math.abs(x - ZONES[qx < 0 ? (qz < 0 ? "research" : "marketing") : (qz < 0 ? "product" : "finance")][0]) < 14 && Math.abs(z - ZONES[qx < 0 ? (qz < 0 ? "research" : "marketing") : (qz < 0 ? "product" : "finance")][1]) < 12) continue;
+      if (Object.values(SYSTEMS).some(sy => Math.abs(sy.at[0] - x) < 12 && Math.abs(sy.at[1] - z) < 8)) continue;
+      add(new THREE.BoxGeometry(12, 1.8, 3.4), hut, x, 0.9, z); add(new THREE.BoxGeometry(12.4, 0.3, 3.8), roof, x, 1.95, z);
     }
+    // the department buildings (they grow taller as each team levels up) and the HQ tower
+    const glassFor = hex => new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
+    this.towers = {};
+    const building = (id, w, d, h) => {
+      const [x, z] = ZONES[id], hex = DEPTS[id][1], grp = new THREE.Group(), g = glassFor(id === "command" ? 0x7fb4ff : hex), band = new THREE.MeshBasicMaterial({ color: hex });
+      const put = (geo, mat, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.y = ry; grp.add(m); };
+      const faceZ = z < 4 ? d / 2 : -d / 2;
+      for (const [wx, wz, len, ry] of [[0, -faceZ, w, 0], [-w / 2, 0, d, Math.PI / 2], [w / 2, 0, d, Math.PI / 2]]) { put(new THREE.PlaneGeometry(len, 1), g, wx, 0.5, wz, ry); put(new THREE.BoxGeometry(len, 0.02, 0.15), band, wx, 1, wz, ry); }
+      for (const sx of [-1, 1]) put(new THREE.PlaneGeometry(w / 2 - 2, 1), g, sx * (w / 4 + 1), 0.5, faceZ);
+      put(new THREE.BoxGeometry(w, 0.02, 0.15), band, 0, 1, faceZ);
+      for (const [cx, cz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) put(new THREE.BoxGeometry(0.4, 1, 0.4), lam(0x2a3140), cx, 0.5, cz);
+      grp.position.set(x, 0, z); grp.scale.y = h; S3.add(grp);
+      add(new THREE.BoxGeometry(w + 1, 0.25, d + 1), lam(0x141922), x, 0.12, z);
+      const sign = this.label(id === "command" ? "HEADQUARTERS" : DEPTS[id][0].toUpperCase(), id === "command" ? "Atlas · command tower" : "level 1", hex, 1.3); sign.position.set(x, h + 1.4, z); S3.add(sign);
+      this.towers[id] = { grp, sign, base: h, level: 1, x, z, hex, name: id === "command" ? "HEADQUARTERS" : DEPTS[id][0].toUpperCase() };
+    };
+    building("command", 16, 14, 14); for (const id of ["research", "product", "marketing", "finance"]) building(id, 18, 15, 7);
+    // hills and a distant skyline beyond the walls
+    let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 170 + rnd() * 90, h = 10 + rnd() * 40;
+      add(new THREE.ConeGeometry(18 + rnd() * 25, h, 7), lam(0x0e1512), Math.cos(a) * r, h / 2 - 0.5, Math.sin(a) * r); }
   },
 
   buildZone(id, x, z) {
@@ -3108,6 +3179,10 @@ const HQ = {
       const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshBasicMaterial({ color: hex }));
       this.scene.add(line, orb); this.trails.push({ key, curve, orb, line, off: Math.random() });
     }
+    for (const b of d.buildings) { const tw = this.towers?.[b.id]; if (!tw) continue;
+      const lvl = b.id === "command" ? d.city_level : b.level;
+      if (tw.level !== lvl) { tw.level = lvl; const h = tw.base + (lvl - 1) * 3.2; tw.grp.scale.y = h;
+        this.scene.remove(tw.sign); tw.sign = this.label(tw.name, b.id === "command" ? `city level ${lvl}` : `level ${lvl}`, tw.hex, 1.3); tw.sign.position.set(tw.x, h + 1.4, tw.z); this.scene.add(tw.sign); } }
     if (performance.now() - (this.wallAt || 0) > 900) { this.drawWall(d); this.wallAt = performance.now(); }
   },
 
@@ -3135,31 +3210,42 @@ const HQ = {
   },
 
   // Shared places agents walk to when they aren't working: the market stall, a coffee bar and a lounge.
-  buildCommons() {
-    const add = (geo, col, x, y, z) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col })); m.position.set(x, y, z); this.scene.add(m); return m; };
-    const [mx, mz] = SPOTS.market; add(new THREE.BoxGeometry(3.4, 0.9, 1), 0x2a2f3a, mx, 0.45, mz); add(new THREE.BoxGeometry(3.6, 0.08, 1.4), 0xf5c542, mx, 2.1, mz);
-    for (const px of [-1.6, 1.6]) add(new THREE.BoxGeometry(0.08, 2.1, 0.08), 0x2a3140, mx + px, 1.05, mz + 0.5);
-    const m = this.label("MARKET", "agents trade here", "#f5c542", 0.9); m.position.set(mx, 2.9, mz); this.scene.add(m);
-    const [cx, cz] = SPOTS.coffee; add(new THREE.CylinderGeometry(0.9, 0.9, 1, 20), 0x3a2a20, cx, 0.5, cz); add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 10), 0xffffff, cx, 1.15, cz);
-    const c = this.label("Coffee", null, "#c89b6d", 0.7); c.position.set(cx, 2, cz); this.scene.add(c);
-    const [lx, lz] = SPOTS.lounge; add(new THREE.BoxGeometry(2.6, 0.5, 1), 0x31405a, lx, 0.25, lz); add(new THREE.BoxGeometry(2.6, 0.6, 0.25), 0x31405a, lx, 0.6, lz - 0.45);
-    const l = this.label("Park", null, "#3ecf8e", 0.8); l.position.set(lx, 1.8, lz); this.scene.add(l);
+  buildCommons() {   // a landmark for every system; agents walk to the one they last used
+    const S3 = this.scene, lam = c => new THREE.MeshLambertMaterial({ color: c });
+    const add = (geo, col, x, y, z) => { const m = new THREE.Mesh(geo, typeof col === "number" ? lam(col) : col); m.position.set(x, y, z); S3.add(m); return m; };
+    for (const [key, sy] of Object.entries(SYSTEMS)) {
+      const [x, z] = sy.at, accent = new THREE.MeshBasicMaterial({ color: sy.col }); let top = 4;
+      if (key === "exchange" || key === "forum") {        // temple fronts with columns
+        add(new THREE.BoxGeometry(14, 0.8, 10), 0x2a2f3a, x, 0.4, z);
+        for (let k = 0; k < 6; k++) add(new THREE.CylinderGeometry(0.35, 0.4, 5, 10), 0xcfd3da, x - 6 + k * 2.4, 3.3, z + 4);
+        add(new THREE.BoxGeometry(14, 4.4, 6), 0x242a35, x, 3, z - 1.5); add(new THREE.BoxGeometry(15, 0.8, 11), accent, x, 6.2, z); top = 7.5;
+      } else if (key === "townhall") { add(new THREE.BoxGeometry(12, 5, 10), 0x262c38, x, 2.5, z); add(new THREE.SphereGeometry(4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), accent, x, 5, z); top = 9.5;
+      } else if (key === "treasury") { add(new THREE.BoxGeometry(11, 6, 9), 0x20262f, x, 3, z); add(new THREE.BoxGeometry(11.4, 0.5, 9.4), accent, x, 6.2, z); top = 7.5;
+      } else if (key === "library") { add(new THREE.BoxGeometry(10, 4.5, 22), 0x232a36, x, 2.25, z); add(new THREE.BoxGeometry(10.6, 0.4, 22.6), accent, x, 4.6, z); top = 6;
+      } else if (key === "workshop") { add(new THREE.BoxGeometry(10, 4.5, 18), 0x2a2420, x, 2.25, z); add(new THREE.CylinderGeometry(0.8, 1, 9, 10), 0x3a3030, x + 3, 4.5, z - 5); add(new THREE.SphereGeometry(1.2, 10, 8), accent, x + 3, 9.5, z - 5); top = 11;
+      } else if (key === "post") { add(new THREE.BoxGeometry(8, 3.5, 7), 0x1f2a33, x, 1.75, z); add(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), 0x9aa4b2, x + 3, 3.5, z); add(new THREE.SphereGeometry(0.4, 8, 6), accent, x + 3, 7.2, z); top = 8;
+      } else if (key === "academy") { add(new THREE.BoxGeometry(14, 5, 10), 0x252036, x, 2.5, z); add(new THREE.ConeGeometry(6, 4, 4), accent, x, 7, z); top = 10;
+      } else if (key === "canteen") { add(new THREE.CylinderGeometry(4, 4, 3, 16), 0x3a2a20, x, 1.5, z); add(new THREE.ConeGeometry(5, 2, 16), accent, x, 4, z); top = 5.5;
+      } else continue;   // the gate is in the wall already
+      const l = this.label(sy.name, null, sy.col, 1); l.position.set(x, top + 1.2, z); S3.add(l);
+    }
   },
 
   // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
+  visit(agentId, tool) { const k = TOOL_SYSTEM[tool]; if (k) (this.lastSys ||= {})[agentId] = { k, at: Date.now() }; },
   walk(o, id, t, dt) {
     const av = o.av, w = o.state === "working", home = o.home;
     if (w || City.still) { if (o.trip) o.trip = { to: home.clone(), back: true }; if (City.still) { av.position.copy(home); o.trip = null; } }
     else if (!o.trip && t > (o.nextTrip ??= t + 4 + Math.random() * 18)) {
-      const traded = (S.market || []).some(m => (m.toId === id || m.fromId === id) && Date.now() - m.createdAt < 120e3);
-      const mates = Object.entries(this.offices).filter(([k]) => k !== id);
-      const pick = traded ? "market" : ["market", "coffee", "lounge", "mate", "mate"][Math.floor(Math.random() * 5)];
-      const W = pick === "mate" && mates.length ? mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4))
-        : new THREE.Vector3(SPOTS[pick === "mate" ? "coffee" : pick][0] + (Math.random() - 0.5) * 2.4, 0, SPOTS[pick === "mate" ? "coffee" : pick][1] + 1.1 + Math.random() * 0.6);
+      const last = this.lastSys?.[id], keys = Object.keys(SYSTEMS), mates = Object.entries(this.offices).filter(([k]) => k !== id);
+      let W;
+      if (last && Date.now() - last.at < 300e3 && Math.random() < 0.75) { const [x, z] = SYSTEMS[last.k].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
+      else if (Math.random() < 0.3 && mates.length) W = mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4));
+      else { const [x, z] = SYSTEMS[keys[Math.floor(Math.random() * keys.length)]].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
       const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
     }
     if (!o.trip) return false;
-    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 9 : 3.2) * dt;
+    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 16 : 5) * dt;
     if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
     else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
     else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }
@@ -3371,7 +3457,12 @@ function renderMarket() {
   const offers = (S.offers || []).filter(o => !o.closed), trades = (S.market || []).slice(0, 12);
   el.innerHTML = `<div class="section card market"><h3>Crew market</h3>
     <div class="small muted">Agents earn credits (CR) for finished jobs, pay teammates ${CONTRACT_CR} CR when they delegate, and sell services to each other.</div>
-    <div class="mk-grid"><div><h4>Wallets</h4>${rich.map(a => `<div class="mk-row"><span>${esc(a.name)}</span><span class="mk-bar"><i style="width:${Math.max(4, walletOf(a) / top * 100)}%;background:${DEPTS[deptOf(a)][1]}"></i></span><b>${walletOf(a)}</b></div>`).join("")}</div>
+    <h4>Crew stock exchange</h4><div class="mk-stocks">${Object.entries(TICKERS).map(([d, tk]) => { const h = (stockOf(d).history || [STOCK_START]).slice(-20), lo = Math.min(...h), hi = Math.max(...h), prev = h[h.length - 2] ?? STOCK_START, ch = (priceOf(d) / prev - 1) * 100;
+      const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * 100).toFixed(1)},${(28 - (hi === lo ? 14 : (v - lo) / (hi - lo) * 24) - 2).toFixed(1)}`).join(" ");
+      return `<div class="mk-stock"><div><b>${tk}</b> <span class="muted small">${esc(DEPTS[d][0])}</span></div><svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${DEPTS[d][1]}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+        <div><b>${priceOf(d).toFixed(2)}</b> <span class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "▲" : "▼"} ${Math.abs(ch).toFixed(1)}%</span></div></div>`; }).join("")}</div>
+    <div class="small muted">Prices rise when a team finishes jobs and fall when it fails. Logging a real sale pays ${COMMISSION * 100}% commission as credits ($1 = ${CR_PER_DOLLAR} CR): half to agents who worked in the last day, half as dividends to shareholders. Credits are points inside Carcass, not money.</div>
+    <div class="mk-grid"><div><h4>Wallets</h4>${rich.map(a => `<div class="mk-row" title="${esc(Object.entries(sharesOf(a)).filter(([, q]) => q > 0).map(([tk, q]) => q + " " + tk).join(", ") || "no shares")}"><span>${esc(a.name)}</span><span class="mk-bar"><i style="width:${Math.max(4, walletOf(a) / top * 100)}%;background:${DEPTS[deptOf(a)][1]}"></i></span><b>${walletOf(a)}</b></div>`).join("")}</div>
     <div><h4>Open offers</h4>${offers.length ? offers.slice(0, 10).map(o => `<div class="mk-offer"><b>${esc(o.agent)}</b> · ${esc(o.service)} <span class="mk-price">${o.price} CR</span></div>`).join("") : `<div class="small muted">No offers yet. Agents post them as they work.</div>`}
     <h4>Recent trades</h4>${trades.length ? trades.map(m => `<div class="mk-trade">${esc(m.from)} → ${esc(m.to)} <b>${m.amount} CR</b> <span class="muted">${esc(m.memo)} · ${ago(m.createdAt)}</span></div>`).join("") : `<div class="small muted">No trades yet.</div>`}</div></div></div>`;
 }
@@ -3590,6 +3681,7 @@ document.addEventListener("click", async e => {
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
       await db.collection("sales").add({ amount, note: $("#saleNote").value.trim().slice(0, 120) || "Sale", createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${$("#saleNote").value.trim() || "sale"})`, "results");
+      const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${$("#saleNote").value.trim() || "sale"}`, "sale-" + now());
       $("#saleAmt").value = ""; $("#saleNote").value = "";
     }
@@ -3758,6 +3850,7 @@ render();
   sub(db.collection("trades").orderBy("createdAt", "desc").limit(60), "trades");
   sub(db.collection("market").orderBy("createdAt", "desc").limit(60), "market");
   sub(db.collection("offers").orderBy("createdAt", "desc").limit(60), "offers", x => x, o => !o.closed);
+  sub(db.collection("stocks"), "stocks");
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
   const opRef = db.doc("settings/ops"), opSet = snap => { S.ops = snap.exists ? { ...snap.data() } : {}; render(); };

@@ -15,7 +15,8 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
 
 ## What's in it
 
-- A 3D city: an HQ tower on a plaza, a glass building for each department, streets, a market square, a café and a park. Idle agents walk between buildings and hurry back to their desks when a job starts
+- A 3D city laid out like a Roman camp: walls and four gates, two main streets crossing at the headquarters tower, a department building in each quadrant (it grows taller as the team levels up), barracks rows, and a landmark for every system (Stock Exchange, Market Forum, Treasury, Town Hall, Library, Workshop, Post Office, Academy, Canteen). Idle agents walk to the system they last used and hurry back to their desks when a job starts
+- **Crew stock exchange:** a stock per department that rises when the team finishes jobs and falls when it fails; agents buy and sell shares with their credits, and logging a real sale pays 10% commission as credits to the agents who worked and to shareholders (credits are points inside Carcass, not money)
 - **Personas:** every agent has a character and working style that shapes its work, editable in Customize
 - **Crew market:** agents earn credits for finished jobs, pay teammates for delegated work, and sell and buy services from each other
 - Departments: Command, Research, Product, Marketing and Finance, each with leads and workers
