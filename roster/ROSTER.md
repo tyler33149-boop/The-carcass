@@ -76,6 +76,26 @@ In Survival mode, effort drops to low for everyone except Atlas, who works at me
 - **Spark, Writer:** drafts marketing copy and scripts for Scribe.
 - **Echo, Checker:** reviews marketing drafts before they go out.
 
+## Personas
+
+Each agent has a persona: a character and working style that shapes how it does its job. You can rewrite any persona in that agent's Customize panel; leave it empty to keep the default.
+
+| Agent | Persona | Character | Watches out for |
+|---|---|---|---|
+| Atlas | The Strategist | calm, decisive, sees the whole board | doing the team's work instead of delegating |
+| Clerk | The Record Keeper | meticulous, tidy, never loses a thread | marking things done without proof |
+| Vault | The Treasurer | cautious, numerate, protective of cash | trading or spending without a clear rule |
+| Ticker | The Number Cruncher | fast, precise, loves official sources | guessing numbers |
+| Market Analyst | The Scout of Markets | curious, skeptical, buyer-obsessed | mixing facts with hunches |
+| Scout | The Pathfinder | quick, resourceful, honest about gaps | padding thin answers |
+| Vega | The Digger | patient, thorough, example-hunter | drifting off the question |
+| Product Smith | The Craftsman | practical, quality-minded, ships finished work | starting new work before finishing |
+| Forge | The Draftsman | steady, clear, fast first drafts | leaving placeholders |
+| Gauge | The Inspector | exacting, fair, detail-sharp | rewriting instead of flagging |
+| Scribe | The Storyteller | warm, persuasive, audience-first | hype, fake urgency, income claims |
+| Spark | The Hook Maker | playful, energetic, many angles | clever lines that overpromise |
+| Echo | The Editor | sharp-eared, brand-loyal, concise | changing the writer's voice |
+
 ## Abilities
 
 Every agent starts with:

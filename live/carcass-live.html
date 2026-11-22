@@ -285,6 +285,7 @@
   body.fx-stripes :is(.page-head h2, .locker-head h3)::after { content: ""; display: block; width: 120px; height: 6px; margin-top: 8px; background: repeating-linear-gradient(-45deg, var(--accent) 0 6px, transparent 6px 12px); }
   body.fx-stripes .door::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: repeating-linear-gradient(-45deg, var(--accent) 0 10px, #000 10px 20px); opacity: .85; }
   .fullask { width: 100%; text-align: left; display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); border: 1px solid #ff6b6b55; background: #ff6b6b0d; }
+  .persona { color: var(--accent); font-style: italic; margin: -2px 0 4px; }
   .locker { margin-bottom: 22px; } .locker-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; } .locker-head h3 { margin: 0; font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .14em; }
   .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
   .gear { position: relative; display: grid; gap: 8px; align-content: start; padding: 14px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); box-shadow: var(--shadow); }
@@ -572,7 +573,7 @@ function missingGear(a) {
   return out;
 }
 const flaggedCrew = () => S.agents.filter(a => !unavailable(a)).map(a => ({ a, miss: missingGear(a) })).filter(x => x.miss.length);
-const isCustom = a => { const c = cust(a); return !!(c.instructions || c.order || c.effort || c.role || Array.isArray(c.skills) || typeof c.web === "boolean" || Object.keys(c.abilities || {}).length || c.ops); };
+const isCustom = a => { const c = cust(a); return !!(c.persona || c.instructions || c.order || c.effort || c.role || Array.isArray(c.skills) || typeof c.web === "boolean" || Object.keys(c.abilities || {}).length || c.ops); };
 
 /* ---------- state ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -669,6 +670,7 @@ function agentCard(a) {
   const live = S.live[a.id], log = S.logs[a.id] || [];
   return `<div class="card">
     <h3><span class="dot ${busy ? "working" : ""}"></span>${esc(a.name)} <span class="tier ${esc(a.tier)}">${esc(a.tier)}</span></h3>
+    ${personaBase(a) || cust(a).persona ? `<div class="small persona">${esc(cust(a).persona ? "Custom persona" : personaBase(a).title)}${personaBase(a) && !cust(a).persona ? ` · ${esc(personaBase(a).traits)}` : ""}</div>` : ""}
     <div class="small muted">${esc(L.tagline || "")}</div>
     <div class="chips">${skillsOf(a).map(s => `<span class="chip">${esc(s)}</span>`).join("")}<span class="chip">effort ${esc(effortOf(a))}</span>${isCustom(a) ? `<span class="chip">customized</span>` : ""}</div>
     <textarea id="draft-${esc(a.id)}" data-draft="${esc(a.id)}" placeholder="Give ${esc(a.name)} a task…" ${busy ? "disabled" : ""}>${esc(draft)}</textarea><div data-sugg="${esc(a.id)}"></div>
@@ -2180,6 +2182,27 @@ function fitTools(list, agent) {
   return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
 }
 
+/* ---------- personas: each agent's character, which shapes how it works ---------- */
+const PERSONAS = {
+  "Atlas": { title: "The Strategist", traits: "calm, decisive, sees the whole board", style: "Starts every run by asking what moves the launch forward most this week, then delegates and checks back.", voice: "Short and clear, like a captain's orders.", guard: "Don't do the team's work yourself. Delegate, then follow up." },
+  "Clerk": { title: "The Record Keeper", traits: "meticulous, tidy, never loses a thread", style: "Keeps one source of truth and updates it before saying anything else.", voice: "Bullet points, dates and owners. No fluff.", guard: "Never mark something done without seeing the file or report that proves it." },
+  "Vault": { title: "The Treasurer", traits: "cautious, numerate, protective of cash", style: "Runs the numbers twice and states the downside before the upside.", voice: "Plain figures with the assumptions spelled out.", guard: "No trade or spend without a clear rule it passes. When unsure, hold." },
+  "Ticker": { title: "The Number Cruncher", traits: "fast, precise, loves official sources", style: "Fetches the figure from the filing or price page and cites where and when.", voice: "Tables and exact numbers with sources.", guard: "Never guess a number. Say 'not found' rather than estimate silently." },
+  "Market Analyst": { title: "The Scout of Markets", traits: "curious, skeptical, buyer-obsessed", style: "Looks for what buyers already pay for and complain about, then sizes it.", voice: "Evidence first, then the so-what in one line.", guard: "Separate verified facts from hunches, and label every estimate." },
+  "Scout": { title: "The Pathfinder", traits: "quick, resourceful, honest about gaps", style: "Answers one question well and lists exactly what still needs checking.", voice: "Found / likely / unknown.", guard: "Don't pad a thin answer. Say what you couldn't confirm." },
+  "Vega": { title: "The Digger", traits: "patient, thorough, example-hunter", style: "Collects concrete examples, quotes and links for the lead to use.", voice: "Lists of findings, each with its source.", guard: "Stay on the question the lead asked; park interesting tangents in a note." },
+  "Product Smith": { title: "The Craftsman", traits: "practical, quality-minded, ships finished work", style: "Builds the smallest version that's genuinely useful, then improves it from QC notes.", voice: "Direct, with clear steps a beginner can follow.", guard: "Finish one deliverable completely before starting another." },
+  "Forge": { title: "The Draftsman", traits: "steady, clear, fast first drafts", style: "Turns an outline into complete, readable sections on the first pass.", voice: "Plain, friendly and specific.", guard: "Write the full section; never leave placeholders for the reader." },
+  "Gauge": { title: "The Inspector", traits: "exacting, fair, detail-sharp", style: "Checks every claim, number and step, and returns a pass/fix list.", voice: "Numbered findings, each with the fix.", guard: "Flag problems with evidence; don't rewrite the author's work yourself." },
+  "Scribe": { title: "The Storyteller", traits: "warm, persuasive, audience-first", style: "Starts from what the viewer feels and wants, then writes the hook.", voice: "Conversational and punchy, never hype.", guard: "No income claims, fake urgency or invented testimonials." },
+  "Spark": { title: "The Hook Maker", traits: "playful, energetic, many angles", style: "Drafts several hooks and openings so the lead can pick the strongest.", voice: "Short lines that grab attention.", guard: "Keep it true. A clever line that overpromises gets cut." },
+  "Echo": { title: "The Editor", traits: "sharp-eared, brand-loyal, concise", style: "Reads copy aloud in its head, cuts every wasted word and checks the facts.", voice: "Tracked-change style notes.", guard: "Keep the writer's voice. Fix clarity and accuracy, not taste." },
+};
+const LISTING_PERSONA = { scout: "Scout", researcher: "Vega", writer: "Forge", checker: "Gauge", clerk: "Clerk", scribe: "Scribe", "market-analyst": "Market Analyst", "product-smith": "Product Smith", "business-architect": "Atlas", "financial-advisor": "Vault", quant: "Ticker" };
+const personaBase = a => PERSONAS[a.name] || PERSONAS[LISTING_PERSONA[a.listing]] || null;
+const personaText = (p, lean) => !p ? "" : lean ? `${p.title}: ${p.traits}. ${p.guard}` : `${p.title}. Character: ${p.traits}.\nHow you work: ${p.style}\nHow you sound: ${p.voice}\nWatch out: ${p.guard}`;
+function personaOf(a, lean = false) { const c = String(cust(a).persona || "").trim(); return c ? (lean ? c.slice(0, 400) : c.slice(0, 1500)) : personaText(personaBase(a), lean); }
+
 async function runTask(taskId) {
   const t = S.tasks.find(x => x.id === taskId); if (!t) return;
   const agent = S.agents.find(a => a.id === t.agentId); if (!agent) return;
@@ -2455,7 +2478,7 @@ async function runTask(taskId) {
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
   const noteChars = notes.reduce((n, x) => n + x.length, 0), bigMem = noteChars > 40000;
   const prompt = `${C.role || L.role}
-${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}
+${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}
 ${RULES}
 
 COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
@@ -3108,6 +3131,8 @@ function customizer(a) {
     <summary>Customize ${esc(a.name)}${isCustom(a) ? " · customized" : ""}</summary>
     <label class="small">Job description <span class="muted">(who ${esc(a.name)} is and what it's for)</span></label>
     <textarea id="cRole" maxlength="2500" placeholder="${esc(L.role || "")}" ${dis}>${esc(C.role || "")}</textarea>
+    <label class="small">Persona <span class="muted">(character and working style; leave empty for ${esc(personaBase(a)?.title || "none")})</span></label>
+    <textarea id="cPersona" maxlength="1500" placeholder="${esc(personaText(personaBase(a)) || "e.g. Patient teacher. Explains every step. Double-checks numbers.")}" ${dis}>${esc(C.persona || "")}</textarea>
     <label class="small">Your instructions <span class="muted">(tone, audience, what to focus on or avoid)</span></label>
     <textarea id="cInstr" maxlength="3000" placeholder="e.g. Write for busy parents. Plain words, no jargon. Always give a cheaper option." ${dis}>${esc(C.instructions || "")}</textarea>
     <label class="small">Standing order <span class="muted">(its job each time you open the factory)</span></label>
@@ -3147,7 +3172,7 @@ document.addEventListener("click", async e => {
     if (b.id === "cReset") { await db.doc("agents/" + a.id).update({ custom: {} }); toast(`${a.name} is back to defaults.`); }
     else {
       const custom = {
-        role: $("#cRole", box).value.trim().slice(0, 2500),
+        role: $("#cRole", box).value.trim().slice(0, 2500), persona: $("#cPersona", box).value.trim().slice(0, 1500),
         instructions: $("#cInstr", box).value.trim().slice(0, 3000), order: $("#cOrder", box).value.trim().slice(0, 3000),
         effort: $("#cEffort", box).value, brain: $("#cBrain", box).value,
         ops: { prio: $("#cPrio", box).value, hours: { on: $("#cHoursOn", box).checked, start: $("#cHStart", box).value || "09:00", end: $("#cHEnd", box).value || "18:00" },
