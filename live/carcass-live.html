@@ -2165,6 +2165,21 @@ const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "comple
   if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return a.tier === "apex" ? "complex" : "default"; };
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
+// claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
+const TOOL_RANK = ["report_to_owner", "request_human_approval", "request_ability", "post_to_board", "save_file", "read_file", "list_files",
+  "edit_file", "read_board", "delegate_task", "team_status", "web_search", "web_fetch", "save_memory", "calculate", "lint_file"];
+const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
+  research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["make_doc", "make_sheet", "make_deck", "make_landing_page"],
+  marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
+  command: ["make_doc", "make_sheet", "make_deck", "make_chart", "deep_research"] };
+function fitTools(list, agent) {
+  const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
+  if (list.length <= max) return list;
+  const order = [...TOOL_RANK, ...(DEPT_TOOLS[deptOf(agent)] || []), "web_automation", "drive_search", "drive_read", "save_to_drive"];
+  const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
+  return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
+}
+
 async function runTask(taskId) {
   const t = S.tasks.find(x => x.id === taskId); if (!t) return;
   const agent = S.agents.find(a => a.id === t.agentId); if (!agent) return;
@@ -2424,7 +2439,7 @@ async function runTask(taskId) {
       } },
   ];
   // Only the abilities switched on for this agent; every failure is remembered so the next run can route around it.
-  const tools = allTools.filter(tl => ALWAYS_TOOLS.has(tl.name) || !TOOL_ABILITY[tl.name] || abilityOn(agent, TOOL_ABILITY[tl.name]))
+  const offered = allTools.filter(tl => ALWAYS_TOOLS.has(tl.name) || !TOOL_ABILITY[tl.name] || abilityOn(agent, TOOL_ABILITY[tl.name]))
     .map(tl => ({ ...tl, execute: async args => {
       try { return await tl.execute(args || {}); }
       catch (err) {
@@ -2434,6 +2449,7 @@ async function runTask(taskId) {
         throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), or note it in your report and move to work you can do.]` : ""));
       }
     } }));
+  const tools = fitTools(offered, agent);
 
   const C = cust(agent), mySkills = skillsOf(agent);
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
@@ -2491,7 +2507,7 @@ ${t.prompt}`;
       tools_unavailable: "This view can't run agent tools. Open the page in claude.ai.", cancelled: timedOut ? "Ran too long and was stopped." : "Stopped.",
       prompt_too_large: "The job was too big for one run. Ask for less at a time.", empty_completion: "No answer came back. Try rewording the job.",
       session_expired: "Sign in to claude.ai again, then resume.", upstream_error: "Connection problem. Try again." }[code] || "Something went wrong. Try again.";
-    result = (result ? result + "\n\n" : "") + "[" + why + (code !== "cancelled" ? ` (${code})` : "") + "]";
+    result = (result ? result + "\n\n" : "") + "[" + why + (code !== "cancelled" ? ` (${code}${e.message && code !== "rate_limited" ? ": " + clip(String(e.message), 240) : ""})` : "") + "]";
     if (code === "rate_limited" || code === "session_expired") pauseRunner(why);
   }
   clearTimeout(killer);
@@ -3588,6 +3604,7 @@ document.addEventListener("input", e => { if (e.target.dataset?.draft) S.drafts[
 render();
 (async () => {
   [db, sample, downloads, mcp] = await Promise.all([use("db"), use("sample"), use("downloads"), use("mcp").catch(() => null)]);
+  try { S.sampleLimits = sample?.limits ? await sample.limits() : null; } catch { S.sampleLimits = null; }
   const user = await use("user");
   if (user) { const c = await user.can("data.write"); if (c === false) S.canWrite = false; }
   if (!db) {
