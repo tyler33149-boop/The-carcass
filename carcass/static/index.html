@@ -100,6 +100,19 @@
   .linkish { background: none; border: 0; color: var(--accent); padding: 0; font: inherit; cursor: pointer; }
   .field { display: grid; gap: 4px; margin-bottom: 12px; }
   .field span { font-size: 13px; color: var(--muted); }
+  .city-wrap { position: relative; margin-bottom: 14px; }
+  #city { display: block; width: 100%; height: 340px; border-radius: 14px; border: 1px solid var(--line); cursor: pointer; touch-action: manipulation; }
+  .city-hud { position: absolute; left: 10px; top: 9px; max-width: calc(100% - 120px); font-size: 12.5px; line-height: 1.35;
+              color: #cfd6df; background: #05070dcc; padding: 4px 9px; border-radius: 8px; pointer-events: none; }
+  .city-test { position: absolute; right: 10px; top: 8px; font-size: 12px; padding: 4px 9px; background: #05070dcc; }
+  .tree { display: grid; gap: 4px; margin: 10px 0 4px; }
+  .node { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 6px 8px; border-radius: 8px; background: #0f1216; flex-wrap: wrap; }
+  .node.is-worker { margin-left: 22px; position: relative; }
+  .node.is-worker::before { content: ""; position: absolute; left: -14px; top: 50%; width: 10px; border-top: 1px solid var(--line); }
+  .node .pill { margin-left: auto; }
+  .node.working .pill { color: var(--ok); border-color: #3ecf8e55; }
+  .node.waiting .pill { color: var(--warn); border-color: #f5c54255; }
+  @media (max-width: 600px) { #city { height: 300px; } }
   @media (max-width: 600px) {
     header { padding-bottom: 10px; gap: 6px 16px; }
     .stats span:nth-child(1), .stats span:nth-child(3), .stats span:nth-child(4) { display: none; }
@@ -436,40 +449,255 @@ const GEAR = '<svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path fil
 const ago = iso => { if (!iso) return ""; const s = (Date.now() - Date.parse(iso)) / 1000;
   return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : Math.floor(s / 86400) + "d ago"; };
 
+/* ---------- the city: departments are skyscrapers, agents are floors ---------- */
+const City = {
+  data: null, canvas: null, ctx: null, W: 0, H: 0, dpr: 1, rects: [], selected: null,
+  particles: [], beamsUntil: 0, floats: [], sparks: [], doneSeen: {}, stars: [], raf: 0,
+  still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+
+  mount(canvas) {
+    if (this.canvas === canvas) return;
+    this.canvas = canvas; this.ctx = canvas.getContext("2d");
+    const fit = () => {
+      const r = canvas.getBoundingClientRect();
+      this.dpr = Math.min(2, devicePixelRatio || 1);
+      this.W = r.width; this.H = r.height;
+      canvas.width = Math.round(r.width * this.dpr); canvas.height = Math.round(r.height * this.dpr);
+      this.stars = Array.from({ length: 70 }, (_, i) => ({ x: (i * 97.13 % 1) * this.W || Math.random() * this.W,
+        y: Math.random() * this.H * 0.55, r: Math.random() * 1.2 + 0.3, p: Math.random() * 6 }));
+      this.draw(performance.now());
+    };
+    new ResizeObserver(fit).observe(canvas); fit();
+    canvas.addEventListener("click", e => {
+      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left;
+      const hit = this.rects.find(b => x >= b.x - b.w * 0.25 && x <= b.x + b.w * 1.25);
+      if (hit) { this.selected = hit.id; renderDept(); }
+    });
+    const loop = t => { this.draw(t); this.raf = requestAnimationFrame(loop); };
+    if (!this.still) this.raf = requestAnimationFrame(loop);
+  },
+
+  update(d) {
+    const first = !this.data;
+    this.data = d;
+    if (!this.selected && d.buildings.length) this.selected = d.buildings[0].id;
+    // Sales since the last time this device looked light up the sky (also on first open).
+    for (const ev of d.events) this.celebrate(ev);
+    // Finished work makes a building sparkle.
+    for (const b of d.buildings) {
+      if (!first && (this.doneSeen[b.id] ?? b.tasks_done) < b.tasks_done) this.spark(b.id);
+      this.doneSeen[b.id] = b.tasks_done;
+    }
+    if (this.still) this.draw(performance.now());
+  },
+
+  celebrate(ev) {
+    const now = performance.now();
+    this.beamsUntil = now + 7000;
+    const label = ev.amount ? `+$${Number(ev.amount).toFixed(2)}` : "Lights test";
+    this.floats.push({ text: label, sub: ev.note || "", born: now });
+    if (this.still) return;
+    const cols = (this.data?.buildings || []).map(b => b.colour).concat(["#ffffff", "#ffd166"]);
+    for (let k = 0; k < 7; k++) {
+      setTimeout(() => {
+        const x = this.W * (0.15 + Math.random() * 0.7), y = this.H * (0.12 + Math.random() * 0.3);
+        const c = cols[Math.floor(Math.random() * cols.length)];
+        for (let i = 0; i < 46; i++) {
+          const a = (i / 46) * Math.PI * 2, v = 1.2 + Math.random() * 2.2;
+          this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, life: 1 });
+        }
+      }, k * 520);
+    }
+  },
+
+  spark(id) {
+    const b = this.rects.find(r => r.id === id); if (!b || this.still) return;
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 1.4;
+      this.particles.push({ x: b.x + b.w / 2, y: b.top - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, c: b.colour, life: 0.8 });
+    }
+  },
+
+  draw(t) {
+    const { ctx, W, H, dpr } = this; if (!ctx || !W) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const party = t < this.beamsUntil;
+    // sky
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, party ? "#120a22" : "#05070d"); sky.addColorStop(1, party ? "#2a1430" : "#141c2c");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    for (const s of this.stars) {
+      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + s.p);
+      ctx.fillStyle = "#cfd8ff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const d = this.data;
+    const ground = H - 26;
+    if (!d || !d.buildings.length) {
+      ctx.fillStyle = "#0b0e14"; ctx.fillRect(0, ground, W, H - ground);
+      ctx.fillStyle = "#8b94a1"; ctx.font = "14px system-ui"; ctx.textAlign = "center";
+      ctx.fillText("Your city appears as you hire a crew.", W / 2, H / 2); return;
+    }
+    // layout
+    const n = d.buildings.length, slot = W / n;
+    const bw = Math.min(slot * 0.62, 120);
+    const maxFloors = Math.max(...d.buildings.map(b => Math.max(1, b.floors.length)));
+    const floorH = Math.max(18, Math.min(40, (ground - 70) / (maxFloors + 1.2)));
+    this.rects = d.buildings.map((b, i) => {
+      const extra = Math.min(3, b.level - 1) * 8;
+      const h = Math.max(1, b.floors.length) * floorH + floorH * 0.9 + extra;
+      return { id: b.id, colour: b.colour, x: slot * (i + 0.5) - bw / 2, w: bw, top: ground - h, h, b };
+    });
+    // searchlights during a sale
+    if (party) {
+      for (const r of this.rects) {
+        const ang = Math.sin(t / 700 + r.x) * 0.5 - Math.PI / 2;
+        const cx = r.x + r.w / 2, cy = r.top;
+        const g = ctx.createLinearGradient(cx, cy, cx + Math.cos(ang) * H, cy + Math.sin(ang) * H);
+        g.addColorStop(0, r.colour + "aa"); g.addColorStop(1, r.colour + "00");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang - 0.09) * H * 1.2, cy + Math.sin(ang - 0.09) * H * 1.2);
+        ctx.lineTo(cx + Math.cos(ang + 0.09) * H * 1.2, cy + Math.sin(ang + 0.09) * H * 1.2);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    // light trails between departments (hand-offs in the last hour)
+    const pairs = {};
+    for (const tr of d.trails) pairs[tr.from + ">" + tr.to] = tr;
+    Object.values(pairs).forEach((tr, k) => {
+      const a = this.rects.find(r => r.id === tr.from), b = this.rects.find(r => r.id === tr.to);
+      if (!a || !b) return;
+      const x1 = a.x + a.w / 2, y1 = a.top, x2 = b.x + b.w / 2, y2 = b.top;
+      const same = a === b, cx = same ? x1 + a.w : (x1 + x2) / 2, cy = Math.min(y1, y2) - (same ? 30 : 40 + Math.abs(x2 - x1) * 0.15);
+      ctx.strokeStyle = a.colour + "55"; ctx.lineWidth = 1.5; ctx.beginPath();
+      ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, same ? x1 + 6 : x2, same ? y1 + 10 : y2); ctx.stroke();
+      const p = ((t / 1600) + k * 0.37) % 1, q = 1 - p;
+      const px = q * q * x1 + 2 * q * p * cx + p * p * (same ? x1 + 6 : x2), py = q * q * y1 + 2 * q * p * cy + p * p * (same ? y1 + 10 : y2);
+      ctx.fillStyle = a.colour; ctx.shadowColor = a.colour; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(px, py, 3, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    });
+    // buildings
+    for (const r of this.rects) {
+      const b = r.b, sel = this.selected === b.id;
+      ctx.fillStyle = sel ? "#1a2130" : "#121722"; ctx.fillRect(r.x, r.top, r.w, r.h);
+      ctx.strokeStyle = sel ? r.colour : "#232b38"; ctx.lineWidth = sel ? 2 : 1; ctx.strokeRect(r.x + .5, r.top + .5, r.w - 1, r.h - 1);
+      // antenna: blinks red when this department has something waiting for your approval
+      const ax = r.x + r.w / 2;
+      ctx.strokeStyle = "#3a4352"; ctx.beginPath(); ctx.moveTo(ax, r.top); ctx.lineTo(ax, r.top - 14); ctx.stroke();
+      const blink = (Math.sin(t / (b.approvals ? 180 : 600)) + 1) / 2;
+      ctx.fillStyle = b.approvals ? `rgba(255,93,93,${0.4 + blink * 0.6})` : r.colour; ctx.globalAlpha = b.approvals ? 1 : 0.35 + blink * 0.5;
+      ctx.beginPath(); ctx.arc(ax, r.top - 15, 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      // floors, top floor = lead
+      const floors = b.floors.length ? b.floors : [{ state: "empty" }];
+      floors.forEach((f, i) => {
+        const fy = r.top + floorH * 0.55 + i * floorH, cols = Math.max(3, Math.floor(r.w / 16));
+        const ww = (r.w - 10) / cols - 4;
+        for (let c = 0; c < cols; c++) {
+          let col = "#1b2230";
+          const seed = (c * 31 + i * 17 + r.x) % 7;
+          if (f.state === "working") col = r.colour, ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t / 140 + c * 1.7);
+          else if (f.state === "waiting") col = "#f5c542", ctx.globalAlpha = 0.45 + 0.25 * Math.sin(t / 500 + c);
+          else if (f.state === "idle" && seed < 2) col = "#ffd9a0", ctx.globalAlpha = 0.18;
+          else if (party) col = r.colour, ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t / 120 + c + i);
+          ctx.fillStyle = col; ctx.fillRect(r.x + 7 + c * (ww + 4), fy, ww, floorH * 0.45);
+          ctx.globalAlpha = 1;
+        }
+        if (f.lead && floors.length > 1) { ctx.fillStyle = r.colour; ctx.fillRect(r.x + 2, fy, 2, floorH * 0.45); }
+      });
+      // label
+      ctx.fillStyle = sel ? "#e6e8eb" : "#8b94a1"; ctx.font = `${sel ? 600 : 500} 11.5px system-ui`; ctx.textAlign = "center";
+      ctx.fillText(b.name, r.x + r.w / 2, ground + 16);
+    }
+    ctx.fillStyle = "#0b0e14"; ctx.fillRect(0, ground, W, 2);
+    // particles
+    this.particles = this.particles.filter(p => p.life > 0);
+    for (const p of this.particles) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.03; p.vx *= 0.99; p.life -= 0.012;
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // floating sale amount
+    this.floats = this.floats.filter(f => t - f.born < 6500);
+    for (const f of this.floats) {
+      const age = (t - f.born) / 6500, y = H * 0.42 - age * 60;
+      ctx.globalAlpha = age < 0.85 ? 1 : (1 - age) / 0.15;
+      ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.shadowColor = "#ff7a1a"; ctx.shadowBlur = 18;
+      ctx.font = "800 34px system-ui"; ctx.fillText(f.text, W / 2, y);
+      ctx.shadowBlur = 0; ctx.font = "500 13px system-ui"; ctx.fillStyle = "#e6e8eb";
+      if (f.sub) ctx.fillText(f.sub.slice(0, 48), W / 2, y + 22);
+      ctx.globalAlpha = 1;
+    }
+  },
+};
+
+let cityLastEvent = null;
+try { const v = localStorage.getItem("carcass_last_sale"); if (v) cityLastEvent = Number(v); } catch {}
+
 async function renderFactory() {
-  const [f, results] = await Promise.all([call("/api/factory"), call("/api/board?channel=results&limit=6")]);
   const el = $("#factory");
+  if (!$("#city", el)) {
+    el.innerHTML = `<div class="city-wrap"><canvas id="city" aria-label="Your company as a city skyline"></canvas>
+        <div class="city-hud" id="cityHud"></div>
+        <button class="ghost city-test" id="previewLights" title="See what a sale looks like">Test lights</button></div>
+      <div id="dept"></div><div id="factoryBody"></div>`;
+    City.mount($("#city", el));
+  }
+  const since = cityLastEvent ?? 1e15;
+  const [f, c, results] = await Promise.all([call("/api/factory"), call(`/api/city?since=${since}`),
+                                             call("/api/board?channel=results&limit=6")]);
+  if (cityLastEvent === null) c.events = [];  // first visit on this device: don't replay old sales
+  cityLastEvent = c.last_event_id;
+  try { localStorage.setItem("carcass_last_sale", String(cityLastEvent)); } catch {}
+  City.update(c);
+  $("#cityHud").innerHTML = `<b>City level ${c.city_level}</b> · $${c.revenue.toFixed(2)} earned · ${c.tasks_done} jobs done`;
+  renderDept();
   const working = f.machines.filter(m => m.state === "working").length;
   const waiting = f.machines.filter(m => m.state === "waiting").length;
   const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  el.innerHTML = `
+  $("#factoryBody").innerHTML = `
     <div class="door">
       <button class="door-btn ${f.running ? "running" : ""}" id="openFactory" ${f.running ? "disabled" : ""}>
         <span>${GEAR.replace('class="gear"', "")}${f.running ? "Running" : "Open the<br>factory"}</span></button>
-      <h2>${f.running ? `${working} working · ${waiting} in line` : f.machines.length ? "The floor is quiet" : "No machines yet"}</h2>
-      <p>${f.running ? "Your crew is on their standing orders. Results land below and on the Board; anything real-world waits in Approvals."
-        : "One tap puts every agent to work on its standing order, Atlas first."}</p>
+      <h2>${f.running ? `${working} working · ${waiting} in line` : f.machines.length ? "The city is quiet" : "No crew yet"}</h2>
+      <p>${f.running ? "Lit windows are agents at work. Light trails are departments handing work to each other. Sales light up the sky."
+        : "One tap puts every department lead to work, Atlas first. Leads hand pieces to their workers."}</p>
       <label><input type="checkbox" id="dailyBox" ${f.daily ? "checked" : ""}> Open by itself every day</label>
     </div>
     ${!standalone() ? `<div class="card section install">
-      <h3>Put the factory on your home screen</h3>
-      <div class="muted">${installPrompt ? "One tap and it opens like an app, straight to this floor."
-        : isApple ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens straight to this floor, already signed in."
-        : "Open your browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>. It opens straight to this floor, already signed in."}</div>
+      <h3>Put the city on your home screen</h3>
+      <div class="muted">${installPrompt ? "One tap and it opens like an app, straight to this view."
+        : isApple ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens straight here, already signed in."
+        : "Open your browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>. It opens straight here, already signed in."}</div>
       ${installPrompt ? '<div class="row"><button class="act" id="installBtn">Install Carcass</button></div>' : ""}
     </div>` : ""}
-    <div class="section"><h2>The floor</h2><div class="machines">${f.machines.map(m => `
-      <div class="machine ${m.state}">
-        <div class="top">${GEAR}<div><b>${esc(m.name)}</b> <span class="tier ${m.tier}">${m.tier}</span><br>
-          <span class="pill">${{working: "working", waiting: "in line", paused: "paused", idle: "ready"}[m.state]}</span>
-          ${m.last_finished ? `<span class="muted" style="font-size:12px"> · last run ${ago(m.last_finished)}</span>` : ""}</div></div>
-        <div class="job">${esc(m.standing_order || "No standing order yet. Set one on the Agents tab.")}</div>
-        ${m.last_result ? `<div class="out">${esc(m.last_result)}</div>` : ""}
-      </div>`).join("")}</div></div>
     <div class="section"><h2>Off the line</h2><div class="card">${results.map(p => `<div class="post">
       <div class="meta"><b>${esc(p.author)}</b> · ${ago(p.created_at)}</div><pre>${esc(p.body.slice(0, 600))}</pre></div>`).join("")
       || '<span class="muted">Nothing yet. Open the factory and finished work shows up here.</span>'}</div></div>`;
 }
+
+function renderDept() {
+  const box = $("#dept"); if (!box || !City.data) return;
+  if (box.contains(document.activeElement)) return;
+  const b = City.data.buildings.find(x => x.id === City.selected); if (!b) { box.innerHTML = ""; return; }
+  const label = { working: "working", waiting: "in line", paused: "paused", idle: "ready" };
+  const lead = b.floors.find(f => f.lead && f.tier !== "apex") || b.floors[0];
+  box.innerHTML = `<div class="card section dept" style="border-top:3px solid ${b.colour}">
+    <div class="row" style="justify-content:space-between;margin:0"><h3 style="margin:0">${esc(b.name)}
+      <span class="muted" style="font-weight:400;font-size:13px">level ${b.level} · ${b.tasks_done} jobs</span></h3>
+      ${b.approvals ? `<span class="pill" style="color:var(--bad);border-color:#ff5d5d66">${b.approvals} waiting for you</span>` : ""}</div>
+    <div class="tree">${b.floors.map(f => `<div class="node ${f.state} ${f.lead ? "is-lead" : "is-worker"}">
+      <span class="dot ${f.state === "working" ? "working" : f.state === "paused" ? "paused" : ""}"></span>
+      <b>${esc(f.name)}</b> <span class="muted">${f.tier === "apex" ? "CEO" : f.lead ? "lead" : "worker"}</span>
+      <span class="pill">${label[f.state]}</span></div>`).join("") || '<div class="muted">Nobody works here yet.</div>'}</div>
+    ${lead?.standing_order ? `<div class="job" style="margin-top:6px">Standing order: ${esc(lead.standing_order)}</div>` : ""}
+    ${lead ? `<textarea id="deptTask" placeholder="Give ${esc(b.name)} a job (goes to ${esc(lead.name)}, who splits it with the team)…"></textarea>
+      <div class="row"><button class="act" id="deptSend" data-lead="${lead.id}">Send to ${esc(b.name)}</button>
+      ${b.can_hire ? `<button class="ghost" id="deptHire" data-dept="${b.id}">Hire the full team</button>` : ""}</div>`
+      : b.can_hire ? `<div class="row"><button class="act" id="deptHire" data-dept="${b.id}">Hire the team</button></div>` : ""}
+  </div>`;
+}
+
 $("#factory").onclick = async e => {
   const t = e.target.closest("button, input");
   if (!t) return;
@@ -483,6 +711,16 @@ $("#factory").onclick = async e => {
     if (t.id === "dailyBox") {
       await post(t.checked ? "/api/factory/daily-on" : "/api/factory/daily-off", {});
       toast(t.checked ? "The factory will open by itself every day." : "Daily runs switched off.");
+    }
+    if (t.id === "previewLights") City.celebrate({ amount: 0, note: "This is what a sale looks like" });
+    if (t.id === "deptSend") {
+      const txt = $("#deptTask").value.trim(); if (!txt) { toast("Write the job first."); return; }
+      const r = await post(`/api/agents/${t.dataset.lead}/tasks`, { prompt: txt });
+      $("#deptTask").value = ""; t.blur(); toast(`Sent as task #${r.task_id}`); refresh();
+    }
+    if (t.id === "deptHire") {
+      const r = await post(`/api/departments/${t.dataset.dept}/hire`, {});
+      toast(r.hired.length ? `Hired ${r.hired.join(", ")}.` : "The team is already complete."); refresh();
     }
     if (t.id === "installBtn" && installPrompt) { installPrompt.prompt(); installPrompt = null; }
   } catch (err) { toast(err.message); refresh(); }

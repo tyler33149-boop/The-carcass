@@ -79,8 +79,28 @@ CREDIT_PACKS = {
 # On first start, give the owner a ready crew (free): Scout, Scribe, Clerk, Market Analyst,
 # Product Smith and Business Architect ("Atlas"). Set to "0" to start empty.
 BOOTSTRAP_CREW = _env("CARCASS_BOOTSTRAP", "1") == "1"
-CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", None),
-        ("product-smith", None), ("business-architect", "Atlas")]
+# Departments: id -> (name, colour). Each has a lead; workers report to the lead; leads report to Atlas.
+DEPARTMENTS = {
+    "command": ("Command", "#ff7a1a"),
+    "research": ("Research", "#4aa8ff"),
+    "product": ("Product", "#3ecf8e"),
+    "marketing": ("Marketing", "#c084fc"),
+    "sales": ("Sales", "#f5c542"),
+}
+# The starter org chart: (listing, name, department, reports to). Leads come before their workers.
+CREW = [
+    ("business-architect", "Atlas", "command", None),
+    ("clerk", "Clerk", "command", "Atlas"),
+    ("market-analyst", "Market Analyst", "research", "Atlas"),
+    ("scout", "Scout", "research", "Market Analyst"),
+    ("researcher", "Vega", "research", "Market Analyst"),
+    ("product-smith", "Product Smith", "product", "Atlas"),
+    ("writer", "Forge", "product", "Product Smith"),
+    ("checker", "Gauge", "product", "Product Smith"),
+    ("scribe", "Scribe", "marketing", "Atlas"),
+    ("writer", "Spark", "marketing", "Scribe"),
+    ("checker", "Echo", "marketing", "Scribe"),
+]
 
 # The business every agent works for. Each workspace edits its own copy in Setup.
 PROFILE_FIELDS = {
