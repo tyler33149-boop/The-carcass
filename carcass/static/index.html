@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Carcass</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#0d0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Carcass">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root {
     --bg: #0d0f12; --panel: #161a20; --line: #262c35; --text: #e6e8eb; --muted: #8b94a1;
@@ -57,6 +65,46 @@
            background: var(--panel); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; }
   h2 { font-size: 16px; margin: 0 0 12px; }
   .section { margin-bottom: 24px; }
+  header { padding-top: max(14px, env(safe-area-inset-top)); }
+  /* factory floor */
+  .door { display: grid; justify-items: center; gap: 12px; padding: 28px 16px 22px; text-align: center;
+          background: radial-gradient(ellipse at 50% 0%, #1d222b 0%, var(--bg) 70%); border: 1px solid var(--line);
+          border-radius: 14px; margin-bottom: 20px; }
+  .door h2 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  .door p { margin: 0; color: var(--muted); max-width: 46ch; }
+  .door-btn { width: 168px; height: 168px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+              background: var(--accent); color: #120800; font: 700 17px/1.2 inherit; box-shadow: 0 0 0 10px #2a1a0d, 0 10px 40px #ff7a1a44;
+              transition: transform .15s; }
+  .door-btn:active { transform: scale(.96); }
+  .door-btn svg { width: 64px; height: 64px; display: block; margin: 0 auto 6px; }
+  .door-btn[disabled] { background: #2a1a0d; color: var(--accent); opacity: 1; box-shadow: 0 0 0 10px #1d1309; }
+  .door label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .door label input { width: auto; }
+  .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .machine { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+  .machine.working { border-color: #3ecf8e66; }
+  .machine .top { display: flex; align-items: center; gap: 10px; }
+  .gear { width: 38px; height: 38px; flex: none; color: #3a424d; }
+  .working .gear { color: var(--ok); animation: spin 2.4s linear infinite; }
+  .waiting .gear { color: var(--warn); animation: spin 7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .gear, .door-btn svg { animation: none !important; } }
+  .door-btn.running svg { animation: spin 3s linear infinite; }
+  .pill { font-size: 11.5px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .working .pill { color: var(--ok); border-color: #3ecf8e55; }
+  .waiting .pill { color: var(--warn); border-color: #f5c54255; }
+  .job { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .out { font-size: 12.5px; background: #0f1216; border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+         white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow: hidden; }
+  .install { border-left: 3px solid var(--accent); }
+  .linkish { background: none; border: 0; color: var(--accent); padding: 0; font: inherit; cursor: pointer; }
+  .field { display: grid; gap: 4px; margin-bottom: 12px; }
+  .field span { font-size: 13px; color: var(--muted); }
+  @media (max-width: 600px) {
+    header { padding-bottom: 10px; gap: 6px 16px; }
+    .stats span:nth-child(1), .stats span:nth-child(3), .stats span:nth-child(4) { display: none; }
+    .door { padding-top: 20px; }
+  }
 </style>
 </head>
 <body>
@@ -65,18 +113,22 @@
   <div class="stats" id="stats"></div>
 </header>
 <nav id="nav">
-  <button data-tab="station" class="on">Station</button>
+  <button data-tab="factory" class="on">Factory</button>
+  <button data-tab="station">Agents</button>
   <button data-tab="market">Market</button>
   <button data-tab="board">Board</button>
   <button data-tab="approvals">Approvals <span id="apBadge" class="badge hidden"></span></button>
   <button data-tab="money">Money</button>
+  <button data-tab="setup">Setup</button>
 </nav>
 <main>
-  <section id="station"></section>
+  <section id="factory"></section>
+  <section id="station" class="hidden"></section>
   <section id="market" class="hidden"></section>
   <section id="board" class="hidden"></section>
   <section id="approvals" class="hidden"></section>
   <section id="money" class="hidden"></section>
+  <section id="setup" class="hidden"></section>
 </main>
 <div id="login" class="hidden" style="position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5">
   <div class="card" style="width:100%;max-width:380px">
@@ -100,6 +152,18 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let token = "";
 try { token = localStorage.getItem("carcass_token") || ""; } catch {}
+{
+  const m = location.hash.match(/^#key=(.+)$/);
+  if (m) {
+    token = decodeURIComponent(m[1]);
+    try { localStorage.setItem("carcass_token", token); } catch {}
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
 async function call(path, opts = {}) {
   const res = await fetch(path, {
@@ -144,10 +208,11 @@ if (location.search.includes("paid=0")) setTimeout(() => toast("Checkout cancell
 
 let S = {};
 const usd = c => "$" + (c / 100).toFixed(2);
-let tab = "station";
+let tab = "factory";
 $("#nav").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   tab = b.dataset.tab;
+  $("#setup").dataset.loaded = "";
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.id !== tab));
   refresh();
@@ -175,12 +240,18 @@ async function renderStation() {
     return;
   }
   const keep = {}; el.querySelectorAll("textarea[data-id]").forEach(t => keep[t.dataset.id] = t.value);
+  const keepJob = {}; el.querySelectorAll("textarea[data-job]").forEach(t => keepJob[t.dataset.job] = t.value);
   el.innerHTML = `<div class="section"><h2>Agents</h2><div class="grid">${agents.map(a => `
     <div class="card">
       <h3><span class="dot ${a.status}"></span>${esc(a.name)} <span class="tier ${a.tier}">${a.tier}</span></h3>
       <div class="muted">${a.status} · weight ${a.weight} · effort ${a.effort}${a.web ? " · web" : ""}</div>
       <div class="chips">${a.skills.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>
-      <textarea data-id="${a.id}" placeholder="Give ${esc(a.name)} a task…">${esc(keep[a.id] || "")}</textarea>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">Standing order (runs every time the factory opens)</div>
+      <textarea data-job="${a.id}">${esc(keepJob[a.id] ?? a.standing_order ?? "")}</textarea>
+      <div class="row"><button class="ghost" data-savejob="${a.id}">Save standing order</button>
+        <button class="ghost" data-runjob="${a.id}">Run it now</button></div>
+      <div class="muted" style="font-size:12.5px;margin-top:10px">One-off task</div>
+      <textarea data-id="${a.id}" placeholder="Anything extra for ${esc(a.name)}…">${esc(keep[a.id] || "")}</textarea>
       <div class="row">
         <button class="act" data-send="${a.id}">Send task</button>
         <button class="ghost" data-pause="${a.id}" data-status="${a.status === "paused" ? "idle" : "paused"}">
@@ -211,6 +282,16 @@ $("#station").onclick = async e => {
       if (!h) return;
       await post(`/api/agents/${d.sched}/schedules`, { prompt: ta.value, every_hours: h });
       ta.value = ""; toast(`Scheduled every ${h}h. First run starts now.`);
+    }
+    if (d.savejob) {
+      await call(`/api/agents/${d.savejob}`, { method: "PATCH", body: JSON.stringify({ standing_order: $(`textarea[data-job="${d.savejob}"]`).value }) });
+      toast("Standing order saved");
+    }
+    if (d.runjob) {
+      const txt = $(`textarea[data-job="${d.runjob}"]`).value.trim();
+      if (!txt) { toast("Write the standing order first."); return; }
+      const r = await post(`/api/agents/${d.runjob}/tasks`, { prompt: txt });
+      toast(`Started task #${r.task_id}`);
     }
     if (d.stoggle) await call(`/api/schedules/${d.stoggle}`, { method: "PATCH", body: JSON.stringify({ enabled: d.en === "1" }) });
     if (d.sdel && confirm("Delete this schedule?")) await call(`/api/schedules/${d.sdel}`, { method: "DELETE" });
@@ -351,7 +432,96 @@ $("#money").onclick = async e => {
   } catch (err) { toast(err.message); }
 };
 
-const renderers = { station: renderStation, market: renderMarket, board: renderBoard, approvals: renderApprovals, money: renderMoney };
+const GEAR = '<svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.3 1.5h3.4l.5 2.6a8 8 0 0 1 2 .9l2.2-1.5 2.4 2.4-1.5 2.2c.4.6.7 1.3.9 2l2.6.5v3.4l-2.6.5a8 8 0 0 1-.9 2l1.5 2.2-2.4 2.4-2.2-1.5a8 8 0 0 1-2 .9l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-2-.9l-2.2 1.5-2.4-2.4 1.5-2.2a8 8 0 0 1-.9-2l-2.6-.5v-3.4l2.6-.5c.2-.7.5-1.4.9-2L3.2 6l2.4-2.4 2.2 1.5c.6-.4 1.3-.7 2-.9zM12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z"/></svg>';
+const ago = iso => { if (!iso) return ""; const s = (Date.now() - Date.parse(iso)) / 1000;
+  return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : Math.floor(s / 86400) + "d ago"; };
+
+async function renderFactory() {
+  const [f, results] = await Promise.all([call("/api/factory"), call("/api/board?channel=results&limit=6")]);
+  const el = $("#factory");
+  const working = f.machines.filter(m => m.state === "working").length;
+  const waiting = f.machines.filter(m => m.state === "waiting").length;
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  el.innerHTML = `
+    <div class="door">
+      <button class="door-btn ${f.running ? "running" : ""}" id="openFactory" ${f.running ? "disabled" : ""}>
+        <span>${GEAR.replace('class="gear"', "")}${f.running ? "Running" : "Open the<br>factory"}</span></button>
+      <h2>${f.running ? `${working} working · ${waiting} in line` : f.machines.length ? "The floor is quiet" : "No machines yet"}</h2>
+      <p>${f.running ? "Your crew is on their standing orders. Results land below and on the Board; anything real-world waits in Approvals."
+        : "One tap puts every agent to work on its standing order, Atlas first."}</p>
+      <label><input type="checkbox" id="dailyBox" ${f.daily ? "checked" : ""}> Open by itself every day</label>
+    </div>
+    ${!standalone() ? `<div class="card section install">
+      <h3>Put the factory on your home screen</h3>
+      <div class="muted">${installPrompt ? "One tap and it opens like an app, straight to this floor."
+        : isApple ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens straight to this floor, already signed in."
+        : "Open your browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>. It opens straight to this floor, already signed in."}</div>
+      ${installPrompt ? '<div class="row"><button class="act" id="installBtn">Install Carcass</button></div>' : ""}
+    </div>` : ""}
+    <div class="section"><h2>The floor</h2><div class="machines">${f.machines.map(m => `
+      <div class="machine ${m.state}">
+        <div class="top">${GEAR}<div><b>${esc(m.name)}</b> <span class="tier ${m.tier}">${m.tier}</span><br>
+          <span class="pill">${{working: "working", waiting: "in line", paused: "paused", idle: "ready"}[m.state]}</span>
+          ${m.last_finished ? `<span class="muted" style="font-size:12px"> · last run ${ago(m.last_finished)}</span>` : ""}</div></div>
+        <div class="job">${esc(m.standing_order || "No standing order yet. Set one on the Agents tab.")}</div>
+        ${m.last_result ? `<div class="out">${esc(m.last_result)}</div>` : ""}
+      </div>`).join("")}</div></div>
+    <div class="section"><h2>Off the line</h2><div class="card">${results.map(p => `<div class="post">
+      <div class="meta"><b>${esc(p.author)}</b> · ${ago(p.created_at)}</div><pre>${esc(p.body.slice(0, 600))}</pre></div>`).join("")
+      || '<span class="muted">Nothing yet. Open the factory and finished work shows up here.</span>'}</div></div>`;
+}
+$("#factory").onclick = async e => {
+  const t = e.target.closest("button, input");
+  if (!t) return;
+  try {
+    if (t.id === "openFactory") {
+      t.disabled = true;
+      const r = await post("/api/factory/open", {});
+      toast(r.started.length ? `Doors open: ${r.started.join(", ")} started.` : "Everyone's already busy.");
+      refresh();
+    }
+    if (t.id === "dailyBox") {
+      await post(t.checked ? "/api/factory/daily-on" : "/api/factory/daily-off", {});
+      toast(t.checked ? "The factory will open by itself every day." : "Daily runs switched off.");
+    }
+    if (t.id === "installBtn" && installPrompt) { installPrompt.prompt(); installPrompt = null; }
+  } catch (err) { toast(err.message); refresh(); }
+};
+
+async function renderSetup() {
+  const el = $("#setup");
+  if (el.dataset.loaded === "1") return;  // don't wipe edits in progress on the 4-second refresh
+  const p = await call("/api/profile");
+  const homeLink = location.origin + "/#key=" + encodeURIComponent(token);
+  el.innerHTML = `<div class="card section"><h2>Your business</h2>
+      <p class="muted">Every agent reads this before every job. Fill it in once; change it any time.</p>
+      ${p.fields.map(f => `<label class="field"><span>${esc(f.label)}</span>
+        ${["product", "audience", "notes"].includes(f.key)
+          ? `<textarea id="pf-${f.key}">${esc(p.values[f.key])}</textarea>`
+          : `<input id="pf-${f.key}" value="${esc(p.values[f.key])}">`}</label>`).join("")}
+      <button class="act" id="pfSave">Save</button></div>
+    ${token ? `<div class="card section"><h2>Your personal home-screen link</h2>
+      <p class="muted">Opens your factory already signed in, on any device. Treat it like a password: anyone with it can run your factory.</p>
+      <div class="row"><button class="ghost" id="copyHome">Copy link</button></div></div>` : ""}`;
+  el.dataset.link = homeLink;
+  el.dataset.loaded = "1";
+}
+$("#setup").onclick = async e => {
+  try {
+    if (e.target.id === "pfSave") {
+      const p = await call("/api/profile");
+      const body = Object.fromEntries(p.fields.map(f => [f.key, $(`#pf-${f.key}`).value]));
+      await call("/api/profile", { method: "PUT", body: JSON.stringify(body) });
+      toast("Saved. Every agent uses this from their next job.");
+    }
+    if (e.target.id === "copyHome") {
+      try { await navigator.clipboard.writeText($("#setup").dataset.link); toast("Link copied."); }
+      catch { prompt("Copy your link:", $("#setup").dataset.link); }
+    }
+  } catch (err) { toast(err.message); }
+};
+
+const renderers = { factory: renderFactory, setup: renderSetup, station: renderStation, market: renderMarket, board: renderBoard, approvals: renderApprovals, money: renderMoney };
 async function refresh() {
   try { await renderStats(); await renderers[tab](); } catch (err) { if (err.message !== "Please sign in.") toast(err.message); }
 }

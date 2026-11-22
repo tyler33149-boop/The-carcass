@@ -82,6 +82,22 @@ BOOTSTRAP_CREW = _env("CARCASS_BOOTSTRAP", "1") == "1"
 CREW = [("scout", None), ("scribe", None), ("clerk", None), ("market-analyst", None),
         ("product-smith", None), ("business-architect", "Atlas")]
 
+# The business every agent works for. Each workspace edits its own copy in Setup.
+PROFILE_FIELDS = {
+    "business_name": ("Business name", "AI Agent Starter Kit"),
+    "product": ("What we sell", "A downloadable kit: setup guide, 10 ready-made agent skill files, "
+                "5 workflow recipes, an AI cost cheat sheet and a prompt pack."),
+    "audience": ("Who buys it", "People who watch AI-agent videos and want their own working setup "
+                 "without learning to code."),
+    "price": ("Price", "$19 (launch price $9)"),
+    "offer": ("The promise", "Your own AI agent crew running in an afternoon."),
+    "payment_link": ("Where people buy (link)", ""),
+    "channels": ("Where we find buyers", "TikTok, Instagram Reels, YouTube Shorts, Reddit, a free sample on GitHub"),
+    "voice": ("How we sound", "Plain, confident, specific. No hype, no income claims."),
+    "goal": ("This week's goal", "First sale within 7 days, then 10 sales a week."),
+    "notes": ("Anything else the crew should know", ""),
+}
+
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
 DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"
 
