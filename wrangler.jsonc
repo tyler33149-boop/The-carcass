@@ -2,7 +2,7 @@
 // Deploy: see CLOUDFLARE.md in the repo root.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "carcass",
+	"name": "the-carcass",
 	"main": "cloudflare/src/index.js",
 	"compatibility_date": "2026-11-01",
 	"observability": { "enabled": true },
