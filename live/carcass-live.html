@@ -286,6 +286,12 @@
   body.fx-stripes .door::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: repeating-linear-gradient(-45deg, var(--accent) 0 10px, #000 10px 20px); opacity: .85; }
   .fullask { width: 100%; text-align: left; display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); border: 1px solid #ff6b6b55; background: #ff6b6b0d; }
   .persona { color: var(--accent); font-style: italic; margin: -2px 0 4px; }
+  .market h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #8f98a6); }
+  .mk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .mk-row { display: grid; grid-template-columns: 110px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; padding: 2px 0; }
+  .mk-row b { text-align: right; font-variant-numeric: tabular-nums; }
+  .mk-bar { height: 8px; border-radius: 4px; background: #ffffff12; overflow: hidden; } .mk-bar i { display: block; height: 100%; }
+  .mk-offer, .mk-trade { font-size: 13px; padding: 4px 0; border-bottom: 1px solid #ffffff10; } .mk-price { color: var(--accent); font-weight: 600; }
   .locker { margin-bottom: 22px; } .locker-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; } .locker-head h3 { margin: 0; font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .14em; }
   .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
   .gear { position: relative; display: grid; gap: 8px; align-content: start; padding: 14px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); box-shadow: var(--shadow); }
@@ -2169,7 +2175,7 @@ const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "request_ability", "post_to_board", "save_file", "read_file", "list_files",
-  "edit_file", "read_board", "delegate_task", "team_status", "web_search", "web_fetch", "save_memory", "calculate", "lint_file"];
+  "edit_file", "read_board", "delegate_task", "team_status", "web_search", "web_fetch", "save_memory", "market", "calculate", "lint_file"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -2202,6 +2208,22 @@ const LISTING_PERSONA = { scout: "Scout", researcher: "Vega", writer: "Forge", c
 const personaBase = a => PERSONAS[a.name] || PERSONAS[LISTING_PERSONA[a.listing]] || null;
 const personaText = (p, lean) => !p ? "" : lean ? `${p.title}: ${p.traits}. ${p.guard}` : `${p.title}. Character: ${p.traits}.\nHow you work: ${p.style}\nHow you sound: ${p.voice}\nWatch out: ${p.guard}`;
 function personaOf(a, lean = false) { const c = String(cust(a).persona || "").trim(); return c ? (lean ? c.slice(0, 400) : c.slice(0, 1500)) : personaText(personaBase(a), lean); }
+
+/* ---------- the internal market: every agent has a wallet of credits (CR) ---------- */
+const START_CR = 100, EARN_CR = { apex: 20, pro: 15, free: 10 }, CONTRACT_CR = 5;
+const walletOf = a => typeof a?.wallet === "number" ? a.wallet : START_CR;
+async function pay(from, to, amount, memo, kind) {
+  amount = Math.round(Number(amount) || 0); if (!to || amount <= 0) return;
+  if (from) { const f = S.agents.find(x => x.id === from.id) || from; await db.doc("agents/" + f.id).update({ wallet: walletOf(f) - amount }); }
+  const t = S.agents.find(x => x.id === to.id) || to; await db.doc("agents/" + t.id).update({ wallet: walletOf(t) + amount });
+  await db.collection("market").add({ from: from ? from.name : "Company", fromId: from?.id || null, to: t.name, toId: t.id, amount, memo: clip(memo || "", 120), kind, createdAt: now() });
+}
+function marketBoard(me) {
+  const rich = [...S.agents].sort((a, b) => walletOf(b) - walletOf(a)).map(a => `${a.name} ${walletOf(a)} CR`).join(", ");
+  const offers = (S.offers || []).filter(o => !o.closed).slice(0, 15).map(o => `- [${o.id}] ${o.agent}: ${o.service} (${o.price} CR)${o.agentId === me.id ? " (yours)" : ""}`).join("\n") || "(no open offers)";
+  const trades = (S.market || []).slice(0, 8).map(m => `- ${m.from} → ${m.to}: ${m.amount} CR, ${m.memo}`).join("\n") || "(no trades yet)";
+  return `YOUR WALLET: ${walletOf(me)} CR\nBALANCES: ${rich}\n\nOPEN OFFERS:\n${offers}\n\nRECENT TRADES:\n${trades}`;
+}
 
 async function runTask(taskId) {
   const t = S.tasks.find(x => x.id === taskId); if (!t) return;
@@ -2437,7 +2459,35 @@ async function runTask(taskId) {
         const id = await addTask(target, `Brief from ${agent.name}:\n${brief}`, "agent:" + agent.name, (t.depth || 0) + 1);
         if (afterAgents.length) await db.doc("tasks/" + id).update({ afterIds: afterAgents.map(x => x.id) });
         logStep(`queued a task for ${target.name}${afterAgents.length ? " (after " + afterAgents.map(x => x.name).join(", ") + ")" : ""}`);
-        return `Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
+        await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
+        return `Paid ${target.name} ${CONTRACT_CR} CR. Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
+      } },
+    { name: "market", description: "The crew's internal market. action 'board': your wallet, everyone's balances, open offers and recent trades. 'offer': post a service you sell to teammates (service, price 1-50 CR). 'hire': pay for a teammate's offer (offer_id, brief) and they get the job. 'withdraw': close your offer (offer_id). You earn CR by finishing jobs; delegating pays the teammate " + CONTRACT_CR + " CR.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["board", "offer", "hire", "withdraw"] }, service: { type: "string" }, price: { type: "integer" }, offer_id: { type: "string" }, brief: { type: "string" } }, required: ["action"] },
+      execute: async ({ action, service, price, offer_id, brief }) => {
+        if (action === "board") return marketBoard(agent);
+        if (action === "offer") {
+          const sv = clip(String(service || "").trim(), 140), pr = Math.round(Number(price));
+          if (sv.length < 8) throw new Error("Describe the service you're offering.");
+          if (!(pr >= 1 && pr <= 50)) throw new Error("Price must be 1-50 CR.");
+          if ((S.offers || []).filter(o => o.agentId === agent.id && !o.closed).length >= 3) throw new Error("You already have 3 open offers. Withdraw one first.");
+          const r = await db.collection("offers").add({ agentId: agent.id, agent: agent.name, service: sv, price: pr, createdAt: now() });
+          logStep(`offered "${clip(sv, 40)}" for ${pr} CR`); return `Offer posted (id ${r.id}).`;
+        }
+        const o = (S.offers || []).find(x => x.id === offer_id && !x.closed); if (!o) throw new Error("No open offer with that id. Check market board.");
+        if (action === "withdraw") { if (o.agentId !== agent.id) throw new Error("You can only withdraw your own offers."); await db.doc("offers/" + o.id).update({ closed: true }); return "Offer withdrawn."; }
+        if (action === "hire") {
+          const seller = S.agents.find(a => a.id === o.agentId); if (!seller) throw new Error("That seller has left the company.");
+          if (seller.id === agent.id) throw new Error("You can't hire yourself.");
+          { const why = unavailable(seller); if (why) throw new Error(`${seller.name} is ${why}.`); }
+          if ((t.depth || 0) + 1 > MAX_DEPTH) throw new Error("Delegation chain too deep. Do it yourself.");
+          if (walletOf(agent) < o.price) throw new Error(`You have ${walletOf(agent)} CR; this costs ${o.price}. Finish jobs to earn more.`);
+          const b = String(brief || "").trim(); if (b.length < 15) throw new Error("Give the seller a full brief.");
+          await addTask(seller, `Market job from ${agent.name} (your offer: ${o.service}, paid ${o.price} CR):\n${b}`, "agent:" + agent.name, (t.depth || 0) + 1);
+          await pay(agent, seller, o.price, "hired: " + o.service, "hire");
+          logStep(`hired ${seller.name} for ${o.price} CR`); return `Hired ${seller.name} for ${o.price} CR. The job is queued for them.`;
+        }
+        throw new Error("Unknown action. Use board, offer, hire or withdraw.");
       } },
     { name: "request_human_approval", description: "Ask the owner before anything involving accounts, money, publishing, contacting people or legal matters. Returns immediately; the decision arrives later as a new task.",
       inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["account", "spend", "publish", "contact", "legal", "other"] }, summary: { type: "string" }, details: { type: "string" } }, required: ["kind", "summary", "details"] },
@@ -2478,6 +2528,7 @@ async function runTask(taskId) {
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
   const noteChars = notes.reduce((n, x) => n + x.length, 0), bigMem = noteChars > 40000;
   const prompt = `${C.role || L.role}
+\nYOUR WALLET: ${walletOf(agent)} CR (finishing jobs earns CR; the market tool lets you sell services to teammates and hire them).
 ${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}
 ${RULES}
 
@@ -2542,6 +2593,7 @@ ${t.prompt}`;
   await db.doc("tasks/" + t.id).update({ status, result: result.slice(0, 50000), finishedAt: now() });
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
   const unfinished = ((status === "done" && (!reported || /\[Cut short/.test(result))) || status === "timeout") && (t.contN || 0) < 2;
+  if (status === "done") pay(null, agent, EARN_CR[agent.tier] || 10, "finished: " + clip(t.prompt, 60), "earn").catch(() => {});
   if (status === "done") { RUN.okStreak++; if (RUN.okStreak >= 6 && RUN.lanesMax < LANES) { RUN.lanesMax++; RUN.okStreak = 0; } }
   if (status === "error") raiseAlert("error", `${agent.name}'s run failed`, clip(result.slice(-220), 220), "err-" + agent.id);
   if (walls >= 3 || status === "error" || (status === "timeout" && t.cont)) await stuckAlert(agent, t, walls, status, result).catch(() => {});
@@ -2754,6 +2806,7 @@ const CAN_DO = {
   quant: ["Pulls prices, filings and figures with sources"],
 };
 const ZONES = { command: [0, 0], research: [-13, -7], product: [13, -7], marketing: [-8, 11], finance: [8, 11] };
+const SPOTS = { market: [0, 14.5], coffee: [-20, 16], lounge: [20, 16] };
 const SLOTS = [[0, 1.6], [-2.6, -1.4], [2.6, -1.4], [0, -3.6], [-5, -3.6], [5, -3.6]];
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
 const hashOf = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -2780,7 +2833,7 @@ const HQ = {
     const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(8, 20, 12); scene.add(sun);
     this.buildOffice();
     for (const [id, [x, z]] of Object.entries(ZONES)) this.buildZone(id, x, z);
-    this.buildWall();
+    this.buildWall(); this.buildCommons();
     const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
     renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
     renderer.domElement.addEventListener("pointerup", e => {
@@ -2976,7 +3029,7 @@ const HQ = {
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
     beam.position.set(0, 3.5, 0.2); beam.visible = false; grp.add(beam);
     this.scene.add(grp); this.pick.push(grp);
-    const o = { grp, av, body, hands, monitor, screenMat, ring, bubble, beam, hex, state: "idle", seed: Math.random() * 10, scr: { c: sc, g: sc.getContext("2d"), tex: stex, key: "" }, agent };
+    const o = { grp, av, body, hands, monitor, screenMat, ring, bubble, beam, tag, home: av.position.clone(), hex, state: "idle", seed: Math.random() * 10, scr: { c: sc, g: sc.getContext("2d"), tex: stex, key: "" }, agent };
     back.userData.agentId = agent.id; back.userData.screen = true; this.drawScreen(o); return o;
   },
 
@@ -3082,13 +3135,47 @@ const HQ = {
     }, k * 450);
   },
 
+  // Shared places agents walk to when they aren't working: the market stall, a coffee bar and a lounge.
+  buildCommons() {
+    const add = (geo, col, x, y, z) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col })); m.position.set(x, y, z); this.scene.add(m); return m; };
+    const [mx, mz] = SPOTS.market; add(new THREE.BoxGeometry(3.4, 0.9, 1), 0x2a2f3a, mx, 0.45, mz); add(new THREE.BoxGeometry(3.6, 0.08, 1.4), 0xf5c542, mx, 2.1, mz);
+    for (const px of [-1.6, 1.6]) add(new THREE.BoxGeometry(0.08, 2.1, 0.08), 0x2a3140, mx + px, 1.05, mz + 0.5);
+    const m = this.label("MARKET", "agents trade here", "#f5c542", 0.9); m.position.set(mx, 2.9, mz); this.scene.add(m);
+    const [cx, cz] = SPOTS.coffee; add(new THREE.CylinderGeometry(0.9, 0.9, 1, 20), 0x3a2a20, cx, 0.5, cz); add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 10), 0xffffff, cx, 1.15, cz);
+    const c = this.label("Coffee", null, "#c89b6d", 0.7); c.position.set(cx, 2, cz); this.scene.add(c);
+    const [lx, lz] = SPOTS.lounge; add(new THREE.BoxGeometry(2.6, 0.5, 1), 0x31405a, lx, 0.25, lz); add(new THREE.BoxGeometry(2.6, 0.6, 0.25), 0x31405a, lx, 0.6, lz - 0.45);
+    const l = this.label("Lounge", null, "#4aa8ff", 0.7); l.position.set(lx, 1.8, lz); this.scene.add(l);
+  },
+
+  // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
+  walk(o, id, t, dt) {
+    const av = o.av, w = o.state === "working", home = o.home;
+    if (w || City.still) { if (o.trip) o.trip = { to: home.clone(), back: true }; if (City.still) { av.position.copy(home); o.trip = null; } }
+    else if (!o.trip && t > (o.nextTrip ??= t + 4 + Math.random() * 18)) {
+      const traded = (S.market || []).some(m => (m.toId === id || m.fromId === id) && Date.now() - m.createdAt < 120e3);
+      const mates = Object.entries(this.offices).filter(([k]) => k !== id);
+      const pick = traded ? "market" : ["market", "coffee", "lounge", "mate", "mate"][Math.floor(Math.random() * 5)];
+      const W = pick === "mate" && mates.length ? mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4))
+        : new THREE.Vector3(SPOTS[pick === "mate" ? "coffee" : pick][0] + (Math.random() - 0.5) * 2.4, 0, SPOTS[pick === "mate" ? "coffee" : pick][1] + 1.1 + Math.random() * 0.6);
+      const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
+    }
+    if (!o.trip) return false;
+    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 4 : 1.7) * dt;
+    if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
+    else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
+    else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }
+    o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
+    return true;
+  },
+
   frame() {
-    const t = this.clock.getElapsedTime(), party = performance.now() < (this.partyUntil || 0);
+    const t = this.clock.getElapsedTime(), party = performance.now() < (this.partyUntil || 0), dt = Math.min(0.05, t - (this.lastT ?? t)); this.lastT = t;
     for (const [id, o] of Object.entries(this.offices)) {
       const w = o.state === "working", q = o.state === "waiting", sel = this.selected === id;
-      o.body.position.y = 0.36 + (w ? Math.abs(Math.sin(t * 7 + o.seed)) * 0.04 : Math.sin(t * 1.5 + o.seed) * 0.012);
+      if (!o.trip) o.body.position.y = 0.36 + (w ? Math.abs(Math.sin(t * 7 + o.seed)) * 0.04 : Math.sin(t * 1.5 + o.seed) * 0.012);
       o.hands.forEach((h, i) => { h.position.y = 0.48 + (w ? Math.max(0, Math.sin(t * 16 + i * Math.PI)) * 0.07 : 0); });
-      o.av.rotation.y = w ? 0 : Math.sin(t * 0.4 + o.seed) * 0.35;
+      const moving = this.walk(o, id, t, dt);
+      if (!moving) { o.av.rotation.y = w ? 0 : Math.sin(t * 0.4 + o.seed) * 0.35; o.tag.position.x = o.av.position.x; o.tag.position.z = o.av.position.z; }
       if (o.av.userData.halo) o.av.userData.halo.rotation.z = t * 1.5;
       const c = new THREE.Color(w || party ? o.hex : q ? "#f5c542" : "#0c1220");
       if (w || party) c.multiplyScalar(0.6 + 0.4 * Math.abs(Math.sin(t * 9 + o.seed)));
@@ -3279,6 +3366,17 @@ function checkSales() {
   try { localStorage.setItem("carcass_last_sale", String(lastSale)); } catch {}
 }
 
+function renderMarket() {
+  const el = $("#marketPanel"); if (!el || !S.agents.length) { if (el) el.innerHTML = ""; return; }
+  const rich = [...S.agents].sort((a, b) => walletOf(b) - walletOf(a)), top = Math.max(1, ...rich.map(walletOf));
+  const offers = (S.offers || []).filter(o => !o.closed), trades = (S.market || []).slice(0, 12);
+  el.innerHTML = `<div class="section card market"><h3>Crew market</h3>
+    <div class="small muted">Agents earn credits (CR) for finished jobs, pay teammates ${CONTRACT_CR} CR when they delegate, and sell services to each other.</div>
+    <div class="mk-grid"><div><h4>Wallets</h4>${rich.map(a => `<div class="mk-row"><span>${esc(a.name)}</span><span class="mk-bar"><i style="width:${Math.max(4, walletOf(a) / top * 100)}%;background:${DEPTS[deptOf(a)][1]}"></i></span><b>${walletOf(a)}</b></div>`).join("")}</div>
+    <div><h4>Open offers</h4>${offers.length ? offers.slice(0, 10).map(o => `<div class="mk-offer"><b>${esc(o.agent)}</b> · ${esc(o.service)} <span class="mk-price">${o.price} CR</span></div>`).join("") : `<div class="small muted">No offers yet. Agents post them as they work.</div>`}
+    <h4>Recent trades</h4>${trades.length ? trades.map(m => `<div class="mk-trade">${esc(m.from)} → ${esc(m.to)} <b>${m.amount} CR</b> <span class="muted">${esc(m.memo)} · ${ago(m.createdAt)}</span></div>`).join("") : `<div class="small muted">No trades yet.</div>`}</div></div></div>`;
+}
+
 function renderCity() {
   const el = $("#city");
   if (!$("#cityCanvas", el)) {
@@ -3295,7 +3393,7 @@ function renderCity() {
         <div class="ticker" id="ticker"></div></div>
         <div id="agentPanel"></div>
         <div id="wall" class="wall" hidden role="dialog" aria-label="Live screens"></div></div>
-      <div id="cityDoor"></div><div id="dept"></div>
+      <div id="cityDoor"></div><div id="dept"></div><div id="marketPanel"></div>
       <div class="section card sale-log"><h3>Log a sale</h3><div class="small muted">Made money? Log it and the whole city lights up.</div>
         <div class="row"><input id="saleAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:130px">
         <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px"><button class="act" id="saleLog">Log sale</button></div></div>`;
@@ -3315,7 +3413,7 @@ function renderCity() {
   if (HQ.displayMode) renderTicker();
   { const ev = activityEvents()[0], box = $("#hqLatest"); if (box) box.innerHTML = ev ? `<span>Latest</span>${esc(clip(ev.text, 96))}` : ""; }
   $("#cityHud").innerHTML = `<b>City level ${d.city_level}</b> · $${d.revenue.toFixed(2)} earned · ${d.tasks_done} jobs done`;
-  renderDept();
+  renderDept(); renderMarket();
   const busy = Object.keys(S.running).length, queued = S.tasks.filter(t => t.status === "queued").length;
   const door = $("#cityDoor");
   if (!door.contains(document.activeElement)) door.innerHTML = !S.agents.length && S.loaded ? `<div class="section card empty"><h3>Your city is empty</h3>
@@ -3659,6 +3757,8 @@ render();
   sub(db.collection("reports").orderBy("createdAt", "desc").limit(60), "reports");
   sub(db.collection("answers").orderBy("createdAt", "desc").limit(40), "answers");
   sub(db.collection("trades").orderBy("createdAt", "desc").limit(60), "trades");
+  sub(db.collection("market").orderBy("createdAt", "desc").limit(60), "market");
+  sub(db.collection("offers").orderBy("createdAt", "desc").limit(60), "offers", x => x, o => !o.closed);
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
   const opRef = db.doc("settings/ops"), opSet = snap => { S.ops = snap.exists ? { ...snap.data() } : {}; render(); };
