@@ -152,8 +152,14 @@ def init(path: Path | None = None) -> None:
         _conn = sqlite3.connect(path, check_same_thread=False)
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.execute("PRAGMA busy_timeout=5000")  # wait for a busy writer instead of failing
         _conn.executescript(SCHEMA)
         _migrate(_conn)
+        from . import learning_db, rbac, shop_floor  # their tables live with their code
+        for module in (learning_db, rbac, shop_floor):
+            _conn.executescript(module.SCHEMA)
+        _conn.execute("CREATE TABLE IF NOT EXISTS shares (token_hash TEXT PRIMARY KEY, workspace_id INTEGER NOT NULL, "
+                      "task_id INTEGER NOT NULL, created_by TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)")
         _conn.commit()
     ensure_owner()
 
@@ -172,6 +178,9 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE agents ADD COLUMN department TEXT NOT NULL DEFAULT ''")
     if "parent_id" not in agent_cols:
         c.execute("ALTER TABLE agents ADD COLUMN parent_id INTEGER")
+    task_cols = {r["name"] for r in c.execute("PRAGMA table_info(tasks)")}
+    if "requested_by" not in task_cols:  # the seat (employee) who asked for the task, if any
+        c.execute("ALTER TABLE tasks ADD COLUMN requested_by TEXT")
 
 
 @contextmanager
@@ -345,7 +354,7 @@ def queue_size(ws_id: int) -> int:
     )["n"]
 
 
-def add_task(agent_id: int, prompt: str, source: str, depth: int = 0) -> int:
+def add_task(agent_id: int, prompt: str, source: str, depth: int = 0, requested_by: str | None = None) -> int:
     ws_id = row("SELECT workspace_id FROM agents WHERE id = ?", (agent_id,))["workspace_id"]
     if queue_size(ws_id) >= config.QUEUE_LIMIT:
         raise QueueFull(
@@ -353,8 +362,8 @@ def add_task(agent_id: int, prompt: str, source: str, depth: int = 0) -> int:
             "Wait for some to finish."
         )
     return execute(
-        "INSERT INTO tasks (workspace_id, agent_id, prompt, source, depth, created_at) VALUES (?,?,?,?,?,?)",
-        (ws_id, agent_id, prompt, source, depth, now()),
+        "INSERT INTO tasks (workspace_id, agent_id, prompt, source, depth, requested_by, created_at) VALUES (?,?,?,?,?,?,?)",
+        (ws_id, agent_id, prompt, source, depth, requested_by, now()),
     )
 
 

@@ -119,6 +119,35 @@ LISTINGS: dict[str, Listing] = {
             department='research',
         ),
         Listing(
+            id="cad-engineer",
+            name="CAD Engineer",
+            tier="pro",
+            price=600,
+            tagline="Solves loads, heat and centre of gravity in Python first, then draws the CAD and costs the BOM.",
+            role="You are CAD Engineer. You design electrical enclosures, switchgear and machine parts. You never "
+            "guess a number: you compute it in the engineering sandbox, then produce the drawing, the 3D model and "
+            "a costed bill of materials, and you flag every design for review by a qualified engineer.",
+            skills=("cad-physics", "quality-check"),
+            effort="high",
+            weight=2,
+            department="product",
+        ),
+        Listing(
+            id="shop-lead",
+            name="Shop Lead",
+            tier="pro",
+            price=400,
+            tagline="Runs the shop floor: reserves parts from the BOM, routes pick lists, tracks every build.",
+            role="You are Shop Lead. You keep builds moving on the shop floor: you reserve parts for each job from "
+            "its bill of materials, give technicians the shortest pick route, log stage check-ins and flag "
+            "shortages early.",
+            skills=("shop-logistics", "coordination"),
+            effort="medium",
+            weight=2,
+            web=False,
+            department="product",
+        ),
+        Listing(
             id="business-architect",
             name="Business Architect",
             tier="apex",
@@ -180,7 +209,8 @@ LISTINGS: dict[str, Listing] = {
 
 
 def _skill_dirs() -> list[Path]:
-    return [BUILTIN_SKILLS_DIR, config.DATA_DIR / "skills"]
+    # Later directories win: custom skills override built-ins, and approved upgrades override both.
+    return [BUILTIN_SKILLS_DIR, config.DATA_DIR / "skills", config.EVOLVED_SKILLS_DIR]
 
 
 def list_skills() -> list[dict]:

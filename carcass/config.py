@@ -47,7 +47,7 @@ PLATFORM_DAILY_CAP_USD = float(_env("CARCASS_PLATFORM_CAP_USD", "50"))  # all wo
 MAX_TOOL_TURNS_PER_RUN = int(_env("CARCASS_MAX_TURNS", "12"))
 MAX_DELEGATION_DEPTH = int(_env("CARCASS_MAX_DEPTH", "3"))
 MAX_WEB_USES_PER_RUN = int(_env("CARCASS_MAX_WEB_USES", "8"))
-PER_RUN_CAP_USD = float(_env("CARCASS_RUN_CAP_USD", "1.00"))  # apex agents get 3x
+PER_RUN_CAP_USD = float(_env("CARCASS_MAX_RUN_COST_USD", "") or _env("CARCASS_RUN_CAP_USD", "1.00"))  # apex agents get 3x
 WEB_SEARCH_USD = 0.01  # per search request
 MIN_SCHEDULE_HOURS = 1
 
@@ -116,6 +116,7 @@ PROFILE_FIELDS = {
     "voice": ("How we sound", "Plain, confident, specific. No hype, no income claims."),
     "goal": ("This week's goal", "First sale within 7 days, then 10 sales a week."),
     "notes": ("Anything else the crew should know", ""),
+    "niche": ("Your niche, in a word or two (the crew's lessons are grouped by it)", "general"),
 }
 
 # Set to "1" to keep the worker from calling the model (UI/dev mode).
@@ -142,3 +143,25 @@ def usage_credits(cost_usd: float) -> int:
     import math
 
     return math.ceil(cost_usd * MARKUP / CREDIT_USD) if cost_usd > 0 else 0
+
+
+# ---- learning, skill evolution, seats and industrial modules ----------------
+# Model spend for the whole platform, checked inside every run (the platform cap above is only
+# checked before a run starts). Defaults to the platform cap, so nothing changes unless you set it.
+DAILY_API_CAP_USD = float(_env("CARCASS_DAILY_API_CAP_USD", str(PLATFORM_DAILY_CAP_USD)))
+# Ad spend per workspace per day; it is also refused while the business is not in profit.
+DAILY_AD_CAP_USD = float(_env("CARCASS_DAILY_AD_CAP_USD", "100"))
+# Every workspace learns from its own runs. Skill upgrades, which every workspace gets, learn from
+# the owner's runs only unless this is on, so one customer's work never shapes another's prompts.
+LEARN_FROM_ALL = _env("CARCASS_LEARN_FROM_ALL", "0") == "1"
+# Weekly skill upgrades wait for the owner's approval unless this is on.
+AUTO_EVOLVE = _env("CARCASS_AUTO_EVOLVE", "0") == "1"
+EVOLVE_EVERY_DAYS = float(_env("CARCASS_EVOLVE_EVERY_DAYS", "7"))
+EVOLVED_SKILLS_DIR = DATA_DIR / "skills_evolved"
+SKILLS_HISTORY_DIR = DATA_DIR / "skills_history"
+# The engineering sandbox runs Python the AI writes. Off unless you turn it on, and then only for
+# the owner's workspace. It limits time, memory and file size, but it is not a security boundary:
+# enable it only on a server you control.
+ENGINEERING_ENABLED = _env("CARCASS_ENGINEERING", "0") == "1"
+ENGINEERING_TIMEOUT = int(_env("CARCASS_ENGINEERING_TIMEOUT", "30"))
+ARTIFACTS_DIR = DATA_DIR / "artifacts"

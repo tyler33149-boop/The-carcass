@@ -5,8 +5,8 @@ import logging
 
 import anthropic
 
-from . import config, db
-from .runtime import run_task
+from . import config, db, evolution_worker
+from .runtime import run_post_mortem, run_task
 
 log = logging.getLogger("carcass.scheduler")
 
@@ -31,6 +31,10 @@ async def work_once(client) -> bool:
         status, result, cost = "error", f"Crashed: {e}", 0.0
     db.finish_task(task["id"], status, result, cost)
     db.set_agent_status(agent["id"], "idle")
+    try:
+        run_post_mortem(agent, task, status, result, cost)
+    except Exception:  # learning must never break the worker
+        log.exception("post-mortem for task %s failed", task["id"])
     hand_back_to_lead(agent, task)
     db.post(
         agent["workspace_id"],
@@ -106,4 +110,7 @@ def make_client():
 def start(concurrency: int = 2) -> list[asyncio.Task]:
     db.requeue_stuck()
     client = make_client()
-    return [asyncio.create_task(worker(client)) for _ in range(concurrency)]
+    tasks = [asyncio.create_task(worker(client)) for _ in range(concurrency)]
+    if client is not None:  # weekly skill upgrades (they wait for approval unless CARCASS_AUTO_EVOLVE=1)
+        tasks.append(asyncio.create_task(evolution_worker.evolution_loop(client)))
+    return tasks

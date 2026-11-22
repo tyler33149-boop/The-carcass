@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import config, db
+from . import config, db, eng_sandbox, learning_db, rbac, shop_floor
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -75,6 +75,112 @@ TOOL_DEFS = [
         },
     ),
 ]
+
+
+# Given only to agents with the cad-physics skill, and only when the server enables the sandbox.
+ENGINEERING_TOOL = _tool(
+    "engineering_calc",
+    "Run a Python script in the engineering sandbox (numpy, scipy, sympy, pint for units, ezdxf for 2D "
+    "drawings, cadquery for 3D when installed) to compute loads, heat, centre of gravity or geometry and to "
+    "write files such as <job>.dxf, <job>.step and <job>_bom.csv in the working folder. Print every result "
+    "with units. Returns the printed output, any errors and the files made.",
+    {
+        "job_id": {"type": "string", "description": "The build's job id, e.g. CAB-711. Files are kept per job."},
+        "purpose": {"type": "string", "description": "One line: what this run checks or makes."},
+        "python_code": {"type": "string", "description": "A complete Python script."},
+    },
+)
+
+# Given to agents with the shop-logistics or cad-physics skill.
+SHOP_TOOL = _tool(
+    "shop_floor",
+    "The shop floor digital twin. action 'floor': zones, work orders and stock. 'locate': one job's station, "
+    "stage, reserved parts sorted by grid steps and the pick route. 'reserve_bom': reserve parts for a job from "
+    "a BOM, either bom_csv_file (a CSV made by engineering_calc for that job) or bom_lines ('sku,qty' one per "
+    "line). 'check_in': set a job's stage and completion_pct (1-100, or 0 to leave it). 'picked': mark the SKUs "
+    "in bom_lines (one per line) as collected for the job. Use '' or 0 for fields an action doesn't need.",
+    {
+        "action": {"type": "string", "enum": ["floor", "locate", "reserve_bom", "check_in", "picked"]},
+        "job_id": {"type": "string"},
+        "stage": {"type": "string"},
+        "completion_pct": {"type": "integer"},
+        "bom_csv_file": {"type": "string"},
+        "bom_lines": {"type": "string"},
+    },
+)
+
+
+def _engineering(agent: dict, task: dict, args: dict) -> tuple[str, bool]:
+    if not config.ENGINEERING_ENABLED:
+        return "The engineering sandbox is off on this server (the owner turns it on with CARCASS_ENGINEERING=1).", True
+    ws = db.get_workspace(agent["workspace_id"])
+    if not ws or not ws["is_owner"]:
+        return "The engineering sandbox only runs in the owner's workspace.", True
+    job_id = (args.get("job_id") or "").strip()
+    if task.get("requested_by"):
+        seat = rbac.get_user(task["requested_by"])
+        try:
+            rbac.authorize_action(seat, "run_agents", agent.get("department"), 0.0, f"engineering:{job_id}")
+        except (PermissionError, TypeError) as e:
+            return f"Not allowed for the person who asked for this task: {e}", True
+    if learning_db.api_cap_reached():
+        return "Stopped: the platform's daily budget is used up.", True
+    try:
+        r = eng_sandbox.run_engineering_script(args.get("python_code") or "", ws["id"], job_id)
+    except ValueError as e:
+        return str(e), True
+    files = "\n".join(f"- {f}  (download: /api/artifacts/{job_id}/{f})" for f in r["artifacts"]) or "(none)"
+    text = (f"{'Succeeded' if r['success'] else 'FAILED'}: {args.get('purpose') or 'engineering run'}\n\n"
+            f"Output:\n{r['stdout'] or '(nothing printed)'}\n\nErrors:\n{r['stderr'] or '(none)'}\n\n"
+            f"Files for {job_id}:\n{files}")
+    return text, not r["success"]
+
+
+def _shop(agent: dict, args: dict) -> tuple[str, bool]:
+    ws_id, action, job = agent["workspace_id"], args.get("action"), (args.get("job_id") or "").strip()
+    try:
+        if action == "floor":
+            st = shop_floor.floor_state(ws_id)
+            if not st["zones"]:
+                return "The shop floor is empty. The owner can map zones on the Shop floor screen.", False
+            orders = "\n".join(f"- {w['job_id']} ({w['cabinet_name']}) at {w['current_zone_id']}: {w['stage']}, "
+                               f"{w['completion_pct']}%" for w in st["work_orders"]) or "(none)"
+            stock = "\n".join(f"- {i['part_sku']} x{i['qty_on_hand']} in {i['zone_id']}/{i['bin_code']}"
+                              + (f" reserved for {i['reserved_for_job']}" if i["reserved_for_job"] else "")
+                              for i in st["inventory"][:60]) or "(none)"
+            return (f"Grid {st['grid']['cols']} x {st['grid']['rows']}, {len(st['zones'])} zones.\n"
+                    f"Work orders:\n{orders}\n\nStock:\n{stock}"), False
+        if action == "locate":
+            r = shop_floor.locate_job_and_pick_list(ws_id, job)
+            if "error" in r:
+                return r["error"], True
+            r["route"] = {"stops": r["route"]["stops"], "steps": r["route"]["steps"]}
+            return json.dumps(r, indent=1), False
+        if action == "reserve_bom":
+            if args.get("bom_csv_file"):
+                path = eng_sandbox.artifact_path(ws_id, job, args["bom_csv_file"])
+                if not path:
+                    return f"No file {args['bom_csv_file']!r} for job {job}.", True
+                bom = shop_floor.parse_bom_csv(path.read_text(encoding="utf-8", errors="replace"))
+            else:
+                bom = shop_floor.parse_bom_csv("sku,qty\n" + (args.get("bom_lines") or ""))
+            if not bom:
+                return "The BOM had no sku and qty lines.", True
+            return json.dumps(shop_floor.reserve_from_bom(ws_id, job, bom), indent=1), False
+        if action == "check_in":
+            pct = args.get("completion_pct") or 0
+            if not args.get("stage") and pct <= 0:
+                return "Give the stage, the completion percentage, or both.", True
+            w = shop_floor.check_in(ws_id, job, by=agent["name"], stage=args.get("stage") or None,
+                                    completion_pct=pct if pct > 0 else None)
+            return f"{w['job_id']}: {w['stage']}, {w['completion_pct']}% at {w['current_zone_id']}.", False
+        if action == "picked":
+            skus = [line.split(",")[0].strip() for line in (args.get("bom_lines") or "").splitlines() if line.strip()]
+            n = shop_floor.mark_picked_for_job(ws_id, job, skus)
+            return f"Marked {n} bin(s) as picked for {job}.", False
+        return f"Unknown action {action!r}.", True
+    except ValueError as e:
+        return str(e), True
 
 
 class ToolContext:
@@ -152,6 +258,12 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 f"Approval #{aid} is pending with the owner. Carry on with other work; "
                 "you'll get the decision as a new task."
             ), False
+
+        if name == "engineering_calc":
+            return _engineering(agent, task, args)
+
+        if name == "shop_floor":
+            return _shop(agent, args)
 
         return f"Unknown tool {name!r}.", True
     except (KeyError, ValueError, TypeError) as e:

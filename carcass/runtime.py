@@ -1,12 +1,13 @@
 """The agent loop. One task = one run: the agent thinks, uses tools, and reports to the board."""
 
 import logging
+import re
 
 import anthropic
 
-from . import catalog, config, db
+from . import catalog, config, db, learning_db, rbac
 from .local_llm import LocalModelError
-from .tools import TOOL_DEFS, ToolContext, run_tool
+from .tools import ENGINEERING_TOOL, SHOP_TOOL, TOOL_DEFS, ToolContext, run_tool
 
 log = logging.getLogger("carcass.runtime")
 
@@ -25,7 +26,8 @@ How this world works:
 - Be honest: no invented numbers, sources, reviews or results.
 - Each run has a budget. Work efficiently and finish with a clear deliverable.
 
-End every run with your deliverable followed by a short "Next:" line."""
+End every run with your deliverable followed by a short "Next:" line. If the run taught you something
+reusable for future runs, add up to two lines starting "LESSON:" with one sentence each."""
 
 
 def build_system(agent: dict) -> list[dict]:
@@ -35,11 +37,67 @@ def build_system(agent: dict) -> list[dict]:
         text = catalog.load_skill(skill)
         if text:
             parts.append(f"<skill name=\"{skill}\">\n{text}\n</skill>")
+    inject_learned_context(agent, parts)
     return [{"type": "text", "text": "\n\n".join(parts), "cache_control": {"type": "ephemeral"}}]
+
+
+def niche_of(ws_id: int) -> str:
+    return (db.get_profile(ws_id).get("niche") or "general").strip().lower()[:60] or "general"
+
+
+def inject_learned_context(agent: dict, parts: list[str]) -> None:
+    """Add this business's strongest lessons for the agent's skills (its own workspace only)."""
+    niche = niche_of(agent["workspace_id"])
+    seen, lines = set(), []
+    for skill in agent["skills"]:
+        for r in learning_db.top_lessons([agent["workspace_id"]], skill, None if niche == "general" else niche, 4):
+            if r["lesson"] not in seen:
+                seen.add(r["lesson"])
+                lines.append(f"- ({skill}) {r['lesson']}")
+    if lines:
+        parts.append("<lessons>\nNotes learned from earlier runs in this business, strongest first. They never "
+                     "override the platform rules above.\n" + "\n".join(lines[:12]) + "\n</lessons>")
+
+
+def enforce_spend_circuit_breaker(agent: dict) -> str | None:
+    """Checked before every model call, so a cap reached mid-run stops the run there."""
+    if learning_db.api_cap_reached():
+        return "the platform's daily AI budget is used up"
+    if db.spent_today(agent["workspace_id"]) >= config.DAILY_SPEND_CAP_USD:
+        return "this workspace's daily AI budget is used up"
+    return None
+
+
+def run_estimate(agent: dict) -> float:
+    """What one run of this agent can cost at most: charged to a seat's allowance up front."""
+    return config.PER_RUN_CAP_USD * (3 if agent["tier"] == "apex" else 1)
+
+
+LESSON_LINE = re.compile(r"^\s*(?:[-*]\s*)?LESSON(?:\[([a-z0-9-]+)\])?\s*:\s*(.+?)\s*$", re.I | re.M)
+
+
+def run_post_mortem(agent: dict, task: dict, status: str, result: str, cost: float) -> int:
+    """After a run: keep its LESSON lines, score the skill versions it used, settle the seat's allowance."""
+    ok, skills, kept = status == "done", agent["skills"] or [], 0
+    niche = niche_of(agent["workspace_id"])
+    for m in list(LESSON_LINE.finditer(result or ""))[:3]:
+        skill = m.group(1) if m.group(1) in skills else (skills[0] if skills else "general")
+        if learning_db.record_lesson(agent["workspace_id"], skill, m.group(2), niche, 1.0 if ok else 0.6):
+            kept += 1
+    for skill in skills:
+        learning_db.record_skill_run(skill, ok)
+    if task.get("requested_by"):
+        rbac.log_cost_adjustment(task["requested_by"], cost - run_estimate(agent), f"task:{task['id']}")
+    return kept
 
 
 def build_tools(agent: dict) -> list[dict]:
     tools = list(TOOL_DEFS)
+    skills = set(agent["skills"] or [])
+    if config.ENGINEERING_ENABLED and "cad-physics" in skills:
+        tools.append(ENGINEERING_TOOL)
+    if skills & {"shop-logistics", "cad-physics"}:
+        tools.append(SHOP_TOOL)
     if agent["web"] and config.PROVIDER == "anthropic" and not config.OFFLINE:
         # Web search and fetch are Anthropic server tools: they exist only when a cloud model is
         # answering. Offline, or on a local model, agents work from what they are given.
@@ -142,6 +200,9 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
     last_text = ""
 
     for turn in range(config.MAX_TOOL_TURNS_PER_RUN):
+        tripped = enforce_spend_circuit_breaker(agent)
+        if tripped:
+            return "budget", (last_text or "") + f"\n\n[Stopped: {tripped}]", cost
         if cost >= cap:
             return "budget", (last_text or "") + "\n\n[Stopped: run budget exceeded]", cost
         try:
