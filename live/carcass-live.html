@@ -657,8 +657,8 @@ function renderStation() {
     ${queued.length ? `<div class="section"><div class="card" style="border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">
       <h3>${queued.length} task${queued.length > 1 ? "s" : ""} waiting in the queue</h3>
       <div class="small muted">Agents handed these to each other. Run them to keep the work moving.</div>
-      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
-        <td><button class="ghost" data-runq="${t.id}" ${S.canWrite && sample ? "" : "disabled"}>Run</button></td></tr>`).join("")}</table></div>
+      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)} · ${esc(jobAge(t).label)}${staleReason(t) ? ` <span class="chip" title="${esc(staleReason(t))}">stale</span>` : ""}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
+        <td><button class="ghost" data-runq="${t.id}" ${S.canWrite && sample ? "" : "disabled"}>Run</button> <button class="ghost" data-doneq="${t.id}" ${S.canWrite ? "" : "disabled"}>Mark done</button></td></tr>`).join("")}</table></div>
       <div class="row"><button class="act" id="runAll" ${S.canWrite && sample ? "" : "disabled"}>Run the next ${Math.min(5, queued.length)}</button></div>
     </div></div>` : ""}
     <div class="section"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Agents</h2>
@@ -1630,6 +1630,17 @@ function latestByName(files) {
   return [...m.values()];
 }
 const latestFiles = () => latestByName(S.files);
+// One edit at a time per file (every lane runs in this page), and a version check for edits from another tab.
+const FILE_LOCKS = new Map();
+async function withFileLock(name, fn) {
+  const key = String(name || "").trim().toLowerCase().replace(/\.md$/, "");
+  const prev = FILE_LOCKS.get(key) || Promise.resolve();
+  let release; const mine = new Promise(r => release = r), chain = prev.then(() => mine);
+  FILE_LOCKS.set(key, chain);
+  await prev;
+  try { return await fn(); } finally { release(); if (FILE_LOCKS.get(key) === chain) FILE_LOCKS.delete(key); }
+}
+const lintNote = body => { const flags = lintText(body); return flags.length ? ` Lint: ${flags.length} flag(s). Fix before anything is sold or posted:\n${flags.slice(0, 10).join("\n")}` : " Lint: clean."; };
 async function findFile(name) {
   const want = String(name || "").trim().toLowerCase();
   const files = latestByName(await allFiles());
@@ -2179,8 +2190,8 @@ const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "comple
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
-const TOOL_RANK = ["report_to_owner", "request_human_approval", "request_ability", "post_to_board", "save_file", "read_file", "list_files",
-  "edit_file", "read_board", "delegate_task", "team_status", "web_search", "web_fetch", "save_memory", "market", "calculate", "lint_file"];
+const TOOL_RANK = ["report_to_owner", "request_human_approval", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
+  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -2188,7 +2199,7 @@ const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accou
 function fitTools(list, agent) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
-  const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "market" ? [n, "city_planner"] : [n]) : TOOL_RANK;   // leads always get the city planner
+  const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "delegate_task" ? [n, "city_planner"] : [n]) : TOOL_RANK;   // leads get the city planner early
   const order = [...core, ...(DEPT_TOOLS[deptOf(agent)] || []), "city_planner", "web_automation", "drive_search", "drive_read", "save_to_drive"];
   const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
   return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
@@ -2275,6 +2286,7 @@ async function runTask(taskId) {
   const logStep = s => { (S.logs[agent.id] ||= []).push(s); render(); };
   const hasWeb = webOn(agent) && !!mcp && !webProblem;
   let reported = false, walls = 0, vidiqUsed = 0;
+  const seenFiles = {}, runStart = now();   // which version of each file this run has read or written
   const vidiqBudget = () => { if (++vidiqUsed > 3) throw new Error("That's 3 vidIQ lookups this run (each costs the owner credits). Work with what you have."); };
 
   const allTools = [
@@ -2287,8 +2299,13 @@ async function runTask(taskId) {
         let n = String(name || "file").replace(/[^\w.\- ]+/g, "").trim().slice(0, 80) || "file";
         if (!/\.(md|txt|csv|json|html|srt)$/i.test(n)) n += ".md";
         const body = String(content || ""); if (body.length < 20) throw new Error("content is empty; write the full file text");
-        await db.collection("files").add({ name: n, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
-        logStep(`saved file ${n}`); return "saved";
+        return withFileLock(n, async () => {
+          const cur = latestByName(await allFiles()).find(x => x.name.toLowerCase() === n.toLowerCase()), key = n.toLowerCase();
+          if (cur && (seenFiles[key] ? cur.id !== seenFiles[key] : cur.createdAt > runStart && cur.agent !== agent.name))
+            throw new Error(`${n} changed while you were working (saved by ${cur.agent} ${ago(cur.createdAt)}). read_file it again and merge your changes, or use edit_file for a small change, so their work isn't lost.`);
+          const r = await db.collection("files").add({ name: n, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
+          seenFiles[key] = r.id; logStep(`saved file ${n}`); return "saved." + lintNote(body);
+        });
       } },
     { name: "save_memory", description: `Save a durable fact or decision for your future runs (up to ${NOTE_MAX} characters). To update an old note, pass a few words from it in replaces: the old note is removed and the new one kept. All your notes are shown to you in full each run. Returns what was saved.`,
       inputSchema: { type: "object", properties: { note: { type: "string" }, replaces: { type: "string", description: "optional: words from the older note this one replaces" } }, required: ["note"] },
@@ -2320,13 +2337,25 @@ async function runTask(taskId) {
         blocked_on_owner: { type: "boolean", description: "true only if nothing useful can move until the owner acts" } },
         required: ["summary"] },
       execute: async r => { if (reported) return "Already reported for this run."; reported = true; await saveReport(agent, t, r); logStep("reported to you"); return "reported"; } },
-    { name: "team_status", description: "See the whole team's live state: every queued and running job (who, what, waiting on whom) and the latest reports. Use it before delegating so you don't duplicate work.",
-      inputSchema: { type: "object", properties: {} },
-      execute: async () => {
-        const q = S.tasks.filter(inFlight).map(x => `- ${x.agent} [${x.status}${(x.afterIds || []).length ? ", after " + x.afterIds.map(id => S.agents.find(a => a.id === id)?.name).join("/") : ""}]: ${clip(x.prompt, 160)}`).join("\n") || "(queue empty)";
+    { name: "team_status", description: "See the whole team's live state: every queued and running job (id, who, how old, waiting on whom) and the latest reports. Use it before delegating so you don't duplicate work. To clear queued jobs that are already done, redundant or out of date, pass close_ids with a reason: you can close your own, and leads their team's (the owner's own requests can't be closed).",
+      inputSchema: { type: "object", properties: { close_ids: { type: "array", items: { type: "string" } }, reason: { type: "string" } } },
+      execute: async ({ close_ids, reason } = {}) => {
+        let closed = "";
+        if (Array.isArray(close_ids) && close_ids.length) {
+          const out = [];
+          for (const id of close_ids.slice(0, 10).map(String)) {
+            const x = S.tasks.find(q => q.id === id), who = x && S.agents.find(a => a.id === x.agentId);
+            if (!x || x.status !== "queued") { out.push(`${id}: not a queued job`); continue; }
+            if (x.agentId !== agent.id && agent.tier !== "apex" && bossOf(who)?.id !== agent.id) { out.push(`${id}: not yours or your team's`); continue; }
+            if (ownersOwn(x)) { out.push(`${id}: the owner's own request, only the owner can drop it`); continue; }
+            await skipJob(x, `closed by ${agent.name}: ${clip(reason || "already done", 140)}`, agent.name, false); out.push(`${id}: closed`);
+          }
+          closed = "CLOSED:\n" + out.join("\n") + "\n\n"; logStep(`closed ${out.filter(l => l.endsWith("closed")).length} queued job(s)`);
+        }
+        const q = S.tasks.filter(inFlight).map(x => `- [${x.id}] ${x.agent} [${x.status}, queued ${jobAge(x).label}${(x.afterIds || []).length ? ", after " + x.afterIds.map(id => S.agents.find(a => a.id === id)?.name).join("/") : ""}]: ${clip(x.prompt, 160)}`).join("\n") || "(queue empty)";
         const reps = S.reports.slice(0, 10).map(r => `- ${r.agent} (${ago(r.createdAt)}): ${clip(r.summary, 220)}${r.next ? " | next: " + clip(r.next, 120) : ""}`).join("\n") || "(none)";
         logStep("checked team status");
-        return `QUEUED / RUNNING:\n${q}\n\nLATEST REPORTS:\n${reps}\n\nOPEN OWNER QUESTIONS: ${openQuestions().length}`;
+        return `${closed}QUEUED / RUNNING:\n${q}\n\nLATEST REPORTS:\n${reps}\n\nOPEN OWNER QUESTIONS: ${openQuestions().length}`;
       } },
     { name: "read_board", description: "Read more of the shared board than the recent view: filter by channel (e.g. research, products, marketing, results, status) or only posts that mention you. Read-only.",
       inputSchema: { type: "object", properties: { channel: { type: "string" }, mentions_me: { type: "boolean" }, limit: { type: "integer", description: "up to 60" } } },
@@ -2342,17 +2371,24 @@ async function runTask(taskId) {
     { name: "edit_file", description: "Change part of a shared file without rewriting it: replace one exact passage (find → replace), or add text to the end (append). Much faster than save_file for small fixes. Saves a new version.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, find: { type: "string", description: "exact text that appears once in the file" }, replace: { type: "string" }, append: { type: "string", description: "text to add at the end instead" } }, required: ["name"] },
       execute: async ({ name, find, replace, append }) => {
-        const f = await findFile(name); let body = f.content;
-        if (find) {
-          const n = body.split(find).length - 1;
-          if (n === 0) throw new Error(`That passage isn't in ${f.name}. read_file it and copy the text exactly.`);
-          if (n > 1) throw new Error(`That passage appears ${n} times in ${f.name}. Include more surrounding words so it's unique.`);
-          body = body.replace(find, String(replace ?? ""));
-        }
-        if (append) body = body.replace(/\s*$/, "") + "\n\n" + String(append);
         if (!find && !append) throw new Error("Give find+replace or append.");
-        await db.collection("files").add({ name: f.name, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
-        logStep(`edited ${f.name}`); return `Saved ${f.name} (${body.length} chars).`;
+        return withFileLock(name, async () => {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const f = await findFile(name); let body = f.content;   // always the newest version, read inside the lock
+            if (find) {
+              const n = body.split(find).length - 1;
+              if (n === 0) throw new Error(`That passage isn't in ${f.name}. read_file it and copy the text exactly.`);
+              if (n > 1) throw new Error(`That passage appears ${n} times in ${f.name}. Include more surrounding words so it's unique.`);
+              body = body.replace(find, () => String(replace ?? ""));
+            }
+            if (append) body = body.replace(/\s*$/, "") + "\n\n" + String(append);
+            if ((await findFile(name)).id !== f.id) continue;   // changed from another tab in the meantime: redo on the new version
+            const r = await db.collection("files").add({ name: f.name, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
+            seenFiles[f.name.toLowerCase()] = r.id; logStep(`edited ${f.name}`);
+            return `Saved ${f.name} (${body.length} chars).` + lintNote(body);
+          }
+          throw new Error(`${name} kept changing while you edited it. read_file it and try again.`);
+        });
       } },
     { name: "make_doc", description: "Build a Word document (.docx) the owner downloads from Downloads. Write it in simple markdown: # headings, ## subheadings, - bullets, **bold**, blank lines between paragraphs.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, title: { type: "string" }, markdown: { type: "string" } }, required: ["name", "markdown"] },
@@ -2444,7 +2480,7 @@ async function runTask(taskId) {
     { name: "read_file", description: `Read a shared file's full text (newest version). Long files come in parts of ${PART} characters: pass part 2, 3… for the rest. Read-only.`,
       inputSchema: { type: "object", properties: { name: { type: "string" }, part: { type: "integer", description: "1 for the start (default)" } }, required: ["name"] },
       execute: async ({ name, part }) => {
-        const f = await findFile(name);
+        const f = await findFile(name); seenFiles[f.name.toLowerCase()] = f.id;
         const total = Math.max(1, Math.ceil(f.content.length / PART));
         const p = Math.max(1, Math.floor(Number(part) || 1));
         if (p > total) throw new Error(`${f.name} has only ${total} part(s).`);
@@ -2613,7 +2649,7 @@ ${messagesFor(agent)}
 RECENT BOARD (oldest first; read_board shows more):
 ${boardDigest(leanOn() ? 8 : 25)}
 
-TASK (from ${t.source}):
+TASK (from ${t.source}, queued ${jobAge(t).label}):${jobAge(t).runs >= 5 && !ownersOwn(t) ? "\n(This brief is older than the team's latest work. If newer owner decisions, files or reports have overtaken it, don't redo old work: say so in your report and do the most valuable current step instead.)" : ""}
 ${t.prompt}`;
 
   const ctl = controllers[agent.id] = new AbortController();
@@ -2653,12 +2689,13 @@ ${t.prompt}`;
   if (status === "error") raiseAlert("error", `${agent.name}'s run failed`, clip(result.slice(-220), 220), "err-" + agent.id);
   if (walls >= 3 || status === "error" || (status === "timeout" && t.cont)) await stuckAlert(agent, t, walls, status, result).catch(() => {});
   if (unfinished) {
-    await addTask(agent, `Finish your last job: it stopped before you were done.\nJob: ${clip(t.prompt, 900)}\nWhat you got done (end of your output): ${clip(result.slice(-1500), 1500)}\nDo only the remaining steps (save or edit the file, lint, post one line), then call report_to_owner. Don't start over.`, t.source, t.depth || 0).then(id => db.doc("tasks/" + id).update({ cont: true, contN: (t.contN || 0) + 1, createdAt: t.createdAt, afterIds: [] })).catch(() => {});
+    if (!S.tasks.some(x => x.agentId === agent.id && x.status === "queued" && x.cont)) await addTask(agent, `Finish your last job: it stopped before you were done.\nJob: ${clip(t.prompt, 900)}\nWhat you got done (end of your output): ${clip(result.slice(-1500), 1500)}\nDo only the remaining steps (save or edit the file, lint, post one line), then call report_to_owner. Don't start over.`, t.source, t.depth || 0).then(id => db.doc("tasks/" + id).update({ cont: true, contN: (t.contN || 0) + 1, createdAt: t.createdAt, afterIds: [] })).catch(() => {});
   } else if (!reported && status !== "stopped") {
     await saveReport(agent, t, { auto: true, outcome: status, summary: clip(result.replace(/\[Something went wrong[^\]]*\]/, ""), 1200) || "No output.",
       issues: status === "done" ? [] : [`The run ended with "${status}". ${clip(result.slice(-200), 200)}`] }).catch(() => {});
   }
   if (status === "done" && !unfinished) await handBack(agent, t).catch(() => {});
+  if (status === "done") checkStaleness();
   S.live[agent.id] = result; render();
 }
 function teamText(agent) {
@@ -3709,6 +3746,13 @@ document.addEventListener("change", async e => {
   await setOps({ cityOff: !e.target.checked }); toast(e.target.checked ? "The crew can build again." : "City building paused.");
 });
 
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-doneq]"); if (!b || !db) return;
+  const t = S.tasks.find(x => x.id === b.dataset.doneq); if (!t || t.status !== "queued") return;
+  try { await skipJob(t, "marked done by the owner", "owner", false); toast("Marked done. It won't use a run."); }
+  catch (err) { toast(err?.code === "invalid_argument" ? "You can view this station but not change it." : "That didn't work. Try again."); }
+});
+
 function renderMarket() {
   const el = $("#marketPanel"); if (!el || !S.agents.length) { if (el) el.innerHTML = ""; return; }
   const rich = [...S.agents].sort((a, b) => walletOf(b) - walletOf(a)), top = Math.max(1, ...rich.map(walletOf));
@@ -3817,6 +3861,47 @@ function pauseRunner(why) {
   banner(`${esc(why)} Queued jobs wait safely. <button class="act tiny" id="resumeRun">Resume</button>`); render();
   raiseAlert("error", "Crew paused", why + " Press Resume when you're ready.", "paused");
 }
+const STALE_RUNS = 20, STALE_HOURS = 24, AVENUE_GAP = 6 * 3600e3;
+const runsSince = ts => S.tasks.filter(x => x.finishedAt && x.finishedAt > ts).length;
+function jobAge(t) { const runs = runsSince(t.createdAt), hrs = (now() - t.createdAt) / 3600e3; return { runs, hrs, label: `${ago(t.createdAt)}, ${runs} team run${runs === 1 ? "" : "s"} ago` }; }
+const ownersOwn = t => !t.cont && (t.source === "owner" || /^owner:/.test(t.source || ""));
+function staleReason(t) {   // why a queued job shouldn't run any more, or null
+  if (ownersOwn(t)) return null;   // the owner's own requests and answers always run
+  if (t.cont && S.tasks.some(x => x.agentId === t.agentId && x.id !== t.id && x.status === "done" && (x.finishedAt || 0) > t.createdAt))
+    return "it asked to finish an older job, and this agent has finished newer work since";
+  if (t.source === "autopilot" && S.tasks.some(x => x.source === "autopilot" && x.id !== t.id && x.status === "done" && (x.finishedAt || 0) > t.createdAt))
+    return "a newer autopilot check-in already ran";
+  const a = jobAge(t);
+  if (a.runs >= STALE_RUNS) return `it was queued ${a.runs} team runs ago`;
+  if (a.hrs >= STALE_HOURS) return `it was queued ${Math.round(a.hrs)} hours ago`;
+  return null;
+}
+async function skipJob(t, why, by = "the runner", avenues = true) {
+  await db.doc("tasks/" + t.id).update({ status: "skipped", result: `[Skipped: ${why}.]`, finishedAt: now(), skippedBy: by });
+  if (by === "the runner") S.staleDropped = [...(S.staleDropped || []), { agent: t.agent, prompt: clip(t.prompt, 160), why }].slice(-12);
+  await post("system", `Skipped a job for ${t.agent} (${why}): "${clip(t.prompt, 100)}"`, "status");
+  if (avenues) await maybeNewAvenues("queued jobs went out of date").catch(() => {});
+}
+// When the work goes stale, Atlas looks for new avenues instead of replaying old briefs (at most every 6 hours).
+async function maybeNewAvenues(reason) {
+  const atlas = S.agents.find(a => a.tier === "apex"); if (!atlas || unavailable(atlas)) return false;
+  if (S.tasks.some(x => x.source === "avenues" && (x.status === "queued" || now() - x.createdAt < AVENUE_GAP))) return false;
+  const dropped = (S.staleDropped || []).map(d => `- ${d.agent}: ${d.prompt} (${d.why})`).join("\n");
+  await addTask(atlas, `NEW AVENUES. Things have gone stale: ${reason}.\n${dropped ? "Jobs dropped as out of date:\n" + dropped + "\n" : ""}
+Don't replay old briefs or redo finished gates. Read the newest owner decisions, reports and the tracker, then find 1-3 NEW avenues that could move the business forward now: a new channel or audience, a new product angle or bundle, a partnership, a pricing or offer test, or a different route to the first sale. For each: why now, the first concrete step, who does it, and the cost in money and runs. Pick the best one and delegate its first step (Market Analyst checks the evidence first if it's unproven). Anything touching accounts, money or posting still needs the owner's approval.`, "avenues");
+  S.staleDropped = []; return true;
+}
+// After a run: if the work keeps repeating, or nothing new gets made, look for new avenues.
+function checkStaleness() {
+  const done = S.tasks.filter(x => x.status === "done").sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0));
+  if (done.length < 10) return;
+  const key = x => x.agentId + "|" + clip(String(x.prompt).replace(/^(Finish your last job[^\n]*\nJob: )?(Brief from \w[\w ]*:\s*)?/i, "").toLowerCase().replace(/\s+/g, " "), 90);
+  const recent = done.slice(0, 8), older = done.slice(8, 50).map(key);
+  const repeats = recent.filter(x => !ownersOwn(x) && older.includes(key(x))).length;
+  const since = done[9].createdAt, newFiles = (S.files || []).filter(f => f.createdAt > since).length;
+  if (repeats >= 3) maybeNewAvenues(`${repeats} of the last 8 jobs repeated earlier work`).catch(() => {});
+  else if (!newFiles) maybeNewAvenues("the last 10 jobs produced no new deliverable").catch(() => {});
+}
 const inFlight = x => x.status === "queued" || (x.status === "running" && (S.running[x.agentId] || now() - (x.startedAt || x.createdAt) < STALE_MS));
 function ready(t) {
   if (t.status !== "queued" || S.running[t.agentId] || (t.notBefore || 0) > now()) return false;
@@ -3857,7 +3942,7 @@ async function nudgeOnce() {
   const since = lastAtlas ? lastAtlas.createdAt : 0;
   const digest = S.reports.filter(r => r.createdAt > since && r.agentId !== atlas.id).slice(0, 14).reverse()
     .map(r => `- ${r.agent}: ${clip(r.summary, 300)}${r.issues?.length ? " | issues: " + clip(r.issues.join("; "), 200) : ""}`).join("\n") || "(no new reports)";
-  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now (use "after" so a check waits for the work it checks). Don't re-queue anything already done. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
+  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now (use "after" so a check waits for the work it checks). Don't re-queue anything already done. Close queued jobs that are redundant or out of date with team_status (close_ids). If recent runs repeated old work or nothing new came in, look for new avenues instead of re-checking finished gates. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
   await sleep(700);
   return true;
 }
@@ -3883,6 +3968,7 @@ function flow(budget = 12) {
         if (await nudgeAtlas()) continue;
         return;
       }
+      { const why = staleReason(t); if (why) { taken.add(t.id); await skipJob(t, why).catch(() => {}); continue; } }   // costs no run
       taken.add(t.id); const paid = spend();
       if (await runTask(t.id) === "requeued") { taken.delete(t.id); refund(paid); }
     }
