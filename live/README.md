@@ -8,7 +8,8 @@ It is a single self-contained page. It runs inside claude.ai, where it uses:
 - **Claude** (`sample`) to run every agent
 - **a shared database** (`db`) for the crew, tasks, board, files, reports, approvals, orders and settings
 - **downloads** to save files and exports
-- **connectors** (`mcp`): TinyFish for read-only web lookup, and Astral for broker accounts (Astral's trading tools need its Pro plan)
+- **connectors** (`mcp`): TinyFish (read-only web lookup), Google Drive, vidIQ, and Astral for broker accounts (Astral's trading tools need its Pro plan)
+- **file builders** loaded on demand from jsDelivr: pptxgenjs 3.12.0, xlsx 0.18.5 and jspdf 2.5.1
 
 The Python server in `carcass/` is a separate, older build of the same idea and doesn't have the features below.
 
@@ -28,8 +29,16 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   - real trading accounts: any broker where you place the orders, or a broker connected through Astral
   - limits on every account, and a kill switch
 - **Read-only web lookup:** open web or approved sites only, with no logins, forms, checkout or posting, and every lookup logged
+- **Armory:** gear lockers you equip per agent:
+  - tools that build real files: PowerPoint (.pptx), Excel (.xlsx), video captions (.srt) with shot lists, and PDF export
+  - connections: TinyFish web lookup, Google Drive, vidIQ video research, and Astral trading
+  - 10 installable logic packs
 - **Workshop:** hire custom agents, write skills, and export or import blueprints
-- **Desk setup:** themes and accents that unlock with your company level
+- **Customize:**
+  - 14 themes, 6 one-tap loadouts, and colour pickers for accents, background and department colours
+  - panel styles (solid, glass, gunmetal, hologram), corner styles (including cut corners), and a glow slider
+  - game-style fonts, and effects: HUD brackets, hazard stripes, scanlines, film grain, vignette and a tactical grid
+  - a rank and XP bar
 
 ## Updating
 
