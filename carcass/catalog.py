@@ -29,6 +29,8 @@ class Listing:
     model: str = field(default=config.DEFAULT_MODEL)
     # The job this agent does every time the factory opens. Editable per agent.
     standing_order: str = ""
+    department: str = "command"  # where it sits on the org chart by default
+    worker: bool = False  # a worker takes briefs from its lead instead of running a standing order
 
 
 LISTINGS: dict[str, Listing] = {
@@ -45,6 +47,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("web-research",),
             effort="low",
             standing_order='Scan the market for our product. Find 3 recent competitor moves, 3 places online where our audience gathers, and 1 opportunity we should act on this week. Post findings with sources to #research.',
+            department='research',
         ),
         Listing(
             id="scribe",
@@ -57,6 +60,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("copywriting",),
             effort="low",
             standing_order='Write 3 short-video scripts (hook in the first 3 seconds, under 150 words) and 1 social post that sell our product to our audience in our voice. Post them to #launch, each ready to copy.',
+            department='marketing',
         ),
         Listing(
             id="clerk",
@@ -70,6 +74,7 @@ LISTINGS: dict[str, Listing] = {
             effort="low",
             web=False,
             standing_order="Write the owner's brief from the board: decisions waiting on me first, then what the crew finished, then today's plan. 5 bullets max. Post to #brief.",
+            department='command',
         ),
         Listing(
             id="lead-hunter",
@@ -83,6 +88,7 @@ LISTINGS: dict[str, Listing] = {
             effort="medium",
             weight=2,
             standing_order='Find 5 communities, creators or businesses that fit our audience. For each, say why they fit and draft one short, honest message or post. Send anything that contacts a real person to me for approval.',
+            department='sales',
         ),
         Listing(
             id="product-smith",
@@ -96,6 +102,7 @@ LISTINGS: dict[str, Listing] = {
             effort="high",
             weight=2,
             standing_order='Make our product better: write or upgrade one complete section of it (real content, no placeholders) and post the full text to #products as a file ready to sell.',
+            department='product',
         ),
         Listing(
             id="market-analyst",
@@ -109,6 +116,7 @@ LISTINGS: dict[str, Listing] = {
             effort="high",
             weight=2,
             standing_order='Check our offer and price against 3-5 current competitors. Recommend keep or change, with evidence, and name the single biggest risk. Post to #research.',
+            department='research',
         ),
         Listing(
             id="business-architect",
@@ -124,6 +132,48 @@ LISTINGS: dict[str, Listing] = {
             effort="high",
             weight=5,
             standing_order="Run today's business review. Read the board and your memory, compare money in against AI cost, pick the 3 most valuable actions, delegate them to the crew, and ask me for anything real-world (accounts, posting, payments). Post a short status to #status.",
+            department='command',
+        ),
+        Listing(
+            id="researcher",
+            name="Researcher",
+            tier="free",
+            price=0,
+            tagline="Worker. Digs up facts, sources and examples for its department lead.",
+            role="You are a researcher on a department team. Your lead gives you a narrow brief; "
+            "you return verified facts with sources, fast and concise.",
+            skills=("web-research",),
+            effort="low",
+            worker=True,
+            department="research",
+        ),
+        Listing(
+            id="writer",
+            name="Writer",
+            tier="free",
+            price=0,
+            tagline="Worker. Drafts copy, sections and scripts for its department lead.",
+            role="You are a writer on a department team. Your lead gives you a brief; you return "
+            "a complete, ready-to-use draft that follows it exactly.",
+            skills=("copywriting",),
+            effort="low",
+            web=False,
+            worker=True,
+            department="marketing",
+        ),
+        Listing(
+            id="checker",
+            name="Checker",
+            tier="free",
+            price=0,
+            tagline="Worker. Reviews drafts for accuracy and clarity before they ship.",
+            role="You are the quality checker on a department team. You review drafts against "
+            "their brief, fix what's wrong and flag anything false or risky.",
+            skills=("quality-check",),
+            effort="low",
+            web=False,
+            worker=True,
+            department="product",
         ),
     ]
 }

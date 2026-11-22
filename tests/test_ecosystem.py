@@ -256,7 +256,8 @@ def test_first_start_bootstraps_owner_crew(tmp_path, monkeypatch):
     for _ in range(2):  # restarting must not duplicate the crew
         with TestClient(app_mod.app) as client:
             names = [a["name"] for a in client.get("/api/agents").json()]
-    assert names == ["Scout", "Scribe", "Clerk", "Market Analyst", "Product Smith", "Atlas"]
+    assert names == ["Atlas", "Clerk", "Market Analyst", "Scout", "Vega", "Product Smith",
+                     "Forge", "Gauge", "Scribe", "Spark", "Echo"]
 
 
 def test_backup_round_trip(env, monkeypatch, tmp_path):
@@ -570,3 +571,81 @@ def test_home_screen_app_files(env):
     assert env.client.get("/sw.js").status_code == 200
     html = env.client.get("/").text
     assert 'rel="manifest"' in html and "apple-touch-icon" in html
+
+
+# ---- departments, leads and workers, the city -------------------------------
+
+def _crew(env):
+    env.app.hire_crew(env.db.owner_workspace()["id"])
+    return {a["name"]: a for a in env.client.get("/api/agents").json()}
+
+
+def test_org_chart_leads_and_workers(env):
+    a = _crew(env)
+    assert a["Atlas"]["parent_id"] is None and a["Atlas"]["department"] == "command"
+    assert a["Scribe"]["parent_id"] == a["Atlas"]["id"] and a["Scribe"]["department"] == "marketing"
+    assert a["Spark"]["parent_id"] == a["Scribe"]["id"] and a["Echo"]["parent_id"] == a["Scribe"]["id"]
+    assert a["Forge"]["department"] == "product" and a["Forge"]["parent_id"] == a["Product Smith"]["id"]
+    assert a["Spark"]["standing_order"] == ""  # workers wait for briefs; factory skips them
+    started = env.client.post("/api/factory/open", json={}).json()["started"]
+    assert "Spark" not in started and started[0] == "Atlas"
+    # The prompt tells a lead who it leads, and a worker who it reports to.
+    lead_turn = env.runtime.build_user_turn(env.db.get_agent(a["Scribe"]["id"]), {"id": 1, "source": "owner", "prompt": "x"})
+    assert "Department: Marketing" in lead_turn and "You lead: Spark" in lead_turn and "Echo" in lead_turn
+    worker_turn = env.runtime.build_user_turn(env.db.get_agent(a["Echo"]["id"]), {"id": 1, "source": "owner", "prompt": "x"})
+    assert "You report to Scribe" in worker_turn
+
+
+def test_hire_department_and_backfill_legacy_agents(env):
+    install(env, "business-architect", "Atlas")
+    old = install(env, "scribe")
+    env.db.execute("UPDATE agents SET department = '', parent_id = NULL WHERE id = ?", (old["id"],))
+    env.app.backfill_org()
+    fixed = env.db.get_agent(old["id"])
+    assert fixed["department"] == "marketing"
+    r = env.client.post("/api/departments/marketing/hire").json()
+    assert set(r["hired"]) == {"Spark", "Echo"}  # Scribe already existed, so only workers are added
+    assert env.db.get_agent_by_name(env.db.owner_workspace()["id"], "Spark")["parent_id"] == old["id"]
+    assert env.client.post("/api/departments/marketing/hire").json()["hired"] == []
+    assert env.client.post("/api/departments/nope/hire").status_code == 404
+
+
+def test_workers_hand_back_to_their_lead_once(env):
+    a = _crew(env)
+    scribe = env.db.get_agent(a["Scribe"]["id"])
+    from carcass.tools import ToolContext, run_tool
+    ctx = ToolContext(scribe, {"id": 1, "depth": 0})
+    run_tool(ctx, "delegate_task", {"agent_name": "Spark", "brief": "Write hooks"})
+    run_tool(ctx, "delegate_task", {"agent_name": "Echo", "brief": "Check hooks"})
+    env.db.execute("UPDATE agents SET status = 'paused' WHERE workspace_id = 1 AND name NOT IN ('Spark','Echo')")
+
+    def done(text):  # a fake model that finishes the brief in one reply
+        return FakeClient([NS(stop_reason="end_turn", usage=usage(), content=[NS(type="text", text=text)])])
+
+    asyncio.run(env.scheduler.work_once(done("10 hooks")))
+    assert env.db.row("SELECT COUNT(*) n FROM tasks WHERE source = 'team:Scribe'")["n"] == 0  # Echo still working
+    asyncio.run(env.scheduler.work_once(done("hooks checked")))
+    back = env.db.rows("SELECT * FROM tasks WHERE source = 'team:Scribe'")
+    assert len(back) == 1 and back[0]["agent_id"] == a["Scribe"]["id"]
+    assert "Spark" in back[0]["prompt"] and "10 hooks" in back[0]["prompt"] and "hooks checked" in back[0]["prompt"]
+
+
+def test_city_feed(env):
+    a = _crew(env)
+    c = env.client.get("/api/city").json()
+    names = [b["id"] for b in c["buildings"]]
+    assert names == ["command", "research", "product", "marketing"]  # Sales hidden until staffed
+    mk = next(b for b in c["buildings"] if b["id"] == "marketing")
+    assert [f["name"] for f in mk["floors"]] == ["Scribe", "Spark", "Echo"] and mk["floors"][0]["lead"] is True
+    # A hand-off from Atlas to Scribe draws a trail between buildings.
+    from carcass.tools import ToolContext, run_tool
+    run_tool(ToolContext(env.db.get_agent(a["Atlas"]["id"]), {"id": 1, "depth": 0}),
+             "delegate_task", {"agent_name": "Scribe", "brief": "go"})
+    c = env.client.get("/api/city").json()
+    assert {"from": "command", "to": "marketing"}.items() <= c["trails"][0].items()
+    # A sale lights up the sky: it appears once as an event after the last seen id.
+    last = c["last_event_id"]
+    env.client.post("/api/revenue", json={"amount_usd": 19, "note": "first kit sold"})
+    c2 = env.client.get(f"/api/city?since={last}").json()
+    assert [e["amount"] for e in c2["events"]] == [19] and c2["revenue"] == 19
+    assert env.client.get(f"/api/city?since={c2['last_event_id']}").json()["events"] == []

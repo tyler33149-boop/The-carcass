@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
     db.init()
     bootstrap_crew()
     backfill_standing_orders()
+    backfill_org()
     tasks = []
     if os.environ.get("CARCASS_NO_WORKER") != "1":
         tasks = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
@@ -39,15 +40,35 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Carcass", lifespan=lifespan)
 
 
-def create_agent(ws_id: int, listing: catalog.Listing, name: str) -> int:
+def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:
+    """Workers report to their department's lead; leads report to the apex agent."""
+    if listing.tier == "apex":
+        return None
+    agents = db.list_agents(ws_id)
+    if listing.worker:
+        lead = next((a for a in agents if a["department"] == department and not
+                     catalog.LISTINGS.get(a["listing_id"], listing).worker and a["tier"] != "apex"), None)
+        if lead:
+            return lead["id"]
+    apex = next((a for a in agents if a["tier"] == "apex"), None)
+    return apex["id"] if apex else None
+
+
+def create_agent(ws_id: int, listing: catalog.Listing, name: str,
+                 department: str | None = None, parent_id: int | None = None) -> int:
+    department = department or listing.department
+    if parent_id is None:
+        parent_id = default_parent(ws_id, listing, department)
     aid = db.execute(
         """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web,
-                               standing_order, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                               standing_order, department, parent_id, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (ws_id, name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
-         listing.weight, json.dumps(list(listing.skills)), int(listing.web), listing.standing_order, db.now()),
+         listing.weight, json.dumps(list(listing.skills)), int(listing.web), listing.standing_order,
+         department, parent_id, db.now()),
     )
-    db.post(ws_id, "system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.")
+    dept = config.DEPARTMENTS.get(department, (department,))[0]
+    db.post(ws_id, "system", f"{name} ({listing.name}) joined {dept}.")
     return aid
 
 
@@ -56,9 +77,36 @@ def bootstrap_crew() -> None:
     owner = db.owner_workspace()
     if not config.BOOTSTRAP_CREW or db.list_agents(owner["id"]):
         return
-    for listing_id, name in config.CREW:
-        create_agent(owner["id"], catalog.LISTINGS[listing_id], name or catalog.LISTINGS[listing_id].name)
+    hire_crew(owner["id"])
     db.post(owner["id"], "system", "Your crew is ready. Press Open the factory to put everyone to work.")
+
+
+def hire_crew(ws_id: int, department: str | None = None) -> list[str]:
+    """Create any missing members of the starter org chart (optionally one department only)."""
+    hired = []
+    for listing_id, name, dept, boss in config.CREW:
+        if department and dept != department:
+            continue
+        if db.get_agent_by_name(ws_id, name):
+            continue
+        parent = db.get_agent_by_name(ws_id, boss) if boss else None
+        create_agent(ws_id, catalog.LISTINGS[listing_id], name, dept, parent["id"] if parent else None)
+        hired.append(name)
+    return hired
+
+
+def backfill_org() -> None:
+    """Agents made before departments existed get a department and a boss."""
+    for a in db.rows("SELECT * FROM agents WHERE department = ''"):
+        listing = catalog.LISTINGS.get(a["listing_id"])
+        if listing:
+            db.execute("UPDATE agents SET department = ? WHERE id = ?", (listing.department, a["id"]))
+    for a in db.rows("SELECT * FROM agents WHERE parent_id IS NULL AND tier != 'apex'"):
+        listing = catalog.LISTINGS.get(a["listing_id"])
+        if listing:
+            parent = default_parent(a["workspace_id"], listing, a["department"])
+            if parent and parent != a["id"]:
+                db.execute("UPDATE agents SET parent_id = ? WHERE id = ?", (parent, a["id"]))
 
 
 def backfill_standing_orders() -> None:
@@ -412,6 +460,87 @@ def get_profile(ws: dict = WS):
 @app.put("/api/profile")
 def put_profile(body: dict[str, str], ws: dict = WS):
     return {"values": db.set_profile(ws["id"], body)}
+
+
+# ---- departments and the city view ----------------------------------------
+
+@app.post("/api/departments/{department}/hire")
+def hire_department(department: str, ws: dict = WS):
+    """Fill a department with its starter lead and workers (all free listings or already owned)."""
+    if department not in config.DEPARTMENTS:
+        raise HTTPException(404, "No such department.")
+    if not any(c[2] == department for c in config.CREW):
+        raise HTTPException(400, "This department has no starter team; add agents from the Market.")
+    hired = hire_crew(ws["id"], department)
+    return {"hired": hired}
+
+
+@app.get("/api/city")
+def city(since: int = 0, ws: dict = WS):
+    """Everything the skyline needs: buildings (departments), floors (agents), light trails
+    (hand-offs between agents in the last hour), and events to celebrate since `since`."""
+    agents = db.list_agents(ws["id"])
+    by_id = {a["id"]: a for a in agents}
+    by_name = {a["name"]: a for a in agents}
+    open_tasks = {t["agent_id"]: t["status"] for t in db.rows(
+        "SELECT agent_id, status FROM tasks WHERE workspace_id = ? AND status IN ('queued','running')", (ws["id"],))}
+    done = {r["agent_id"]: r["n"] for r in db.rows(
+        "SELECT agent_id, COUNT(*) n FROM tasks WHERE workspace_id = ? AND status = 'done' GROUP BY agent_id", (ws["id"],))}
+    pending = {r["agent_id"]: r["n"] for r in db.rows(
+        "SELECT agent_id, COUNT(*) n FROM approvals WHERE workspace_id = ? AND status = 'pending' GROUP BY agent_id",
+        (ws["id"],))}
+
+    def floor(a):
+        return {
+            "id": a["id"], "name": a["name"], "tier": a["tier"],
+            # A lead reports to nobody, or to someone outside its own department.
+            "lead": a["parent_id"] is None or by_id.get(a["parent_id"], {}).get("department") != a["department"],
+            "parent_id": a["parent_id"],
+            "state": "working" if open_tasks.get(a["id"]) == "running" else
+                     "waiting" if open_tasks.get(a["id"]) == "queued" else
+                     "paused" if a["status"] == "paused" else "idle",
+            "done": done.get(a["id"], 0),
+            "standing_order": a["standing_order"],
+        }
+
+    buildings = []
+    for dept_id, (dept_name, colour) in config.DEPARTMENTS.items():
+        members = [a for a in agents if a["department"] == dept_id]
+        if not members and not any(c[2] == dept_id for c in config.CREW):
+            continue  # e.g. Sales only appears once someone works there
+        floors = sorted((floor(a) for a in members), key=lambda f: (f["tier"] != "apex", not f["lead"], f["id"]))
+        tasks_done = sum(f["done"] for f in floors)
+        buildings.append({
+            "id": dept_id, "name": dept_name, "colour": colour, "floors": floors,
+            "tasks_done": tasks_done, "level": 1 + int((tasks_done) ** 0.5),
+            "approvals": sum(pending.get(f["id"], 0) for f in floors),
+            "can_hire": any(c[2] == dept_id and c[1] not in by_name for c in config.CREW),
+        })
+
+    trails = []
+    for t in db.rows(
+        """SELECT agent_id, source, status, created_at FROM tasks WHERE workspace_id = ?
+           AND source LIKE 'agent:%' AND created_at >= ? ORDER BY id DESC LIMIT 40""",
+        (ws["id"], db.hours_from_now(-1)),
+    ):
+        src = by_name.get(t["source"][6:])
+        dst = by_id.get(t["agent_id"])
+        if src and dst:
+            trails.append({"from": src["department"], "to": dst["department"],
+                           "from_agent": src["name"], "to_agent": dst["name"], "status": t["status"]})
+
+    events = [{"id": r["id"], "kind": "sale", "amount": r["amount_usd"], "note": r["note"], "at": r["created_at"]}
+              for r in db.rows("SELECT id, amount_usd, note, created_at FROM ledger WHERE workspace_id = ? "
+                               "AND kind IN ('revenue','credit_purchase') AND id > ? ORDER BY id LIMIT 20",
+                               (ws["id"], since))]
+    last_id = db.row("SELECT COALESCE(MAX(id), 0) m FROM ledger WHERE workspace_id = ?", (ws["id"],))["m"]
+    revenue = db.row("SELECT COALESCE(SUM(amount_usd),0) s FROM ledger WHERE workspace_id = ? AND kind = 'revenue'",
+                     (ws["id"],))["s"]
+    total_done = sum(b["tasks_done"] for b in buildings)
+    return {
+        "buildings": buildings, "trails": trails, "events": events, "last_event_id": last_id,
+        "revenue": round(revenue, 2), "tasks_done": total_done, "city_level": 1 + int(total_done ** 0.5),
+    }
 
 
 # ---- the factory door: one tap puts every agent to work ---------------------

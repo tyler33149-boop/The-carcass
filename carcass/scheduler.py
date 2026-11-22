@@ -31,6 +31,7 @@ async def work_once(client) -> bool:
         status, result, cost = "error", f"Crashed: {e}", 0.0
     db.finish_task(task["id"], status, result, cost)
     db.set_agent_status(agent["id"], "idle")
+    hand_back_to_lead(agent, task)
     db.post(
         agent["workspace_id"],
         agent["name"],
@@ -38,6 +39,47 @@ async def work_once(client) -> bool:
         "results",
     )
     return True
+
+
+def hand_back_to_lead(agent: dict, task: dict) -> int | None:
+    """When the last of a lead's workers finishes its brief, give the lead everyone's results.
+
+    Only for briefs a lead gave its own team, and only once per batch, so leads and workers
+    can't ping-pong. Returns the new task id, if one was queued.
+    """
+    if not task["source"].startswith("agent:"):
+        return None
+    lead = db.get_agent_by_name(agent["workspace_id"], task["source"][6:])
+    if not lead or agent.get("parent_id") != lead["id"]:
+        return None
+    still_open = db.row(
+        """SELECT COUNT(*) n FROM tasks t JOIN agents a ON a.id = t.agent_id
+           WHERE t.workspace_id = ? AND t.source = ? AND t.status IN ('queued','running') AND a.parent_id = ?""",
+        (agent["workspace_id"], task["source"], lead["id"]),
+    )["n"]
+    if still_open:
+        return None
+    since = db.row(
+        "SELECT MAX(created_at) m FROM tasks WHERE agent_id = ? AND source NOT LIKE 'team:%'", (lead["id"],),
+    )["m"] or ""
+    batch = db.rows(
+        """SELECT a.name, t.status, t.result FROM tasks t JOIN agents a ON a.id = t.agent_id
+           WHERE t.workspace_id = ? AND t.source = ? AND a.parent_id = ? AND t.created_at >= ?
+           ORDER BY t.id""",
+        (agent["workspace_id"], task["source"], lead["id"], since),
+    )
+    if not batch:
+        return None
+    report = "\n\n".join(f"--- {b['name']} ({b['status']}) ---\n{(b['result'] or '')[:3000]}" for b in batch)
+    prompt = (f"Your team finished the briefs you handed out. Their work:\n\n{report}\n\n"
+              "Combine it into your department's finished deliverable: fix gaps, keep the best, post the "
+              "result to the board, and report the outcome to your boss in one short post. "
+              "Don't delegate again for this batch unless something essential is missing.")
+    try:
+        return db.add_task(lead["id"], prompt, source=f"team:{lead['name']}", depth=task["depth"])
+    except db.QueueFull:
+        log.warning("queue full; %s's team results were posted to the board only", lead["name"])
+        return None
 
 
 async def worker(client, poll_seconds: float = 2.0) -> None:

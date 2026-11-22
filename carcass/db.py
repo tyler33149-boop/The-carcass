@@ -157,6 +157,10 @@ def _migrate(c: sqlite3.Connection) -> None:
     agent_cols = {r["name"] for r in c.execute("PRAGMA table_info(agents)")}
     if "standing_order" not in agent_cols:
         c.execute("ALTER TABLE agents ADD COLUMN standing_order TEXT NOT NULL DEFAULT ''")
+    if "department" not in agent_cols:
+        c.execute("ALTER TABLE agents ADD COLUMN department TEXT NOT NULL DEFAULT ''")
+    if "parent_id" not in agent_cols:
+        c.execute("ALTER TABLE agents ADD COLUMN parent_id INTEGER")
 
 
 @contextmanager
