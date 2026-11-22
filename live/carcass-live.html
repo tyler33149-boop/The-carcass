@@ -2805,8 +2805,8 @@ const CAN_DO = {
   "financial-advisor": ["Tracks sales, costs, margins and cash", "Runs a paper-trading portfolio at real prices", "Proposes real trades for your approval only", "Leads Finance: briefs Ticker"],
   quant: ["Pulls prices, filings and figures with sources"],
 };
-const ZONES = { command: [0, 0], research: [-13, -7], product: [13, -7], marketing: [-8, 11], finance: [8, 11] };
-const SPOTS = { market: [0, 14.5], coffee: [-20, 16], lounge: [20, 16] };
+const ZONES = { command: [0, -6], research: [-40, -36], product: [40, -36], marketing: [-40, 36], finance: [40, 36] };
+const SPOTS = { market: [0, 10], coffee: [-12, 27], lounge: [0, -36] };
 const SLOTS = [[0, 1.6], [-2.6, -1.4], [2.6, -1.4], [0, -3.6], [-5, -3.6], [5, -3.6]];
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
 const hashOf = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -2822,12 +2822,12 @@ const HQ = {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
     el.appendChild(renderer.domElement);
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 45, 120);
-    const cam = this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
-    cam.position.set(0, 25, 36);
+    scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 110, 300);
+    const cam = this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
+    cam.position.set(0, 62, 96);
     const ctl = this.controls = new THREE.OrbitControls(cam, renderer.domElement);
-    ctl.target.set(0, 0, 1.5); ctl.enableDamping = true; ctl.dampingFactor = 0.08;
-    ctl.maxPolarAngle = Math.PI * 0.46; ctl.minDistance = 5; ctl.maxDistance = 70; ctl.autoRotateSpeed = 0.6;
+    ctl.target.set(0, 0, 0); ctl.enableDamping = true; ctl.dampingFactor = 0.08;
+    ctl.maxPolarAngle = Math.PI * 0.46; ctl.minDistance = 5; ctl.maxDistance = 220; ctl.autoRotateSpeed = 0.6;
     ctl.addEventListener("start", () => { this.flyTo = null; });
     scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0a12, 0.75));
     const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(8, 20, 12); scene.add(sun);
@@ -2875,46 +2875,45 @@ const HQ = {
   },
 
   // The building: floor plate, glass curtain walls with mullions, columns, light strips, reception, plants, skyline outside.
-  buildOffice() {
-    const S3 = this.scene, X = 24, Z0 = -17, Z1 = 21, H = 6;
-    const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0x06080d })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; S3.add(ground);
-    const slab = add(new THREE.BoxGeometry(X * 2 + 1, 0.3, Z1 - Z0 + 1), new THREE.MeshLambertMaterial({ color: 0x141922 }), 0, -0.15, (Z0 + Z1) / 2);
-    const tiles = new THREE.GridHelper(Math.max(X * 2, Z1 - Z0), 24, 0x1b2230, 0x171d27); tiles.position.set(0, 0.005, (Z0 + Z1) / 2); S3.add(tiles);
-    const glass = new THREE.MeshPhongMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
-    const steel = new THREE.MeshLambertMaterial({ color: 0x2a3140 }), concrete = new THREE.MeshLambertMaterial({ color: 0x1c222c });
-    const wall = (x0, z0, x1, z1, h) => {   // a glass curtain wall with mullions every ~3 units
-      const len = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      add(new THREE.PlaneGeometry(len, h), glass, cx, h / 2, cz, ry);
-      add(new THREE.BoxGeometry(len, 0.18, 0.18), steel, cx, h, cz, ry); add(new THREE.BoxGeometry(len, 0.25, 0.22), concrete, cx, 0.12, cz, ry);
-      const n = Math.round(len / 3);
-      for (let i = 0; i <= n; i++) { const t = i / n; add(new THREE.BoxGeometry(0.12, h, 0.12), steel, x0 + (x1 - x0) * t, h / 2, z0 + (z1 - z0) * t); }
+  buildOffice() {   // the city: a plaza with the HQ tower, a building per department, streets, a market, café, park and skyline
+    const S3 = this.scene, add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
+    const lam = c => new THREE.MeshLambertMaterial({ color: c });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), lam(0x0a0d12)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; S3.add(ground);
+    const road = lam(0x15181e), line = new THREE.MeshBasicMaterial({ color: 0x5c5a3a }), walk = lam(0x1d222b);
+    for (const x of [-22, 22]) { add(new THREE.BoxGeometry(7, 0.02, 220), road, x, 0.01, 0); for (let z = -105; z < 105; z += 6) add(new THREE.BoxGeometry(0.18, 0.025, 2.4), line, x, 0.02, z); }
+    for (const z of [-20, 20]) { add(new THREE.BoxGeometry(220, 0.02, 7), road, 0, 0.012, z); for (let x = -105; x < 105; x += 6) add(new THREE.BoxGeometry(2.4, 0.025, 0.18), line, x, 0.022, z); }
+    add(new THREE.BoxGeometry(36, 0.04, 33), walk, 0, 0.02, 0);                                   // the plaza
+    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
+    for (const x of [-26.5, -17.5, 17.5, 26.5]) for (let z = -90; z <= 90; z += 15) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 8), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 10, 8), bulb, x, 4.1, z); }
+    const pot = lam(0x2b2f38), leaf = lam(0x2f7a4a), trunk = lam(0x4a3626);
+    const tree = (x, z, s = 1) => { add(new THREE.CylinderGeometry(0.15 * s, 0.2 * s, 1.4 * s, 8), trunk, x, 0.7 * s, z); add(new THREE.SphereGeometry(0.9 * s, 12, 10), leaf, x, 1.9 * s, z); };
+    const [px, pz] = SPOTS.lounge; add(new THREE.BoxGeometry(26, 0.06, 18), lam(0x163023), px, 0.03, pz);   // park
+    for (let k = 0; k < 16; k++) tree(px - 11 + (k % 6) * 4.4 + (k % 2), pz - 7 + Math.floor(k / 6) * 6.5, 1 + (k % 3) * 0.2);
+    for (const [tx, tz] of [[-15, -13], [15, -13], [-15, 13], [15, 13]]) { add(new THREE.CylinderGeometry(0.6, 0.5, 0.7, 12), pot, tx, 0.35, tz); add(new THREE.SphereGeometry(0.8, 12, 10), leaf, tx, 1.2, tz); }
+    // the HQ tower around Command, and a glass building around every department
+    const glassFor = hex => new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
+    const building = (id, w, d, h) => {
+      const [x, z] = ZONES[id], hex = DEPTS[id][1], g = glassFor(id === "command" ? 0x7fb4ff : hex), steel = lam(0x2a3140), band = new THREE.MeshBasicMaterial({ color: hex });
+      add(new THREE.BoxGeometry(w + 1, 0.25, d + 1), lam(0x141922), x, 0.12, z);
+      const faceZ = z < 0 ? z + d / 2 : z - d / 2;                                                   // the door faces the plaza
+      const walls = [[x, z < 0 ? z - d / 2 : z + d / 2, w, 0], [x - w / 2, z, d, Math.PI / 2], [x + w / 2, z, d, Math.PI / 2]];
+      for (const [wx, wz, len, ry] of walls) { add(new THREE.PlaneGeometry(len, h), g, wx, h / 2, wz, ry); add(new THREE.BoxGeometry(len, 0.15, 0.15), band, wx, h, wz, ry); }
+      for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(w / 2 - 2, h), g, x + sx * (w / 4 + 1), h / 2, faceZ);
+      add(new THREE.BoxGeometry(w, 0.15, 0.15), band, x, h, faceZ);
+      for (let y = 3.2; y < h - 0.5; y += 3.2) add(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.08, depthWrite: false }), x, y, z);
+      for (const [cx, cz] of [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x - w / 2, z + d / 2], [x + w / 2, z + d / 2]]) add(new THREE.BoxGeometry(0.4, h, 0.4), steel, cx, h / 2, cz);
+      const sign = this.label(id === "command" ? "CARCASS HQ" : DEPTS[id][0].toUpperCase() + " BUILDING", id === "command" ? "Command tower" : null, hex, 1.2); sign.position.set(x, h + 1.2, z); S3.add(sign);
     };
-    wall(-X, Z0, X, Z0, H); wall(-X, Z0, -X, Z1, H); wall(X, Z0, X, Z1, H);
-    wall(-X, Z1, -4, Z1, 1.1); wall(4, Z1, X, Z1, 1.1);                     // low front so the camera sees in; entrance gap in the middle
-    for (const [cx, cz] of [[-X, Z0], [X, Z0], [-X, Z1], [X, Z1], [-4, Z1], [4, Z1]]) add(new THREE.BoxGeometry(0.6, cz === Z1 ? 1.6 : H + 0.2, 0.6), concrete, cx, (cz === Z1 ? 1.6 : H + 0.2) / 2, cz);
-    // ceiling light strips over the floor (no ceiling, so the view stays open)
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.4 });
-    for (let z = -14; z <= 18; z += 8) for (const x of [-X + 0.6, X - 0.6]) add(new THREE.BoxGeometry(0.2, 0.06, 5), lightMat, x, H - 0.3, z);   // wall-washer strips along the glass
-    // reception at the entrance
-    add(new THREE.BoxGeometry(5, 1.1, 1.2), new THREE.MeshLambertMaterial({ color: 0x232a36 }), 0, 0.55, Z1 - 2.6);
-    add(new THREE.BoxGeometry(5.2, 0.08, 1.4), new THREE.MeshLambertMaterial({ color: 0xff7a1a }), 0, 1.14, Z1 - 2.6);
-    const logo = this.label("CARCASS", "Headquarters", "#ff7a1a", 1.1); logo.position.set(0, 2.2, Z1 - 2.6); S3.add(logo);
-    // plants
-    const pot = new THREE.MeshLambertMaterial({ color: 0x2b2f38 }), leaf = new THREE.MeshLambertMaterial({ color: 0x2f7a4a });
-    for (const [px, pz] of [[-22.5, -15.5], [22.5, -15.5], [-22.5, 19.5], [22.5, 19.5], [-5.5, 19.8], [5.5, 19.8], [-22.5, 2], [22.5, 2]]) {
-      add(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 12), pot, px, 0.3, pz); add(new THREE.SphereGeometry(0.6, 12, 10), leaf, px, 1.05, pz); add(new THREE.SphereGeometry(0.45, 12, 10), leaf, px + 0.2, 1.55, pz - 0.1);
-    }
-    // skyline outside the glass
+    building("command", 16, 14, 14); for (const id of ["research", "product", "marketing", "finance"]) building(id, 18, 15, 7.5);
+    // skyline beyond the district
     const winTex = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d"); g.fillStyle = "#0a0e16"; g.fillRect(0, 0, 64, 128);
       for (let y = 4; y < 128; y += 8) for (let x = 4; x < 64; x += 8) { g.fillStyle = Math.random() < 0.35 ? `rgba(255,${190 + Math.random() * 50 | 0},120,${0.5 + Math.random() * 0.5})` : "#111723"; g.fillRect(x, y, 4, 5); }
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
     let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-    for (let i = 0; i < 46; i++) {
-      const side = i % 3, w = 5 + rnd() * 8, h = 10 + rnd() * 34, dd = 5 + rnd() * 8;
-      const x = side === 0 ? -70 + rnd() * 140 : (side === 1 ? -1 : 1) * (36 + rnd() * 30), z = side === 0 ? -32 - rnd() * 40 : -30 + rnd() * 60;
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * Math.PI * 2, r = 85 + rnd() * 60, w = 6 + rnd() * 10, h = 12 + rnd() * 45, dd = 6 + rnd() * 10;
       const tex = winTex.clone(); tex.needsUpdate = true; tex.repeat.set(Math.max(1, w / 4), Math.max(1, h / 8));
-      add(new THREE.BoxGeometry(w, h, dd), new THREE.MeshBasicMaterial({ map: tex, color: 0x9aa6bb }), x, h / 2 - 0.3, z);
+      add(new THREE.BoxGeometry(w, h, dd), new THREE.MeshBasicMaterial({ map: tex, color: 0x9aa6bb }), Math.cos(a) * r, h / 2, Math.sin(a) * r);
     }
   },
 
@@ -2945,11 +2944,11 @@ const HQ = {
     const c = document.createElement("canvas"); c.width = 1024; c.height = 512;
     const tex = new THREE.CanvasTexture(c);
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.5), new THREE.MeshBasicMaterial({ map: tex }));
-    screen.position.set(0, 3.4, -5.2); this.scene.add(screen);
+    screen.position.set(ZONES.command[0], 3.4, ZONES.command[1] - 5.2); this.scene.add(screen);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(9.4, 4.9, 0.2), new THREE.MeshLambertMaterial({ color: 0x0e1218 }));
-    frame.position.set(0, 3.4, -5.32); this.scene.add(frame);
+    frame.position.set(ZONES.command[0], 3.4, ZONES.command[1] - 5.32); this.scene.add(frame);
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.2, 0.3), new THREE.MeshLambertMaterial({ color: 0x0e1218 }));
-    pole.position.set(0, 0.6, -5.3); this.scene.add(pole);
+    pole.position.set(ZONES.command[0], 0.6, ZONES.command[1] - 5.3); this.scene.add(pole);
     this.wall = { c, g: c.getContext("2d"), tex };
   },
 
@@ -3144,7 +3143,7 @@ const HQ = {
     const [cx, cz] = SPOTS.coffee; add(new THREE.CylinderGeometry(0.9, 0.9, 1, 20), 0x3a2a20, cx, 0.5, cz); add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 10), 0xffffff, cx, 1.15, cz);
     const c = this.label("Coffee", null, "#c89b6d", 0.7); c.position.set(cx, 2, cz); this.scene.add(c);
     const [lx, lz] = SPOTS.lounge; add(new THREE.BoxGeometry(2.6, 0.5, 1), 0x31405a, lx, 0.25, lz); add(new THREE.BoxGeometry(2.6, 0.6, 0.25), 0x31405a, lx, 0.6, lz - 0.45);
-    const l = this.label("Lounge", null, "#4aa8ff", 0.7); l.position.set(lx, 1.8, lz); this.scene.add(l);
+    const l = this.label("Park", null, "#3ecf8e", 0.8); l.position.set(lx, 1.8, lz); this.scene.add(l);
   },
 
   // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
@@ -3160,7 +3159,7 @@ const HQ = {
       const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
     }
     if (!o.trip) return false;
-    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 4 : 1.7) * dt;
+    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 9 : 3.2) * dt;
     if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
     else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
     else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }

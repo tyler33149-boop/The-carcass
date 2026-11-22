@@ -15,7 +15,9 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
 
 ## What's in it
 
-- A 3D office where every agent has a desk, with live screens and a monitor wall
+- A 3D city: an HQ tower on a plaza, a glass building for each department, streets, a market square, a café and a park. Idle agents walk between buildings and hurry back to their desks when a job starts
+- **Personas:** every agent has a character and working style that shapes its work, editable in Customize
+- **Crew market:** agents earn credits for finished jobs, pay teammates for delegated work, and sell and buy services from each other
 - Departments: Command, Research, Product, Marketing and Finance, each with leads and workers
 - **Autopilot:** Atlas plans the next steps whenever the queue empties, within a run allowance you set
 - **Modes:** Survival, Momentum or Dominion. **Directives:** Standby, Normal, Elevated or Critical (with your objective)
