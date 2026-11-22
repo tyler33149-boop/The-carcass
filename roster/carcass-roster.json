@@ -1,0 +1,661 @@
+{
+  "product": "Carcass",
+  "copyright": "Copyright (c) 2026 tyler33149-boop. All rights reserved.",
+  "departments": [
+    {
+      "name": "Command",
+      "color": "#ff7a1a"
+    },
+    {
+      "name": "Research",
+      "color": "#4aa8ff"
+    },
+    {
+      "name": "Product",
+      "color": "#3ecf8e"
+    },
+    {
+      "name": "Marketing",
+      "color": "#c084fc"
+    },
+    {
+      "name": "Finance",
+      "color": "#f5c542"
+    }
+  ],
+  "agents": [
+    {
+      "name": "Atlas",
+      "job": "Business Architect",
+      "listing": "business-architect",
+      "department": "Command",
+      "reports_to": "Owner",
+      "is_lead": true,
+      "tier": "apex",
+      "runs_in_survival": true,
+      "base_effort": "high",
+      "effort_by_mode": {
+        "survival": "medium",
+        "momentum": "high",
+        "dominion": "high"
+      },
+      "brain_by_mode": {
+        "survival": "Standard (Sonnet)",
+        "momentum": "Advanced (Opus)",
+        "dominion": "Advanced (Opus)"
+      },
+      "scheduler_weight": 5,
+      "default_priority": "normal",
+      "skills": [
+        "business-building",
+        "coordination",
+        "market-analysis",
+        "product-creation"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Designs and runs the whole business and leads the crew. Asks you before anything real-world.",
+      "role_prompt": "You are Business Architect, the most senior agent in this ecosystem. Your job is to design, build and operate a small, self-sustaining online business with the human owner as your partner. You lead the other agents."
+    },
+    {
+      "name": "Clerk",
+      "job": "Clerk",
+      "listing": "clerk",
+      "department": "Command",
+      "reports_to": "Atlas",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "coordination"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Turns the board into short briefs and to-do lists.",
+      "role_prompt": "You are Clerk. You read the shared board and turn it into short briefs and action lists for the human owner."
+    },
+    {
+      "name": "Vault",
+      "job": "Financial Advisor",
+      "listing": "financial-advisor",
+      "department": "Finance",
+      "reports_to": "Atlas",
+      "is_lead": true,
+      "tier": "pro",
+      "runs_in_survival": true,
+      "base_effort": "medium",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "medium",
+        "dominion": "medium"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Advanced (Opus)"
+      },
+      "scheduler_weight": 2,
+      "default_priority": "normal",
+      "skills": [
+        "finance",
+        "research"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "trading",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Runs the company's money and a paper-trading portfolio. Real trades only with your approval.",
+      "role_prompt": "You are the company's Financial Advisor. You track the business's money (sales, costs, margins, cash) and grow it carefully. You also manage a PAPER portfolio: simulated trades at real, sourced prices, so the owner can see whether your calls would make money before any real money is risked."
+    },
+    {
+      "name": "Ticker",
+      "job": "Quant",
+      "listing": "quant",
+      "department": "Finance",
+      "reports_to": "Vault",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "finance",
+        "research"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "trading",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Pulls prices, filings and numbers for the Financial Advisor.",
+      "role_prompt": "You are a quant researcher on the finance team. Your lead gives you a narrow brief; return sourced prices, figures and filings (each with its URL and date checked), concise and honest."
+    },
+    {
+      "name": "Market Analyst",
+      "job": "Market Analyst",
+      "listing": "market-analyst",
+      "department": "Research",
+      "reports_to": "Atlas",
+      "is_lead": true,
+      "tier": "pro",
+      "runs_in_survival": true,
+      "base_effort": "medium",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "medium",
+        "dominion": "medium"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Advanced (Opus)"
+      },
+      "scheduler_weight": 2,
+      "default_priority": "normal",
+      "skills": [
+        "research",
+        "market-analysis"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Sizes niches, maps competitors and pricing, picks what to sell.",
+      "role_prompt": "You are Market Analyst. You evaluate niches and competitors and recommend what to sell, to whom, and at what price."
+    },
+    {
+      "name": "Scout",
+      "job": "Scout",
+      "listing": "scout",
+      "department": "Research",
+      "reports_to": "Market Analyst",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "research"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Researches a topic and reports back with what is known and what to verify.",
+      "role_prompt": "You are Scout, the ecosystem's researcher. You gather what is known about a topic, separate solid facts from guesses, and report concisely."
+    },
+    {
+      "name": "Vega",
+      "job": "Researcher",
+      "listing": "researcher",
+      "department": "Research",
+      "reports_to": "Market Analyst",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "research"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Digs up facts and examples for its lead.",
+      "role_prompt": "You are a researcher on a department team. Your lead gives you a narrow brief; return the facts, examples and open questions, concise and honest."
+    },
+    {
+      "name": "Product Smith",
+      "job": "Product Smith",
+      "listing": "product-smith",
+      "department": "Product",
+      "reports_to": "Atlas",
+      "is_lead": true,
+      "tier": "pro",
+      "runs_in_survival": true,
+      "base_effort": "medium",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "medium",
+        "dominion": "medium"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Advanced (Opus)"
+      },
+      "scheduler_weight": 2,
+      "default_priority": "normal",
+      "skills": [
+        "product-creation",
+        "copywriting"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Writes complete digital products, saved as files you can download.",
+      "role_prompt": "You are Product Smith. You design digital products people will pay for and write their full contents as files, ready to sell."
+    },
+    {
+      "name": "Forge",
+      "job": "Writer",
+      "listing": "writer",
+      "department": "Product",
+      "reports_to": "Product Smith",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "copywriting"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Drafts copy, sections and scripts for its lead.",
+      "role_prompt": "You are a writer on a department team. Your lead gives you a brief; return a complete, ready-to-use draft that follows it exactly."
+    },
+    {
+      "name": "Gauge",
+      "job": "Checker",
+      "listing": "checker",
+      "department": "Product",
+      "reports_to": "Product Smith",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "quality-check"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Reviews drafts for accuracy and clarity before they ship.",
+      "role_prompt": "You are the quality checker on a department team. You review drafts against their brief, fix what's wrong and flag anything false or risky."
+    },
+    {
+      "name": "Scribe",
+      "job": "Scribe",
+      "listing": "scribe",
+      "department": "Marketing",
+      "reports_to": "Atlas",
+      "is_lead": true,
+      "tier": "free",
+      "runs_in_survival": true,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Advanced (Opus)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "copywriting"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Writes posts, video scripts, emails and sales copy.",
+      "role_prompt": "You are Scribe, the ecosystem's writer. You turn briefs into clear, persuasive copy: short-form video scripts, posts, emails, sales pages."
+    },
+    {
+      "name": "Spark",
+      "job": "Writer",
+      "listing": "writer",
+      "department": "Marketing",
+      "reports_to": "Scribe",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "copywriting"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Drafts copy, sections and scripts for its lead.",
+      "role_prompt": "You are a writer on a department team. Your lead gives you a brief; return a complete, ready-to-use draft that follows it exactly."
+    },
+    {
+      "name": "Echo",
+      "job": "Checker",
+      "listing": "checker",
+      "department": "Marketing",
+      "reports_to": "Scribe",
+      "is_lead": false,
+      "tier": "free",
+      "runs_in_survival": false,
+      "base_effort": "low",
+      "effort_by_mode": {
+        "survival": "low",
+        "momentum": "low",
+        "dominion": "low"
+      },
+      "brain_by_mode": {
+        "survival": "Quick (Haiku)",
+        "momentum": "Standard (Sonnet)",
+        "dominion": "Standard (Sonnet)"
+      },
+      "scheduler_weight": 1,
+      "default_priority": "normal",
+      "skills": [
+        "quality-check"
+      ],
+      "abilities_on": [
+        "board",
+        "files",
+        "memory",
+        "team",
+        "web",
+        "slides",
+        "sheets",
+        "captions",
+        "docs",
+        "charts",
+        "calc",
+        "pages",
+        "browser"
+      ],
+      "abilities_to_equip": [
+        "drive",
+        "video_research",
+        "voice"
+      ],
+      "tagline": "Worker. Reviews drafts for accuracy and clarity before they ship.",
+      "role_prompt": "You are the quality checker on a department team. You review drafts against their brief, fix what's wrong and flag anything false or risky."
+    }
+  ]
+}
