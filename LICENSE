@@ -1,0 +1,26 @@
+Carcass Proprietary License
+
+Copyright (c) 2026 tyler33149-boop. All rights reserved.
+
+This repository and everything in it is proprietary and confidential. That includes the
+software and its source code, the live station page, the server, the Cloudflare worker,
+agent prompts and job descriptions, skill files, logic packs, themes and visual designs,
+documentation, and launch materials.
+
+Having access to this repository grants you no licence or other right. You may not copy,
+modify, distribute, publish, host for others, sell, sublicense or create derivative works
+from any part of it, or use it to build a competing product, without the copyright
+holder's prior written permission.
+
+Exception: the files in launch/free-sample/ may be downloaded, used and shared unchanged,
+free of charge, as long as this copyright notice stays with them. Selling them, or
+including them in a paid product, still requires written permission.
+
+Third-party components included or loaded by this software keep their own licences;
+see IP.md.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
+OR ITS USE.

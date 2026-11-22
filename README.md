@@ -154,3 +154,8 @@ never stacks a new run on top of one that hasn't finished.
 ```bash
 uv run pytest
 ```
+
+## License
+
+Proprietary. Copyright (c) 2026 tyler33149-boop. All rights reserved. See `LICENSE`.
+What Carcass owns, how each part is protected and the dated evidence are recorded in `IP.md`.

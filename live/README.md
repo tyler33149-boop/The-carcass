@@ -53,3 +53,8 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
 ## Updating
 
 Edit `carcass-live.html`, then republish it to the same artifact link. Commit every published version here so the repo always matches what's live.
+
+## License
+
+Proprietary. Copyright (c) 2026 tyler33149-boop. All rights reserved. See `LICENSE`.
+What Carcass owns, how each part is protected and the dated evidence are recorded in `IP.md`.
