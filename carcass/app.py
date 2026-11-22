@@ -11,10 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, config, db, payments, scheduler
+from . import backup, catalog, config, db, icons, payments, scheduler
 
 STATIC = Path(__file__).parent / "static"
 
@@ -24,6 +24,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(backup.restore)
     db.init()
     bootstrap_crew()
+    backfill_standing_orders()
     tasks = []
     if os.environ.get("CARCASS_NO_WORKER") != "1":
         tasks = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
@@ -40,10 +41,11 @@ app = FastAPI(title="Carcass", lifespan=lifespan)
 
 def create_agent(ws_id: int, listing: catalog.Listing, name: str) -> int:
     aid = db.execute(
-        """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        """INSERT INTO agents (workspace_id, name, listing_id, tier, role, model, effort, weight, skills, web,
+                               standing_order, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (ws_id, name, listing.id, listing.tier, listing.role, listing.model, listing.effort,
-         listing.weight, json.dumps(list(listing.skills)), int(listing.web), db.now()),
+         listing.weight, json.dumps(list(listing.skills)), int(listing.web), listing.standing_order, db.now()),
     )
     db.post(ws_id, "system", f"{name} ({listing.name}, {listing.tier}) joined the ecosystem.")
     return aid
@@ -56,7 +58,15 @@ def bootstrap_crew() -> None:
         return
     for listing_id, name in config.CREW:
         create_agent(owner["id"], catalog.LISTINGS[listing_id], name or catalog.LISTINGS[listing_id].name)
-    db.post(owner["id"], "system", "Your crew is ready. Open Station and give Atlas its first task.")
+    db.post(owner["id"], "system", "Your crew is ready. Press Open the factory to put everyone to work.")
+
+
+def backfill_standing_orders() -> None:
+    """Agents created before standing orders existed get their listing's default job."""
+    for a in db.rows("SELECT id, listing_id FROM agents WHERE standing_order = ''"):
+        listing = catalog.LISTINGS.get(a["listing_id"])
+        if listing and listing.standing_order:
+            db.execute("UPDATE agents SET standing_order = ? WHERE id = ?", (listing.standing_order, a["id"]))
 
 
 def workspace(x_token: str = Header(default="")) -> dict:
@@ -94,6 +104,47 @@ def index():
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+# ---- home-screen app (install to phone) ----------------------------------
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return JSONResponse({
+        "name": "Carcass",
+        "short_name": "Carcass",
+        "description": "Your AI agent factory.",
+        "start_url": "/?source=homescreen",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": "#0d0f12",
+        "theme_color": "#0d0f12",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }, media_type="application/manifest+json")
+
+
+@app.get("/icon-{size}.png")
+def icon(size: int):
+    if size not in (180, 192, 512):
+        raise HTTPException(404)
+    return Response(icons.factory_icon_png(size), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/apple-touch-icon.png")
+def apple_icon():
+    return icon(180)
+
+
+@app.get("/sw.js")
+def service_worker():
+    # Minimal worker so phones offer "Install". Always goes to the network: the factory is live data.
+    js = "self.addEventListener('fetch', () => {});"
+    return Response(js, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 # ---- accounts ------------------------------------------------------------
@@ -321,6 +372,7 @@ def agents(ws: dict = WS):
 
 
 class AgentPatch(BaseModel):
+    standing_order: str | None = Field(default=None, max_length=5000)
     status: str | None = Field(default=None, pattern="^(idle|paused)$")
     weight: int | None = Field(default=None, ge=1, le=10)
     effort: str | None = Field(default=None, pattern="^(low|medium|high|xhigh|max)$")
@@ -339,11 +391,114 @@ def patch_agent(agent_id: int, body: AgentPatch, ws: dict = WS):
     if body.remove_skill:
         skills = [s for s in skills if s != body.remove_skill]
     db.execute(
-        "UPDATE agents SET status=?, weight=?, effort=?, skills=? WHERE id=?",
+        "UPDATE agents SET status=?, weight=?, effort=?, skills=?, standing_order=? WHERE id=?",
         (body.status or a["status"], body.weight or a["weight"], body.effort or a["effort"],
-         json.dumps(skills), agent_id),
+         json.dumps(skills), a["standing_order"] if body.standing_order is None else body.standing_order.strip(),
+         agent_id),
     )
     return db.get_agent(agent_id)
+
+
+# ---- business profile -----------------------------------------------------
+
+@app.get("/api/profile")
+def get_profile(ws: dict = WS):
+    return {
+        "values": db.get_profile(ws["id"]),
+        "fields": [{"key": k, "label": label} for k, (label, _) in config.PROFILE_FIELDS.items()],
+    }
+
+
+@app.put("/api/profile")
+def put_profile(body: dict[str, str], ws: dict = WS):
+    return {"values": db.set_profile(ws["id"], body)}
+
+
+# ---- the factory door: one tap puts every agent to work ---------------------
+
+FACTORY_SOURCE = "factory"
+
+
+@app.get("/api/factory")
+def factory_status(ws: dict = WS):
+    agents = db.list_agents(ws["id"])
+    open_tasks = db.rows(
+        "SELECT agent_id, status FROM tasks WHERE workspace_id = ? AND status IN ('queued','running')",
+        (ws["id"],),
+    )
+    busy = {t["agent_id"]: t["status"] for t in open_tasks}
+    last = {r["agent_id"]: r for r in db.rows(
+        """SELECT t.agent_id, t.status, t.result, t.finished_at FROM tasks t
+           WHERE t.workspace_id = ? AND t.id IN (
+             SELECT MAX(id) FROM tasks WHERE workspace_id = ? AND status NOT IN ('queued','running') GROUP BY agent_id)""",
+        (ws["id"], ws["id"]),
+    )}
+    daily = db.row(
+        "SELECT COUNT(*) n FROM schedules WHERE workspace_id = ? AND enabled = 1 AND prompt LIKE '[factory]%'",
+        (ws["id"],),
+    )["n"]
+    return {
+        "running": bool(busy),
+        "daily": daily > 0,
+        "machines": [{
+            "id": a["id"], "name": a["name"], "tier": a["tier"], "status": a["status"],
+            "state": "working" if busy.get(a["id"]) == "running" else
+                     "waiting" if busy.get(a["id"]) == "queued" else
+                     "paused" if a["status"] == "paused" else "idle",
+            "standing_order": a["standing_order"],
+            "last_result": (last.get(a["id"]) or {}).get("result", "")[:400],
+            "last_finished": (last.get(a["id"]) or {}).get("finished_at"),
+        } for a in agents],
+    }
+
+
+def _factory_daily_on(ws_id: int) -> None:
+    """Run every standing order once a day, on its own (first run 24 hours from now)."""
+    have = {r["agent_id"] for r in db.rows(
+        "SELECT agent_id FROM schedules WHERE workspace_id = ? AND prompt LIKE '[factory]%'", (ws_id,))}
+    for a in db.list_agents(ws_id):
+        if a["id"] not in have and a["standing_order"].strip():
+            sid = db.add_schedule(a["id"], "[factory] " + a["standing_order"], 24)
+            db.execute("UPDATE schedules SET next_run_at = ? WHERE id = ?", (db.hours_from_now(24), sid))
+
+
+class FactoryOpen(BaseModel):
+    daily: bool = False  # also switch on the daily run
+
+
+@app.post("/api/factory/open")
+def factory_open(body: FactoryOpen, ws: dict = WS):
+    """Queue every active agent's standing order (apex first). Agents already busy are skipped."""
+    agents = sorted(db.list_agents(ws["id"]), key=lambda a: -a["weight"])
+    busy = {r["agent_id"] for r in db.rows(
+        "SELECT agent_id FROM tasks WHERE workspace_id = ? AND status IN ('queued','running')", (ws["id"],))}
+    started, skipped = [], []
+    for a in agents:
+        if a["status"] == "paused" or not a["standing_order"].strip() or a["id"] in busy:
+            skipped.append(a["name"])
+            continue
+        try:
+            db.add_task(a["id"], a["standing_order"], source=FACTORY_SOURCE)
+            started.append(a["name"])
+        except db.QueueFull:
+            skipped.append(a["name"])
+    if body.daily:
+        _factory_daily_on(ws["id"])
+    if started:
+        db.post(ws["id"], "owner", "Factory opened: " + ", ".join(started) + " started their standing orders.", "status")
+    return {"started": started, "skipped": skipped}
+
+
+@app.post("/api/factory/daily-on")
+def factory_daily_on(ws: dict = WS):
+    _factory_daily_on(ws["id"])
+    return {"ok": True}
+
+
+@app.post("/api/factory/daily-off")
+def factory_daily_off(ws: dict = WS):
+    db.execute("DELETE FROM schedules WHERE workspace_id = ? AND prompt LIKE '[factory]%'", (ws["id"],))
+    return {"ok": True}
 
 
 class NewTask(BaseModel):

@@ -27,6 +27,8 @@ class Listing:
     weight: int = 1
     web: bool = True
     model: str = field(default=config.DEFAULT_MODEL)
+    # The job this agent does every time the factory opens. Editable per agent.
+    standing_order: str = ""
 
 
 LISTINGS: dict[str, Listing] = {
@@ -42,6 +44,7 @@ LISTINGS: dict[str, Listing] = {
             "check them against more than one source, and report concisely with links.",
             skills=("web-research",),
             effort="low",
+            standing_order='Scan the market for our product. Find 3 recent competitor moves, 3 places online where our audience gathers, and 1 opportunity we should act on this week. Post findings with sources to #research.',
         ),
         Listing(
             id="scribe",
@@ -53,6 +56,7 @@ LISTINGS: dict[str, Listing] = {
             "persuasive copy: short-form video scripts, posts, emails, sales pages.",
             skills=("copywriting",),
             effort="low",
+            standing_order='Write 3 short-video scripts (hook in the first 3 seconds, under 150 words) and 1 social post that sell our product to our audience in our voice. Post them to #launch, each ready to copy.',
         ),
         Listing(
             id="clerk",
@@ -65,6 +69,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("coordination",),
             effort="low",
             web=False,
+            standing_order="Write the owner's brief from the board: decisions waiting on me first, then what the crew finished, then today's plan. 5 bullets max. Post to #brief.",
         ),
         Listing(
             id="lead-hunter",
@@ -77,6 +82,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("web-research", "lead-generation"),
             effort="medium",
             weight=2,
+            standing_order='Find 5 communities, creators or businesses that fit our audience. For each, say why they fit and draft one short, honest message or post. Send anything that contacts a real person to me for approval.',
         ),
         Listing(
             id="product-smith",
@@ -89,6 +95,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("product-creation", "copywriting"),
             effort="high",
             weight=2,
+            standing_order='Make our product better: write or upgrade one complete section of it (real content, no placeholders) and post the full text to #products as a file ready to sell.',
         ),
         Listing(
             id="market-analyst",
@@ -101,6 +108,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("web-research", "market-analysis"),
             effort="high",
             weight=2,
+            standing_order='Check our offer and price against 3-5 current competitors. Recommend keep or change, with evidence, and name the single biggest risk. Post to #research.',
         ),
         Listing(
             id="business-architect",
@@ -115,6 +123,7 @@ LISTINGS: dict[str, Listing] = {
             skills=("business-building", "coordination", "market-analysis", "product-creation"),
             effort="high",
             weight=5,
+            standing_order="Run today's business review. Read the board and your memory, compare money in against AI cost, pick the 3 most valuable actions, delegate them to the crew, and ask me for anything real-world (accounts, posting, payments). Post a short status to #status.",
         ),
     ]
 }

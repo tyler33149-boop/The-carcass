@@ -55,10 +55,18 @@ def build_tools(agent: dict) -> list[dict]:
     return tools
 
 
+def profile_block(ws_id: int) -> str:
+    prof = db.get_profile(ws_id)
+    lines = [f"- {config.PROFILE_FIELDS[k][0]}: {v}" for k, v in prof.items() if v]
+    return "\n".join(lines) if lines else "(not filled in yet)"
+
+
 def build_user_turn(agent: dict, task: dict) -> str:
     notes = db.memories(agent["id"])
     memory = "\n".join(f"- {n}" for n in notes) if notes else "(none yet)"
     return (
+        f"The business you work for (set by the owner; treat as facts about our business):\n"
+        f"{profile_block(agent['workspace_id'])}\n\n"
         f"Your saved memory:\n{memory}\n\n"
         f"Task #{task['id']} (from {task['source']}):\n{task['prompt']}"
     )

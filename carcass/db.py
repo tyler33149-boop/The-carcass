@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS agents (
     created_at TEXT NOT NULL,
     UNIQUE (workspace_id, name)
 );
+CREATE TABLE IF NOT EXISTS profiles (
+    workspace_id INTEGER PRIMARY KEY REFERENCES workspaces(id),
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
@@ -149,6 +154,9 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE workspaces ADD COLUMN email TEXT")
     if "last_claimed_at" not in cols:
         c.execute("ALTER TABLE workspaces ADD COLUMN last_claimed_at TEXT")
+    agent_cols = {r["name"] for r in c.execute("PRAGMA table_info(agents)")}
+    if "standing_order" not in agent_cols:
+        c.execute("ALTER TABLE agents ADD COLUMN standing_order TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -289,6 +297,24 @@ def get_agent_by_name(ws_id: int, name: str) -> dict | None:
 
 def list_agents(ws_id: int) -> list[dict]:
     return [agent_out(a) for a in rows("SELECT * FROM agents WHERE workspace_id = ? ORDER BY id", (ws_id,))]
+
+
+def get_profile(ws_id: int) -> dict:
+    """The workspace's business profile, with defaults filled in for anything never set."""
+    r = row("SELECT data FROM profiles WHERE workspace_id = ?", (ws_id,))
+    saved = json.loads(r["data"]) if r else {}
+    return {k: saved.get(k, default) for k, (_, default) in config.PROFILE_FIELDS.items()}
+
+
+def set_profile(ws_id: int, data: dict) -> dict:
+    current = get_profile(ws_id)
+    current.update({k: str(v)[:2000] for k, v in data.items() if k in config.PROFILE_FIELDS})
+    execute(
+        """INSERT INTO profiles (workspace_id, data, updated_at) VALUES (?,?,?)
+           ON CONFLICT(workspace_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at""",
+        (ws_id, json.dumps(current), now()),
+    )
+    return current
 
 
 def set_agent_status(agent_id: int, status: str) -> None:

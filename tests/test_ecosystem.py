@@ -509,3 +509,64 @@ def test_a_whole_run_completes_on_a_local_model(env, monkeypatch):
     assert task["cost_usd"] == 0.0                      # local runs are free, and logged as free
     assert seen["model"] == "llama3.1:8b"               # the local model, not claude-opus-5-5
     assert env.db.row("SELECT COUNT(*) n FROM board WHERE body = 'done'")["n"] == 1
+
+
+# ---- factory floor, standing orders, business profile, home-screen app ------
+
+def test_agents_come_with_standing_orders_and_profile_reaches_prompt(env):
+    a = install(env, "scribe")
+    assert a["standing_order"].startswith("Write 3 short-video scripts")
+    prof = env.client.get("/api/profile").json()
+    assert prof["values"]["business_name"] and {f["key"] for f in prof["fields"]} >= {"product", "price", "payment_link"}
+    env.client.put("/api/profile", json={"price": "$29", "payment_link": "https://payhip.com/b/xyz", "bogus": "x"})
+    vals = env.client.get("/api/profile").json()["values"]
+    assert vals["price"] == "$29" and "bogus" not in vals
+    turn = env.runtime.build_user_turn(env.db.get_agent(a["id"]), {"id": 1, "source": "owner", "prompt": "go"})
+    assert "Price: $29" in turn and "payhip.com/b/xyz" in turn
+    # Standing order is editable.
+    r = env.client.patch(f"/api/agents/{a['id']}", json={"standing_order": "Write one tweet."}).json()
+    assert r["standing_order"] == "Write one tweet."
+
+
+def test_open_the_factory_starts_everyone_once(env):
+    env.client.post("/api/credits", json={"amount": 5000})
+    for l in ("scout", "scribe", "business-architect"):
+        install(env, l)
+    clerk = install(env, "clerk")
+    env.client.patch(f"/api/agents/{clerk['id']}", json={"status": "paused"})
+    r = env.client.post("/api/factory/open", json={}).json()
+    assert r["started"][0] == "Business Architect" and set(r["started"]) == {"Business Architect", "Scout", "Scribe"}
+    assert "Clerk" in r["skipped"]
+    assert env.db.row("SELECT COUNT(*) n FROM tasks WHERE source = 'factory'")["n"] == 3
+    f = env.client.get("/api/factory").json()
+    assert f["running"] is True and {m["state"] for m in f["machines"]} == {"waiting", "paused"}
+    # Pressing again while they work doesn't double up.
+    assert env.client.post("/api/factory/open", json={}).json()["started"] == []
+    # Daily switch.
+    env.client.post("/api/factory/daily-on")
+    assert env.client.get("/api/factory").json()["daily"] is True
+    n = env.db.row("SELECT COUNT(*) n FROM schedules WHERE prompt LIKE '[factory]%'")["n"]
+    env.client.post("/api/factory/daily-on")  # idempotent
+    assert env.db.row("SELECT COUNT(*) n FROM schedules WHERE prompt LIKE '[factory]%'")["n"] == n == 4
+    assert env.db.enqueue_due_schedules() == 0  # first daily run is tomorrow, not now
+    env.client.post("/api/factory/daily-off")
+    assert env.client.get("/api/factory").json()["daily"] is False
+
+
+def test_old_agents_get_standing_orders_backfilled(env):
+    a = install(env, "scout")
+    env.db.execute("UPDATE agents SET standing_order = '' WHERE id = ?", (a["id"],))
+    env.app.backfill_standing_orders()
+    assert env.db.get_agent(a["id"])["standing_order"].startswith("Scan the market")
+
+
+def test_home_screen_app_files(env):
+    m = env.client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.json()["display"] == "standalone"
+    for path in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"):
+        r = env.client.get(path)
+        assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
+    assert env.client.get("/icon-77.png").status_code == 404
+    assert env.client.get("/sw.js").status_code == 200
+    html = env.client.get("/").text
+    assert 'rel="manifest"' in html and "apple-touch-icon" in html
