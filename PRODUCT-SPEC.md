@@ -357,6 +357,18 @@ approval. Approval kinds:
   - When idle, an agent walks to the landmark of the system it last used (or a random landmark or teammate), waits, and walks back.
   - When a job starts it hurries back to its desk.
   - Walking is off with "reduced motion".
+- **City planner (the `city_planner` tool):**
+  - **Who has it:** leads always get it; other agents get it through the City building ability.
+  - **Actions:** `survey`, `build`, `move`, `road`, `demolish` and `explore`.
+  - **Build kinds:** house, workshop, warehouse, tower, hall, temple, garden, statue, market, lab, farm and outpost.
+  - **Costs:** outside the walls (open land up to ±230) everything is free. Inside, a build costs 10 + width × depth / 20 CR, a move 5 CR and a road 2 CR, paid from the agent's wallet.
+  - **Checks:**
+    - nothing overlaps buildings, barracks, streets, walls or the space in front of gates
+    - roads may only cross the wall at a gate
+    - at most 80 builds and 150 roads
+  - **Movable buildings:** department buildings and landmarks can be moved; desks follow their department.
+  - **Storage:** builds, roads and moves are stored in the `cityplan` collection and posted to #city.
+  - **Owner controls:** remove any build, put a moved building back, reset the layout, or pause building.
 - **Effects:** delegation arcs fly between desks. Confetti plays on sales. Rings show status: working, waiting or approval needed.
 
 ---
@@ -417,6 +429,7 @@ approval. Approval kinds:
 | sales, trades, portfolio/main, accounts, orders | money |
 | alerts | owner alerts |
 | market, offers, stocks | economy |
+| cityplan | crew builds, roads and moved buildings |
 | settings/ops, settings/trading | mode, directive, objective, web reach, full-access acknowledgement, auto actions, lean; trading limits and kill switch |
 
 ---

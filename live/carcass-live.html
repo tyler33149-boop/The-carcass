@@ -520,6 +520,7 @@ const ABILITIES = {
   pages: { label: "Landing pages", desc: "Builds a polished one-page website (.html) from your offer", tools: ["make_landing_page"] },
   voice: { label: "Voiceovers", desc: "Turns scripts into spoken audio through ElevenLabs (each one needs your OK; spends credits)", tools: ["make_voiceover"] },
   browser: { label: "Browser actions", desc: "Clicks, searches and fills forms on websites (only in Full access mode)", tools: ["web_automation", "deep_research"] },
+  city: { label: "City building", desc: "Explores the city, builds, moves buildings and lays roads (free outside the walls)", tools: ["city_planner"] },
 };
 const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability"]);
 const TOOL_ABILITY = Object.fromEntries(Object.entries(ABILITIES).flatMap(([k, v]) => v.tools.map(t => [t, k])));
@@ -1066,7 +1067,7 @@ function opsBar() {
 }
 async function setOps(patch) {
   S.ops = { ...S.ops, ...patch };
-  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, updatedAt: now() });
+  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, updatedAt: now() });
   render();
 }
 
@@ -1416,6 +1417,7 @@ const ARMORY = {
     { ab: "slides", icon: "▤", kind: "Built-in", detail: "Pitch decks, course slides, reports. Downloads as a real .pptx that opens in PowerPoint, Keynote or Google Slides." },
     { ab: "sheets", icon: "▦", kind: "Built-in", detail: "Budgets, price models, content calendars, trackers. Downloads as a real .xlsx." },
     { ab: "captions", icon: "▶", kind: "Built-in", detail: "Script → timed .srt captions plus a shot list. Do the actual cut in CapCut, Premiere or DaVinci Resolve and import the captions." },
+    { ab: "city", icon: "▦", kind: "Built-in", detail: "Agents explore the city, build new structures, rearrange buildings and lay roads. Outside the walls it's free and open; inside, land costs them credits." },
     { ab: "docs", icon: "▧", kind: "Built-in", detail: "Proposals, guides, contracts drafts, reports. Downloads as a real .docx for Word or Google Docs. Any text file can also open in Claude Docs." },
     { ab: "charts", icon: "◔", kind: "Built-in", detail: "Bar, line and pie charts as clean image files for decks, reports and posts." },
     { ab: "calc", icon: "∑", kind: "Built-in", detail: "Exact maths for prices, fees, margins and forecasts, so smaller models don't make arithmetic slips." },
@@ -2186,7 +2188,8 @@ const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accou
 function fitTools(list, agent) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
-  const order = [...TOOL_RANK, ...(DEPT_TOOLS[deptOf(agent)] || []), "web_automation", "drive_search", "drive_read", "save_to_drive"];
+  const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "market" ? [n, "city_planner"] : [n]) : TOOL_RANK;   // leads always get the city planner
+  const order = [...core, ...(DEPT_TOOLS[deptOf(agent)] || []), "city_planner", "web_automation", "drive_search", "drive_read", "save_to_drive"];
   const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
   return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
 }
@@ -2496,6 +2499,9 @@ async function runTask(taskId) {
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
         return `Paid ${target.name} ${CONTRACT_CR} CR. Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
       } },
+    { name: "city_planner", description: "Explore and shape the crew's city, laid out like a Roman camp (walls at x ±92 and z ±86, a gate in the middle of each side, open land outside up to ±230). action 'survey': every building, road, free plot and the costs. 'build': a new structure (kind, name, x, z; optional width, depth, height, rotation 0/90/180/270, purpose). 'move': move any building, including department buildings and landmarks (target = name or id from survey, x, z). 'road': lay a road from x,z to x2,z2 (through gates, not walls). 'demolish': remove something the crew built (target). 'explore': walk there next time you're idle (x, z or target). Outside the walls everything is free; inside, land costs credits from your wallet.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["survey", "build", "move", "road", "demolish", "explore"] }, kind: { type: "string", enum: Object.keys(BUILD_KINDS) }, name: { type: "string" }, target: { type: "string" }, x: { type: "number" }, z: { type: "number" }, x2: { type: "number" }, z2: { type: "number" }, width: { type: "number" }, depth: { type: "number" }, height: { type: "number" }, rotation: { type: "number" }, purpose: { type: "string" } }, required: ["action"] },
+      execute: async a => cityPlanner(agent, a, logStep) },
     { name: "market", description: "The crew's internal market. action 'board': your wallet, everyone's balances, open offers and recent trades. 'offer': post a service you sell to teammates (service, price 1-50 CR). 'hire': pay for a teammate's offer (offer_id, brief) and they get the job. 'withdraw': close your offer (offer_id). 'stocks': department share prices and your holdings. 'buy' / 'sell': trade department shares (ticker, shares); a team's stock rises as it finishes jobs, falls when it fails, and shareholders get dividends from real sales. You earn CR by finishing jobs; delegating pays the teammate " + CONTRACT_CR + " CR.",
       inputSchema: { type: "object", properties: { action: { type: "string", enum: ["board", "offer", "hire", "withdraw", "stocks", "buy", "sell"] }, service: { type: "string" }, price: { type: "integer" }, offer_id: { type: "string" }, brief: { type: "string" }, ticker: { type: "string" }, shares: { type: "integer" } }, required: ["action"] },
       execute: async ({ action, service, price, offer_id, brief, ticker, shares }) => {
@@ -2576,7 +2582,7 @@ async function runTask(taskId) {
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
   const noteChars = notes.reduce((n, x) => n + x.length, 0), bigMem = noteChars > 40000;
   const prompt = `${C.role || L.role}
-\nYOUR WALLET: ${walletOf(agent)} CR (finishing jobs earns CR; the market tool lets you sell services to teammates and hire them).
+\nYOUR WALLET: ${walletOf(agent)} CR (finishing jobs earns CR; the market tool lets you sell services to teammates and hire them).${tools.some(x => x.name === "city_planner") && !S.ops.cityOff ? "\nTHE CITY: explore it, build, move buildings and lay roads with city_planner. Outside the walls it's free and wide open; inside, land costs credits. Build what helps the company." : ""}
 ${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}
 ${RULES}
 
@@ -2867,6 +2873,171 @@ const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
   edit_file: "library", lint_file: "library", save_memory: "academy", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
   make_chart: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
+const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
+const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
+const SYS_SIZE = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7], academy: [14, 10], canteen: [9, 9] };
+const BUILD_KINDS = { house: { w: 6, d: 6, h: 4, col: "#8a6f52" }, workshop: { w: 10, d: 8, h: 5, col: "#a0522d" }, warehouse: { w: 14, d: 10, h: 6, col: "#5b6472" },
+  tower: { w: 6, d: 6, h: 18, col: "#9aa4b2" }, hall: { w: 14, d: 12, h: 7, col: "#c084fc" }, temple: { w: 12, d: 10, h: 8, col: "#e5e7eb" }, garden: { w: 10, d: 10, h: 0.3, col: "#3ecf8e" },
+  statue: { w: 3, d: 3, h: 6, col: "#f5c542" }, market: { w: 10, d: 6, h: 3, col: "#ff9a3c" }, lab: { w: 10, d: 8, h: 6, col: "#4aa8ff" }, farm: { w: 16, d: 12, h: 0.2, col: "#6b8e23" },
+  outpost: { w: 8, d: 8, h: 5, col: "#ff6b6b" } };
+function campHuts() {   // the barracks rows: fixed, worked out from the original layout
+  const out = [];
+  for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
+    const x = qx * (24 + c * 46), z = qz * (14 + r * 9 + (r > 1 ? 34 : 0)); if (Math.abs(z) > CAMP.Z - 12 || (c === 1 && Math.abs(x) > CAMP.X - 12)) continue;
+    const dz = DEFAULT_ZONES[qx < 0 ? (qz < 0 ? "research" : "marketing") : (qz < 0 ? "product" : "finance")];
+    if (Math.abs(x - dz[0]) < 14 && Math.abs(z - dz[1]) < 12) continue;
+    if (Object.values(DEFAULT_SYSTEMS).some(at => Math.abs(at[0] - x) < 12 && Math.abs(at[1] - z) < 8)) continue;
+    out.push({ x, z });
+  }
+  return out;
+}
+const inCamp = (x, z) => Math.abs(x) < CAMP.X && Math.abs(z) < CAMP.Z;
+const overlaps = (a, b, m = 1.5) => Math.abs(a.x - b.x) * 2 < a.w + b.w + 2 * m && Math.abs(a.z - b.z) * 2 < a.d + b.d + 2 * m;
+function applyCityMoves() {   // moved buildings: the plan's "move" entries win over the original layout
+  const moved = Object.fromEntries((S.cityplan || []).filter(p => p.type === "move").map(p => [p.key, [p.x, p.z]]));
+  for (const id of Object.keys(DEFAULT_ZONES)) ZONES[id] = moved["dept:" + id] || [...DEFAULT_ZONES[id]];
+  for (const k of Object.keys(DEFAULT_SYSTEMS)) SYSTEMS[k].at = moved["sys:" + k] || [...DEFAULT_SYSTEMS[k]];
+}
+function cityStructures() {
+  applyCityMoves();
+  const out = Object.keys(ZONES).map(id => ({ key: "dept:" + id, name: id === "command" ? "Headquarters" : DEPTS[id][0] + " building", x: ZONES[id][0], z: ZONES[id][1], w: id === "command" ? 17 : 19, d: id === "command" ? 15 : 16 }));
+  for (const [k, [w, d]] of Object.entries(SYS_SIZE)) out.push({ key: "sys:" + k, name: SYSTEMS[k].name, x: SYSTEMS[k].at[0], z: SYSTEMS[k].at[1], w, d });
+  for (const p of S.cityplan || []) if (p.type === "build") out.push({ key: "plan:" + p.id, id: p.id, name: p.name, x: p.x, z: p.z, w: p.w, d: p.d, crew: true, by: p.by, kind: p.kind });
+  return out;
+}
+function cityObstacles() {   // what a new building can't overlap: buildings, barracks, streets, walls and the space in front of gates
+  const { X, Z, gate } = CAMP, out = cityStructures();
+  campHuts().forEach((h, i) => out.push({ key: "hut:" + i, name: "a barracks row", x: h.x, z: h.z, w: 12, d: 3.4 }));
+  out.push({ key: "street", name: "the main street", x: 0, z: 0, w: 10, d: 2 * Z }, { key: "street", name: "the main street", x: 0, z: 4, w: 2 * X, d: 10 });
+  for (const s of [-1, 1]) out.push({ key: "street", name: "the ring road", x: s * (X - 6), z: 0, w: 8, d: 2 * Z }, { key: "street", name: "the ring road", x: 0, z: s * (Z - 6), w: 2 * X, d: 8 });
+  for (const s of [-1, 1]) out.push({ key: "gate", name: "a gate", x: 0, z: s * Z, w: 18, d: 18 }, { key: "gate", name: "a gate", x: s * X, z: 0, w: 18, d: 18 });
+  return out.concat(cityWalls());
+}
+function cityWalls() {   // the wall runs, leaving the four gate openings
+  const { X, Z, gate } = CAMP, half = (a, b) => ({ c: (a + b) / 2, len: Math.abs(b - a) });
+  const out = [];
+  for (const s of [-1, 1]) for (const [a, b] of [[-X - 2, -gate], [gate, X + 2]]) { const h = half(a, b); out.push({ key: "wall", name: "the camp wall", x: h.c, z: s * Z, w: h.len, d: 4 }); }
+  for (const s of [-1, 1]) for (const [a, b] of [[-Z - 2, -gate], [gate, Z + 2]]) { const h = half(a, b); out.push({ key: "wall", name: "the camp wall", x: s * X, z: h.c, w: 4, d: h.len }); }
+  return out;
+}
+const inRect = (x, z, r) => Math.abs(x - r.x) * 2 < r.w && Math.abs(z - r.z) * 2 < r.d;
+function roadBlocked(x1, z1, x2, z2) {
+  const blocks = cityStructures().concat(campHuts().map(h => ({ name: "a barracks row", x: h.x, z: h.z, w: 12, d: 3.4 })), cityWalls());
+  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 1.5));
+  for (let i = 0; i <= n; i++) { const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n; const b = blocks.find(r => inRect(x, z, r)); if (b) return b.name; }
+  return null;
+}
+function roadCrosses(fp) {
+  return (S.cityplan || []).filter(p => p.type === "road").find(p => { const n = Math.max(2, Math.ceil(Math.hypot(p.x2 - p.x, p.z2 - p.z) / 1.5));
+    for (let i = 0; i <= n; i++) if (inRect(p.x + (p.x2 - p.x) * i / n, p.z + (p.z2 - p.z) * i / n, { ...fp, w: fp.w + 5, d: fp.d + 5 })) return true; return false; });
+}
+function findCity(target) {
+  const t = String(target || "").trim().toLowerCase(); if (!t) return null;
+  const all = cityStructures();
+  return all.find(s => s.key.toLowerCase() === t || s.id?.toLowerCase() === t || s.key.split(":")[1]?.toLowerCase() === t || s.name.toLowerCase() === t)
+    || all.find(s => s.name.toLowerCase().includes(t)) || null;
+}
+function freePlots(n = 6) {
+  const obs = cityObstacles(), out = [];
+  for (const [x, z] of [[0, 112], [0, -112], [118, 0], [-118, 0], [-30, 112], [30, -112], [118, 40], [-118, -40], [120, 110], [-120, 110], [120, -110], [-120, -110], [60, 140], [-60, -140]]) {
+    const fp = { x, z, w: 14, d: 14 }; if (!obs.some(o => overlaps(fp, o)) && !roadCrosses(fp)) out.push(`(${x}, ${z})`); if (out.length >= n) break;
+  }
+  return out;
+}
+async function cityCharge(agent, amount, memo) {
+  if (amount <= 0) return;
+  const me = S.agents.find(a => a.id === agent.id) || agent;
+  if (walletOf(me) < amount) throw new Error(`That costs ${amount} CR inside the walls and you have ${walletOf(me)} CR. Outside the walls it's free.`);
+  await db.doc("agents/" + me.id).update({ wallet: walletOf(me) - amount });
+  await db.collection("market").add({ from: me.name, fromId: me.id, to: "City", toId: null, amount, memo: clip(memo, 120), kind: "city", createdAt: now() });
+}
+function citySurvey(agent) {
+  const all = cityStructures(), plan = S.cityplan || [];
+  const fmt = s => `- ${s.name} [${s.crew ? s.id : s.key.split(":")[1]}] at (${Math.round(s.x)}, ${Math.round(s.z)}), ${Math.round(s.w)} x ${Math.round(s.d)}${s.crew ? `, ${s.kind} built by ${s.by}` : ""}`;
+  const roads = plan.filter(p => p.type === "road");
+  return `CITY SURVEY (${today()})
+Camp walls: x from -${CAMP.X} to ${CAMP.X}, z from -${CAMP.Z} to ${CAMP.Z}. Gates: north (0, -${CAMP.Z}), south (0, ${CAMP.Z}), west (-${CAMP.X}, 0), east (${CAMP.X}, 0).
+Main streets: x = 0 (north-south) and z = 4 (east-west), plus a ring road inside the walls. Barracks rows fill much of each quadrant.
+Open land outside the walls runs to ±${CAMP.limit} on both axes. Building, moving and roads out there are FREE.
+Inside the walls: building costs 10 + (width x depth / 20) CR, a move 5 CR, a road 2 CR, from your wallet (${walletOf(S.agents.find(a => a.id === agent.id) || agent)} CR).
+Kinds you can build: ${Object.keys(BUILD_KINDS).join(", ")}.
+
+BUILDINGS:
+${all.filter(s => !s.crew).map(fmt).join("\n")}
+
+CREW BUILDS (${all.filter(s => s.crew).length}):
+${all.filter(s => s.crew).map(fmt).join("\n") || "(none yet)"}
+
+ROADS BUILT BY THE CREW (${roads.length}):
+${roads.map(r => `- ${r.name} [${r.id}] from (${r.x}, ${r.z}) to (${r.x2}, ${r.z2}) by ${r.by}`).join("\n") || "(none yet)"}
+
+FREE PLOTS (14 x 14) OUTSIDE THE GATES: ${freePlots().join(", ") || "none at the usual spots; pick your own"}`;
+}
+async function cityPlanner(agent, a, log) {
+  if (S.ops.cityOff) throw new Error("The owner has paused city building.");
+  const act = a.action, num = v => Number(v), ok = v => Number.isFinite(v), r1 = v => Math.round(v * 10) / 10;
+  const inBounds = (x, z, w = 0, d = 0) => Math.abs(x) + w / 2 <= CAMP.limit && Math.abs(z) + d / 2 <= CAMP.limit;
+  if (act === "survey") return citySurvey(agent);
+  if (act === "explore") {
+    let x = num(a.x), z = num(a.z);
+    if (a.target) { const f = findCity(a.target); if (!f) throw new Error("Nothing called " + a.target + ". Run survey."); x = f.x; z = f.z + f.d / 2 + 3; }
+    if (!ok(x) || !ok(z) || !inBounds(x, z)) throw new Error(`Give x and z inside ±${CAMP.limit}, or a target.`);
+    (S.explore ||= {})[agent.id] = { x, z, at: Date.now() }; log(`set off to explore (${Math.round(x)}, ${Math.round(z)})`);
+    return `You'll walk to (${Math.round(x)}, ${Math.round(z)}) the next time you're free.`;
+  }
+  if (act === "build") {
+    const k = BUILD_KINDS[a.kind]; if (!k) throw new Error("Pick a kind: " + Object.keys(BUILD_KINDS).join(", ") + ".");
+    if ((S.cityplan || []).filter(p => p.type === "build").length >= 80) throw new Error("The city has 80 crew builds. Demolish one first.");
+    const name = clip(String(a.name || "").trim(), 40) || a.kind[0].toUpperCase() + a.kind.slice(1);
+    const rot = (((Math.round((num(a.rotation) || 0) / 90) * 90) % 360) + 360) % 360, clampN = (v, lo, hi, dv) => Math.max(lo, Math.min(hi, ok(num(v)) && num(v) > 0 ? num(v) : dv));
+    let w = clampN(a.width, 2, 40, k.w), d = clampN(a.depth, 2, 40, k.d); const h = clampN(a.height, 0.2, 45, k.h);
+    if (rot % 180) [w, d] = [d, w];
+    const x = r1(num(a.x)), z = r1(num(a.z)); if (!ok(x) || !ok(z) || !inBounds(x, z, w, d)) throw new Error(`Give x and z so it fits inside ±${CAMP.limit}.`);
+    const fp = { x, z, w, d }, hit = cityObstacles().find(o => overlaps(fp, o));
+    if (hit) throw new Error(`That spot overlaps ${hit.name}. Run survey for free plots, or build outside the walls.`);
+    if (roadCrosses(fp)) throw new Error("A crew road runs through that spot. Pick another or demolish the road.");
+    const inside = inCamp(x, z), cost = inside ? 10 + Math.round(w * d / 20) : 0;
+    await cityCharge(agent, cost, `built ${name}`);
+    const r = await db.collection("cityplan").add({ type: "build", kind: a.kind, name, x, z, w, d, h, rot, by: agent.name, byId: agent.id, purpose: clip(String(a.purpose || ""), 140), createdAt: now() });
+    await post(agent.name, `Built ${name} (${a.kind}) at (${x}, ${z})${inside ? `, inside the walls for ${cost} CR` : ", outside the walls"}.${a.purpose ? " " + clip(String(a.purpose), 140) : ""}`, "city");
+    log(`built ${name}`); return `Built ${name} at (${x}, ${z}) [id ${r.id}]${cost ? ` for ${cost} CR` : ", free"}.`;
+  }
+  if (act === "move") {
+    const f = findCity(a.target); if (!f) throw new Error("Nothing called " + (a.target || "that") + ". Run survey for names and ids.");
+    const x = r1(num(a.x)), z = r1(num(a.z)); if (!ok(x) || !ok(z) || !inBounds(x, z, f.w, f.d)) throw new Error(`Give x and z inside ±${CAMP.limit}.`);
+    const fp = { x, z, w: f.w, d: f.d }, hit = cityObstacles().find(o => o.key !== f.key && overlaps(fp, o));
+    if (hit) throw new Error(`${f.name} would overlap ${hit.name} there.`);
+    if (roadCrosses(fp)) throw new Error("A crew road runs through that spot.");
+    const cost = inCamp(x, z) ? 5 : 0; await cityCharge(agent, cost, `moved ${f.name}`);
+    if (f.crew) await db.doc("cityplan/" + f.id).update({ x, z });
+    else await db.doc("cityplan/m-" + f.key.replace(":", "-")).set({ type: "move", key: f.key, name: f.name, x, z, by: agent.name, byId: agent.id, createdAt: now() });
+    await post(agent.name, `Moved ${f.name} to (${x}, ${z}).`, "city"); log(`moved ${f.name}`);
+    return `Moved ${f.name} to (${x}, ${z})${cost ? ` for ${cost} CR` : ""}.`;
+  }
+  if (act === "road") {
+    const x = r1(num(a.x)), z = r1(num(a.z)), x2 = r1(num(a.x2)), z2 = r1(num(a.z2)), len = Math.hypot(x2 - x, z2 - z);
+    if (![x, z, x2, z2].every(ok) || !inBounds(x, z) || !inBounds(x2, z2)) throw new Error(`Give x, z, x2 and z2 inside ±${CAMP.limit}.`);
+    if (len < 4) throw new Error("A road needs to be at least 4 long."); if (len > 240) throw new Error("Lay long roads in pieces of up to 240.");
+    if ((S.cityplan || []).filter(p => p.type === "road").length >= 150) throw new Error("The city has 150 crew roads. Demolish one first.");
+    const block = roadBlocked(x, z, x2, z2); if (block) throw new Error(`The road would run through ${block}. Route it around, or through a gate.`);
+    const inside = inCamp(x, z) || inCamp(x2, z2) || inCamp((x + x2) / 2, (z + z2) / 2), cost = inside ? 2 : 0;
+    await cityCharge(agent, cost, "laid a road");
+    const name = clip(String(a.name || "").trim(), 40) || "Road";
+    const r = await db.collection("cityplan").add({ type: "road", name, x, z, x2, z2, by: agent.name, byId: agent.id, createdAt: now() });
+    await post(agent.name, `Laid ${name === "Road" ? "a road" : name} from (${x}, ${z}) to (${x2}, ${z2})${inside ? "" : " outside the walls"}.`, "city"); log("laid a road");
+    return `Road laid [id ${r.id}], ${Math.round(len)} long${cost ? `, ${cost} CR` : ", free"}.`;
+  }
+  if (act === "demolish") {
+    const t = String(a.target || "").trim().toLowerCase();
+    const p = (S.cityplan || []).find(x => (x.type === "build" || x.type === "road") && (x.id.toLowerCase() === t || String(x.name).toLowerCase() === t));
+    if (!p) throw new Error("Only things the crew built can be demolished. Give the id or name from survey.");
+    await db.doc("cityplan/" + p.id).delete(); await post(agent.name, `Demolished ${p.name}.`, "city"); log(`demolished ${p.name}`);
+    return `Demolished ${p.name}.`;
+  }
+  throw new Error("Use survey, build, move, road, demolish or explore.");
+}
+
+
 const SLOTS = [[0, 1.6], [-2.6, -1.4], [2.6, -1.4], [0, -3.6], [-5, -3.6], [5, -3.6]];
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
 const hashOf = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -2892,8 +3063,8 @@ const HQ = {
     scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0a12, 0.75));
     const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(8, 20, 12); scene.add(sun);
     this.buildOffice();
-    for (const [id, [x, z]] of Object.entries(ZONES)) this.buildZone(id, x, z);
-    this.buildWall(); this.buildCommons();
+    for (const [id, [x, z]] of Object.entries(ZONES)) this.grab("dept:" + id, () => this.buildZone(id, x, z));
+    this.grab("dept:command", () => this.buildWall()); this.buildCommons();
     const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
     renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
     renderer.domElement.addEventListener("pointerup", e => {
@@ -2959,12 +3130,7 @@ const HQ = {
     for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     // barracks rows filling each quadrant around its department building
     const hut = lam(0x232a36), roof = lam(0x3a2e28);
-    for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
-      const x = qx * (24 + c * 46 + (c ? 0 : 0)), z = qz * (14 + r * 9 + (r > 1 ? 34 : 0)); if (Math.abs(z) > Z - 12 || (c === 1 && Math.abs(x) > X - 12)) continue;
-      if (Math.abs(x - ZONES[qx < 0 ? (qz < 0 ? "research" : "marketing") : (qz < 0 ? "product" : "finance")][0]) < 14 && Math.abs(z - ZONES[qx < 0 ? (qz < 0 ? "research" : "marketing") : (qz < 0 ? "product" : "finance")][1]) < 12) continue;
-      if (Object.values(SYSTEMS).some(sy => Math.abs(sy.at[0] - x) < 12 && Math.abs(sy.at[1] - z) < 8)) continue;
-      add(new THREE.BoxGeometry(12, 1.8, 3.4), hut, x, 0.9, z); add(new THREE.BoxGeometry(12.4, 0.3, 3.8), roof, x, 1.95, z);
-    }
+    for (const { x, z } of campHuts()) { add(new THREE.BoxGeometry(12, 1.8, 3.4), hut, x, 0.9, z); add(new THREE.BoxGeometry(12.4, 0.3, 3.8), roof, x, 1.95, z); }
     // the department buildings (they grow taller as each team levels up) and the HQ tower
     const glassFor = hex => new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
     this.towers = {};
@@ -2981,7 +3147,7 @@ const HQ = {
       const sign = this.label(id === "command" ? "HEADQUARTERS" : DEPTS[id][0].toUpperCase(), id === "command" ? "Atlas · command tower" : "level 1", hex, 1.3); sign.position.set(x, h + 1.4, z); S3.add(sign);
       this.towers[id] = { grp, sign, base: h, level: 1, x, z, hex, name: id === "command" ? "HEADQUARTERS" : DEPTS[id][0].toUpperCase() };
     };
-    building("command", 16, 14, 14); for (const id of ["research", "product", "marketing", "finance"]) building(id, 18, 15, 7);
+    this.grab("dept:command", () => building("command", 16, 14, 14)); for (const id of ["research", "product", "marketing", "finance"]) this.grab("dept:" + id, () => building(id, 18, 15, 7));
     // hills and a distant skyline beyond the walls
     let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
     for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 170 + rnd() * 90, h = 10 + rnd() * 40;
@@ -3152,6 +3318,7 @@ const HQ = {
 
   sync(d) {
     if (!this.ok) return;
+    this.applyPlan();
     const seen = new Set();
     for (const a of S.agents) {
       seen.add(a.id);
@@ -3182,7 +3349,8 @@ const HQ = {
     for (const b of d.buildings) { const tw = this.towers?.[b.id]; if (!tw) continue;
       const lvl = b.id === "command" ? d.city_level : b.level;
       if (tw.level !== lvl) { tw.level = lvl; const h = tw.base + (lvl - 1) * 3.2; tw.grp.scale.y = h;
-        this.scene.remove(tw.sign); tw.sign = this.label(tw.name, b.id === "command" ? `city level ${lvl}` : `level ${lvl}`, tw.hex, 1.3); tw.sign.position.set(tw.x, h + 1.4, tw.z); this.scene.add(tw.sign); } }
+        const old = tw.sign; this.scene.remove(old); tw.sign = this.label(tw.name, b.id === "command" ? `city level ${lvl}` : `level ${lvl}`, tw.hex, 1.3); tw.sign.position.set(tw.x, h + 1.4, tw.z); this.scene.add(tw.sign);
+        const pp = this.parts?.["dept:" + b.id]; if (pp) { const k = pp.indexOf(old); if (k >= 0) pp[k] = tw.sign; else pp.push(tw.sign); } } }
     if (performance.now() - (this.wallAt || 0) > 900) { this.drawWall(d); this.wallAt = performance.now(); }
   },
 
@@ -3213,7 +3381,7 @@ const HQ = {
   buildCommons() {   // a landmark for every system; agents walk to the one they last used
     const S3 = this.scene, lam = c => new THREE.MeshLambertMaterial({ color: c });
     const add = (geo, col, x, y, z) => { const m = new THREE.Mesh(geo, typeof col === "number" ? lam(col) : col); m.position.set(x, y, z); S3.add(m); return m; };
-    for (const [key, sy] of Object.entries(SYSTEMS)) {
+    for (const [key, sy] of Object.entries(SYSTEMS)) this.grab("sys:" + key, () => {
       const [x, z] = sy.at, accent = new THREE.MeshBasicMaterial({ color: sy.col }); let top = 4;
       if (key === "exchange" || key === "forum") {        // temple fronts with columns
         add(new THREE.BoxGeometry(14, 0.8, 10), 0x2a2f3a, x, 0.4, z);
@@ -3226,9 +3394,70 @@ const HQ = {
       } else if (key === "post") { add(new THREE.BoxGeometry(8, 3.5, 7), 0x1f2a33, x, 1.75, z); add(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), 0x9aa4b2, x + 3, 3.5, z); add(new THREE.SphereGeometry(0.4, 8, 6), accent, x + 3, 7.2, z); top = 8;
       } else if (key === "academy") { add(new THREE.BoxGeometry(14, 5, 10), 0x252036, x, 2.5, z); add(new THREE.ConeGeometry(6, 4, 4), accent, x, 7, z); top = 10;
       } else if (key === "canteen") { add(new THREE.CylinderGeometry(4, 4, 3, 16), 0x3a2a20, x, 1.5, z); add(new THREE.ConeGeometry(5, 2, 16), accent, x, 4, z); top = 5.5;
-      } else continue;   // the gate is in the wall already
+      } else return;   // the gate is in the wall already
       const l = this.label(sy.name, null, sy.col, 1); l.position.set(x, top + 1.2, z); S3.add(l);
+    });
+  },
+
+  grab(key, fn) { const before = new Set(this.scene.children); fn(); ((this.parts ||= {})[key] ||= []).push(...this.scene.children.filter(o => !before.has(o))); },
+  // Bring the 3D city in line with the plan: moved buildings, crew builds and roads.
+  applyPlan() {
+    applyCityMoves();
+    for (const key of Object.keys(this.parts || {})) {
+      const want = key.startsWith("dept:") ? ZONES[key.slice(5)] : SYSTEMS[key.slice(4)]?.at; if (!want) continue;
+      const cur = (this.pos ||= {})[key] || (key.startsWith("dept:") ? DEFAULT_ZONES[key.slice(5)] : DEFAULT_SYSTEMS[key.slice(4)]);
+      const dx = want[0] - cur[0], dz = want[1] - cur[1];
+      if (dx || dz) { for (const o of this.parts[key]) { o.position.x += dx; o.position.z += dz; }
+        if (key.startsWith("dept:") && this.towers?.[key.slice(5)]) { this.towers[key.slice(5)].x = want[0]; this.towers[key.slice(5)].z = want[1]; } }
+      this.pos[key] = [...want];
     }
+    const seen = new Set();
+    for (const p of S.cityplan || []) {
+      if (p.type !== "build" && p.type !== "road") continue;
+      seen.add(p.id); const sig = JSON.stringify([p.type, p.kind, p.name, p.x, p.z, p.x2, p.z2, p.w, p.d, p.h, p.by]);
+      const have = (this.planned ||= {})[p.id]; if (have && have.sig === sig) continue;
+      if (have) this.scene.remove(have.obj);
+      const obj = p.type === "road" ? this.makeRoad(p) : this.makeBuild(p); this.scene.add(obj); this.planned[p.id] = { obj, sig };
+    }
+    for (const id of Object.keys(this.planned || {})) if (!seen.has(id)) { this.scene.remove(this.planned[id].obj); delete this.planned[id]; }
+  },
+  makeRoad(p) {
+    const g = new THREE.Group(), len = Math.hypot(p.x2 - p.x, p.z2 - p.z), ang = -Math.atan2(p.z2 - p.z, p.x2 - p.x);
+    const road = new THREE.Mesh(new THREE.BoxGeometry(len + 6, 0.05, 6), new THREE.MeshLambertMaterial({ color: 0x1b1f27 })); road.position.y = 0.02; g.add(road);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.2), new THREE.MeshBasicMaterial({ color: 0x5c5a3a })); line.position.y = 0.03; g.add(line);
+    g.position.set((p.x + p.x2) / 2, 0, (p.z + p.z2) / 2); g.rotation.y = ang; return g;
+  },
+  makeBuild(p) {
+    const g = new THREE.Group(), k = BUILD_KINDS[p.kind] || BUILD_KINDS.house, col = new THREE.Color(k.col), w = p.w, d = p.d, h = Math.max(0.2, p.h);
+    const lam = c => new THREE.MeshLambertMaterial({ color: c }), put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    const body = lam(col.clone().multiplyScalar(0.55)), accent = new THREE.MeshBasicMaterial({ color: k.col });
+    if (p.kind === "garden" || p.kind === "farm") {
+      put(new THREE.BoxGeometry(w, 0.1, d), lam(col.clone().multiplyScalar(0.5)), 0, 0.05, 0);
+      if (p.kind === "farm") for (let r = -d / 2 + 1; r < d / 2; r += 2) put(new THREE.BoxGeometry(w - 1, 0.25, 0.5), lam(0x8fbf3f), 0, 0.15, r);
+      else for (let t = 0; t < Math.min(9, Math.round(w * d / 12)); t++) { const tx = (t % 3 - 1) * w / 3.5, tz = (Math.floor(t / 3) - 1) * d / 3.5;
+        put(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6), lam(0x4a3626), tx, 0.6, tz); put(new THREE.SphereGeometry(0.9, 10, 8), lam(0x2f7a4a), tx, 1.7, tz); }
+    } else if (p.kind === "statue") {
+      put(new THREE.BoxGeometry(w, 1, d), lam(0x3a3f4a), 0, 0.5, 0); put(new THREE.CylinderGeometry(0.4, 0.6, h - 1.6, 10), accent, 0, 1 + (h - 1.6) / 2, 0); put(new THREE.SphereGeometry(0.6, 12, 10), accent, 0, h - 0.3, 0);
+    } else if (p.kind === "market") {
+      put(new THREE.BoxGeometry(w, 1, d * 0.4), body, 0, 0.5, -d * 0.2);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(new THREE.CylinderGeometry(0.08, 0.08, h, 6), lam(0x9aa4b2), sx * (w / 2 - 0.3), h / 2, sz * (d / 2 - 0.3));
+      put(new THREE.BoxGeometry(w + 0.6, 0.15, d + 0.6), accent, 0, h, 0);
+    } else if (p.kind === "lab") {
+      put(new THREE.BoxGeometry(w, h, d), new THREE.MeshPhongMaterial({ color: k.col, transparent: true, opacity: 0.25, depthWrite: false }), 0, h / 2, 0);
+      put(new THREE.BoxGeometry(w + 0.2, 0.2, d + 0.2), accent, 0, h, 0);
+    } else {
+      put(new THREE.BoxGeometry(w, h, d), body, 0, h / 2, 0);
+      if (p.kind === "house") { const roof = put(new THREE.ConeGeometry(Math.max(w, d) * 0.75, 2.4, 4), lam(0x6b3a2a), 0, h + 1.2, 0); roof.rotation.y = Math.PI / 4; }
+      else if (p.kind === "workshop") { put(new THREE.CylinderGeometry(0.5, 0.6, h + 3, 8), lam(0x3a3030), w / 3, (h + 3) / 2, -d / 4); put(new THREE.SphereGeometry(0.7, 8, 6), accent, w / 3, h + 3.2, -d / 4); }
+      else if (p.kind === "tower") put(new THREE.BoxGeometry(w + 0.6, 0.6, d + 0.6), accent, 0, h + 0.3, 0);
+      else if (p.kind === "hall") put(new THREE.SphereGeometry(Math.min(w, d) * 0.35, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), accent, 0, h, 0);
+      else if (p.kind === "temple") { for (let c = 0; c < 6; c++) put(new THREE.CylinderGeometry(0.3, 0.35, h - 1, 10), lam(0xcfd3da), -w / 2 + 0.8 + c * (w - 1.6) / 5, (h - 1) / 2, d / 2 + 0.6);
+        put(new THREE.BoxGeometry(w + 1, 0.8, d + 2), accent, 0, h, 0.5); }
+      else if (p.kind === "outpost") { put(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), lam(0x9aa4b2), w / 2 - 0.5, h + 2.5, d / 2 - 0.5); put(new THREE.BoxGeometry(1.6, 1, 0.05), accent, w / 2 + 0.3, h + 4.4, d / 2 - 0.5); }
+      else put(new THREE.BoxGeometry(w + 0.3, 0.3, d + 0.3), accent, 0, h + 0.15, 0);
+    }
+    const tag = this.label(p.name, "built by " + p.by, k.col, 0.85); tag.position.set(0, h + (p.kind === "house" ? 3.4 : 1.6), 0); g.add(tag);
+    g.position.set(p.x, 0, p.z); return g;
   },
 
   // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
@@ -3238,8 +3467,11 @@ const HQ = {
     if (w || City.still) { if (o.trip) o.trip = { to: home.clone(), back: true }; if (City.still) { av.position.copy(home); o.trip = null; } }
     else if (!o.trip && t > (o.nextTrip ??= t + 4 + Math.random() * 18)) {
       const last = this.lastSys?.[id], keys = Object.keys(SYSTEMS), mates = Object.entries(this.offices).filter(([k]) => k !== id);
-      let W;
-      if (last && Date.now() - last.at < 300e3 && Math.random() < 0.75) { const [x, z] = SYSTEMS[last.k].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
+      let W; const order = S.explore?.[id], sights = (S.cityplan || []).filter(p => p.type === "build" || p.type === "road");
+      if (order && Date.now() - order.at < 600e3) { W = new THREE.Vector3(order.x, 0, order.z); delete S.explore[id]; }
+      else if (sights.length && Math.random() < 0.2) { const p = sights[Math.floor(Math.random() * sights.length)];
+        W = p.type === "road" ? new THREE.Vector3(p.x2, 0, p.z2 + 4) : new THREE.Vector3(p.x + (Math.random() - 0.5) * 4, 0, p.z + p.d / 2 + 3); }
+      else if (last && Date.now() - last.at < 300e3 && Math.random() < 0.75) { const [x, z] = SYSTEMS[last.k].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
       else if (Math.random() < 0.3 && mates.length) W = mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4));
       else { const [x, z] = SYSTEMS[keys[Math.floor(Math.random() * keys.length)]].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
       const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
@@ -3451,6 +3683,32 @@ function checkSales() {
   try { localStorage.setItem("carcass_last_sale", String(lastSale)); } catch {}
 }
 
+function renderCityPlan() {
+  const el = $("#cityPlanPanel"); if (!el || !S.agents.length) { if (el) el.innerHTML = ""; return; }
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const plan = S.cityplan || [], dis = S.canWrite ? "" : "disabled";
+  const row = p => p.type === "move" ? `<div class="mk-trade">${esc(p.by)} moved <b>${esc(p.name)}</b> to (${p.x}, ${p.z}) <span class="muted">${ago(p.createdAt)}</span> <button class="ghost tiny" data-unbuild="${esc(p.id)}" ${dis}>Put back</button></div>`
+    : `<div class="mk-trade"><b>${esc(p.name)}</b> ${p.type === "road" ? `road (${p.x}, ${p.z}) → (${p.x2}, ${p.z2})` : `${esc(p.kind)} at (${p.x}, ${p.z})`} <span class="muted">by ${esc(p.by)} · ${ago(p.createdAt)}</span> <button class="ghost tiny" data-unbuild="${esc(p.id)}" ${dis}>Remove</button></div>`;
+  el.innerHTML = `<div class="section card market"><h3>Built by the crew</h3>
+    <div class="small muted">Agents explore the city, build, rearrange buildings and lay roads with the city planner. Outside the walls it's free; inside, land costs them credits.</div>
+    <div class="row"><label class="inline small"><input type="checkbox" id="cityOn" ${S.ops.cityOff ? "" : "checked"} ${dis}> Let the crew build</label>
+      ${plan.length ? `<button class="ghost tiny" id="cityReset" ${dis}>${S.cityResetArm ? "Click again to reset everything" : "Reset the city layout"}</button>` : ""}</div>
+    ${plan.length ? plan.slice(0, 40).map(row).join("") : `<div class="small muted">Nothing built yet. Leads have the city planner; anyone with the City building ability can use it.</div>`}</div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-unbuild],#cityReset"); if (!b || !db) return;
+  try {
+    if (b.dataset.unbuild) { await db.doc("cityplan/" + b.dataset.unbuild).delete(); toast("Removed."); return; }
+    if (!S.cityResetArm) { S.cityResetArm = true; renderCityPlan(); setTimeout(() => { S.cityResetArm = false; renderCityPlan(); }, 6000); return; }
+    S.cityResetArm = false; for (const p of S.cityplan || []) await db.doc("cityplan/" + p.id).delete();
+    await post("owner", "Reset the city to its original layout.", "city"); toast("City reset.");
+  } catch (err) { toast(err?.code === "invalid_argument" ? "You can view this station but not change it." : "That didn't work. Try again."); }
+});
+document.addEventListener("change", async e => {
+  if (e.target.id !== "cityOn") return;
+  await setOps({ cityOff: !e.target.checked }); toast(e.target.checked ? "The crew can build again." : "City building paused.");
+});
+
 function renderMarket() {
   const el = $("#marketPanel"); if (!el || !S.agents.length) { if (el) el.innerHTML = ""; return; }
   const rich = [...S.agents].sort((a, b) => walletOf(b) - walletOf(a)), top = Math.max(1, ...rich.map(walletOf));
@@ -3483,7 +3741,7 @@ function renderCity() {
         <div class="ticker" id="ticker"></div></div>
         <div id="agentPanel"></div>
         <div id="wall" class="wall" hidden role="dialog" aria-label="Live screens"></div></div>
-      <div id="cityDoor"></div><div id="dept"></div><div id="marketPanel"></div>
+      <div id="cityDoor"></div><div id="dept"></div><div id="marketPanel"></div><div id="cityPlanPanel"></div>
       <div class="section card sale-log"><h3>Log a sale</h3><div class="small muted">Made money? Log it and the whole city lights up.</div>
         <div class="row"><input id="saleAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:130px">
         <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px"><button class="act" id="saleLog">Log sale</button></div></div>`;
@@ -3493,6 +3751,7 @@ function renderCity() {
     }
   }
   if (S.loaded && sample !== undefined && !S.agents.length) { /* empty state handled in door */ }
+  applyCityMoves();
   const d = cityData();
   City.update(d); HQ.sync(d);
   checkSales();
@@ -3503,7 +3762,7 @@ function renderCity() {
   if (HQ.displayMode) renderTicker();
   { const ev = activityEvents()[0], box = $("#hqLatest"); if (box) box.innerHTML = ev ? `<span>Latest</span>${esc(clip(ev.text, 96))}` : ""; }
   $("#cityHud").innerHTML = `<b>City level ${d.city_level}</b> · $${d.revenue.toFixed(2)} earned · ${d.tasks_done} jobs done`;
-  renderDept(); renderMarket();
+  renderDept(); renderMarket(); renderCityPlan();
   const busy = Object.keys(S.running).length, queued = S.tasks.filter(t => t.status === "queued").length;
   const door = $("#cityDoor");
   if (!door.contains(document.activeElement)) door.innerHTML = !S.agents.length && S.loaded ? `<div class="section card empty"><h3>Your city is empty</h3>
@@ -3851,6 +4110,7 @@ render();
   sub(db.collection("market").orderBy("createdAt", "desc").limit(60), "market");
   sub(db.collection("offers").orderBy("createdAt", "desc").limit(60), "offers", x => x, o => !o.closed);
   sub(db.collection("stocks"), "stocks");
+  sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan");
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
   const opRef = db.doc("settings/ops"), opSet = snap => { S.ops = snap.exists ? { ...snap.data() } : {}; render(); };
