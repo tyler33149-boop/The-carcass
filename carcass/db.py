@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS schedules (
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS station_docs (
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    collection TEXT NOT NULL,
+    doc_id TEXT NOT NULL,
+    data TEXT,
+    seq INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, collection, doc_id)
+);
+CREATE INDEX IF NOT EXISTS station_docs_seq ON station_docs(seq);
+CREATE INDEX IF NOT EXISTS station_docs_ws_seq ON station_docs(workspace_id, seq);
 CREATE TABLE IF NOT EXISTS payments (
     stripe_session_id TEXT PRIMARY KEY,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id),

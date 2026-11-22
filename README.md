@@ -155,6 +155,14 @@ never stacks a new run on top of one that hasn't finished.
 uv run pytest
 ```
 
+## Live station on your own server
+
+Open `/station` to run the full live station page (3D office, crew, Armory, approvals, money tab)
+on this server instead of inside claude.ai. Sign in with your owner token. Agents think through
+`ANTHROPIC_API_KEY`, and the daily caps above apply. Override the models with
+`CARCASS_STATION_QUICK`, `CARCASS_STATION_DEFAULT` and `CARCASS_STATION_COMPLEX`
+(defaults: claude-haiku-5-5, claude-sonnet-5-5 and claude-opus-5-5).
+
 ## License
 
 Proprietary. Copyright (c) 2026 tyler33149-boop. All rights reserved. See `LICENSE`.

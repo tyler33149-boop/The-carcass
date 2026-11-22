@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, config, db, icons, payments, scheduler
+from . import backup, catalog, config, db, icons, payments, scheduler, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -38,6 +38,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Carcass", lifespan=lifespan)
+app.include_router(station.router)
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:

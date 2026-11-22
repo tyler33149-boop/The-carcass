@@ -48,24 +48,20 @@ password before putting it online. All settings are in `README.md`.
 The server is the earlier build of Carcass. It has the agents, marketplace, credits, schedules
 and approvals, but not everything in the live page (the 3D office, Armory and the latest tools).
 
-## Not built yet: the live page on your own server
+## Option 3: run the live page on your own server (standalone)
 
-The live page needs claude.ai's runtime for its database, Claude access and connectors. The plan
-for running it on the Python server is designed but not written:
-- a small script that stands in for claude.ai's runtime
-- a server-side document store
-- a model proxy that uses your API key
-- web search and page reading
+The server now runs the full live page at `/station`, with no claude.ai needed.
+1. Deploy or run the server (Option 2) with `ANTHROPIC_API_KEY` and `CARCASS_OWNER_TOKEN` set.
+2. Open `https://your-server/station` and sign in with your owner token.
 
-To continue in any Claude chat or coding assistant, give it this zip and say:
+What works on your own server:
+- **Database:** the crew, tasks, board, files and settings, saved on the server and synced across devices.
+- **Agents thinking:** through your API key. Quick runs on Haiku, Standard on Sonnet, Advanced on Opus, and the server's daily caps apply.
+- **Web search and reading pages:** private network addresses are always refused.
+- **Downloads.**
 
-> Read `HANDOFF.md`. Build the standalone station: serve `live/carcass-live.html` at `/station`
-> from the FastAPI server, with `carcass/static/station-runtime.js` defining `window.claude.use()`.
-> It must provide db (SQLite doc store per workspace, polling for changes, Firestore-style set,
-> update and delete), sample (a browser-side tool loop through a `/api/station/messages` proxy:
-> quick tier is claude-haiku-5-5, default is claude-sonnet-5-5, complex is claude-opus-5-5),
-> TinyFish search and fetch_content equivalents, downloads and user. Reuse the existing token
-> auth and daily spend caps.
+Not available standalone yet: ElevenLabs, browser actions, Google Drive, vidIQ, Astral and Claude
+Docs. Those buttons say the connector isn't connected.
 
 ## GitHub
 
