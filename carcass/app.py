@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, station
+from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, shop_web, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -45,6 +45,7 @@ app.include_router(sales_web.router)
 app.include_router(mcp_server.router)  # any AI can connect over MCP at /mcp
 app.include_router(seats_web.router)  # employee seats, the audit log and read-only share links
 app.include_router(ops_web.router)  # engineering files, skill versions, spend controls, lessons
+app.include_router(shop_web.router)  # the shop floor: zones, work orders, picking (/shop)
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:

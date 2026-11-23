@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Carcass Shop Floor</title>
+<style>
+:root{--bg:#0d0f12;--card:#161a20;--line:#262c35;--text:#e8ebef;--muted:#9aa4b2;--accent:#f0b429;--ok:#3fb950;--bad:#f85149;--chip:#21262d;
+  --floor:#0b0e13;--cell:#13171d;--station:#f97316;--rack:#38bdf8;--terminal:#a855f7;--qa:#10b981;--dock:#94a3b8;--office:#f472b6;--other:#9aa4b2;--route:#facc15;--on-route:#14181d}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--card:#fff;--line:#dde1e6;--text:#14181d;--muted:#5b6573;--accent:#b7791f;--ok:#1a7f37;--bad:#cf222e;--chip:#eef1f4;
+  --floor:#eef1f4;--cell:#fff;--station:#c2410c;--rack:#0369a1;--terminal:#7e22ce;--qa:#047857;--dock:#475569;--office:#be185d;--other:#5b6573;--route:#a16207;--on-route:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:0 0 10px}h3{font-size:1rem;margin:0 0 4px}
+a{color:var(--accent)}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.bad{color:var(--bad)}.small{font-size:.85em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.row:last-child{border-bottom:0}
+.grow{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+button{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--text);font:inherit;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#14181d;font-weight:700}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+textarea{font:13px/1.45 ui-monospace,monospace;resize:vertical}
+label{display:block;font-weight:600;margin:10px 0 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}.grid>div{min-width:0}
+select{max-width:100%;text-overflow:ellipsis}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:.85em}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pills .chip{padding:4px 12px;border:1px solid var(--line);color:var(--muted)}.pills strong{color:var(--text)}
+code{font:600 .95em ui-monospace,monospace}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:10px;max-width:90vw;z-index:5}
+.hidden{display:none!important}
+details summary{cursor:pointer;color:var(--muted);margin-top:12px}
+
+/* layout: map on the left, inspector and picks on the right */
+.cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.cols>div>.card:first-child,.cols>.card{margin-top:0}
+@media (max-width:960px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+/* the floor map */
+.mapshell{overflow-x:auto;background:var(--floor);border:1px solid var(--line);border-radius:10px;padding:6px;-webkit-overflow-scrolling:touch}
+.mapshell svg{display:block}
+#map text{font:600 11px system-ui,-apple-system,Segoe UI,sans-serif;fill:var(--text)}
+#map .axis{fill:var(--muted);font-weight:400;font-size:10px}
+#map .cellbg{fill:var(--cell);stroke:var(--line);stroke-dasharray:3 3}
+#map .zone{cursor:pointer;outline:none}
+#map .zone .box{fill-opacity:.15;stroke-width:1.5}
+#map .zone .sub{font-weight:400;font-size:10px;fill:var(--muted)}
+#map .zone.sel .box{stroke:var(--text);stroke-width:2.5}
+#map .zone:focus-visible .box{stroke:var(--text);stroke-width:3}
+#map .zone text{paint-order:stroke;stroke:var(--floor);stroke-width:3px;stroke-linejoin:round}
+#map .zone.live .box{stroke:var(--route);stroke-width:3;fill-opacity:.25}
+#map .badge rect{fill:var(--station)}#map .zone .badge text{fill:#14181d;font-size:9px;font-weight:800;stroke:none}
+#map .step{fill:var(--route);fill-opacity:.2;stroke:var(--route);stroke-width:1.5;pointer-events:none}
+#map .route{fill:none;stroke:var(--route);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:7 6;pointer-events:none}
+#map .stop{pointer-events:none}#map .stop circle{fill:var(--route)}#map .stop text{fill:var(--on-route);font-size:10px;font-weight:800}
+.t-station{--z:var(--station)}.t-rack{--z:var(--rack)}.t-terminal{--z:var(--terminal)}.t-qa{--z:var(--qa)}
+.t-dock{--z:var(--dock)}.t-office{--z:var(--office)}.t-other{--z:var(--other)}
+#map .zone .box{fill:var(--z);stroke:var(--z)}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:10px;font-size:.85em;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--z);flex:none}
+.sw.route{background:var(--route)}
+
+/* inspector and pick list */
+.insp{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.insp h3{color:var(--accent)}
+.pickbar{display:flex;gap:6px;flex-wrap:wrap}.pickbar select{flex:1 1 160px;width:auto;min-width:0}
+.picks{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--rack);border-radius:8px;padding:8px 10px}
+.pick.done{border-left-color:var(--ok);opacity:.7}
+.pick label{display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:400;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.pick input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--ok)}
+.dist{background:var(--chip);color:var(--route);padding:2px 8px;border-radius:999px;font-size:.8em;font-weight:700;white-space:nowrap}
+.pick.done .dist{color:var(--ok)}
+.stops{margin:8px 0 0;padding-left:22px}.stops li{margin:2px 0}
+.bar{height:6px;background:var(--chip);border-radius:99px;overflow:hidden;margin-top:6px;max-width:320px}
+.bar>span{display:block;height:100%;background:var(--accent)}.bar>span.full{background:var(--ok)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>Shop floor</h1><div class="muted">Zones, work orders, pick routes and stock for your floor</div></div>
+    <a href="/">Back to the factory</a>
+  </div>
+  <div class="pills" id="pills"></div>
+
+  <div id="login" class="card hidden">
+    <h2>Sign in</h2>
+    <p class="muted">Paste your token. It stays in this browser.</p>
+    <input id="tok" type="password" autocomplete="off" aria-label="Token">
+    <button class="primary" id="tokgo" style="margin-top:10px">Sign in</button>
+  </div>
+
+  <div class="cols">
+    <section class="card" aria-labelledby="maph">
+      <div class="top" style="margin-bottom:10px">
+        <h2 id="maph" style="margin:0">Floor map</h2>
+        <div class="acts">
+          <button id="clearroute" class="hidden">Clear route</button>
+          <button id="demo" class="primary hidden">Load demo floor</button>
+        </div>
+      </div>
+      <div class="mapshell" id="mapshell"><p class="muted" style="margin:8px">Loading…</p></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <div>
+      <section class="card">
+        <h2>Inspector</h2>
+        <div class="insp" id="insp"><p class="muted" style="margin:0">Tap a zone on the map to see what's in it.</p></div>
+      </section>
+      <section class="card" id="pickcard">
+        <h2>Locate &amp; pick</h2>
+        <div class="pickbar">
+          <select id="pjob" aria-label="Work order to locate"></select>
+          <button class="primary" id="pgo">Locate &amp; pick</button>
+        </div>
+        <div id="pinfo" class="muted" style="margin-top:10px">Choose a work order to find its station, the parts reserved for it and
+          the shortest route to collect them.</div>
+        <ul class="picks" id="plist"></ul>
+      </section>
+    </div>
+  </div>
+
+  <section class="card" id="wocard">
+    <h2>Work orders</h2>
+    <div id="orders"></div>
+    <form id="cform" class="hidden" style="margin-top:12px;border-top:1px solid var(--line);padding-top:4px">
+      <h3 style="margin-top:12px">Check in <span id="cjobname"></span></h3>
+      <input type="hidden" id="cjob">
+      <div class="grid">
+        <div><label for="cstage">Stage</label><input id="cstage" maxlength="120"></div>
+        <div><label for="cpct">Done (%)</label><input id="cpct" type="number" min="0" max="100" step="1"></div>
+        <div><label for="czone">Move to</label><select id="czone"></select></div>
+        <div><label for="cby">Who's checking in</label><input id="cby" maxlength="80" placeholder="Terminal 2, or your name"></div>
+      </div>
+      <div class="acts" style="margin-top:12px"><button class="primary" type="submit">Log check-in</button>
+        <button type="button" id="ccancel">Cancel</button></div>
+    </form>
+    <details id="logbox"><summary>Recent check-ins</summary><div id="checkins"></div></details>
+    <details><summary>Add or change a work order</summary>
+      <form id="wform">
+        <div class="grid">
+          <div><label for="wid">Job id</label><input id="wid" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}" placeholder="CAB-712"></div>
+          <div><label for="wname">Cabinet</label><input id="wname" maxlength="120"></div>
+          <div><label for="wzone">Zone</label><select id="wzone" required></select></div>
+          <div><label for="wstage">Stage</label><input id="wstage" maxlength="120" placeholder="Mechanical"></div>
+          <div><label for="wpct">Done (%)</label><input id="wpct" type="number" min="0" max="100" step="1" value="0"></div>
+        </div>
+        <button class="primary" type="submit" style="margin-top:12px">Save work order</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Reserve parts from a BOM</h2>
+    <p class="muted" style="margin-top:0">Paste the bill of materials as CSV with a <code>sku</code> and a <code>qty</code> column.
+      Whole bins are reserved, nearest to the job's station first, and anything short is listed.</p>
+    <div class="grid">
+      <div><label for="bjob">Work order</label><select id="bjob"></select></div>
+      <div><label for="bfile">Or open a CSV file</label><input id="bfile" type="file" accept=".csv,text/csv,text/plain"></div>
+    </div>
+    <label for="bcsv">BOM (CSV)</label>
+    <textarea id="bcsv" rows="6" spellcheck="false" placeholder="sku,qty&#10;VCB-690-1600A,1&#10;FAN-IP55-650,2"></textarea>
+    <button class="primary" id="bgo" style="margin-top:10px">Reserve parts</button>
+    <div id="bres" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Inventory</h2>
+    <div id="inventory"></div>
+    <details id="iformbox"><summary>Add or change a bin</summary>
+      <form id="iform">
+        <div class="grid">
+          <div><label for="isku">SKU</label><input id="isku" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}"></div>
+          <div><label for="iname">Part name</label><input id="iname" maxlength="120"></div>
+          <div><label for="izone">Zone</label><select id="izone" required></select></div>
+          <div><label for="ibin">Bin</label><input id="ibin" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}" placeholder="MAIN"></div>
+          <div><label for="iqty">Quantity on hand</label><input id="iqty" type="number" min="0" max="1000000" step="1" value="0"></div>
+          <div><label for="ires">Reserved for</label><select id="ires"></select></div>
+        </div>
+        <button class="primary" type="submit" style="margin-top:12px">Save bin</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Zones</h2>
+    <div id="zones"></div>
+    <details id="zformbox"><summary>Add or change a zone</summary>
+      <form id="zform">
+        <div class="grid">
+          <div><label for="zid">Zone id</label><input id="zid" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}" placeholder="RACK_D2"></div>
+          <div><label for="zname">Name</label><input id="zname" maxlength="60" placeholder="Rack D2"></div>
+          <div><label for="ztype">Type</label><select id="ztype"></select></div>
+          <div><label for="zx">Column (x)</label><input id="zx" type="number" min="0" step="1" required value="0"></div>
+          <div><label for="zy">Row (y)</label><input id="zy" type="number" min="0" step="1" required value="0"></div>
+          <div><label for="zw">Width (cells)</label><input id="zw" type="number" min="1" step="1" value="1"></div>
+          <div><label for="zh">Height (cells)</label><input id="zh" type="number" min="1" step="1" value="1"></div>
+          <div><label for="zlead">Lead</label><input id="zlead" maxlength="60"></div>
+        </div>
+        <label for="zdetail">Notes</label><input id="zdetail" maxlength="400">
+        <button class="primary" type="submit" style="margin-top:12px">Save zone</button>
+      </form>
+    </details>
+  </section>
+</main>
+<div id="toast" class="hidden" role="status"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc = encodeURIComponent;
+const num = (v, d = 0) => Number.isFinite(Number(v)) ? Number(v) : d;
+const when = t => esc(String(t || "").slice(0, 16).replace("T", " "));
+const TYPE_NAMES = {station: "Assembly station", rack: "Inventory rack", terminal: "Terminal", qa: "QA / test bay",
+                    dock: "Dock", office: "Office", other: "Other"};
+const typeClass = t => "t-" + (TYPE_NAMES[t] ? t : "other");
+const BOM_LIMIT = 256 * 1024;
+
+let token = "";
+try { token = localStorage.getItem("carcass_token") || ""; } catch {}
+let st = null, pick = null, pickJob = "", selected = null;
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 4500);
+}
+function detail(d) {
+  if (typeof d.detail === "string") return d.detail;
+  if (Array.isArray(d.detail)) return d.detail.map(x => `${(x.loc || []).slice(-1)[0] || "value"}: ${x.msg}`).join("; ");
+  return "";
+}
+async function call(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", "x-token": token, ...(opts.headers || {}) } });
+  if (res.status === 401) { $("#login").classList.remove("hidden"); throw new Error("Sign in with your token."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(detail(data) || res.statusText || "Something went wrong.");
+  return data;
+}
+const post = (path, body) => call(path, { method: "POST", body: JSON.stringify(body || {}) });
+const put = (path, body) => call(path, { method: "PUT", body: JSON.stringify(body || {}) });
+async function act(btn, fn) {
+  if (btn) btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
+}
+
+$("#tokgo").onclick = () => {
+  token = $("#tok").value.trim();
+  try { localStorage.setItem("carcass_token", token); } catch {}
+  $("#login").classList.add("hidden"); load();
+};
+
+const zoneById = id => (st?.zones || []).find(z => z.zone_id === id);
+const zoneLabel = id => { const z = zoneById(id); return z ? z.zone_name : id; };
+const ordersAt = id => (st?.work_orders || []).filter(w => w.current_zone_id === id);
+
+// ---- the floor map ----
+function wrap(text, max, lines) {
+  const words = String(text).split(" "), out = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? cur + " " + w : w;
+    if (next.length <= max) { cur = next; continue; }
+    if (cur) out.push(cur);
+    cur = w;
+  }
+  if (cur) out.push(cur);
+  const kept = out.slice(0, lines).map(l => l.length > max ? l.slice(0, Math.max(1, max - 1)) + "…" : l);
+  if (out.length > lines) kept[lines - 1] = kept[lines - 1].slice(0, Math.max(1, max - 1)) + "…";
+  return kept;
+}
+
+function drawMap(center) {
+  const shell = $("#mapshell");
+  if (!st) return;
+  const C = num(st.grid.cols, 10), R = num(st.grid.rows, 6), M = 20;
+  const avail = shell.clientWidth - 14 - M;
+  const cs = Math.max(46, Math.min(84, Math.floor(avail / C)));
+  const W = M + C * cs + 2, H = M + R * cs + 2;
+  const px = x => M + x * cs, mid = x => M + x * cs + cs / 2;
+  const s = [`<svg id="map" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Floor map, ${C} by ${R} cells">`,
+    `<defs><pattern id="cellp" x="${M}" y="${M}" width="${cs}" height="${cs}" patternUnits="userSpaceOnUse">`,
+    `<rect class="cellbg" x="2" y="2" width="${cs - 4}" height="${cs - 4}" rx="6"/></pattern></defs>`,
+    `<rect id="floor" x="${M}" y="${M}" width="${C * cs}" height="${R * cs}" fill="url(#cellp)"/>`];
+  for (let x = 0; x < C; x++) s.push(`<text class="axis" x="${mid(x)}" y="13" text-anchor="middle">${x}</text>`);
+  for (let y = 0; y < R; y++) s.push(`<text class="axis" x="${M / 2}" y="${mid(y) + 4}" text-anchor="middle">${y}</text>`);
+
+  // The route goes under the zones (their fill is see-through) so zone labels stay readable.
+  const home = pick ? zoneById(pick.zone_id) : null, path = (pick && pick.route && pick.route.path) || [];
+  for (const [cx, cy] of path) {
+    s.push(`<rect class="step" x="${px(num(cx)) + 3}" y="${px(num(cy)) + 3}" width="${cs - 6}" height="${cs - 6}" rx="6"/>`);
+  }
+  if (home && path.length) {
+    const pts = [[num(home.grid_x), num(home.grid_y)], ...path].map(([cx, cy]) => `${mid(num(cx))},${mid(num(cy))}`);
+    s.push(`<polyline class="route" points="${pts.join(" ")}"/>`);
+  }
+
+  const live = pick ? pick.zone_id : "";
+  for (const z of st.zones) {
+    const x = px(num(z.grid_x)) + 2, y = px(num(z.grid_y)) + 2;
+    const w = num(z.width_cells, 1) * cs - 4, h = num(z.height_cells, 1) * cs - 4;
+    const max = Math.max(4, Math.floor((w - 10) / 6.4));
+    const lines = wrap(z.zone_name, max, h >= 70 ? 2 : (h >= 50 ? 2 : 1));
+    const jobs = ordersAt(z.zone_id);
+    const cls = ["zone", typeClass(z.zone_type), z.zone_id === selected ? "sel" : "", z.zone_id === live ? "live" : ""].join(" ");
+    s.push(`<g class="${cls}" data-zone="${esc(z.zone_id)}" tabindex="0" role="button"
+      aria-label="${esc(z.zone_name)}, ${esc(TYPE_NAMES[z.zone_type] || z.zone_type)}, grid ${num(z.grid_x)},${num(z.grid_y)}">`);
+    s.push(`<title>${esc(z.zone_name)} (${esc(z.zone_id)})${z.detail ? " · " + esc(z.detail) : ""}</title>`);
+    s.push(`<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`);
+    lines.forEach((l, i) => s.push(`<text x="${x + 6}" y="${y + 14 + i * 12}">${esc(l)}</text>`));
+    const subY = y + 14 + lines.length * 12;
+    if (h >= 64 && subY < y + h - 18) {
+      const sub = z.assigned_lead ? "Lead: " + z.assigned_lead : (TYPE_NAMES[z.zone_type] || z.zone_type);
+      s.push(`<text class="sub" x="${x + 6}" y="${subY}">${esc(wrap(sub, max, 1)[0] || "")}</text>`);
+    }
+    if (jobs.length) {
+      const label = jobs[0].job_id + (jobs.length > 1 ? ` +${jobs.length - 1}` : "");
+      const bw = Math.min(w - 8, label.length * 5.8 + 8);
+      s.push(`<g class="badge"><rect x="${x + 4}" y="${y + h - 17}" width="${bw}" height="13" rx="3"/>
+        <text x="${x + 8}" y="${y + h - 7}">${esc(wrap(label, Math.floor((bw - 6) / 5.8), 1)[0] || "")}</text></g>`);
+    } else {
+      s.push(`<text class="sub" x="${x + 6}" y="${y + h - 6}">(${num(z.grid_x)},${num(z.grid_y)})</text>`);
+    }
+    s.push(`</g>`);
+  }
+
+  if (pick && pick.route) {   // numbered stops on top, in each bin zone's bottom-right corner
+    const marks = new Map();
+    (pick.route.stops || []).forEach((stop, i) => {
+      const at = stop.lastIndexOf("@"), sku = stop.slice(0, at), zid = stop.slice(at + 1);
+      const p = (pick.reserved_parts || []).find(q => q.sku === sku && q.zone_id === zid);
+      if (!p) return;
+      const key = p.grid.join(",");
+      marks.set(key, [...(marks.get(key) || []), i + 1]);
+    });
+    for (const [key, nums] of marks) {
+      const [gx, gy] = key.split(",").map(Number), label = nums.join(",");
+      const r = label.length > 1 ? 11 : 9, cx = px(gx) + cs - r - 5, cy = px(gy) + cs - r - 5;
+      s.push(`<g class="stop"><circle cx="${cx}" cy="${cy}" r="${r}"/><text x="${cx}" y="${cy + 3.5}" text-anchor="middle">${esc(label)}</text></g>`);
+    }
+  }
+  s.push(`</svg>`);
+  const scrolled = shell.scrollLeft;
+  shell.innerHTML = s.join("");
+  shell.scrollLeft = center && home ? mid(num(home.grid_x)) - shell.clientWidth / 2 : scrolled;
+}
+
+$("#mapshell").addEventListener("click", e => {
+  const g = e.target.closest("[data-zone]");
+  if (g) return selectZone(g.dataset.zone);
+  const svg = $("#map");
+  if (!svg || !st) return;
+  const box = svg.getBoundingClientRect(), M = 20;
+  const cs = (box.width - M - 2) / num(st.grid.cols, 10);
+  const x = Math.floor((e.clientX - box.left - M) / cs), y = Math.floor((e.clientY - box.top - M) / cs);
+  if (x < 0 || y < 0 || x >= st.grid.cols || y >= st.grid.rows) return;
+  selected = null; drawMap();
+  $("#insp").innerHTML = `<h3>Empty cell (${x},${y})</h3><p class="muted" style="margin:4px 0 10px">Nothing is mapped here yet.</p>
+    <button class="primary" id="addhere">Add a zone here</button>`;
+  $("#addhere").onclick = () => editZone({grid_x: x, grid_y: y});
+});
+$("#mapshell").addEventListener("keydown", e => {
+  const g = e.target.closest("[data-zone]");
+  if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectZone(g.dataset.zone); }
+});
+
+function selectZone(id) {
+  selected = id; drawMap(); renderInspector();
+}
+function renderInspector() {
+  const z = zoneById(selected);
+  if (!z) {
+    $("#insp").innerHTML = st && !st.zones.length
+      ? `<h3>Your floor is empty</h3><p class="muted" style="margin:4px 0 0">Add zones under Zones below${st.can_load_demo
+          ? ", or press Load demo floor to see the CAB-711 example" : ""}. Then tap a zone to see what's in it.</p>`
+      : `<p class="muted" style="margin:0">Tap a zone on the map to see what's in it.</p>`;
+    return;
+  }
+  const jobs = ordersAt(z.zone_id), stock = st.inventory.filter(i => i.zone_id === z.zone_id);
+  $("#insp").innerHTML = `<h3>${esc(z.zone_name)} [Grid (${num(z.grid_x)},${num(z.grid_y)})]</h3>
+    <div class="muted small"><code>${esc(z.zone_id)}</code> · ${esc(TYPE_NAMES[z.zone_type] || z.zone_type)} ·
+      ${num(z.width_cells, 1)} × ${num(z.height_cells, 1)} cells${z.assigned_lead ? " · Lead: " + esc(z.assigned_lead) : ""}</div>
+    ${z.detail ? `<p style="margin:8px 0">${esc(z.detail)}</p>` : ""}
+    ${jobs.map(w => `<div class="row"><div class="grow"><strong>${esc(w.job_id)}</strong> · ${esc(w.cabinet_name)}
+      <div class="muted small">${esc(w.stage)} · ${num(w.completion_pct)}%</div></div>
+      <div class="acts"><button class="primary" data-locate="${esc(w.job_id)}">Locate &amp; pick</button>
+      <button data-checkin="${esc(w.job_id)}">Check in</button></div></div>`).join("")}
+    ${stock.length ? `<div style="margin-top:8px"><strong>Stock here</strong>${stock.map(i => `<div class="small">
+      <code>${esc(i.part_sku)}</code> × ${num(i.qty_on_hand)} · bin ${esc(i.bin_code)}${i.reserved_for_job
+        ? ` · <span class="chip">for ${esc(i.reserved_for_job)}${i.picked ? ", picked" : ""}</span>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="acts" style="margin-top:10px"><button data-editzone="${esc(z.zone_id)}">Edit zone</button>
+      <button class="danger" data-delzone="${esc(z.zone_id)}">Delete zone</button></div>`;
+  wireRowButtons($("#insp"));
+}
+
+// ---- locate & pick ----
+async function locate(job, quiet) {
+  if (!job) return;
+  try {
+    pick = await call(`/api/shop/work-orders/${enc(job)}/locate`);
+    pickJob = job;
+  } catch (e) {
+    pick = null; pickJob = "";
+    if (!quiet) toast(e.message);
+  }
+  $("#pjob").value = pickJob || $("#pjob").value;
+  renderPick(); drawMap(!quiet); renderPills();
+}
+function renderPick() {
+  $("#clearroute").classList.toggle("hidden", !pick);
+  if (!pick) {
+    $("#pinfo").textContent = "Choose a work order to find its station, the parts reserved for it and the shortest route to collect them.";
+    $("#plist").innerHTML = "";
+    return;
+  }
+  const r = pick.route || {stops: [], steps: 0}, parts = pick.reserved_parts || [];
+  const left = parts.filter(p => !p.picked).length;
+  const stops = (r.stops || []).map(stop => {
+    const at = stop.lastIndexOf("@"), sku = stop.slice(0, at), zid = stop.slice(at + 1);
+    const p = parts.find(q => q.sku === sku && q.zone_id === zid) || {bin: ""};
+    return `<li>${esc(zoneLabel(zid))} · bin ${esc(p.bin)}: <code>${esc(sku)}</code></li>`;
+  }).join("");
+  $("#pinfo").innerHTML = `<div style="color:var(--text)"><strong>${esc(pick.job_id)}</strong> · ${esc(pick.cabinet)}</div>
+    <div>At ${esc(pick.station)} · ${esc(pick.stage)} · ${num(pick.completion_pct)}%</div>
+    ${!parts.length ? `<div style="margin-top:6px">No parts are reserved for this job yet. Paste its BOM below to reserve them.</div>`
+      : left ? `<div style="margin-top:6px;color:var(--text)">Route: ${r.stops.length} stop${r.stops.length === 1 ? "" : "s"},
+          ${num(r.steps)} grid steps there and back. Follow the dashed line on the map.</div><ol class="stops">${stops}</ol>`
+        : `<div class="ok" style="margin-top:6px">Everything reserved for this job is picked.</div>`}`;
+  $("#plist").innerHTML = parts.map((p, i) => `<li class="pick${p.picked ? " done" : ""}">
+    <label><input type="checkbox" data-sku="${esc(p.sku)}"${p.picked ? " checked" : ""}>
+      <span><strong>${esc(p.part)}</strong> <span class="muted">× ${num(p.qty)}</span><br>
+      <span class="muted small"><code>${esc(p.sku)}</code> · ${esc(p.location)}</span></span></label>
+    <span class="dist">${p.picked ? "Picked" : num(p.grid_steps_away) + " steps"}</span></li>`).join("");
+  $$("#plist input[data-sku]").forEach(box => box.onchange = () => act(box, async () => {
+    try {
+      const r = await post(`/api/shop/work-orders/${enc(pickJob)}/picked`, {skus: [box.dataset.sku], picked: box.checked});
+      pick = r.pick;
+    } catch (e) { box.checked = !box.checked; throw e; }
+    renderPick(); drawMap(); await refreshState();
+  }));
+}
+$("#pgo").onclick = e => act(e.target, async () => {
+  const job = $("#pjob").value;
+  if (!job) return toast("Add a work order first.");
+  await locate(job);
+  if (pick) $("#mapshell").scrollIntoView({behavior: "smooth", block: "nearest"});
+});
+$("#clearroute").onclick = () => { pick = null; pickJob = ""; renderPick(); drawMap(); renderPills(); };
+
+// ---- lists ----
+function renderPills() {
+  if (!st) return;
+  const reserved = st.inventory.filter(i => i.reserved_for_job).length;
+  const p = [`<span class="chip"><strong>${st.zones.length}</strong> zones</span>`,
+    `<span class="chip"><strong>${st.work_orders.length}</strong> work orders</span>`,
+    `<span class="chip"><strong>${st.inventory.length}</strong> bins · ${reserved} reserved</span>`];
+  if (pick) p.push(`<span class="chip">Locating <strong>${esc(pick.job_id)}</strong> at <strong>${esc(pick.station)}</strong></span>`);
+  $("#pills").innerHTML = p.join("");
+}
+function renderOrders() {
+  $("#orders").innerHTML = st.work_orders.length ? st.work_orders.map(w => {
+    const pct = Math.max(0, Math.min(100, num(w.completion_pct)));
+    return `<div class="row"><div class="grow"><strong>${esc(w.job_id)}</strong> · ${esc(w.cabinet_name)}
+      <span class="chip">${esc(zoneLabel(w.current_zone_id))}</span>
+      <div class="muted">${esc(w.stage)} · ${pct}% · updated ${when(w.updated_at)}</div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"
+        aria-label="${esc(w.job_id)} progress"><span class="${pct >= 100 ? "full" : ""}" style="width:${pct}%"></span></div></div>
+      <div class="acts"><button class="primary" data-locate="${esc(w.job_id)}">Locate &amp; pick</button>
+        <button data-checkin="${esc(w.job_id)}">Check in</button><button data-editwo="${esc(w.job_id)}">Edit</button></div></div>`;
+  }).join("") : `<p class="muted">No work orders yet.${st.zones.length ? "" : " Map a zone first: every work order sits in one."}</p>`;
+  $("#checkins").innerHTML = st.checkins.length ? st.checkins.map(c => `<div class="row"><div class="grow">
+    <strong>${esc(c.job_id)}</strong> at ${esc(zoneLabel(c.zone_id))} · ${esc(c.stage)} · ${num(c.completion_pct)}%
+    <div class="muted small">${esc(c.by_who)} · ${when(c.created_at)}</div></div></div>`).join("")
+    : `<p class="muted">No check-ins yet.</p>`;
+  wireRowButtons($("#orders"));
+}
+function renderInventory() {
+  $("#inventory").innerHTML = st.inventory.length ? st.inventory.map(i => `<div class="row"><div class="grow">
+    <strong>${esc(i.part_name)}</strong> <code>${esc(i.part_sku)}</code>
+    <div class="muted">${esc(zoneLabel(i.zone_id))} · bin ${esc(i.bin_code)} · ${num(i.qty_on_hand)} on hand
+      ${i.reserved_for_job ? ` · <span class="chip">for ${esc(i.reserved_for_job)}</span>` : ""}
+      ${i.picked ? ` <span class="chip ok">picked</span>` : ""}</div></div>
+    <div class="acts"><button data-editinv="${esc(i.part_sku)}" data-zone="${esc(i.zone_id)}" data-bin="${esc(i.bin_code)}">Edit</button></div></div>`).join("")
+    : `<p class="muted">No stock recorded yet.</p>`;
+  $$("#inventory [data-editinv]").forEach(b => b.onclick = () => {
+    const i = st.inventory.find(x => x.part_sku === b.dataset.editinv && x.zone_id === b.dataset.zone && x.bin_code === b.dataset.bin);
+    if (!i) return;
+    $("#isku").value = i.part_sku; $("#iname").value = i.part_name; $("#izone").value = i.zone_id;
+    $("#ibin").value = i.bin_code; $("#iqty").value = num(i.qty_on_hand); $("#ires").value = i.reserved_for_job || "";
+    $("#iformbox").open = true; $("#iname").focus();
+  });
+}
+function renderZones() {
+  $("#zones").innerHTML = st.zones.length ? st.zones.map(z => `<div class="row"><div class="grow">
+    <span class="sw ${typeClass(z.zone_type)}"></span> <strong>${esc(z.zone_name)}</strong> <code>${esc(z.zone_id)}</code>
+    <div class="muted">${esc(TYPE_NAMES[z.zone_type] || z.zone_type)} · Grid (${num(z.grid_x)},${num(z.grid_y)}) ·
+      ${num(z.width_cells, 1)} × ${num(z.height_cells, 1)}${z.assigned_lead ? " · Lead: " + esc(z.assigned_lead) : ""}</div></div>
+    <div class="acts"><button data-editzone="${esc(z.zone_id)}">Edit</button>
+      <button class="danger" data-delzone="${esc(z.zone_id)}">Delete</button></div></div>`).join("")
+    : `<p class="muted">No zones yet. A zone is a rectangle of grid cells: a station, rack, terminal, test bay or dock.</p>`;
+  wireRowButtons($("#zones"));
+}
+function wireRowButtons(el) {
+  $$("[data-locate]", el).forEach(b => b.onclick = () => act(b, async () => {
+    $("#pjob").value = b.dataset.locate; await locate(b.dataset.locate);
+    if (pick) $("#mapshell").scrollIntoView({behavior: "smooth", block: "nearest"});
+  }));
+  $$("[data-checkin]", el).forEach(b => b.onclick = () => openCheckIn(b.dataset.checkin));
+  $$("[data-editwo]", el).forEach(b => b.onclick = () => {
+    const w = st.work_orders.find(x => x.job_id === b.dataset.editwo); if (!w) return;
+    $("#wid").value = w.job_id; $("#wname").value = w.cabinet_name; $("#wzone").value = w.current_zone_id;
+    $("#wstage").value = w.stage; $("#wpct").value = num(w.completion_pct);
+    $("#wform").closest("details").open = true; $("#wname").focus();
+  });
+  $$("[data-editzone]", el).forEach(b => b.onclick = () => editZone(zoneById(b.dataset.editzone)));
+  $$("[data-delzone]", el).forEach(b => b.onclick = () => act(b, async () => {
+    const z = zoneById(b.dataset.delzone); if (!z) return;
+    if (!confirm(`Delete ${z.zone_name}? Work orders and stock must be moved out of it first.`)) return;
+    await call(`/api/shop/zones/${enc(z.zone_id)}`, {method: "DELETE"});
+    if (selected === z.zone_id) selected = null;
+    toast(`${z.zone_name} deleted.`); await refreshState();
+  }));
+}
+
+function fillSelect(sel, options, blank) {
+  const keep = sel.value;
+  sel.innerHTML = (blank ? `<option value="">${esc(blank)}</option>` : "") +
+    options.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+function fillSelects() {
+  const zones = st.zones.map(z => [z.zone_id, `${z.zone_name} (${z.zone_id})`]);
+  const jobs = st.work_orders.map(w => [w.job_id, `${w.job_id} · ${w.cabinet_name}`]);
+  fillSelect($("#wzone"), zones); fillSelect($("#izone"), zones);
+  fillSelect($("#czone"), zones, "Stay where it is");
+  fillSelect($("#pjob"), jobs); fillSelect($("#bjob"), jobs);
+  fillSelect($("#ires"), jobs, "Not reserved");
+  fillSelect($("#ztype"), (st.zone_types || Object.keys(TYPE_NAMES)).map(t => [t, TYPE_NAMES[t] || t]));
+  for (const id of ["zx", "zy"]) $("#" + id).max = num(st.grid_max, 200) - 1;
+  for (const id of ["zw", "zh"]) $("#" + id).max = num(st.grid_max, 200);
+  if (pickJob) $("#pjob").value = pickJob;
+}
+function renderLegend() {
+  const used = new Set(st.zones.map(z => z.zone_type));
+  const types = (st.zone_types || Object.keys(TYPE_NAMES)).filter(t => used.has(t) || ["station", "rack", "terminal", "qa"].includes(t));
+  $("#legend").innerHTML = types.map(t => `<span><i class="sw ${typeClass(t)}"></i>${esc(TYPE_NAMES[t] || t)}</span>`).join("") +
+    `<span><i class="sw route"></i>Pick route</span>`;
+}
+
+// ---- forms ----
+function editZone(z) {
+  z = z || {};
+  $("#zid").value = z.zone_id || ""; $("#zname").value = z.zone_name || ""; $("#ztype").value = z.zone_type || "rack";
+  $("#zx").value = num(z.grid_x); $("#zy").value = num(z.grid_y);
+  $("#zw").value = num(z.width_cells, 1); $("#zh").value = num(z.height_cells, 1);
+  $("#zlead").value = z.assigned_lead || ""; $("#zdetail").value = z.detail || "";
+  $("#zformbox").open = true;
+  $("#zformbox").scrollIntoView({behavior: "smooth", block: "center"});
+  (z.zone_id ? $("#zname") : $("#zid")).focus({preventScroll: true});
+}
+$("#zform").onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  const id = $("#zid").value.trim();
+  const z = await put(`/api/shop/zones/${enc(id)}`, {zone_name: $("#zname").value, zone_type: $("#ztype").value,
+    grid_x: num($("#zx").value), grid_y: num($("#zy").value), width_cells: num($("#zw").value, 1),
+    height_cells: num($("#zh").value, 1), assigned_lead: $("#zlead").value.trim() || null, detail: $("#zdetail").value});
+  toast(`${z.zone_name} saved.`); selected = z.zone_id; e.target.reset(); await refreshState();
+}); };
+
+$("#wform").onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  const id = $("#wid").value.trim();
+  await put(`/api/shop/work-orders/${enc(id)}`, {cabinet_name: $("#wname").value, zone_id: $("#wzone").value,
+    stage: $("#wstage").value.trim() || "Mechanical", completion_pct: num($("#wpct").value)});
+  toast(`${id} saved.`); e.target.reset(); await load();
+}); };
+
+function openCheckIn(job) {
+  const w = st.work_orders.find(x => x.job_id === job); if (!w) return;
+  $("#cjob").value = w.job_id; $("#cjobname").textContent = `${w.job_id} · ${w.cabinet_name}`;
+  $("#cstage").value = w.stage; $("#cpct").value = num(w.completion_pct); $("#czone").value = "";
+  try { $("#cby").value = localStorage.getItem("carcass_shop_by") || ""; } catch {}
+  $("#cform").classList.remove("hidden");
+  $("#cform").scrollIntoView({behavior: "smooth", block: "center"});
+  $("#cstage").focus({preventScroll: true});
+}
+$("#ccancel").onclick = () => $("#cform").classList.add("hidden");
+$("#cform").onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  const job = $("#cjob").value, by = $("#cby").value.trim();
+  try { localStorage.setItem("carcass_shop_by", by); } catch {}
+  const pct = $("#cpct").value === "" ? null : num($("#cpct").value);
+  const w = await post(`/api/shop/work-orders/${enc(job)}/checkin`, {stage: $("#cstage").value.trim() || null,
+    completion_pct: pct, zone_id: $("#czone").value || null, by});
+  toast(`${w.job_id}: ${w.stage}, ${w.completion_pct}% at ${zoneLabel(w.current_zone_id)}.`);
+  $("#cform").classList.add("hidden"); $("#logbox").open = true; await load();
+}); };
+
+$("#bfile").onchange = async () => {
+  const f = $("#bfile").files[0]; if (!f) return;
+  if (f.size > BOM_LIMIT) { toast("A BOM can be at most 256 KB."); $("#bfile").value = ""; return; }
+  $("#bcsv").value = await f.text();
+};
+$("#bgo").onclick = e => act(e.target, async () => {
+  const job = $("#bjob").value, text = $("#bcsv").value;
+  if (!job) return toast("Add a work order first.");
+  if (!text.trim()) return toast("Paste the BOM first.");
+  if (new Blob([text]).size > BOM_LIMIT) return toast("A BOM can be at most 256 KB.");
+  const r = await call(`/api/shop/work-orders/${enc(job)}/bom`, {method: "POST", body: text, headers: {"content-type": "text/csv"}});
+  $("#bres").innerHTML = `<div class="${r.shortages.length ? "" : "ok"}"><strong>${r.reserved.length} bin${r.reserved.length === 1 ? "" : "s"}
+      reserved for ${esc(r.job_id)}</strong>${r.shortages.length ? `, <span class="bad">${r.shortages.length} short</span>` : ", nothing short"}.</div>
+    ${r.reserved.map(x => `<div class="row"><div class="grow"><code>${esc(x.sku)}</code> × ${num(x.qty)}
+      <span class="muted">· ${esc(x.zone)} · bin ${esc(x.bin)}</span></div></div>`).join("")}
+    ${r.shortages.map(x => `<div class="row"><div class="grow bad"><code>${esc(x.sku)}</code>: need ${num(x.needed)},
+      found ${num(x.available)}</div></div>`).join("")}`;
+  toast(r.reserved.length ? `Reserved ${r.reserved.length} bin${r.reserved.length === 1 ? "" : "s"}${r.shortages.length
+    ? `; ${r.shortages.length} short` : ""}.` : "Nothing could be reserved: see what's short below.");
+  $("#pjob").value = job; pickJob = job; await load();
+});
+
+$("#iform").onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  const sku = $("#isku").value.trim();
+  await put(`/api/shop/inventory/${enc(sku)}`, {part_name: $("#iname").value, zone_id: $("#izone").value,
+    bin_code: $("#ibin").value.trim() || "MAIN", qty_on_hand: num($("#iqty").value), reserved_for_job: $("#ires").value || null});
+  toast(`${sku} saved.`); e.target.reset(); await load();
+}); };
+
+$("#demo").onclick = e => act(e.target, async () => {
+  if (!confirm("Load the CAB-711 example floor? It adds the example zones (yours are kept) and resets the CAB-708, " +
+               "CAB-709 and CAB-711 work orders and the example parts.")) return;
+  st = await post("/api/shop/demo");
+  selected = "STN_3"; await load(); await locate("CAB-711");
+  toast("Demo floor loaded. CAB-711's pick route is on the map.");
+});
+
+// ---- loading ----
+async function refreshState() {
+  const fresh = await call("/api/shop");
+  st = fresh;
+  if (selected && !zoneById(selected)) selected = null;
+  $("#demo").classList.toggle("hidden", !st.can_load_demo);
+  fillSelects(); renderPills(); renderLegend(); drawMap(); renderInspector();
+  renderOrders(); renderInventory(); renderZones();
+}
+async function load() {
+  try { await refreshState(); }
+  catch (e) { $("#mapshell").innerHTML = `<p class="bad" style="margin:8px">${esc(e.message)}</p>`; return; }
+  if (pickJob) await locate(pickJob, true);
+}
+let resizeTimer = 0;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => drawMap(), 150); });
+load();
+setInterval(() => { if (!document.hidden && !document.activeElement?.closest("form")) load(); }, 60000);
+</script>
+</body>
+</html>

@@ -207,7 +207,7 @@ def _station(ws_id: int, job_id: str) -> dict | None:
 
 def parse_bom_csv(text: str) -> list[tuple[str, int]]:
     """Read sku and quantity columns (sku / part_sku / part_number and qty / quantity) from a BOM CSV."""
-    reader = csv.DictReader(io.StringIO(text or ""))
+    reader = csv.DictReader(io.StringIO((text or "").lstrip("\ufeff")))   # Excel "CSV UTF-8" starts with a byte-order mark
     out: dict[str, int] = {}
     for r in reader:
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
