@@ -165,3 +165,13 @@ SKILLS_HISTORY_DIR = DATA_DIR / "skills_history"
 ENGINEERING_ENABLED = _env("CARCASS_ENGINEERING", "0") == "1"
 ENGINEERING_TIMEOUT = int(_env("CARCASS_ENGINEERING_TIMEOUT", "30"))
 ARTIFACTS_DIR = DATA_DIR / "artifacts"
+
+
+# ---- manual sales by Interac e-Transfer, with a download gate ----------------
+ETRANSFER_EMAIL = _env("CARCASS_ETRANSFER_EMAIL", "")  # where buyers send e-Transfers; sales are off until set
+SHOP_NAME = _env("CARCASS_SHOP_NAME", "Carcass")
+DOWNLOAD_LIMIT = int(_env("CARCASS_DOWNLOAD_LIMIT", "5"))   # downloads per paid order
+DOWNLOAD_DAYS = int(_env("CARCASS_DOWNLOAD_DAYS", "14"))    # days a paid order's link works
+MAX_PRODUCT_MB = int(_env("CARCASS_MAX_PRODUCT_MB", "500"))
+ORDERS_PER_IP_HOUR = int(_env("CARCASS_ORDERS_PER_IP_HOUR", "5"))
+ORDERS_PER_DAY = int(_env("CARCASS_ORDERS_PER_DAY", "200"))
