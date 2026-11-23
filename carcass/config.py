@@ -123,14 +123,23 @@ PROFILE_FIELDS = {
 DRY_RUN = _env("CARCASS_DRY_RUN", "0") == "1"
 
 # ---- where the agents' thinking comes from ---------------------------------
-# "anthropic" (cloud, needs a key and internet) or "local" (any OpenAI-compatible server on this
-# machine: Ollama, LM Studio, llama.cpp, vLLM). OFFLINE=1 defaults to local, refuses any model
-# endpoint that is not this machine, drops the web tools and switches payments off.
+# "anthropic" (Claude; needs ANTHROPIC_API_KEY), or "openai" for ANY OpenAI-compatible API:
+# OpenAI, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Cloudflare Workers AI, or a
+# model server on your own machine (Ollama, LM Studio, llama.cpp, vLLM). "local" means the same.
+# Point it with CARCASS_AI_BASE_URL, CARCASS_AI_MODEL and CARCASS_AI_API_KEY.
+# OFFLINE=1 defaults to local, refuses any model endpoint that is not this machine, drops the web
+# tools and switches payments off.
 OFFLINE = _env("CARCASS_OFFLINE", "0") == "1"
-PROVIDER = _env("CARCASS_PROVIDER", "local" if OFFLINE else "anthropic").strip().lower()
-LOCAL_BASE_URL = _env("CARCASS_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1")
-LOCAL_MODEL = _env("CARCASS_LOCAL_MODEL", "llama3.1:8b")
-LOCAL_API_KEY = _env("CARCASS_LOCAL_API_KEY", "local")  # most local servers ignore this
+PROVIDER_NAME = _env("CARCASS_PROVIDER", "local" if OFFLINE else "anthropic").strip().lower()
+PROVIDER = "local" if PROVIDER_NAME in ("openai", "openai-compatible", "compatible", "local") else PROVIDER_NAME
+LOCAL_BASE_URL = _env("CARCASS_AI_BASE_URL", "") or _env("CARCASS_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1")
+LOCAL_MODEL = _env("CARCASS_AI_MODEL", "") or _env("CARCASS_LOCAL_MODEL", "llama3.1:8b")
+LOCAL_API_KEY = _env("CARCASS_AI_API_KEY", "") or _env("CARCASS_LOCAL_API_KEY", "local")  # local servers ignore it
+# What a paid OpenAI-compatible API charges, in USD per million tokens: "input,output", e.g.
+# "0.15,0.60". When set, its spend counts toward the daily caps and customers' credits like
+# Claude's does. Unset, its calls are treated as free (right for a model on your own machine).
+_ai_price = [p for p in _env("CARCASS_AI_PRICE", "").replace(" ", "").split(",") if p]
+AI_PRICE = (float(_ai_price[0]), float(_ai_price[1])) if len(_ai_price) == 2 else None
 LOCAL_TIMEOUT = float(_env("CARCASS_LOCAL_TIMEOUT", "300"))  # local models are slow; be patient
 
 
@@ -233,3 +242,10 @@ def plan_brain(plan: str, brain: str) -> str:
     if not tier or BRAIN_RANK.get(brain, 1) <= BRAIN_RANK[tier["ceiling"]]:
         return brain
     return tier["ceiling"]
+
+
+# ---- connecting other AIs (mcp_server.py) -----------------------------------------
+# Web pages on other sites may not call /mcp from a browser unless their origin is listed here
+# (comma-separated, e.g. "https://my-dashboard.example"). AI apps that connect from their own
+# servers (Claude, ChatGPT, Gemini CLI, Cursor) send no origin and aren't affected.
+MCP_ALLOWED_ORIGINS = _env("CARCASS_MCP_ALLOWED_ORIGINS", "")

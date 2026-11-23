@@ -37,12 +37,13 @@ code{font:600 .95em ui-monospace,monospace}
 .copy{word-break:break-all;background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:8px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:10px;max-width:90vw}
 .hidden{display:none}
+pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,monospace;margin:6px 0}
 </style>
 </head>
 <body>
 <main>
   <div class="top">
-    <div><h1>Sales</h1><div class="muted">Subscriptions, e-Transfer orders and products</div></div>
+    <div><h1>Sales</h1><div class="muted">Subscriptions, e-Transfer orders, products and AI connections</div></div>
     <a href="/">Back to the factory</a>
   </div>
 
@@ -87,6 +88,22 @@ code{font:600 .95em ui-monospace,monospace}
       <label><input id="pactive" type="checkbox" checked style="width:auto"> For sale</label>
       <button class="primary" type="submit" style="margin-top:10px">Save product</button>
     </form>
+  </section>
+
+  <section class="card" id="connect">
+    <h2>Connect an AI</h2>
+    <p class="muted">Any AI app that speaks MCP (Claude, ChatGPT, Gemini CLI, Cursor, VS Code and others) can run the
+      factory with a key from here: read the state, give agents work and read results. Keys can't decide approvals,
+      mark orders paid or touch the switches; those stay with you. Revoke a key any time.</p>
+    <div>Connection address: <code id="mcpurl">…</code></div>
+    <form id="kform" class="grid" style="margin-top:8px">
+      <div><label for="kname">Name</label><input id="kname" required maxlength="60" placeholder="ChatGPT"></div>
+      <div><label for="kscope">Access</label><select id="kscope">
+        <option value="operate">Operate: look and give work</option><option value="read">Read only</option></select></div>
+      <div style="display:flex;align-items:flex-end"><button class="primary" type="submit" style="width:100%">Make a key</button></div>
+    </form>
+    <div id="newkey" class="hidden" style="margin-top:12px"></div>
+    <div id="keys" style="margin-top:8px"></div>
   </section>
 </main>
 <div id="toast" class="hidden" role="status"></div>
@@ -247,9 +264,47 @@ $("#pform").onsubmit = async e => {
   } catch (err) { toast(err.message); }
 };
 
+// ---- AI connections ----
+async function loadKeys() {
+  const k = await call("/api/ai-keys");
+  $("#mcpurl").textContent = k.mcp_url;
+  $("#keys").innerHTML = k.keys.length ? k.keys.map(x => `<div class="row">
+    <div class="grow"><strong>${esc(x.name)}</strong> <span class="chip">${esc(x.scope)}</span> <code>…${esc(x.hint)}</code>
+      ${x.revoked ? `<span class="chip bad">revoked</span>` : ""}
+      <div class="muted">Made ${esc(x.created_at.slice(0, 10))} · ${x.last_used_at ? "last used " + esc(x.last_used_at.slice(0, 16).replace("T", " ")) : "never used"}</div></div>
+    <div class="acts">${x.revoked ? "" : `<button class="danger" data-revoke="${x.id}">Revoke</button>`}</div></div>`).join("")
+    : `<p class="muted">No AI keys yet.</p>`;
+  $("#keys").querySelectorAll("[data-revoke]").forEach(b => b.onclick = () => act(b, async () => {
+    if (!confirm("Revoke this key? Any AI using it is disconnected at once.")) return;
+    await call(`/api/ai-keys/${b.dataset.revoke}`, { method: "DELETE" }); await loadKeys();
+  }));
+}
+$("#kform").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await post("/api/ai-keys", { name: $("#kname").value, scope: $("#kscope").value });
+    const name = $("#kname").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "carcass";
+    const box = $("#newkey");
+    box.innerHTML = `<div class="ok"><strong>Your key, shown once. Copy what you need now.</strong></div>
+      <label>Key</label><pre></pre>
+      <label>ChatGPT, claude.ai and other apps that only take a URL</label><pre></pre>
+      <label>Claude Code</label><pre></pre>
+      <label>JSON config (Cursor, Windsurf, a project's .mcp.json; other apps take the same address and header)</label><pre></pre>`;
+    const pres = box.querySelectorAll("pre");
+    pres[0].textContent = r.key;
+    pres[1].textContent = r.mcp_url_with_key;
+    pres[2].textContent = `claude mcp add --transport http carcass ${r.mcp_url} --header "Authorization: Bearer ${r.key}"`;
+    pres[3].textContent = JSON.stringify({ mcpServers: { carcass: { type: "http", url: r.mcp_url,
+      headers: { Authorization: `Bearer ${r.key}` } } } }, null, 2);
+    box.classList.remove("hidden"); e.target.reset(); await loadKeys();
+  } catch (err) { toast(err.message); }
+};
+
 async function load() {
   await Promise.all([loadSubs().catch(e => { $("#subsinfo").textContent = e.message; }),
-                     loadSales().catch(e => { $("#shopinfo").textContent = e.message; })]);
+                     loadSales().catch(e => { $("#shopinfo").textContent = e.message; }),
+                     loadKeys().catch(e => { $("#keys").textContent = e.message; })]);
+  if (location.pathname === "/connect" && !load.scrolled) { load.scrolled = true; $("#connect").scrollIntoView(); }
 }
 load();
 setInterval(() => { if (!document.hidden) load(); }, 60000);

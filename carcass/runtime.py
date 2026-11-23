@@ -150,9 +150,9 @@ def build_user_turn(agent: dict, task: dict) -> str:
 
 
 def usage_cost(model: str, usage, free: bool = False) -> float:
-    if free:
-        return 0.0  # a local model costs nothing per token, so nothing is billed
-    pin, pout = config.price_for(model)
+    if free and not config.AI_PRICE:
+        return 0.0  # a model on your own machine costs nothing per token, so nothing is billed
+    pin, pout = config.AI_PRICE if free else config.price_for(model)  # free = not Claude
     g = lambda name: getattr(usage, name, 0) or 0  # noqa: E731
     cost = (
         g("input_tokens") * pin

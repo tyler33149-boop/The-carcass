@@ -5,23 +5,9 @@ import { DurableObject } from "cloudflare:workers";
 const PORT = 8787; // the port the Dockerfile's uvicorn listens on
 const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000; // the cron below pings well inside this
 
-// Settings handed to the app inside the container. Unset ones are left out.
-const PASS_THROUGH = [
-	"ANTHROPIC_API_KEY",
-	"CARCASS_OWNER_TOKEN",
-	"CARCASS_OPEN_SIGNUP",
-	"CARCASS_PUBLIC_URL",
-	"CARCASS_MARKUP",
-	"CARCASS_DAILY_CAP_USD",
-	"CARCASS_PLATFORM_CAP_USD",
-	"CARCASS_SIGNUP_CREDITS",
-	"CARCASS_BACKUP_BUCKET",
-	"R2_ACCOUNT_ID",
-	"R2_ACCESS_KEY_ID",
-	"R2_SECRET_ACCESS_KEY",
-	"STRIPE_SECRET_KEY",
-	"STRIPE_WEBHOOK_SECRET",
-];
+// Settings handed to the app inside the container: every variable and secret whose name starts
+// with one of these prefixes, so new settings work without editing this file. Unset ones are left out.
+const PREFIXES = ["CARCASS_", "ANTHROPIC_", "R2_", "STRIPE_"];
 
 export class Carcass extends DurableObject {
 	starting;
@@ -58,8 +44,8 @@ export class Carcass extends DurableObject {
 		const container = this.ctx.container;
 		if (!container.running) {
 			const env = {};
-			for (const name of PASS_THROUGH) {
-				if (this.env[name]) env[name] = String(this.env[name]);
+			for (const [name, value] of Object.entries(this.env)) {
+				if (typeof value === "string" && value && PREFIXES.some((p) => name.startsWith(p))) env[name] = value;
 			}
 			env.CARCASS_PUBLIC_URL ??= (await this.ctx.storage.get("origin")) || "";
 			env.CARCASS_DATA_DIR = "/data";

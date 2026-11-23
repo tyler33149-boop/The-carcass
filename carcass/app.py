@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, checkoutpage, config, db, icons, payments, sales_web, scheduler, station
+from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, payments, sales_web, scheduler, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Carcass", lifespan=lifespan)
 app.include_router(station.router)
 app.include_router(sales_web.router)
+app.include_router(mcp_server.router)  # any AI can connect over MCP at /mcp
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:
@@ -285,7 +286,7 @@ def state(ws: dict = WS):
         "queued_tasks": one("SELECT COUNT(*) n FROM tasks WHERE workspace_id=? AND status IN ('queued','running')")["n"],
         "dry_run": config.DRY_RUN,
         "offline": config.OFFLINE,
-        "provider": config.PROVIDER,
+        "provider": config.PROVIDER_NAME,
         "model": config.LOCAL_MODEL if config.PROVIDER != "anthropic" else config.DEFAULT_MODEL,
         "payments": payments.enabled(),
         "packs": {k: {"usd": c / 100, "credits": n} for k, (c, n) in config.CREDIT_PACKS.items()},
@@ -422,6 +423,7 @@ def subscriptions_key(sub_id: str, request: Request, ws: dict = OWNER):
 
 @app.get("/sales")
 @app.get("/orders")
+@app.get("/connect")
 def sales_page():
     return FileResponse(STATIC / "sales.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 

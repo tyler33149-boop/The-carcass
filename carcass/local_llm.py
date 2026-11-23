@@ -162,9 +162,9 @@ class LocalClient:
                 reply = await http.post(url, json=payload, headers=headers)
         except httpx.HTTPError as e:
             raise LocalModelError(
-                f"No local model server answered at {url} ({e}). Start one (for example "
-                "`ollama serve`) and check that the model is pulled, then set CARCASS_LOCAL_MODEL."
+                f"No AI server answered at {url} ({e}). Check CARCASS_AI_BASE_URL; for a model on "
+                "this machine, start one (for example `ollama serve`) and set CARCASS_AI_MODEL."
             )
         if reply.status_code >= 400:
-            raise LocalModelError(f"Local model server returned {reply.status_code}: {reply.text[:300]}")
+            raise LocalModelError(f"The AI server returned {reply.status_code}: {reply.text[:300]}")
         return reply.json()

@@ -33,7 +33,7 @@ Files: `wrangler.jsonc` (config), `cloudflare/src/index.js` (Worker), `Dockerfil
 1. **Workers & Pages** -> **Create application** -> **Import a repository** -> GitHub ->
    pick **the-carcass**.
 2. Project name: `the-carcass` (must match `name` in `wrangler.jsonc`).
-3. Branch: `main`. Root directory: leave empty (the repo root). Deploy command: `npx wrangler deploy`.
+3. Branch: `claude/autonomous-money-setup-jylp2g` (where all the latest work is), or `main` once it's merged. Root directory: leave empty (the repo root). Deploy command: `npx wrangler deploy`.
 4. **Save and Deploy**. The first build will stop. That's expected until steps 2b and 3 are done.
 
 ## 2b. Give the build permission to use Containers (2 min)
@@ -65,8 +65,28 @@ Containers also need the **Workers Paid** plan from step 1; on the free plan thi
 | `R2_ACCESS_KEY_ID` | Access Key ID from step 1 |
 | `R2_SECRET_ACCESS_KEY` | Secret Access Key from step 1 |
 
-Optional, for card payments later: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-(webhook URL: `https://<your-worker-url>/api/stripe/webhook`).
+**The AI brain** (pick one):
+- Claude: `ANTHROPIC_API_KEY` (as above).
+- Any other AI with an OpenAI-compatible API: set `CARCASS_PROVIDER` = `openai`, `CARCASS_AI_BASE_URL`,
+  `CARCASS_AI_MODEL`, `CARCASS_AI_API_KEY`, and `CARCASS_AI_PRICE` (USD per million tokens, "input,output")
+  so the daily spending caps count it. Examples of `CARCASS_AI_BASE_URL`:
+  OpenAI `https://api.openai.com/v1` · Gemini `https://generativelanguage.googleapis.com/v1beta/openai` ·
+  OpenRouter `https://openrouter.ai/api/v1` · Groq `https://api.groq.com/openai/v1` ·
+  Cloudflare Workers AI `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`.
+  Web search tools only work with Claude.
+
+**Sales (optional):** `CARCASS_CHECKOUTPAGE_KEY` (plans and the shut-off; webhook URL
+`https://<your-worker-url>/api/checkoutpage/webhook`), `CARCASS_ETRANSFER_EMAIL` (opens the `/buy` shop),
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `https://<your-worker-url>/api/stripe/webhook`).
+Every variable starting with `CARCASS_`, `ANTHROPIC_`, `R2_` or `STRIPE_` is passed to the app.
+
+## 3b. Connect any AI to run it while you're away
+
+Open `https://<your-worker-url>/connect`, sign in with your owner token, and press **Make a key**. Give
+the AI app the address it shows (`.../mcp`) and the key: ChatGPT and claude.ai take the URL-with-key,
+Claude Code takes the `claude mcp add` line, Cursor and others take the JSON. The AI can then read the
+factory, give agents work and read results. It can't approve requests, mark orders paid or flip the
+sales switches; those stay with you. Revoke a key there at any time.
 
 Then **Deployments** -> **Retry build** (or push any commit).
 

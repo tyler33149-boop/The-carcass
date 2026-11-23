@@ -1,0 +1,70 @@
+# AGENTS.md: instructions for any AI working on Carcass
+
+Read this first. It's the handoff for whichever AI picks this project up (Claude Code, Codex, Cursor,
+Gemini, Jules, or any other). `CLAUDE.md` points here.
+
+## What this is
+
+Carcass is an AI-agent factory the owner sells: a crew of AI agents in departments, a task queue, a
+message board, an approvals queue (the human's gate), credits and a money ledger. Two forms:
+- **Server** (this repo, Python 3.13 + FastAPI + SQLite): `carcass/`. Runs on Cloudflare Containers
+  (`wrangler.jsonc`, `cloudflare/src/index.js`, `Dockerfile`, guide `CLOUDFLARE.md`), Render or Fly.
+- **Live page** `live/carcass-live.html`: the full 3D station, made for the claude.ai artifact
+  runtime, also served by this server at `/station` (`carcass/station.py` + `static/station-runtime.js`).
+
+## Run and test (use uv)
+
+```bash
+uv sync
+uv run pytest                      # must stay green (57 tests)
+CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
+```
+
+## Map
+
+| File | What |
+|---|---|
+| `carcass/app.py` | HTTP API, auth (`workspace()`; a cut subscription gets 402), routers |
+| `carcass/db.py` | SQLite schema, migrations (`_migrate`), task queue (`claim_task`) |
+| `carcass/runtime.py`, `scheduler.py`, `tools.py` | how an agent runs a task, the worker, agent tools |
+| `carcass/config.py` | every setting (env vars), plans, model ceilings |
+| `carcass/checkoutpage.py` | CheckoutPage subscriptions (Base/Mid-tier/Lux) and the master shut-off |
+| `carcass/orders.py`, `sales_web.py`, `static/sales.html` | e-Transfer shop `/buy`, download gate, owner page `/sales` |
+| `carcass/mcp_server.py` | `/mcp`: any AI app connects with an AI key from `/connect` |
+| `carcass/local_llm.py` | any OpenAI-compatible AI as the brain (`CARCASS_PROVIDER=openai`) |
+| `carcass/payments.py`, `STRIPE-PLAN.md` | Stripe credit packs and the plan for Payments, Invoicing and Tax |
+| `carcass/learning_db.py`, `evolution_worker.py`, `rbac.py`, `shop_floor.py`, `eng_sandbox.py` | handoff modules (lessons, skill evolution, seats, shop floor, engineering sandbox) |
+
+## Rules you must keep
+
+1. **Humans approve real-world actions.** Agents never spend money, publish, post, contact people
+   or open accounts without an approval the owner decides. Never let an AI decide approvals, mark
+   orders paid or flip the sales switches (the MCP endpoint deliberately can't).
+2. **Secrets** live in environment variables or Cloudflare secrets, never in code, commits, logs or
+   chat. Don't send the owner's personal details to outside services.
+3. **The shut-off is "read, never trust":** CheckoutPage webhooks only trigger a re-read from its
+   API. A failed read must never cut anyone off.
+4. **Money and spend:** keep the daily caps (`CARCASS_DAILY_CAP_USD`, `CARCASS_PLATFORM_CAP_USD`)
+   working; any new paid AI needs `CARCASS_AI_PRICE` so its spend counts.
+5. Add tests with every change (`tests/`), keep `uv run pytest` green, and keep the existing style:
+   plain-English user messages, small modules, no new dependencies without a reason.
+6. Work on branch `claude/autonomous-money-setup-jylp2g` unless the owner says otherwise. Don't
+   rewrite history.
+
+## State (2026-11-23) and what's next
+
+Done: crew, city, market, credits, approvals, station page, learning and skill evolution,
+CheckoutPage plans with the master shut-off, the e-Transfer shop and download gate, the MCP endpoint
+for any AI, any OpenAI-compatible brain, R2 backups, Cloudflare deploy.
+
+Next, in order:
+1. **CheckoutPage:** the owner makes a Test-mode purchase; confirm the real subscription fields
+   match what `checkoutpage.upsert()` reads, and the webhook signature format
+   (`verify_signature`: HMAC-SHA256 hex of the raw body in `x-webhook-signature`, from a third-party
+   guide; check CheckoutPage's own docs).
+2. **Stripe** (paused for manual sales): needs the head office address for Tax, then Payment Links,
+   a webhook and Invoicing. See `STRIPE-PLAN.md`. Never create tax registrations or invent tax codes
+   without the owner.
+3. **Handoff endpoints not yet in `app.py`:** seats/RBAC admin, engineering artifacts download, shop
+   floor API and `/shop` page, share snapshots, ad-spend, skill versions.
+4. **Real MCP client check:** connect Claude Code or another client to `/mcp` and run a task end to end.

@@ -155,8 +155,8 @@ def init(path: Path | None = None) -> None:
         _conn.execute("PRAGMA busy_timeout=5000")  # wait for a busy writer instead of failing
         _conn.executescript(SCHEMA)
         _migrate(_conn)
-        from . import checkoutpage, learning_db, orders, rbac, shop_floor  # their tables live with their code
-        for module in (checkoutpage, learning_db, orders, rbac, shop_floor):
+        from . import checkoutpage, learning_db, mcp_server, orders, rbac, shop_floor  # tables live with their code
+        for module in (checkoutpage, learning_db, mcp_server, orders, rbac, shop_floor):
             _conn.executescript(module.SCHEMA)
         _conn.execute("CREATE TABLE IF NOT EXISTS shares (token_hash TEXT PRIMARY KEY, workspace_id INTEGER NOT NULL, "
                       "task_id INTEGER NOT NULL, created_by TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)")
