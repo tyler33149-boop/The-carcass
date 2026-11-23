@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import config
 
-JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")  # \Z: no trailing newline
 ARTIFACT_EXT = {".dxf", ".step", ".stp", ".stl", ".csv", ".pdf", ".json", ".svg", ".png", ".txt"}
 MAX_CODE_CHARS = 60_000
 MEMORY_BYTES = 3 * 1024 ** 3      # CAD kernels need headroom

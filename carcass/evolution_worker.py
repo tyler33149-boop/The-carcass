@@ -62,7 +62,7 @@ def _clear_override(skill_name: str) -> None:
 
 def _ensure_baseline(skill_name: str, current: str) -> None:
     """The first time a skill evolves, keep its current text as the version to roll back to."""
-    if not db.row("SELECT 1 FROM skill_versions WHERE skill_name = ?", (skill_name,)):
+    if not db.row("SELECT 1 FROM skill_versions WHERE skill_name = ? AND status != 'proposed'", (skill_name,)):
         db.execute("INSERT INTO skill_versions (skill_name, version_tag, content, status, is_active, created_at) "
                    "VALUES (?, 'baseline', ?, 'baseline', 1, ?)", (skill_name, current, db.now()))
 

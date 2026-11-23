@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, payments, sales_web, scheduler, seats_web, station
+from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -44,6 +44,7 @@ app.include_router(station.router)
 app.include_router(sales_web.router)
 app.include_router(mcp_server.router)  # any AI can connect over MCP at /mcp
 app.include_router(seats_web.router)  # employee seats, the audit log and read-only share links
+app.include_router(ops_web.router)  # engineering files, skill versions, spend controls, lessons
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:
@@ -820,10 +821,14 @@ def decide(approval_id: int, body: Decision, ws: dict = WS):
         raise HTTPException(404, "No such approval.")
     if p["status"] != "pending":
         raise HTTPException(409, "Already decided.")
+    skill_msg = ops_web.on_approval_decided(p, body.decision)  # a "skill" approval upgrades or discards the skill
     db.execute(
         "UPDATE approvals SET status=?, human_note=?, decided_at=? WHERE id=?",
         (body.decision, body.note, db.now(), approval_id),
     )
+    if skill_msg is not None:  # the evolution worker asked, not an agent: there's no follow-up task to queue
+        db.post(ws["id"], "owner", f"{body.decision} #{approval_id}: {skill_msg}", "approvals")
+        return {"ok": True, "message": skill_msg}
     note = f"\nOwner's note: {body.note}" if body.note else ""
     follow = (
         f"The owner {body.decision.upper()} your request #{approval_id} ({p['kind']}): "
