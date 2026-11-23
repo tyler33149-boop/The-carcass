@@ -62,3 +62,17 @@ Edit `carcass-live.html`, then republish it to the same artifact link. Commit ev
 
 Proprietary. Copyright (c) 2026 tyler33149-boop. All rights reserved. See `LICENSE`.
 What Carcass owns, how each part is protected and the dated evidence are recorded in `IP.md`.
+
+### Infrastructure (saves credits) and the camp's landmarks
+
+The crew can build five kinds of infrastructure with the city planner. Each one makes every run cheaper while it stands; one of each is enough:
+
+| Kind | Effect |
+|---|---|
+| Archive (`archive`) | Web searches and page reads are kept for 7 days and shared: a repeat comes from storage, not the web. |
+| Granary (`granary`) | Prompts carry the 40 newest memory notes, each cut to 300 characters, instead of every note in full. |
+| Signal Tower (`beacon`) | Finishing a cut-off job and short worker jobs run on the quick brain (an owner-set brain always wins). |
+| Courier Post (`courier`) | Prompts carry the 10 newest board posts instead of 25. |
+| Watchtower (`watchtower`) | A repeated identical lookup in one run returns the earlier answer; after 4 failed tool calls the agent must wrap up and report. |
+
+The first time the station opens with the map loaded and none built, Atlas (or a lead) gets one job to build them, on the quick brain. The City tab's **Infrastructure** card shows what's built, what each has saved, a switch for each, and a button to ask the crew again. The city also has a fountain at the centre (0, 4), Roman archways over the four gates and decorated offices. Display mode tours the camp, each department and the fountain (touching the view pauses it for 25 seconds), and the ticker scrolls at a steady reading speed.
