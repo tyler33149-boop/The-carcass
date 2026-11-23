@@ -120,6 +120,27 @@ def test_auth_origin_and_protocol_errors(env, monkeypatch):
     assert rpc(c, "initialize", {"protocolVersion": "1999-01-01"}, owner_key).json()["result"]["protocolVersion"] == "2025-06-18"
 
 
+def test_sign_in_errors_are_json_rpc_so_clients_show_the_reason(env, monkeypatch):
+    # The MCP SDKs only surface a non-2xx answer's reason when its body is a JSON-RPC error;
+    # FastAPI's {"detail": ...} reached the user as "Server returned an error response".
+    c = env.client
+    k = make_key(c)
+    key_id = c.get("/api/ai-keys").json()["keys"][0]["id"]
+    c.delete(f"/api/ai-keys/{key_id}")
+    gone = rpc(c, "initialize", {"protocolVersion": "2025-06-18"}, k["key"])
+    assert gone.status_code == 401 and gone.headers["www-authenticate"] == "Bearer"
+    assert gone.json()["jsonrpc"] == "2.0" and "revoked" in gone.json()["error"]["message"]
+    ws, token = env.db.create_workspace("Customer", "c@example.com")
+    cust_key = c.post("/api/ai-keys", json={"name": "Theirs"}, headers={"x-token": token}).json()["key"]
+    env.db.execute("UPDATE workspaces SET access_cut = 'Payment failed.' WHERE id = ?", (ws["id"],))
+    paused = rpc(c, "ping", key=cust_key)
+    assert paused.status_code == 402 and "Payment failed." in paused.json()["error"]["message"]
+    monkeypatch.setattr(env.config, "ALLOW_ANONYMOUS_OWNER", False)
+    no_token = rpc(c, "ping")
+    assert no_token.status_code == 401 and no_token.headers["www-authenticate"] == "Bearer"
+    assert no_token.json()["error"]["message"] == "Sign in with your token."
+
+
 def test_customer_keys_stay_in_their_workspace(env):
     c = env.client
     ws, token = env.db.create_workspace("Customer", "c@example.com")

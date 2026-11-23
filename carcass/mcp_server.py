@@ -343,7 +343,10 @@ def _origin_ok(request: Request) -> bool:
 async def mcp(request: Request):
     if not _origin_ok(request):
         return JSONResponse(_error(None, -32600, "Origin not allowed."), status_code=403)
-    ws, scope, who = _auth(request)
+    try:
+        ws, scope, who = _auth(request)
+    except HTTPException as e:   # same status, but a JSON-RPC body: MCP clients show its message to the user
+        return JSONResponse(_error(None, -32600, str(e.detail)), status_code=e.status_code, headers=e.headers)
     raw = await request.body()
     if len(raw) > MAX_BODY:
         return JSONResponse(_error(None, -32600, "Request too large."), status_code=413)
