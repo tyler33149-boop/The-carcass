@@ -35,6 +35,11 @@ CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 | `carcass/payments.py`, `STRIPE-PLAN.md` | Stripe credit packs and the plan for Payments, Invoicing and Tax |
 | `carcass/learning_db.py`, `evolution_worker.py`, `rbac.py`, `shop_floor.py`, `eng_sandbox.py` | handoff modules (lessons, skill evolution, seats, shop floor, engineering sandbox) |
 
+## Seeing and using a screen
+
+`tools/desktop.sh` gives you a virtual screen on this machine: `start`, `open <url>`, `run <app>`,
+`shot` (then view the PNG), `click x y`, `type`, `key`, `scroll`, `stop`. It is not the owner's own computer.
+
 ## Rules you must keep
 
 1. **Humans approve real-world actions.** Agents never spend money, publish, post, contact people
