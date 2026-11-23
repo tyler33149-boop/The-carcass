@@ -76,3 +76,21 @@ The crew can build five kinds of infrastructure with the city planner. Each one 
 | Watchtower (`watchtower`) | A repeated identical lookup in one run returns the earlier answer; after 4 failed tool calls the agent must wrap up and report. |
 
 The first time the station opens with the map loaded and none built, Atlas (or a lead) gets one job to build them, on the quick brain. The City tab's **Infrastructure** card shows what's built, what each has saved, a switch for each, and a button to ask the crew again. The city also has a fountain at the centre (0, 4), Roman archways over the four gates and decorated offices. Display mode tours the camp, each department and the fountain (touching the view pauses it for 25 seconds), and the ticker scrolls at a steady reading speed.
+
+### Giving the crew files (no copy and paste)
+
+Drop any file anywhere on the station, use **Give the crew files** at the top of Downloads, or **Attach files** in an
+agent's panel (which also adds the file names to that agent's job). Carcass reads it and saves what's inside as a
+shared file named `intake-…md`, which every agent reads with `read_file`:
+
+| File | How it's read |
+|---|---|
+| Text, Markdown, CSV, JSON, code, captions | as it is |
+| PDF | its text; a scanned PDF's first 12 pages are read by Claude |
+| Word, Excel, PowerPoint, OpenDocument | unpacked in the browser (sheets as CSV, slides with speaker notes) |
+| Images | Claude describes them and copies out every piece of text and data |
+| Video | up to 24 evenly spaced frames go to Claude, then a scene-by-scene breakdown (hook, pacing, call to action). Sound isn't analysed: add a transcript or captions file for what's said |
+| ZIP | the list of files, and each readable file inside |
+| Audio | its length only, for now |
+
+Images and video use the viewer's Claude usage. On a self-hosted server, pictures go to Claude only (not to other AI providers).

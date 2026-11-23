@@ -146,7 +146,20 @@
     if (signal && signal.aborted) throw fail("cancelled", "Stopped.");
     const tier = modelTier === "inherit" ? "default" : modelTier;
     const messages = typeof input === "string" ? [{ role: "user", content: input }] : input.map(t => ({ role: t.role, content: String(t.content) }));
-    if (new TextEncoder().encode(messages.map(m => m.content).join("")).length > 262144) throw fail("prompt_too_large", "The job was too big for one run.");
+    if (opts.images) {   // pictures go with the last user turn, as small JPEGs
+      if (!(info && info.images)) throw fail("images_unavailable", "This server can't send pictures to the AI.");
+      const list = opts.images instanceof Blob ? [opts.images] : [...opts.images];
+      if (list.length > 20) throw fail("image_rejected", "Too many pictures in one call.");
+      const blocks = [];
+      for (const b of list) {
+        const bmp = await createImageBitmap(b).catch(() => null); if (!bmp) throw fail("image_rejected", "A picture couldn't be opened.");
+        const k = Math.min(1, Math.sqrt(1.2e6 / (bmp.width * bmp.height))), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+        blocks.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1] } });
+      }
+      const last = messages[messages.length - 1]; last.content = [...blocks, { type: "text", text: last.content }];
+    }
+    if (new TextEncoder().encode(messages.map(m => typeof m.content === "string" ? m.content : "").join("")).length > 262144) throw fail("prompt_too_large", "The job was too big for one run.");
     const defs = tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema || { type: "object", properties: {} } }));
     const rounds = Math.max(1, (info && info.maxRounds) || 12);
     let text = "", truncated = false;
@@ -219,6 +232,8 @@
   })();
   window.claude = { use: async name => {
     if (!(await ready)) return null;
+    if (name === "sample" && info.sample && !sample.limits) sample.limits = async () => ({ maxPromptBytes: 262144, tools: { maxCount: 64 },
+      ...(info.images ? { images: { maxCount: 20, maxInputBytes: 20 * 1048576, mediaTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"] } } : {}) });
     return { db, sample: info.sample ? sample : null, mcp, downloads, user }[name] || null;
   } };
 })();

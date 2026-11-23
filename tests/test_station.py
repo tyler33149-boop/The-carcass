@@ -126,3 +126,17 @@ def test_web_search_parses_results(env, monkeypatch):
     assert r["results"] == [{"title": "Payhip Pricing", "url": "https://payhip.com/pricing", "page_age": None,
                              "snippet": "Free plan, 5% fee"}]
     assert fake.requests[0]["tools"][0]["allowed_domains"] == ["payhip.com"]
+
+
+def test_model_proxy_accepts_pictures_for_file_intake(env, monkeypatch):
+    fake = FakeClient([reply([NS(type="text", text="A red mug on a desk.")])])
+    monkeypatch.setattr(env.station, "client", lambda: fake)
+    assert env.client.get("/api/station/info").json()["images"] is True
+    pic = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"}}
+    body = {"messages": [{"role": "user", "content": [pic, {"type": "text", "text": "Describe it."}]}]}
+    r = env.client.post("/api/station/messages", json=body)
+    assert r.status_code == 200 and fake.requests[0]["messages"][0]["content"][0]["type"] == "image"
+    bad = {"messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "url", "url": "https://x"}}]}]}
+    assert env.client.post("/api/station/messages", json=bad).status_code == 400   # no fetching pictures from links
+    many = {"messages": [{"role": "user", "content": [pic] * 21 + [{"type": "text", "text": "x"}]}]}
+    assert env.client.post("/api/station/messages", json=many).status_code == 400

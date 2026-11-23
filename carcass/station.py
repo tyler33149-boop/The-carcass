@@ -44,7 +44,7 @@ TIER_MODELS = {
 SEARCH_MODEL = os.environ.get("CARCASS_STATION_SEARCH_MODEL", "claude-sonnet-5-5")
 MAX_DOC_BYTES = 256 * 1024          # same per-document limit as claude.ai, so pages behave the same
 MAX_DOCS = int(os.environ.get("CARCASS_STATION_MAX_DOCS", "20000"))
-MAX_BODY_BYTES = 4 * 1024 * 1024
+MAX_BODY_BYTES = 24 * 1024 * 1024   # room for a few pictures resent each tool round
 MAX_FETCH_BYTES = 3 * 1024 * 1024
 NAME = re.compile(r"^[A-Za-z0-9_\-]{1,128}$")
 
@@ -111,6 +111,7 @@ def info(ws: dict = WS):
     return {
         "workspace": ws["name"], "workspaceId": ws["id"], "owner": bool(ws["is_owner"]), "canWrite": True,
         "sample": sampling_ready(), "web": web_ready(), "fetch": not config.OFFLINE,
+        "images": sampling_ready() and config.PROVIDER == "anthropic",   # pictures go to Claude only
         "maxRounds": config.MAX_TOOL_TURNS_PER_RUN,
     }
 
@@ -276,6 +277,24 @@ def _plain(v):
     return v
 
 
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+MAX_IMAGES = 20
+
+
+def _clean_block(b):
+    """A user turn's block: text, a tool result, or a base64 picture (files the owner gave the crew)."""
+    if not isinstance(b, dict):
+        raise err(400, "invalid_argument", "Unknown content block.")
+    if b.get("type") == "image":
+        src = b.get("source") or {}
+        if src.get("type") != "base64" or src.get("media_type") not in IMAGE_TYPES or not isinstance(src.get("data"), str):
+            raise err(400, "invalid_argument", "Pictures must be base64 JPEG, PNG, WebP or GIF.")
+        if len(src["data"]) > 7_000_000:
+            raise err(400, "invalid_argument", "A picture is too large.")
+        return {"type": "image", "source": {"type": "base64", "media_type": src["media_type"], "data": src["data"]}}
+    return b
+
+
 def _clean_messages(messages) -> list:
     if not isinstance(messages, list) or not messages:
         raise err(400, "invalid_argument", "messages must be a non-empty list.")
@@ -290,7 +309,12 @@ def _clean_messages(messages) -> list:
             if marks:
                 content = [b for i, b in enumerate(content)
                            if i >= marks[-1] or not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))]
+        if isinstance(content, list) and m["role"] == "user":
+            content = [_clean_block(b) for b in content]
         out.append({"role": m["role"], "content": content})
+    images = sum(1 for m in out if isinstance(m["content"], list) for b in m["content"] if isinstance(b, dict) and b.get("type") == "image")
+    if images > MAX_IMAGES:
+        raise err(400, "invalid_argument", f"At most {MAX_IMAGES} pictures per call.")
     if out[0]["role"] != "user":
         raise err(400, "invalid_argument", "The conversation must start with a user message.")
     return out
