@@ -414,7 +414,7 @@ const LISTINGS = {
     skills: ["business-building", "coordination", "market-analysis", "product-creation"] },
 };
 LISTINGS["financial-advisor"] = { name: "Financial Advisor", tier: "pro", effort: "medium", tagline: "Runs the company's money and a paper-trading portfolio. Real trades only with your approval.",
-  role: "You are the company's Financial Advisor. You track the business's money (sales, costs, margins, cash) and grow it carefully. You also manage a PAPER portfolio: simulated trades at real, sourced prices, so the owner can see whether your calls would make money before any real money is risked.", skills: ["finance", "research"] };
+  role: "You are the company's Financial Advisor. You track the business's money (sales, costs, margins, cash) and grow it carefully. You also manage a PAPER portfolio: simulated trades at real, sourced prices, so the owner can see whether your calls would make money before any real money is risked.", skills: ["finance", "research", "mql5-ea"] };
 LISTINGS["quant"] = { name: "Quant", tier: "free", effort: "low", worker: true, tagline: "Worker. Pulls prices, filings and numbers for the Financial Advisor.",
   role: "You are a quant researcher on the finance team. Your lead gives you a narrow brief; return sourced prices, figures and filings (each with its URL and date checked), concise and honest.", skills: ["finance", "research"] };
 LISTINGS["researcher"] = { name: "Researcher", tier: "free", effort: "low", worker: true, tagline: "Worker. Digs up facts and examples for its lead.",
@@ -440,7 +440,42 @@ const bossOf = a => {
 };
 const isLead = a => { const b = bossOf(a); return !b || deptOf(b) !== deptOf(a); };
 const teamOf = a => S.agents.filter(x => bossOf(x)?.id === a.id);
+// The owner's own brief for MetaTrader 5 Expert Advisors, word for word. The agent panel fills it in for finance agents.
+const EA_TEMPLATE = `You are an expert MQL5 developer. Write a complete Expert Advisor for MetaTrader 5.
+
+STRATEGY
+- Market and timeframe: [symbol, e.g. EURUSD] on the [timeframe, e.g. H1] chart.
+- Buy when: [exact condition, e.g. the 20 EMA crosses above the 50 EMA and the candle has closed].
+- Sell when: [exact condition, or "no sells"].
+- Only trade between [start hour] and [end hour] broker time.
+- Maximum open trades at once: [number, e.g. 1].
+
+EXITS
+- Stop loss: [e.g. 30 pips, or 1.5 x ATR(14), or below the last swing low].
+- Take profit: [e.g. 60 pips, or 2 x the stop distance].
+- Close early if: [condition, or "nothing else"].
+
+RISK
+- Trade size: [fixed lot of 0.01, or X% of balance per trade based on the stop distance].
+- Do not open a trade if the spread is above [number] points.
+- Stop trading for the day after [number] losing trades or a loss of [X% of balance].
+- Never add to a losing trade and never increase size after a loss, unless I have written otherwise above.
+
+CODE RULES
+- Put every number above in an input variable with a clear name, so I can change it without editing code.
+- Only act once per closed candle, not on every tick.
+- Use the CTrade class for orders and check every order result.
+- Give the EA its own magic number and only manage its own trades.
+- Handle brokers with 5-digit and 3-digit prices correctly.
+- Add a short comment above each block explaining what it does in plain English.
+- It must compile in MetaEditor with 0 errors and 0 warnings.
+
+OUTPUT
+- Give me one complete .mq5 file in a single code block, nothing left out, no placeholders.
+- After the code, list in plain English exactly when it buys, when it sells and when it closes, so I can check it matches what I asked for.
+- Tell me anything in my rules that was unclear and what you assumed.`;
 const SKILLS = {
+  "mql5-ea": "MetaTrader 5 Expert Advisors (MQL5). Work from the owner's EA brief: strategy, exits, risk, code rules, output. If the symbol, timeframe, buy or sell rule, stop loss, take profit or trade size is still a [bracket] or missing, ask the owner (report_to_owner with a question) instead of guessing; smaller gaps you may fill with a safe default and list. Code: every number is an input variable with a clear name; act once per closed candle (new-bar check), never every tick; CTrade for every order and check each result (ResultRetcode), logging failures; its own magic number, and it only manages positions with that magic number and symbol; pip size handles 5- and 3-digit brokers (pip = 10 points there); spread filter; daily stop after N losses or X% of balance lost; never add to a loser or raise size after a loss; a plain-English comment above each block; write for 0 errors and 0 warnings. Save the complete file with save_file as name.mq5 (no placeholders, nothing left out). Then report in plain English exactly when it buys, sells and closes, and list anything unclear with what you assumed. You can't compile or test here: say so, and tell the owner to compile it in MetaEditor, run it in the Strategy Tester, then on a demo account before any real money. Never claim it will make money. Running it on a live account is only ever the owner's decision.",
   "research": "Break the question into specific sub-questions. Say what you know confidently, what is likely, and what must be verified online before acting. Never invent sources, numbers, prices or quotes; label estimates as estimates.",
   "copywriting": "Lead with the reader's problem in the first line. One idea per piece; concrete beats clever. Short video script: hook (0-3s), payoff promise, 3 beats, call to action, under 150 words. Sales page: headline, who it's for, what they get, proof, price, guarantee, FAQ, CTA. No income claims, no fake reviews or testimonials. Give 2 alternative hooks.",
   "coordination": "Read the board before starting so you don't repeat work. Delegate only with a complete brief (goal, inputs, exact deliverable). Post short status updates. Save durable facts to memory. For the owner: 3-5 bullets, decisions needed first.",
@@ -2297,7 +2332,7 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string", description: "file name ending in .md" }, content: { type: "string" } }, required: ["name", "content"] },
       execute: async ({ name, content }) => {
         let n = String(name || "file").replace(/[^\w.\- ]+/g, "").trim().slice(0, 80) || "file";
-        if (!/\.(md|txt|csv|json|html|srt)$/i.test(n)) n += ".md";
+        if (!/\.(md|txt|csv|json|html|srt|mq5|mqh)$/i.test(n)) n += ".md";
         const body = String(content || ""); if (body.length < 20) throw new Error("content is empty; write the full file text");
         return withFileLock(n, async () => {
           const cur = latestByName(await allFiles()).find(x => x.name.toLowerCase() === n.toLowerCase()), key = n.toLowerCase();
@@ -3681,6 +3716,7 @@ function renderAgentPanel(force) {
     <div class="chips">${["Board", "Files", "Memory", team.length || a.tier === "apex" ? "Delegates" : "Reports up", "Asks approval"].map(x => `<span class="chip">${x}</span>`).join("")}</div>
     ${out ? `<div class="row" style="justify-content:space-between"><div class="rep-label" style="margin:0">On ${esc(a.name)}'s screen</div><button class="ghost tiny" data-screen="${esc(a.id)}">Open screen</button></div><div class="live" id="agentLive">${esc(out.slice(-1500))}</div>` : `<div class="row"><button class="ghost tiny" data-screen="${esc(a.id)}">Open screen</button></div>`}
     <textarea id="agentTask" placeholder="Give ${esc(a.name)} a job…"></textarea><div id="suggAgent"></div>
+    ${deptOf(a) === "finance" ? `<div class="row"><button class="ghost tiny" data-template="ea" title="Fills the box with your Expert Advisor brief. Fill in the [brackets], then send.">Fill in: MetaTrader 5 EA brief</button></div>` : ""}
     ${unavailable(a) ? `<div class="small" style="color:var(--warn)">${esc(a.name)} is ${esc(unavailable(a))}. New jobs wait until that changes.</div>` : ""}
     <div class="row">${S.running[a.id] ? `<button class="ghost" data-stop="${esc(a.id)}">Stop</button>` : ""}
       ${S.canWrite && a.tier !== "apex" ? `<button class="ghost" data-pause="${esc(a.id)}">${a.status === "paused" ? "Resume" : "Pause"}</button>` : ""}
@@ -3746,6 +3782,11 @@ document.addEventListener("change", async e => {
   await setOps({ cityOff: !e.target.checked }); toast(e.target.checked ? "The crew can build again." : "City building paused.");
 });
 
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-template]"), ta = $("#agentTask"); if (!b || !ta) return;
+  ta.value = EA_TEMPLATE; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+  toast("Your EA brief is in the box. Replace every [bracket] with your rules, then send.");
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-doneq]"); if (!b || !db) return;
   const t = S.tasks.find(x => x.id === b.dataset.doneq); if (!t || t.status !== "queued") return;
@@ -4213,6 +4254,8 @@ render();
     if (!S.canWrite) return;
     for (const t of S.tasks.filter(x => x.status === "running" && !S.running[x.agentId] && now() - (x.startedAt || x.createdAt) > STALE_MS))
       await db.doc("tasks/" + t.id).update({ status: "queued", note: "interrupted, re-queued" }).catch(() => {});
+    for (const a of S.agents.filter(x => x.listing === "financial-advisor" && Array.isArray(cust(x).skills) && !cust(x).skills.includes("mql5-ea") && !cust(x).eaSkillAdded))
+      await db.doc("agents/" + a.id).update({ custom: { ...cust(a), skills: [...cust(a).skills, "mql5-ea"], eaSkillAdded: true } }).catch(() => {});
     if (S.agents.length && !S.agents.some(a => deptOf(a) === "finance")) { await installCrew("finance"); await post("system", "Finance department opened: Vault (Financial Advisor) and Ticker (Quant). Paper trading only; real trades need your approval.", "finance"); }
     if (AUTO.on && sample && S.tasks.some(x => x.status === "queued")) flow(0);
   }, 3500);
