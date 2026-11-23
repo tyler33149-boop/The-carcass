@@ -108,6 +108,52 @@ Use a host with a persistent disk; free tiers that wipe the disk lose every agen
 
 1 credit = 1 cent. The owner workspace is never charged for usage (you pay the API bill directly).
 
+### Monthly plans on CheckoutPage, with a master shut-off
+
+Sell the three plans (Base $27.88, Mid-tier $48.33, Lux $99.67 a month) as one subscription
+product on CheckoutPage. Each subscriber gets their own workspace, and access follows their
+subscription:
+
+| Plan | Highest model | Credits a month | During the free trial |
+|---|---|---|---|
+| Base | Haiku (quick) | 1,400 | 350, once |
+| Mid-tier | Sonnet (default) | 2,400 | 600, once |
+| Lux | Opus (complex) | 5,000 | 1,250, once |
+
+- **Payment fails or the subscription ends:** the cord is cut. The workspace answers every call
+  with "Your Carcass plan is paused" and the worker skips its tasks. Nothing is deleted, so it all
+  comes back by itself once the payment goes through. Set `CARCASS_SUB_GRACE_HOURS` to allow a
+  grace period first.
+- **Your switches**, on the Sales page (`/sales`): a **master switch** that cuts every subscriber
+  at once, one switch per plan, and **Hold** on any one person. CheckoutPage can't override them.
+- **Setting up:** put your CheckoutPage API key in `CARCASS_CHECKOUTPAGE_KEY`. The server reads
+  every subscription every `CARCASS_CHECKOUTPAGE_SYNC_MINUTES` (default 15). For instant changes,
+  add a store webhook on CheckoutPage pointing at `https://YOUR-URL/api/checkoutpage/webhook`
+  for the payment and subscription events. A webhook only triggers a fresh read from the
+  CheckoutPage API, so a forged one can't open access. If you also put the webhook signing
+  secret in `CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET`, unsigned deliveries are refused.
+- **Plans are matched** to CheckoutPage prices by label or amount. Pin exact price ids with
+  `CARCASS_SUB_PRICE_TIERS="price_id=base,price_id=mid,price_id=lux"` if you rename them.
+- **A new subscriber** shows up on the board. Press **Issue sign-in key** on the Sales page and
+  send them the link.
+
+### Manual sales by Interac e-Transfer, with a download gate
+
+Set `CARCASS_ETRANSFER_EMAIL` to the address buyers send e-Transfers to. On the Sales page
+(`/sales`), add a product and upload its file. Then share `https://YOUR-URL/buy`.
+
+1. The buyer picks a product and gives a name and email. They get a private status page with the
+   amount, your e-Transfer address and an order code (like `CK-7KQ2MX`) to put in the message.
+2. You get a board post. When the e-Transfer with that code arrives in your bank, press
+   **Mark paid**.
+3. The buyer's status page now shows a **Download** button: `CARCASS_DOWNLOAD_LIMIT` downloads
+   (default 5) for `CARCASS_DOWNLOAD_DAYS` days (default 14), so a passed-around link runs out.
+   **Renew downloads** and **New buyer link** cover lost files and lost links.
+
+Status links are random, and only their hashes are stored. Pages are never cached and never send a
+referrer. The download is a button (POST), so email link scanners can't use downloads up.
+Product files are also copied to the R2 backup bucket when one is set.
+
 ### Looking after customers
 
 - A customer who loses their token is locked out: there is no password reset. You reset it for
@@ -142,6 +188,18 @@ Use a host with a persistent disk; free tiers that wipe the disk lose every agen
 | `CARCASS_WORKERS` | `2` | Agents that can run at the same time. |
 | `CARCASS_MODEL` | `claude-opus-5-5` | Default model for listings. |
 | `CARCASS_DRY_RUN` | `0` | `1` = never call the model. |
+| `CARCASS_CHECKOUTPAGE_KEY` | *(unset)* | CheckoutPage API key: turns on subscriptions and the shut-off. |
+| `CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET` | *(unset)* | If set, unsigned CheckoutPage webhooks are refused. |
+| `CARCASS_CHECKOUTPAGE_SYNC_MINUTES` | `15` | How often every subscription is re-read from CheckoutPage. |
+| `CARCASS_SUB_GRACE_HOURS` | `0` | Hours of access after a failed payment. `0` cuts straight away. |
+| `CARCASS_SUB_CREDITS` | `base=1400,mid=2400,lux=5000` | Monthly credits per plan. |
+| `CARCASS_SUB_TRIAL_SHARE` | `0.25` | Share of the monthly credits given once during a free trial. |
+| `CARCASS_SUB_PRICE_TIERS` | *(unset)* | Exact CheckoutPage price ids for each plan. |
+| `CARCASS_ETRANSFER_EMAIL` | *(unset)* | Where buyers send e-Transfers. The `/buy` shop is closed until set. |
+| `CARCASS_SHOP_NAME` | `Carcass` | Shop name on the buy pages. |
+| `CARCASS_DOWNLOAD_LIMIT` / `CARCASS_DOWNLOAD_DAYS` | `5` / `14` | Downloads per paid order, and for how long. |
+| `CARCASS_MAX_PRODUCT_MB` | `500` | Largest product file you can upload. |
+| `CARCASS_ORDERS_PER_IP_HOUR` / `CARCASS_ORDERS_PER_DAY` | `5` / `200` | Limits on new orders. |
 
 ## Schedules
 

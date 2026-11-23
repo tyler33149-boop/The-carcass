@@ -155,8 +155,8 @@ def init(path: Path | None = None) -> None:
         _conn.execute("PRAGMA busy_timeout=5000")  # wait for a busy writer instead of failing
         _conn.executescript(SCHEMA)
         _migrate(_conn)
-        from . import learning_db, orders, rbac, shop_floor  # their tables live with their code
-        for module in (learning_db, orders, rbac, shop_floor):
+        from . import checkoutpage, learning_db, orders, rbac, shop_floor  # their tables live with their code
+        for module in (checkoutpage, learning_db, orders, rbac, shop_floor):
             _conn.executescript(module.SCHEMA)
         _conn.execute("CREATE TABLE IF NOT EXISTS shares (token_hash TEXT PRIMARY KEY, workspace_id INTEGER NOT NULL, "
                       "task_id INTEGER NOT NULL, created_by TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)")
@@ -171,6 +171,10 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE workspaces ADD COLUMN email TEXT")
     if "last_claimed_at" not in cols:
         c.execute("ALTER TABLE workspaces ADD COLUMN last_claimed_at TEXT")
+    if "plan" not in cols:  # subscription plan (checkoutpage.py): caps the models the workspace may use
+        c.execute("ALTER TABLE workspaces ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
+    if "access_cut" not in cols:  # why a subscriber's access is cut; '' means it works
+        c.execute("ALTER TABLE workspaces ADD COLUMN access_cut TEXT NOT NULL DEFAULT ''")
     agent_cols = {r["name"] for r in c.execute("PRAGMA table_info(agents)")}
     if "standing_order" not in agent_cols:
         c.execute("ALTER TABLE agents ADD COLUMN standing_order TEXT NOT NULL DEFAULT ''")
@@ -370,8 +374,8 @@ def add_task(agent_id: int, prompt: str, source: str, depth: int = 0, requested_
 def claim_task(min_credits: int = 1) -> dict | None:
     """Atomically take the next runnable task (higher-weight agents first) and mark it running.
 
-    Skips paused agents, workspaces out of credits (the owner's never runs dry) and workspaces
-    that hit today's spend cap.
+    Skips paused agents, workspaces out of credits (the owner's never runs dry), workspaces
+    whose subscription access is cut, and workspaces that hit today's spend cap.
     """
     today = datetime.now(timezone.utc).date().isoformat()
     with tx() as c:
@@ -383,6 +387,7 @@ def claim_task(min_credits: int = 1) -> dict | None:
                    SELECT 1 FROM tasks t JOIN agents a ON a.id = t.agent_id
                    WHERE t.workspace_id = w.id AND t.status = 'queued' AND a.status != 'paused')
                  AND (w.is_owner = 1 OR w.credits >= ?)
+                 AND (w.is_owner = 1 OR w.access_cut = '')
                  AND (SELECT COALESCE(SUM(amount_usd), 0) FROM ledger l
                       WHERE l.workspace_id = w.id AND l.kind = 'model_cost' AND l.created_at >= ?) < ?
                ORDER BY (w.last_claimed_at IS NULL) DESC, w.last_claimed_at ASC, w.id ASC

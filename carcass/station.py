@@ -324,6 +324,7 @@ async def messages(request: Request, ws: dict = WS):
         raise err(503, "sampling_disabled", "This server has no Anthropic API key (set ANTHROPIC_API_KEY).")
     body = await _json(request)
     tier = body.get("tier") if body.get("tier") in TIER_MODELS else "default"
+    tier = config.plan_brain(ws.get("plan", ""), tier)   # a subscription plan caps the brain
     effort = body.get("effort") if body.get("effort") in ("low", "medium", "high") else None
     msgs, tools = _clean_messages(body.get("messages")), _clean_tools(body.get("tools"))
     _budget(ws)

@@ -192,7 +192,8 @@ async def run_task(task: dict, client: anthropic.AsyncAnthropic) -> tuple[str, s
     cap = config.PER_RUN_CAP_USD * (3 if agent["tier"] == "apex" else 1)
     # One local model serves every agent, so the agent's model only matters on the cloud.
     local = getattr(client, "provider", "anthropic") != "anthropic"
-    model = config.LOCAL_MODEL if local else agent["model"]
+    plan = (db.get_workspace(agent["workspace_id"]) or {}).get("plan", "")
+    model = config.LOCAL_MODEL if local else config.plan_model(plan, agent["model"])  # subscription plan ceiling
     system = build_system(agent)
     tools = build_tools(agent)
     messages: list = [{"role": "user", "content": build_user_turn(agent, task)}]

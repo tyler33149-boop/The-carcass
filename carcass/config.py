@@ -175,3 +175,61 @@ DOWNLOAD_DAYS = int(_env("CARCASS_DOWNLOAD_DAYS", "14"))    # days a paid order'
 MAX_PRODUCT_MB = int(_env("CARCASS_MAX_PRODUCT_MB", "500"))
 ORDERS_PER_IP_HOUR = int(_env("CARCASS_ORDERS_PER_IP_HOUR", "5"))
 ORDERS_PER_DAY = int(_env("CARCASS_ORDERS_PER_DAY", "200"))
+
+
+# ---- subscriptions sold on CheckoutPage, with a shut-off ---------------------------
+# A paying subscriber gets a Carcass workspace. Its access follows the subscription: when a
+# payment fails or the subscription ends, the workspace is cut off until it is paid again.
+# CheckoutPage is only asked, never trusted: webhooks just trigger a fresh read from its API.
+CHECKOUTPAGE_API_KEY = _env("CARCASS_CHECKOUTPAGE_KEY", "")
+CHECKOUTPAGE_API = _env("CARCASS_CHECKOUTPAGE_API", "https://api.checkoutpage.com/v1").rstrip("/")
+CHECKOUTPAGE_WEBHOOK_SECRET = _env("CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET", "")  # optional extra check
+CHECKOUTPAGE_SYNC_MINUTES = float(_env("CARCASS_CHECKOUTPAGE_SYNC_MINUTES", "15"))
+# Hours a subscriber keeps access after a failed payment. 0 cuts the cord straight away.
+SUB_GRACE_HOURS = float(_env("CARCASS_SUB_GRACE_HOURS", "0"))
+SUB_OK_STATUSES = ("active", "trialing")
+# A trial gets this share of the plan's monthly credits, once.
+SUB_TRIAL_SHARE = float(_env("CARCASS_SUB_TRIAL_SHARE", "0.25"))
+
+
+def _pairs(text: str) -> dict[str, str]:
+    return dict(p.split("=", 1) for p in text.replace(" ", "").split(",") if "=" in p)
+
+
+# Each plan's highest model (the station's quick / default / complex brains) and monthly credits.
+# Plans are matched to CheckoutPage prices by label ("Base", "Mid-tier", "Lux") or amount, or set
+# exact price ids with CARCASS_SUB_PRICE_TIERS="price_id=base,price_id=mid,price_id=lux".
+_sub_credits = _pairs(_env("CARCASS_SUB_CREDITS", "base=1400,mid=2400,lux=5000"))
+SUB_TIERS = {
+    "base": {"name": "Base", "labels": ("base", "basic"), "amount": 2788, "ceiling": "quick",
+             "credits": int(_sub_credits.get("base", 1400))},
+    "mid": {"name": "Mid-tier", "labels": ("mid", "mid-tier", "midtier", "pro"), "amount": 4833, "ceiling": "default",
+            "credits": int(_sub_credits.get("mid", 2400))},
+    "lux": {"name": "Lux", "labels": ("lux", "luxury", "premium"), "amount": 9967, "ceiling": "complex",
+            "credits": int(_sub_credits.get("lux", 5000))},
+}
+SUB_PRICE_TIERS = _pairs(_env("CARCASS_SUB_PRICE_TIERS", ""))
+BRAIN_MODELS = {"quick": "claude-haiku-5-5", "default": "claude-sonnet-5-5", "complex": "claude-opus-5-5"}
+BRAIN_RANK = {"quick": 0, "default": 1, "complex": 2}
+
+
+def model_rank(model: str) -> int:
+    m = (model or "").lower()
+    return 0 if "haiku" in m else 1 if "sonnet" in m else 2
+
+
+def plan_model(plan: str, model: str) -> str:
+    """The model a workspace on this plan may use: the asked-for one, or its plan's ceiling."""
+    tier = SUB_TIERS.get(plan or "")
+    if not tier:
+        return model
+    ceiling = tier["ceiling"]
+    return model if model_rank(model) <= BRAIN_RANK[ceiling] else BRAIN_MODELS[ceiling]
+
+
+def plan_brain(plan: str, brain: str) -> str:
+    """The station brain (quick / default / complex) a workspace on this plan may use."""
+    tier = SUB_TIERS.get(plan or "")
+    if not tier or BRAIN_RANK.get(brain, 1) <= BRAIN_RANK[tier["ceiling"]]:
+        return brain
+    return tier["ceiling"]

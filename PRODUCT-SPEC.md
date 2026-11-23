@@ -455,6 +455,28 @@ the workspace token.
 
 **Deploy:** Render (`render.yaml`), Fly (`fly.toml`), Docker, or locally with `uv run uvicorn carcass.app:app`.
 
+### Sales: subscriptions with a shut-off, and e-Transfer orders
+
+`carcass/checkoutpage.py`, `carcass/orders.py`, `carcass/sales_web.py` and the owner page
+`carcass/static/sales.html` (`/sales`).
+
+| Endpoint | Purpose |
+|---|---|
+| POST /api/checkoutpage/webhook | starts a fresh read from the CheckoutPage API (the body is never trusted); HMAC-SHA256 checked when a secret is set; at most one read every 10 s |
+| GET /api/subscriptions, POST /api/subscriptions/sync | owner: subscribers, plans and switches; read CheckoutPage now |
+| POST /api/subscriptions/master, /tiers/{plan}, /{id}/hold | owner: master shut-off, per-plan switch, hold on one person |
+| POST /api/subscriptions/{id}/key | owner: a new sign-in link for a subscriber's workspace |
+| GET, POST /buy; GET /order/{token}; POST /dl/{token} | public: e-Transfer shop, private status page, gated download |
+| GET /api/sales; PUT /api/sales/products/{sku}[/file]; POST /api/sales/orders/{code}/paid, cancel, link, extend | owner: products, uploads and orders |
+
+**The cord:** a subscriber has access only while the master switch, their plan's switch and
+their own hold allow it and CheckoutPage reports `active` or `trialing` (plus
+`CARCASS_SUB_GRACE_HOURS`). Otherwise `workspaces.access_cut` holds the reason. Every call then
+gets HTTP 402, and `claim_task` skips the workspace. A plan caps the model: Base → Haiku,
+Mid-tier → Sonnet, Lux → Opus, in both the worker and the station's model proxy. A failed
+read from CheckoutPage changes nobody's access. A subscription missing from a complete listing
+counts as ended.
+
 ---
 
 ## 17. Acceptance checklist for a rebuild

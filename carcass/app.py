@@ -10,11 +10,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, config, db, icons, payments, scheduler, station
+from . import backup, catalog, checkoutpage, config, db, icons, payments, sales_web, scheduler, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI):
         tasks = scheduler.start(int(os.environ.get("CARCASS_WORKERS", "2")))
     if backup.enabled():
         tasks.append(asyncio.create_task(backup.loop()))
+    if checkoutpage.enabled():  # the subscription shut-off runs even when the worker is off
+        tasks.append(asyncio.create_task(checkoutpage.loop()))
     yield
     for t in tasks:
         t.cancel()
@@ -39,6 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Carcass", lifespan=lifespan)
 app.include_router(station.router)
+app.include_router(sales_web.router)
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:
@@ -132,6 +135,10 @@ def workspace(x_token: str = Header(default="")) -> dict:
     ws = db.workspace_for_token(x_token)
     if not ws:
         raise HTTPException(401, "Sign in with your token.")
+    if ws.get("access_cut") and not ws["is_owner"]:   # the subscription shut-off (checkoutpage.py)
+        raise HTTPException(402, f"Your Carcass plan is paused. {ws['access_cut']} Once the payment goes "
+                            "through on CheckoutPage, access comes back by itself within "
+                            f"{int(config.CHECKOUTPAGE_SYNC_MINUTES)} minutes.")
     return ws
 
 
@@ -268,6 +275,7 @@ def state(ws: dict = WS):
     return {
         "workspace": ws["name"],
         "is_owner": bool(ws["is_owner"]),
+        "plan": ws.get("plan", ""),
         "credits": db.credits(ws["id"]),
         "spent_today": round(db.spent_today(ws["id"]), 4),
         "daily_cap": config.DAILY_SPEND_CAP_USD,
@@ -349,6 +357,73 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(defaul
     if event["type"] in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         payments.apply_paid_session(event["data"]["object"])
     return {"received": True}
+
+
+# ---- subscriptions on CheckoutPage, and the shut-off switches --------------------
+
+@app.post("/api/checkoutpage/webhook")
+async def checkoutpage_webhook(request: Request, background: BackgroundTasks,
+                               x_webhook_signature: str = Header(default="")):
+    """A delivery only starts a fresh read from the CheckoutPage API; its body is never trusted."""
+    if not checkoutpage.enabled():
+        raise HTTPException(503, "CheckoutPage isn't connected.")
+    body = await request.body()
+    if len(body) > 1_000_000 or not checkoutpage.verify_signature(body, x_webhook_signature):
+        raise HTTPException(400, "Bad signature.")
+    background.add_task(checkoutpage.sync_soon)
+    return {"received": True}
+
+
+@app.get("/api/subscriptions")
+def subscriptions(ws: dict = OWNER):
+    return checkoutpage.summary()
+
+
+@app.post("/api/subscriptions/sync")
+def subscriptions_sync(ws: dict = OWNER):
+    return checkoutpage.sync()
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+@app.post("/api/subscriptions/master")
+def subscriptions_master(body: Switch, ws: dict = OWNER):
+    """The master shut-off: off cuts every subscriber at once, on gives back what is paid for."""
+    return checkoutpage.set_master(body.on)
+
+
+@app.post("/api/subscriptions/tiers/{tier}")
+def subscriptions_tier(tier: str, body: Switch, ws: dict = OWNER):
+    try:
+        return checkoutpage.set_tier(tier, body.on)
+    except KeyError:
+        raise HTTPException(404, "No such plan.")
+
+
+@app.post("/api/subscriptions/{sub_id}/hold")
+def subscriptions_hold(sub_id: str, body: Switch, ws: dict = OWNER):
+    """on = pause this one subscriber whatever CheckoutPage says; off = follow CheckoutPage again."""
+    try:
+        return checkoutpage.set_hold(sub_id, body.on)
+    except KeyError:
+        raise HTTPException(404, "No such subscription.")
+
+
+@app.post("/api/subscriptions/{sub_id}/key")
+def subscriptions_key(sub_id: str, request: Request, ws: dict = OWNER):
+    try:
+        token = checkoutpage.issue_key(sub_id)
+    except KeyError:
+        raise HTTPException(404, "That subscriber has no workspace yet.")
+    return {"url": f"{sales_web.public_base(request)}/#key={token}"}
+
+
+@app.get("/sales")
+@app.get("/orders")
+def sales_page():
+    return FileResponse(STATIC / "sales.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 class TopUp(BaseModel):

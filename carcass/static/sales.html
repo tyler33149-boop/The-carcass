@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Carcass Sales</title>
+<style>
+:root{--bg:#0d0f12;--card:#161a20;--line:#262c35;--text:#e8ebef;--muted:#9aa4b2;--accent:#f0b429;--ok:#3fb950;--bad:#f85149;--chip:#21262d}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--card:#fff;--line:#dde1e6;--text:#14181d;--muted:#5b6573;--accent:#b7791f;--ok:#1a7f37;--bad:#cf222e;--chip:#eef1f4}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:0 0 10px}
+a{color:var(--accent)}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.row:last-child{border-bottom:0}
+.grow{flex:1 1 240px;min-width:0}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+button{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--text);font:inherit;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#14181d;font-weight:700}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+label{display:block;font-weight:600;margin:10px 0 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 12px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:.85em}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border-radius:10px;border:2px solid var(--line)}
+.switch.on{border-color:var(--ok)}.switch.off{border-color:var(--bad)}
+.big{font-size:1.05rem;font-weight:700}
+.tabs{display:flex;gap:6px;margin:8px 0}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:#14181d;border-color:var(--accent)}
+code{font:600 .95em ui-monospace,monospace}
+.copy{word-break:break-all;background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:10px;max-width:90vw}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>Sales</h1><div class="muted">Subscriptions, e-Transfer orders and products</div></div>
+    <a href="/">Back to the factory</a>
+  </div>
+
+  <div id="login" class="card hidden">
+    <h2>Sign in</h2>
+    <p class="muted">Paste your owner token. It stays in this browser.</p>
+    <input id="tok" type="password" autocomplete="off">
+    <button class="primary" id="tokgo" style="margin-top:10px">Sign in</button>
+  </div>
+
+  <section id="subs" class="card">
+    <div class="top"><h2>Subscriptions (CheckoutPage)</h2><button id="sync">Check CheckoutPage now</button></div>
+    <div id="subsinfo" class="muted">Loading…</div>
+    <div id="master" class="switch" style="margin-top:12px"></div>
+    <div id="tiers" class="grid" style="margin-top:12px"></div>
+    <div id="sublist" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="top"><h2>e-Transfer orders</h2>
+      <div class="tabs" id="otabs">
+        <button data-s="awaiting_payment" aria-pressed="true">Waiting</button>
+        <button data-s="paid" aria-pressed="false">Paid</button>
+        <button data-s="" aria-pressed="false">All</button>
+      </div>
+    </div>
+    <div id="shopinfo" class="muted"></div>
+    <div id="orders"></div>
+  </section>
+
+  <section class="card">
+    <h2>Products for e-Transfer sale</h2>
+    <div id="products"></div>
+    <form id="pform" style="margin-top:12px">
+      <div class="grid">
+        <div><label for="psku">Code</label><input id="psku" required pattern="[a-z0-9][a-z0-9-]{1,40}" placeholder="starter-kit"></div>
+        <div><label for="pname">Name</label><input id="pname" required maxlength="80"></div>
+        <div><label for="pprice">Price</label><input id="pprice" type="number" min="0.5" max="10000" step="0.01" required></div>
+        <div><label for="pcur">Currency</label><select id="pcur"><option>CAD</option><option>USD</option></select></div>
+      </div>
+      <label for="pdesc">Description</label><input id="pdesc" maxlength="600">
+      <label><input id="pactive" type="checkbox" checked style="width:auto"> For sale</label>
+      <button class="primary" type="submit" style="margin-top:10px">Save product</button>
+    </form>
+  </section>
+</main>
+<div id="toast" class="hidden" role="status"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (c, cur) => `$${(c / 100).toFixed(2)} ${cur || "CAD"}`;
+let token = "";
+try { token = localStorage.getItem("carcass_token") || ""; } catch {}
+let orderFilter = "awaiting_payment";
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 4000);
+}
+async function call(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", "x-token": token, ...(opts.headers || {}) } });
+  if (res.status === 401 || res.status === 403) { $("#login").classList.remove("hidden"); throw new Error("Sign in as the owner."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : res.statusText);
+  return data;
+}
+const post = (path, body) => call(path, { method: "POST", body: JSON.stringify(body || {}) });
+async function act(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+}
+
+$("#tokgo").onclick = () => {
+  token = $("#tok").value.trim();
+  try { localStorage.setItem("carcass_token", token); } catch {}
+  $("#login").classList.add("hidden"); load();
+};
+
+// ---- subscriptions ----
+async function loadSubs() {
+  const s = await call("/api/subscriptions");
+  const info = !s.enabled ? `<span class="bad">Not connected.</span> Set CARCASS_CHECKOUTPAGE_KEY on the server.`
+    : `Checked ${s.last_sync ? esc(s.last_sync.replace("T", " ").slice(0, 16)) + " UTC" : "not yet"} · every ${s.sync_minutes} min` +
+      ` · webhook signature ${s.webhook_signed ? "checked" : "not set (webhooks only trigger a check)"}` +
+      ` · grace after a failed payment: ${s.grace_hours ? s.grace_hours + " h" : "none"}` +
+      (s.last_error ? `<div class="bad">${esc(s.last_error)}</div>` : "");
+  $("#subsinfo").innerHTML = info;
+  const m = $("#master");
+  m.className = "switch " + (s.master ? "on" : "off");
+  m.innerHTML = `<div><div class="big">Master switch: ${s.master ? "ON" : "OFF"}</div>
+    <div class="muted">${s.master ? "Paid subscribers have access." : "Every subscriber is cut off."}</div></div>
+    <button class="${s.master ? "danger" : "primary"}" id="mbtn">${s.master ? "Cut everyone off" : "Switch back on"}</button>`;
+  $("#mbtn").onclick = e => act(e.target, async () => {
+    if (s.master && !confirm("Cut off every subscriber now?")) return;
+    await post("/api/subscriptions/master", { on: !s.master }); await loadSubs();
+  });
+  $("#tiers").innerHTML = s.tiers.map(t => `<div class="switch ${t.on ? "on" : "off"}" style="margin:6px 0">
+    <div><div class="big">${esc(t.name)}</div><div class="muted">Up to ${esc(t.model)} · ${t.credits} credits/month · ${t.subscribers} active</div></div>
+    <button data-tier="${esc(t.id)}" data-on="${t.on ? 0 : 1}" class="${t.on ? "danger" : "primary"}">${t.on ? "Switch off" : "Switch on"}</button></div>`).join("");
+  $("#tiers").querySelectorAll("button").forEach(b => b.onclick = () => act(b, async () => {
+    await post(`/api/subscriptions/tiers/${b.dataset.tier}`, { on: b.dataset.on === "1" }); await loadSubs();
+  }));
+  const plan = id => (s.tiers.find(t => t.id === id) || {}).name || "unknown plan";
+  $("#sublist").innerHTML = s.subscribers.length ? s.subscribers.map(x => `<div class="row">
+    <div class="grow"><strong>${esc(x.name || x.email || x.id)}</strong> <span class="chip">${esc(plan(x.tier))}</span>
+      <span class="chip">${esc(x.status)}</span>
+      <div class="muted">${esc(x.email)}${x.workspace_id ? ` · ${x.credits ?? 0} credits` : ""}</div>
+      <div class="${x.access ? "ok" : "bad"}">${x.access ? "Has access" : "Cut off: " + esc(x.reason)}</div>
+      <div class="copy hidden" id="key-${esc(x.id)}"></div></div>
+    <div class="acts">
+      <button data-hold="${esc(x.id)}" data-on="${x.hold ? 0 : 1}" class="${x.hold ? "primary" : "danger"}">${x.hold ? "Release hold" : "Hold (cut off)"}</button>
+      ${x.workspace_id ? `<button data-key="${esc(x.id)}">Issue sign-in key</button>` : ""}
+    </div></div>`).join("") : `<p class="muted">No subscribers yet.</p>`;
+  $("#sublist").querySelectorAll("[data-hold]").forEach(b => b.onclick = () => act(b, async () => {
+    await post(`/api/subscriptions/${encodeURIComponent(b.dataset.hold)}/hold`, { on: b.dataset.on === "1" }); await loadSubs();
+  }));
+  $("#sublist").querySelectorAll("[data-key]").forEach(b => b.onclick = () => act(b, async () => {
+    if (!confirm("Make a new sign-in key? Their old key stops working.")) return;
+    const r = await post(`/api/subscriptions/${encodeURIComponent(b.dataset.key)}/key`);
+    const box = document.getElementById("key-" + b.dataset.key);
+    box.textContent = r.url; box.classList.remove("hidden");
+    toast("Send this link to the subscriber. It's shown once.");
+  }));
+}
+$("#sync").onclick = e => act(e.target, async () => {
+  const r = await post("/api/subscriptions/sync");
+  toast(r.ok ? `Checked ${r.subscriptions} subscriptions.` : r.error); await loadSubs();
+});
+
+// ---- e-Transfer orders and products ----
+let sales = null;
+async function loadSales() {
+  sales = await call("/api/sales");
+  const st = sales.settings;
+  $("#shopinfo").innerHTML = st.etransfer_email
+    ? `Buyers send e-Transfers to <strong>${esc(st.etransfer_email)}</strong>. Shop link: <a href="${esc(st.buy_url)}" target="_blank" rel="noopener">${esc(st.buy_url)}</a>
+       · ${st.download_limit} downloads for ${st.download_days} days per order`
+    : `<span class="bad">The shop is closed.</span> Set CARCASS_ETRANSFER_EMAIL on the server to open it.`;
+  renderOrders(); renderProducts();
+}
+function renderOrders() {
+  const list = sales.orders.filter(o => !orderFilter || o.status === orderFilter);
+  $("#orders").innerHTML = list.length ? list.map(o => `<div class="row">
+    <div class="grow"><code>${esc(o.code)}</code> · <strong>${esc(o.product_name)}</strong> · ${esc(money(o.amount_cents, o.currency))}
+      <span class="chip">${esc(o.status.replace("_", " "))}</span>
+      <div class="muted">${esc(o.buyer_name)} · ${esc(o.buyer_email)} · ${esc(o.created_at.slice(0, 16).replace("T", " "))}
+      ${o.status === "paid" ? ` · ${o.downloads} downloads · until ${esc((o.expires_at || "").slice(0, 10))}` : ""}</div>
+      <div class="copy hidden" id="link-${esc(o.code)}"></div></div>
+    <div class="acts">
+      ${o.status === "awaiting_payment" ? `<button class="primary" data-a="paid" data-c="${esc(o.code)}">Mark paid</button>
+        <button class="danger" data-a="cancel" data-c="${esc(o.code)}">Cancel</button>` : ""}
+      ${o.status === "paid" ? `<button data-a="extend" data-c="${esc(o.code)}">Renew downloads</button>` : ""}
+      ${o.status !== "cancelled" ? `<button data-a="link" data-c="${esc(o.code)}">New buyer link</button>` : ""}
+    </div></div>`).join("") : `<p class="muted">No orders here.</p>`;
+  $("#orders").querySelectorAll("[data-a]").forEach(b => b.onclick = () => act(b, async () => {
+    const o = sales.orders.find(x => x.code === b.dataset.c), a = b.dataset.a;
+    if (a === "paid" && !confirm(`Did an e-Transfer of ${money(o.amount_cents, o.currency)} with ${o.code} in the message arrive in your bank?`)) return;
+    if (a === "cancel" && !confirm(`Cancel ${o.code}?`)) return;
+    if (a === "link" && !confirm("Make a new link? The buyer's old link stops working.")) return;
+    const r = await post(`/api/sales/orders/${encodeURIComponent(o.code)}/${a}`, {});
+    if (a === "link") { const box = document.getElementById("link-" + o.code); box.textContent = r.url; box.classList.remove("hidden"); toast("Send this link to the buyer."); return; }
+    toast(a === "paid" ? `${o.code} paid: download unlocked.` : "Done."); await loadSales();
+  }));
+}
+$("#otabs").querySelectorAll("button").forEach(b => b.onclick = () => {
+  orderFilter = b.dataset.s;
+  $("#otabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  renderOrders();
+});
+function renderProducts() {
+  $("#products").innerHTML = sales.products.length ? sales.products.map(p => `<div class="row">
+    <div class="grow"><strong>${esc(p.name)}</strong> <code>${esc(p.sku)}</code> · ${esc(money(p.price_cents, p.currency))}
+      ${p.active ? "" : `<span class="chip">not for sale</span>`}
+      <div class="${p.file_name ? "muted" : "bad"}">${p.file_name ? "File: " + esc(p.file_name) : "No file yet: it isn't shown in the shop until you upload one."}</div></div>
+    <div class="acts"><button data-edit="${esc(p.sku)}">Edit</button>
+      <label style="margin:0"><span class="chip" style="cursor:pointer;padding:8px 12px">Upload file</span>
+      <input type="file" data-up="${esc(p.sku)}" class="hidden"></label></div></div>`).join("") : `<p class="muted">No products yet.</p>`;
+  $("#products").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const p = sales.products.find(x => x.sku === b.dataset.edit);
+    $("#psku").value = p.sku; $("#pname").value = p.name; $("#pprice").value = (p.price_cents / 100).toFixed(2);
+    $("#pcur").value = p.currency; $("#pdesc").value = p.description; $("#pactive").checked = !!p.active;
+    $("#pname").focus();
+  });
+  $("#products").querySelectorAll("[data-up]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    toast(`Uploading ${f.name}…`);
+    try {
+      await call(`/api/sales/products/${encodeURIComponent(inp.dataset.up)}/file?name=${encodeURIComponent(f.name)}`,
+        { method: "PUT", body: f, headers: { "content-type": "application/octet-stream" } });
+      toast("Uploaded."); await loadSales();
+    } catch (e) { toast(e.message); }
+  });
+}
+$("#pform").onsubmit = async e => {
+  e.preventDefault();
+  const sku = $("#psku").value.trim();
+  try {
+    await call(`/api/sales/products/${encodeURIComponent(sku)}`, { method: "PUT", body: JSON.stringify({
+      name: $("#pname").value, price: Number($("#pprice").value), currency: $("#pcur").value,
+      description: $("#pdesc").value, active: $("#pactive").checked }) });
+    toast("Saved."); e.target.reset(); $("#pactive").checked = true; await loadSales();
+  } catch (err) { toast(err.message); }
+};
+
+async function load() {
+  await Promise.all([loadSubs().catch(e => { $("#subsinfo").textContent = e.message; }),
+                     loadSales().catch(e => { $("#shopinfo").textContent = e.message; })]);
+}
+load();
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+</script>
+</body>
+</html>
