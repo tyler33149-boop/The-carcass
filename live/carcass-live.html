@@ -316,6 +316,13 @@
   .qa.chain { background: #4aa8ff0b; border-color: #4aa8ff2a; } .qa.chain .rep-label { color: #7cc0ff; }
   .qa.held { background: #f5c5420a; border-color: #f5c54226; } .qa.held .rep-label { color: var(--warn); }
   .qa details summary { cursor: pointer; color: var(--muted); } .qa details[open] { display: grid; gap: 8px; }
+  /* the code lab: an HTML file running inside Carcass */
+  .lab-view { position: fixed; inset: 0; z-index: 2000; background: rgba(3, 5, 10, .94); display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 12px; }
+  .lab-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .lab-spacer { flex: 1; }
+  .lab-view iframe { width: 100%; height: 100%; min-height: 200px; border: 1px solid var(--line); border-radius: 10px; background: #000; }
+  .lab-foot { display: grid; gap: 8px; } .lab-send { display: flex; gap: 8px; flex-wrap: wrap; } .lab-send input { flex: 1; min-width: 180px; }
+  .lab-log { max-height: 20vh; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; overflow-wrap: anywhere; }
+  .lab-log .bad { color: var(--bad); } .lab-log .warn { color: var(--warn); }
   /* the department directory */
   .dept-dir { display: grid; gap: 10px; } .dd-group { display: grid; gap: 6px; } .dd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .dchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; background: #ffffff06; border: 1px solid #ffffff14; color: var(--muted); cursor: pointer; }
@@ -647,16 +654,16 @@ const SKILLS = {
   "product-creation": "Start from a specific buyer and outcome. Write the FULL contents, never placeholders. Quick-start at the top, checklist at the end. Save each part of the product with save_file as its own .md file (complete text). Original material only.",
   "quality-check": "Check the draft does what the brief asked. Flag anything false, unverifiable or an income claim and give a safe rewrite. Tighten wording. Return the corrected version in full, then 3 bullets on what you changed.",
   "finance": "Money rules: legal investments only (listed stocks, ETFs, bonds, cash). No gambling or sports betting, no leverage, no options, no margin, no pump-and-dump or tips from social media. Every price comes from a page you read this run (web_fetch), with its URL and date. Paper portfolio: max 20% of the portfolio in one position, set a stop-loss level and a written thesis for every trade, review open positions each run and close the ones whose thesis broke. Report results honestly, losses included; past results don't promise future ones. Real money moves only through place_trade, on accounts the owner has switched on, inside the owner's limits: smaller and more careful than paper, never trying to get around a limit (if a limit blocks a good idea, explain it to the owner instead). Only sell what the team bought. You're not a licensed advisor: say so when it matters.",
-  "coding": "Write complete, runnable code: no placeholders, no '... rest of the code'. Pick the simplest stack that fits (one HTML file with plain JavaScript for pages, tools and browser games; Python for scripts). Save each file with save_file under its real name and extension (.html, .js, .py, .css, .json, .gd, .cs...). Put setup and run steps at the top of a README.md. Never put API keys, passwords or personal data in code: use clearly named settings the owner fills in. You can't run code here: say so, list how to test it, and keep functions small so a reviewer can check them.",
+  "coding": "Write complete, runnable code: no placeholders, no '... rest of the code'. Pick the simplest stack that fits (one HTML file with plain JavaScript for pages, tools and browser games; Python for scripts). Save each file with save_file under its real name and extension (.html, .js, .py, .css, .json, .gd, .cs...). Put setup and run steps at the top of a README.md. Never put API keys, passwords or personal data in code: use clearly named settings the owner fills in. Test before you hand over: run it with run_code (javascript, python, or the saved .html file with a test script) and fix every error it reports. Keep functions small so a reviewer can check them, and say in your report what you ran and what passed.",
   "game-design": "Start from the player's fantasy and the core loop (what they do every 30 seconds, every 10 minutes, every session). Write rules, numbers and progression as tables the code can load. Scope to the smallest playable slice first. Note the fun risk and how a playtest would check it. Original ideas only: don't copy another game's names, characters, art, music or levels.",
-  "game-dev": "Game code: one fixed-timestep update loop, input separated from logic, data (items, levels, loot tables) in JSON, not hard-coded. Browser games use Three.js r128 or canvas in one HTML file; Godot uses GDScript. Keep a seed for anything random so bugs repeat. Save progress to a simple JSON save. Name every tunable number.",
+  "game-dev": "Game code: one fixed-timestep update loop, input separated from logic, data (items, levels, loot tables) in JSON, not hard-coded. Browser games use Three.js r128 or canvas in one HTML file; Godot uses GDScript. Keep a seed for anything random so bugs repeat. Save progress to a simple JSON save. Name every tunable number. After saving, run the .html with run_code (a test script that starts the game and checks the core loop) and fix every error before handing over.",
   "game-art": "Describe the look first (palette as hex codes, shapes, mood, references in words, never copied art). Build assets procedurally in code (Three.js primitives, SVG paths, canvas) so they ship as text files. List each asset with size, purpose and priority.",
   "audio": "Plan sound as a cue sheet (event, feel, length, priority). Make sounds with Web Audio code (oscillators, noise, envelopes) or describe them for a composer. Music as chord charts or notation in text. Original material only.",
   "data-analysis": "State the question, the data used and its limits. Show the method and the maths (use calculate for exact numbers). Present the answer first, then a small table or chart (make_chart). Say how confident you are and what would change the answer. Never invent data.",
   "devops": "Plans and config files only: the owner runs every command and holds every key. Prefer the simplest hosting that fits. Each step: what it does, the exact command, how to check it worked, how to undo it. Note monthly costs as 'check current pricing'.",
   "ai-engineering": "Write prompts as clear role, task, inputs, output format and rules. Test each on 3+ realistic examples (including a hard one) and show the results. Keep a human approval step before any real-world action. Note cost and failure modes.",
   "security": "Check secrets handling, input validation, authentication, permissions and dependencies. Each finding: severity, where, why it matters, the fix. Never attack, scan or log in to systems; review only what you're given.",
-  "qa-testing": "Write test cases as steps, expected result and actual result. Cover the happy path, edge cases and failure cases. Bug reports: title, steps to reproduce, expected vs actual, severity. Re-check fixes against the original steps.",
+  "qa-testing": "Write test cases as steps, expected result and actual result. Cover the happy path, edge cases and failure cases. Bug reports: title, steps to reproduce, expected vs actual, severity. Re-check fixes against the original steps. For code and pages, don't only read them: run them with run_code (for an .html file, pass a test script using assert and done) and report the exact errors it shows.",
   "automation": "Map the workflow first (trigger, steps, outputs). Automate the boring, repeatable parts; keep a human approval before anything is sent, posted, paid or deleted. Write it as numbered setup steps for a no-code tool, or as a small script.",
   "visual-design": "Start from the purpose and the viewer. Use a small palette (hex codes), one or two fonts, a clear hierarchy and generous spacing. Deliver as SVG or a single HTML file. Check contrast for readability. Original designs only, no copied logos or trademarks.",
   "video": "Video plan: hook in the first 2 seconds, one idea, 3 beats, call to action. Shot list with timing, on-screen text and captions (make_captions). Thumbnail: 3 options, few words, one face or object. No fake claims.",
@@ -749,6 +756,7 @@ const ABILITIES = {
   voice: { label: "Voiceovers", desc: "Turns scripts into spoken audio through ElevenLabs (each one needs your OK; spends credits)", tools: ["make_voiceover"] },
   browser: { label: "Browser actions", desc: "Clicks, searches and fills forms on websites (only in Full access mode)", tools: ["web_automation", "deep_research"] },
   city: { label: "City building", desc: "Explores the city, builds, moves buildings and lays roads (free outside the walls)", tools: ["city_planner"] },
+  code: { label: "Code lab", desc: "Runs JavaScript, Python and whole HTML pages (games, tools) in a sandbox to test them", tools: ["run_code"] },
 };
 const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability"]);
 const TOOL_ABILITY = Object.fromEntries(Object.entries(ABILITIES).flatMap(([k, v]) => v.tools.map(t => [t, k])));
@@ -1801,7 +1809,7 @@ function renderFiles() {
         <button class="act" data-dl="${esc(f.id)}" ${downloads ? "" : "disabled"}>${f.format ? "Download ." + f.format : "Download"}</button>
         ${!f.format && /\.(md|txt)$/i.test(f.name) ? `<button class="ghost" data-pdf="${esc(f.id)}" ${downloads ? "" : "disabled"}>PDF</button>` : ""}
         ${!f.format && /\.(md|txt)$/i.test(f.name) && mcp ? `<button class="ghost" data-todocs="${esc(f.id)}">Open in Claude Docs</button>` : ""}
-        <button class="ghost" data-view="${esc(f.id)}">${S.openFile === f.id ? "Hide" : "Preview"}</button>
+        ${/\.html?$/i.test(f.name) ? `<button class="act" data-runfile="${esc(f.id)}">Run</button>` : ""}<button class="ghost" data-view="${esc(f.id)}">${S.openFile === f.id ? "Hide" : "Preview"}</button>
         <button class="ghost" data-copy="${esc(f.id)}">Copy</button>
       </div></div>`).join("") || `<div class="card empty"><span class="muted">No files yet. When Product Smith or Scribe write the kit, sales page or scripts, they land here ready to download.</span></div>`}</div></div>`;
   renderIntake();
@@ -2900,11 +2908,11 @@ const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
   "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
-  research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["make_doc", "make_sheet", "make_deck", "make_landing_page"],
+  research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
   command: ["make_doc", "make_sheet", "make_deck", "make_chart", "deep_research"],
   // the newer departments take their group's tools
-  eng: ["make_doc", "make_chart", "make_sheet"], game: ["make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
+  eng: ["run_code", "make_doc", "make_chart", "make_sheet"], game: ["run_code", "make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
   growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["make_landing_page", "make_doc", "make_sheet", "make_deck"],
   biz: ["make_doc", "make_sheet", "make_chart", "make_deck", "deep_research"], insight: ["deep_research", "make_doc", "make_sheet", "make_chart"] };
 const deptTools = a => DEPT_TOOLS[deptOf(a)] || DEPT_TOOLS[DEPT_CAT[deptOf(a)]] || [];
@@ -3090,6 +3098,74 @@ function marketBoard(me) {
   const trades = (S.market || []).slice(0, 8).map(m => `- ${m.from} → ${m.to}: ${m.amount} CR, ${m.memo}`).join("\n") || "(no trades yet)";
   return `YOUR WALLET: ${walletOf(me)} CR\nBALANCES: ${rich}\n\nOPEN OFFERS:\n${offers}\n\nRECENT TRADES:\n${trades}`;
 }
+
+/* ---------- the code lab: run JavaScript, Python or a whole HTML page in a sandbox and report what happened ----------
+   The code runs in a sandboxed frame inside this page (scripts only: no access to Carcass, its data or the owner's
+   accounts). Python runs on Pyodide, loaded from cdn.jsdelivr.net. */
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
+const labSafe = s => String(s).replace(/<\/script/gi, "<\\/script").replace(/<\!--/g, "<\\!--");   // (written so this page's own script never contains the comment opener)
+const labJSON = v => JSON.stringify(v).replace(/</g, "\\u003c");
+function labHarness(id) {   // runs first inside the frame: reports console output, errors, frames drawn and what's on the page
+  return `<script>(()=>{const id=${JSON.stringify(id)},send=(k,v)=>{try{parent.postMessage({lab:id,k,v},"*")}catch{}};
+const fmt=a=>a.map(x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch{return String(x)}}).join(" ");
+for(const m of ["log","info","warn","error","debug"]){const o=console[m];console[m]=(...a)=>{send("console",{m,t:fmt(a).slice(0,2000)});try{o.apply(console,a)}catch{}}}
+addEventListener("error",e=>{const el=e.target;if(el&&el!==window&&(el.src||el.href)){send("error",{t:"Couldn't load "+(el.src||el.href)});return}send("error",{t:String(e.message||"Error")+(e.lineno?" (line "+e.lineno+":"+e.colno+")":""),s:e.error&&e.error.stack?String(e.error.stack).slice(0,1500):""})},true);
+addEventListener("unhandledrejection",e=>send("error",{t:"Unhandled promise rejection: "+(e.reason&&(e.reason.stack||e.reason.message)||String(e.reason))}));
+try{localStorage.getItem("x")}catch{const m=new Map(),st={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}};
+for(const n of ["localStorage","sessionStorage"])try{Object.defineProperty(window,n,{value:st,configurable:true})}catch{}}
+let frames=0;const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>raf(t=>{frames++;f(t)});
+const probe=()=>{try{const cv=[...document.querySelectorAll("canvas")].map(c=>{let k="2d";try{if(c.getContext("webgl2")||c.getContext("webgl"))k="webgl"}catch{}return c.width+"x"+c.height+" "+k});
+send("probe",{title:document.title,els:document.getElementsByTagName("*").length,canvases:cv,buttons:[...document.querySelectorAll("button")].map(b=>b.textContent.trim()).filter(Boolean).slice(0,15),text:(document.body?document.body.innerText:"").replace(/\\s+/g," ").trim().slice(0,600),frames})}catch(e){send("error",{t:"probe: "+e.message})}};
+addEventListener("message",e=>{if(e.data==="lab-probe")probe()});
+window.__lab={send,probe,done:v=>send("done",{v:v===undefined?undefined:fmt([v]).slice(0,6000)})};window.assert=(c,m)=>send("assert",{ok:!!c,m:String(m||"").slice(0,300)});window.done=v=>window.__lab.done(v);
+addEventListener("load",()=>send("load",{}));})();<\/script>`;
+}
+function labDoc(id, kind, src, test = "") {
+  if (kind === "html") {
+    const inj = labHarness(id); let doc = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + inj) : inj + src;
+    if (test) doc += `<script>addEventListener("load",()=>setTimeout(async()=>{try{const __r=await (async()=>{${labSafe(test)}\n})();__lab.done(__r===undefined?"(test finished)":__r)}catch(e){__lab.send("error",{t:"test: "+(e.stack||e.message)});__lab.done("(test threw)")}},500))<\/script>`;
+    return doc;
+  }
+  if (kind === "python") return `<!doctype html><html><head>${labHarness(id)}<script src="${PYODIDE}pyodide.js"><\/script></head><body><script>(async()=>{if(typeof loadPyodide!=="function"){__lab.send("error",{t:"Python couldn't load in this view: its runtime comes from cdn.jsdelivr.net."});__lab.done(undefined);return}
+try{const py=await loadPyodide({indexURL:${labJSON(PYODIDE)},stdout:t=>console.log(t),stderr:t=>console.error(t)});const r=await py.runPythonAsync(${labJSON(src)});__lab.done(r==null?null:(typeof r==="object"&&r.toString?r.toString():r))}catch(e){__lab.send("error",{t:String(e.message||e).slice(-3000)});__lab.done(undefined)}})()<\/script></body></html>`;
+  return `<!doctype html><html><head>${labHarness(id)}</head><body><script>(async()=>{try{const __r=await (async()=>{${labSafe(src)}\n})();__lab.done(__r)}catch(e){__lab.send("error",{t:e.stack||e.message});__lab.done(undefined)}})()<\/script></body></html>`;
+}
+function runLab({ kind, src, test = "", seconds = 5 }) {   // one sandboxed frame per run; it's removed when the run ends
+  return new Promise(resolve => {
+    const id = "lab" + Math.random().toString(36).slice(2), out = { console: [], errors: [], asserts: [], probe: null, result: undefined, loaded: false, done: false }, t0 = performance.now();
+    const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.title = "code lab";
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:640px;height:400px;opacity:0;pointer-events:none;border:0;z-index:-1";   // on screen but invisible, so animation keeps running
+    let finished = false, probeT = null;
+    const finish = why => { if (finished) return; finished = true; removeEventListener("message", onMsg); clearTimeout(timer); clearTimeout(probeT); f.remove(); resolve({ ...out, ms: Math.round(performance.now() - t0), why }); };
+    const askProbe = () => { try { f.contentWindow.postMessage("lab-probe", "*"); } catch {} probeT = setTimeout(() => finish("ran"), 1200); };
+    const onMsg = e => { const d = e.data; if (!d || d.lab !== id || e.source !== f.contentWindow) return;
+      if (d.k === "console") { if (out.console.length < 300) out.console.push(d.v); }
+      else if (d.k === "error") { if (out.errors.length < 60) out.errors.push(d.v); }
+      else if (d.k === "assert") { if (out.asserts.length < 200) out.asserts.push(d.v); }
+      else if (d.k === "load") out.loaded = true;
+      else if (d.k === "probe") { out.probe = d.v; finish("ran"); }
+      else if (d.k === "done") { if (out.done) return; out.done = true; out.result = d.v.v; if (kind === "html") { clearTimeout(timer); askProbe(); } else finish("finished"); } };   // the first result counts
+    addEventListener("message", onMsg);
+    const timer = setTimeout(() => kind === "html" && !test ? askProbe() : (kind === "html" ? askProbe() : finish("timed out")), seconds * 1000);
+    f.srcdoc = labDoc(id, kind, src, test); document.body.appendChild(f);
+  });
+}
+function labReport(kind, label, r) {
+  const L = [`RAN ${label} in the code lab (${(r.ms / 1000).toFixed(1)} s${r.why === "timed out" ? ", stopped at the time limit before it finished" : ""}).`];
+  if (kind !== "html" && r.result !== undefined) L.push("RESULT: " + clip(String(r.result), 3000));
+  L.push(r.errors.length ? `ERRORS (${r.errors.length}):\n` + r.errors.slice(0, 15).map(e => "- " + clip(e.t, 600) + (e.s ? "\n  " + clip(e.s, 400) : "")).join("\n") : "ERRORS: none");
+  if (r.console.length) L.push(`CONSOLE (${r.console.length} line${r.console.length > 1 ? "s" : ""}, last 40):\n` + r.console.slice(-40).map(c => `[${c.m}] ${c.t}`).join("\n").slice(-4000));
+  if (r.asserts.length) { const bad = r.asserts.filter(a => !a.ok); L.push(`CHECKS: ${r.asserts.length - bad.length} of ${r.asserts.length} passed` + (bad.length ? "\n" + bad.slice(0, 15).map(a => "- FAILED: " + a.m).join("\n") : "")); }
+  if (kind === "html") {
+    if (r.result !== undefined) L.push("TEST RESULT: " + clip(String(r.result), 2000));
+    const p = r.probe, secs = Math.max(0.5, r.ms / 1000);
+    L.push(p ? `PAGE: "${clip(p.title, 80)}", ${p.els} elements, ${p.canvases.length ? "canvas " + p.canvases.join(", ") : "no canvas"}, ${p.frames} animation frames (about ${Math.round(p.frames / secs)} per second); buttons: ${p.buttons.join(" | ") || "none"}\nVISIBLE TEXT: ${p.text || "(none)"}`
+      : "PAGE: no report came back. It may have frozen (an endless loop?) or failed before it started.");
+  }
+  L.push(r.errors.length || r.asserts.some(a => !a.ok) ? "Fix what failed above, save the file, and run it again before you hand it over." : "Nothing failed. Say in your report what you ran and what you checked.");
+  return L.join("\n\n");
+}
+const labSecs = (kind, s) => Math.max(1, Math.min(kind === "python" ? 60 : 20, Number(s) || (kind === "python" ? 40 : 5)));
 
 async function runTask(taskId) {
   const t = S.tasks.find(x => x.id === taskId); if (!t) return;
@@ -3333,6 +3409,19 @@ async function runTask(taskId) {
         logStep(`read ${f.name}${total > 1 ? ` (part ${p} of ${total})` : ""}`);
         return `FILE: ${f.name} — part ${p} of ${total} (characters ${start + 1}–${start + chunk.length} of ${f.content.length}) · saved by ${f.agent} on ${new Date(f.createdAt).toISOString().slice(0, 10)}\n\n${chunk}` +
           (p < total ? `\n\n[Continues: call read_file with part ${p + 1}.]` : "\n\n[End of file.]");
+      } },
+    { name: "run_code", description: "Run code and see exactly what happens: the result, console output and every error with its line. language 'javascript' (modern browser JavaScript; await and return work at the top level), 'python' (Python 3.12 on Pyodide, standard library; the first run takes a few seconds to load) or 'html' (a whole page such as a game or tool: it loads and runs for a few seconds, then you get its errors, console, canvases, frames drawn per second, buttons and visible text). Pass file to run a saved file instead of code. For html, test is JavaScript that runs inside the page once it has loaded, with assert(condition, message) and done(value) (e.g. click a button, then check the state). It runs in a sandbox: no access to Carcass or anyone's accounts, and storage only lasts for the run. Keep loops finite.",
+      inputSchema: { type: "object", properties: { language: { type: "string", enum: ["javascript", "python", "html"] }, code: { type: "string" }, file: { type: "string", description: "a saved file to run instead of code" }, test: { type: "string", description: "html only: checks to run inside the page" }, seconds: { type: "number", description: "time limit (javascript/html up to 20, python up to 60)" } } },
+      execute: async ({ language, code, file, test, seconds }) => {
+        let kind = String(language || "").toLowerCase().replace(/^js$/, "javascript").replace(/^py$/, "python"), src = String(code || ""), label = "";
+        if (file) { const f = await findFile(file, true); src = f.content; label = f.name; if (!kind) kind = /\.html?$/i.test(f.name) ? "html" : /\.py$/i.test(f.name) ? "python" : "javascript"; }
+        if (!["javascript", "python", "html"].includes(kind)) throw new Error("language must be javascript, python or html.");
+        if (src.trim().length < 2) throw new Error("Give the code, or the name of a saved file.");
+        if (src.length > 400000) throw new Error("That's too long to run in one go.");
+        logStep(`ran ${label || kind} in the code lab`); HQ.visit?.(agent.id, "run_code");
+        const r = await runLab({ kind, src, test: kind === "html" ? String(test || "") : "", seconds: labSecs(kind, seconds) });
+        bumpInfra("labRuns"); if (r.errors.length) bumpInfra("labErrors");
+        return labReport(kind, label || kind, r);
       } },
     { name: "lint_file", description: "Check a shared file for leftover [PLACEHOLDER] text and banned claims (income claims, guaranteed results, fake reviews or testimonials). Returns each flag with its line, or 'clean'.",
       inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
@@ -3781,7 +3870,7 @@ const SYSTEMS = {
 const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade: "exchange", place_trade: "exchange", trading_accounts: "treasury", calculate: "treasury",
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
   edit_file: "library", lint_file: "library", save_memory: "academy", ask_knowledge: "quantum", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
-  make_chart: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
+  make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
 const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
 const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
 const SYS_SIZE = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7], academy: [14, 10], canteen: [9, 9], quantum: [13, 13] };
@@ -5394,6 +5483,45 @@ document.addEventListener("click", async e => {
   }
 });
 document.addEventListener("input", e => { if (e.target.dataset?.draft) S.drafts[e.target.dataset.draft] = e.target.value; });
+// Run an HTML file (a game, a tool) inside Carcass, see its errors, and send problems to whoever made it.
+const LABVIEW = { id: null, frame: null, file: null, errors: [], console: [] };
+function openLabView(f) {
+  closeLabView(); const id = "lab" + Math.random().toString(36).slice(2); Object.assign(LABVIEW, { id, file: f, errors: [], console: [] });
+  const box = document.createElement("div"); box.id = "labView"; box.className = "lab-view"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Running " + f.name);
+  box.innerHTML = `<div class="lab-bar"><b>${esc(f.name)}</b><span class="muted small">running in a sandbox · made by ${esc(f.agent)}</span><span class="lab-spacer"></span>
+    <button class="ghost" id="labReload">Restart</button><button class="ghost" id="labClose">Close</button></div>
+    <iframe sandbox="allow-scripts allow-pointer-lock" title="${esc(f.name)}"></iframe>
+    <div class="lab-foot"><div class="lab-log" id="labLog"><span class="muted small">Errors and console messages from the page show here.</span></div>
+      <div class="lab-send"><input id="labNote" maxlength="600" placeholder="What did you see? (optional)"><button class="act" id="labSend" ${S.canWrite ? "" : "disabled"}>Send problems to the crew</button></div></div>`;
+  document.body.appendChild(box);
+  LABVIEW.frame = box.querySelector("iframe"); LABVIEW.frame.srcdoc = labDoc(id, "html", f.content); LABVIEW.frame.focus();
+}
+function closeLabView() { $("#labView")?.remove(); LABVIEW.id = null; LABVIEW.frame = null; }
+addEventListener("message", e => {
+  const d = e.data; if (!d || !LABVIEW.id || d.lab !== LABVIEW.id || e.source !== LABVIEW.frame?.contentWindow) return;
+  if (d.k === "error") LABVIEW.errors.push(d.v); else if (d.k === "console") LABVIEW.console.push(d.v); else return;
+  const log = $("#labLog"); if (!log) return;
+  log.innerHTML = [...LABVIEW.errors.slice(-20).map(x => `<div class="bad">✖ ${esc(clip(x.t, 400))}</div>`), ...LABVIEW.console.slice(-30).map(c => `<div class="${c.m === "error" ? "bad" : c.m === "warn" ? "warn" : ""}">[${esc(c.m)}] ${esc(clip(c.t, 300))}</div>`)].join("");
+  log.scrollTop = log.scrollHeight;
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && LABVIEW.id) closeLabView(); });
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.("[data-runfile], #labClose, #labReload, #labSend"); if (!b) return;
+  try {
+    if (b.id === "labClose") { closeLabView(); return; }
+    if (b.dataset.runfile || b.id === "labReload") { const id = b.dataset.runfile || LABVIEW.file?.id; b.disabled = true; const f = await fileBody(S.files.find(x => x.id === id) || LABVIEW.file); b.disabled = false; openLabView(f); return; }
+    if (b.id === "labSend") {
+      const f = LABVIEW.file, note = ($("#labNote")?.value || "").trim(), who = agentByName(f.agent) || S.agents.find(a => a.tier === "apex");
+      if (!who) { toast("Nobody on the crew made this file."); return; }
+      if (!LABVIEW.errors.length && !LABVIEW.console.some(c => c.m === "error") && !note) { toast("No errors showed. Write what you saw first."); $("#labNote")?.focus(); return; }
+      const errs = [...LABVIEW.errors.map(x => "- " + clip(x.t, 400)), ...LABVIEW.console.filter(c => c.m === "error" || c.m === "warn").slice(-15).map(c => `- [${c.m}] ${clip(c.t, 300)}`)].slice(0, 30).join("\n");
+      const text = `The owner ran ${f.name} inside Carcass.${errs ? `\nProblems it showed:\n${errs}` : ""}${note ? `\nThe owner's words: ${note}` : ""}\nFix them in the file (edit_file, or save_file for a bigger change), then run it with run_code (file "${f.name}", with a test script that checks what the owner hit) until it runs clean. Save it and report what you fixed.`;
+      const id = await addTask(who, text, "owner"); S.tasks.unshift({ id, agentId: who.id, agent: who.name, prompt: text, source: "owner", depth: 0, status: "queued", createdAt: now() });
+      $("#labNote").value = ""; toast(`Sent to ${who.name}.`); if (sample) flow(4);
+    }
+  } catch (err) { toast(err?.code === "invalid_argument" ? "You can view this station but not change it." : "That didn't work: " + clip(err?.message || "", 80)); }
+});
+
 // The chain of command and the Knowledge Core (Inbox).
 document.addEventListener("input", e => { if (e.target.id === "kbSearch") { S.kbQuery = e.target.value; const box = document.querySelector(".kb-list"); if (box) box.innerHTML = kbRows(S.kbQuery ? kbSearch(S.kbQuery, 12) : kbList().slice(0, 8), S.kbQuery); } });
 document.addEventListener("change", async e => {
