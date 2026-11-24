@@ -1794,9 +1794,9 @@ function renderFiles() {
     ${downloads ? "" : `<div class="banner">Saving files works when this page is open in claude.ai. You can still read and copy every file below.</div>`}
     <div class="grid">${latestFiles().map(f => `<div class="card">
       <h3>${esc(f.name)}</h3>
-      <div class="small muted">by ${esc(f.agent)} · ${ago(f.createdAt)} · ${(f.content.length / 1024).toFixed(1)} KB</div>
+      <div class="small muted">by ${esc(f.agent)} · ${ago(f.createdAt)} · ${((f.size ?? f.content?.length ?? 0) / 1024).toFixed(1)} KB</div>
       ${f.format ? `<div><span class="chip gear-chip">${{ pptx: "PowerPoint", xlsx: "Excel", docx: "Word", svg: "Chart", srt: "Captions" }[f.format] || f.format}</span></div>` : ""}
-      ${S.openFile === f.id ? `<div class="file-pre">${esc(filePreview(f))}</div>` : ""}
+      ${S.openFile === f.id ? `<div class="file-pre">${esc(openPreview(f))}</div>` : ""}
       <div class="row">
         <button class="act" data-dl="${esc(f.id)}" ${downloads ? "" : "disabled"}>${f.format ? "Download ." + f.format : "Download"}</button>
         ${!f.format && /\.(md|txt)$/i.test(f.name) ? `<button class="ghost" data-pdf="${esc(f.id)}" ${downloads ? "" : "disabled"}>PDF</button>` : ""}
@@ -1807,6 +1807,11 @@ function renderFiles() {
   renderIntake();
 }
 
+function openPreview(f) {   // the text arrives on demand; show "Opening…" until it does
+  const got = FILE_BODY.get(f.id + ":" + (f.createdAt || 0)); if (got) return filePreview(got);
+  if (typeof f.content === "string") return filePreview(f);
+  fileBody(f).then(() => { if (S.openFile === f.id) render(); }).catch(() => {}); return "Opening…";
+}
 function filePreview(f) {
   try {
     if (f.format === "pptx") { const s = JSON.parse(f.content); return `${s.title}${s.subtitle ? "\n" + s.subtitle : ""}\n\n` + s.slides.map((x, i) => `${i + 1}. ${x.title}\n${(x.bullets || []).map(b => "   • " + b).join("\n")}`).join("\n\n"); }
@@ -1902,13 +1907,74 @@ function messagesFor(agent) {
 /* ---------- file tools, memory, read-only web lookup, linter ---------- */
 const PART = 12000, NOTE_MAX = 2500, NOTES_MAX = 40;
 const today = () => new Date().toISOString().slice(0, 10);
-async function allFiles() {
-  const snap = await db.collection("files").orderBy("createdAt", "desc").limit(1000).get();
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+/* ---------- the file index: one small entry per file name ----------
+   Every save keeps a full new version, so reading the whole files collection at once grows until the store
+   refuses it ("This query's result is too large"). The crew reads this index instead, and fetches one file's
+   text only when it opens that file. */
+const idxId = name => { const n = String(name || "").trim().toLowerCase(); return (n.replace(/[^a-z0-9_-]+/g, "-").replace(/^-+/, "").slice(0, 100) || "f") + "-" + hashOf(n).toString(36); };   // letters, digits, - and _ only: both runtimes accept that
+const FILE_BODY = new Map();   // file texts already fetched, keyed by version id and time
+const idxFile = e => ({ id: e.fileId, name: e.name, agent: e.agent || "", createdAt: e.createdAt || 0, size: e.size || 0, format: e.format || "", versions: e.versions || 1 });
+async function indexFile(doc, id, extra = {}) {   // record the newest version of a file in the index
+  const key = idxId(doc.name), cur = (S.fileIdx || {})[key];
+  const entry = { name: doc.name, fileId: id, agent: doc.agent || "", createdAt: doc.createdAt || now(), size: String(doc.content || "").length, format: doc.format || "", versions: (cur?.versions || 0) + 1, ...extra };
+  (S.fileIdx ||= {})[key] = entry;
+  if (S.files && !S.files.some(x => x.id === id)) S.files = [idxFile(entry), ...S.files.filter(x => String(x.name).toLowerCase() !== String(doc.name).toLowerCase())];
+  await db.doc("fileindex/" + key).set(entry).catch(() => {});
+}
+async function addFile(doc) {   // every new file version goes through here, so the index stays complete
+  const r = await db.collection("files").add(doc);
+  FILE_BODY.set(r.id + ":" + doc.createdAt, { id: r.id, ...doc });
+  await indexFile(doc, r.id);
+  return r;
+}
+async function indexEntry(name) {   // the index entry for one file name, read fresh so another tab's save counts
+  for (const n of [name, String(name).toLowerCase().endsWith(".md") ? null : name + ".md"].filter(Boolean)) {
+    try { const snap = await db.doc("fileindex/" + idxId(n)).get(); if (snap.exists) return snap.data(); } catch {}
+    const local = (S.fileIdx || {})[idxId(n)]; if (local) return local;
+  }
+  return null;
+}
+async function fileBody(f) {   // one file version with its text
+  if (!f) return null; if (typeof f.content === "string") return f;
+  const k = f.id + ":" + (f.createdAt || 0); if (FILE_BODY.has(k)) return { ...FILE_BODY.get(k), versions: f.versions };
+  const snap = await db.doc("files/" + f.id).get(); if (!snap.exists) throw new Error(`${f.name} couldn't be opened. Call list_files and try again.`);
+  const full = { id: f.id, ...snap.data() }; FILE_BODY.set(k, full); if (FILE_BODY.size > 60) FILE_BODY.delete(FILE_BODY.keys().next().value);
+  return { ...full, versions: f.versions };
+}
+// Read a big collection newest first in small pages, halving the page when the store says a page is too big.
+async function scanCollection(name, onDoc, { max = 5000, page = 40 } = {}) {
+  const ids = new Set(); let cursor = null, size = page;
+  for (let guard = 0; guard < 800 && ids.size < max; guard++) {
+    let docs;
+    try { let q = db.collection(name).orderBy("createdAt", "desc"); if (cursor != null) q = q.where("createdAt", "<=", cursor); docs = (await q.limit(size).get()).docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (e) { if (size > 1) { size = Math.max(1, Math.floor(size / 2)); continue; } throw e; }
+    const fresh = docs.filter(d => !ids.has(d.id)); fresh.forEach(d => { ids.add(d.id); onDoc(d); });
+    if (docs.length < size || !fresh.length) break;
+    cursor = docs[docs.length - 1].createdAt;
+  }
+  return ids.size;
+}
+let IDX_BUILD = null;
+function buildFileIndex() {   // once: index the newest version of every file
+  return IDX_BUILD ||= (async () => {
+    const seen = {};
+    await scanCollection("files", f => { const k = idxId(f.name); if (!seen[k]) seen[k] = { name: f.name, fileId: f.id, agent: f.agent || "", createdAt: f.createdAt || 0, size: String(f.content || "").length, format: f.format || "", versions: 1 }; else seen[k].versions++; });
+    const keys = Object.keys(seen);
+    for (let i = 0; i < keys.length; i += 8) { await Promise.all(keys.slice(i, i + 8).map(k => db.doc("fileindex/" + k).set(seen[k]).catch(() => {}))); await sleep(150); }
+    for (const [k, e] of Object.entries(S.fileIdx || {})) if (!seen[k] || (e.createdAt || 0) > seen[k].createdAt) seen[k] = e;   // keep saves made while indexing
+    S.fileIdx = seen; S.fileIdxReady = true;
+    S.files = Object.values(S.fileIdx).map(idxFile).sort((a, b) => b.createdAt - a.createdAt);
+    S.infraStats = { ...(S.infraStats || {}), fileIndexAt: now() }; await db.doc("settings/infra").set({ ...S.infraStats, updatedAt: now() }).catch(() => {});
+    render(); return keys.length;
+  })().catch(e => { IDX_BUILD = null; throw e; });
+}
+async function allFiles() {   // the newest version of every file, from the index (no text: open one with fileBody)
+  if (!S.fileIdxReady && !(S.fileIdxLoaded && S.infraStats?.fileIndexAt)) await buildFileIndex();
+  return Object.values(S.fileIdx || {}).map(idxFile).sort((a, b) => b.createdAt - a.createdAt);
 }
 function latestByName(files) {
   const m = new Map();
-  for (const f of files) { const k = String(f.name).toLowerCase(); if (!m.has(k)) m.set(k, { ...f, versions: 1 }); else m.get(k).versions++; }
+  for (const f of files) { const k = String(f.name).toLowerCase(); if (!m.has(k)) m.set(k, { ...f, versions: f.versions || 1 }); else m.get(k).versions++; }
   return [...m.values()];
 }
 const latestFiles = () => latestByName(S.files);
@@ -1923,10 +1989,12 @@ async function withFileLock(name, fn) {
   try { return await fn(); } finally { release(); if (FILE_LOCKS.get(key) === chain) FILE_LOCKS.delete(key); }
 }
 const lintNote = body => { const flags = lintText(body); return flags.length ? ` Lint: ${flags.length} flag(s). Fix before anything is sold or posted:\n${flags.slice(0, 10).join("\n")}` : " Lint: clean."; };
-async function findFile(name) {
+async function findFile(name, waitForSave = false) {
   const want = String(name || "").trim().toLowerCase();
-  const files = latestByName(await allFiles());
-  const f = files.find(x => x.name.toLowerCase() === want) || files.find(x => x.name.toLowerCase() === want + ".md");
+  if (waitForSave) await (FILE_LOCKS.get(want.replace(/\.md$/, "")) || Promise.resolve()).catch(() => {});   // read/lint: a save of this file still in progress finishes first (never inside the lock)
+  const hit = await indexEntry(want);
+  if (hit) return fileBody(idxFile(hit));
+  const files = await allFiles(), f = null;
   if (!f) {
     const near = files.filter(x => want && x.name.toLowerCase().includes(want.replace(/\.md$/, ""))).map(x => x.name).slice(0, 8);
     throw new Error(`No file named "${name}".` + (near.length ? ` Did you mean: ${near.join(", ")}?` : "") + " Call list_files to see every file.");
@@ -2047,10 +2115,10 @@ async function webFetch(agent, url, part = 1) {
 }
 async function appendDecision(entry) {
   const name = "decisions-log.md";
-  const snap = await db.collection("files").orderBy("createdAt", "desc").limit(1000).get();
-  const doc = snap.docs.find(d => String(d.data().name).toLowerCase() === name);
-  if (doc) await db.doc("files/" + doc.id).update({ content: (doc.data().content || "").replace(/\s*$/, "") + "\n\n" + entry, agent: "owner", createdAt: now() });
-  else await db.collection("files").add({ name, content: "# Decisions log\n\nOwner decisions, recorded word for word when they are made.\n\n" + entry, agent: "owner", createdAt: now() });
+  const ie = await indexEntry(name), doc = ie && await fileBody(idxFile(ie)).catch(() => null);
+  if (doc) { const content = (doc.content || "").replace(/\s*$/, "") + "\n\n" + entry, at = now();
+    await db.doc("files/" + doc.id).update({ content, agent: "owner", createdAt: at }); await indexFile({ name, content, agent: "owner", createdAt: at }, doc.id, { versions: ie.versions || 1 }); }
+  else await addFile({ name, content: "# Decisions log\n\nOwner decisions, recorded word for word when they are made.\n\n" + entry, agent: "owner", createdAt: now() });
 }
 
 /* ---------- file intake: any file the owner adds becomes something the crew can read ----------
@@ -2196,7 +2264,7 @@ async function intakeFiles(files, opts = {}) {   // reads each file and saves th
       const body = head + String(r.text || "").trim(), parts = Math.max(1, Math.ceil(body.length / INTAKE_FILE_MAX));
       for (let i = 0; i < parts; i++) {
         const name = `intake-${base}-${label}${parts > 1 ? `-part${i + 1}` : ""}.md`;
-        await db.collection("files").add({ name, content: body.slice(i * INTAKE_FILE_MAX, (i + 1) * INTAKE_FILE_MAX), agent: "owner", createdAt: now() + i, intake: { source: file.name, kind: r.kind } });
+        await addFile({ name, content: body.slice(i * INTAKE_FILE_MAX, (i + 1) * INTAKE_FILE_MAX), agent: "owner", createdAt: now() + i, intake: { source: file.name, kind: r.kind } });
         saved.push(name);
       }
       job.status = `Ready for the crew: ${saved.slice(-parts).join(", ")}`; job.done = true; renderIntake();
@@ -2248,7 +2316,8 @@ const sameQuestion = (a, b) => { const m = kwMatch(a, b); return m.shared >= 2 &
 // Owner-only matters: money, accounts, publishing, contacting people, legal, and the owner's own preferences.
 const OWNER_ONLY = /(\$|\bpric|\bcost|\bbudget|\bspend|\bpayment|\bpaypal|\bpaid\b|\bbuy\b|\bpurchas|\bmoney\b|\bfund|\bcad\b|\busd|\binvest|\btrade\b|\btrading\b|\bbank|\bstripe|\be-?transfer|\brefund|\btax|\baccount|\bsign[ -]?up|\blog ?in\b|\bpassword|\bapi key|\bcredential|\bpublish|\bgo live|\blaunch date|\bpost(ing)? (it|this|them|on|to)\b|\blist(ing)? (it|on)\b|\bupload|\bcontact|\breach out|\bemail (them|him|her|the|a)\b|\bdm\b|\bmessage (them|him|her)\b|\blegal|\blawyer|\bcontract|\bterms\b|\bprivacy|\blicen[cs]|\btrademark|\bcopyright|\bowner'?s? (preference|choice|call|name|brand|taste)|\byour (preference|choice|name|brand|style|taste|own)|\bdo you (want|prefer|like)|\bwould you (like|prefer|rather)|\bwhich (one )?do you|\bare you (ok|okay|happy|fine)|\bapprov)/i;
 const ownerOnly = q => OWNER_ONLY.test(String(q || ""));
-const kbList = () => S.knowledge || [];
+const kbJunk = k => k.kind === "answer" && String(k.a || "").trim().length < 40 && /^(was this (already )?answered|already answered|answered|see above|same as (before|above)|asked already)\b/i.test(String(k.a || "").trim());
+const kbList = () => (S.knowledge || []).filter(k => !kbJunk(k));
 function kbSearch(text, n = 6, keep = () => true) {
   const Q = kwords(text); if (!Q.length) return [];
   const list = kbList().filter(keep), N = list.length || 1, df = {};
@@ -2262,6 +2331,7 @@ const kbWho = k => k.by === "owner" ? "owner" : `${k.by}${k.kind === "fact" ? ",
 const kbLine = k => `- [${kbWho(k)}, ${ago(k.createdAt)}] ${clip(k.q, 160)} → ${clip(k.a, 320)}`;
 async function kbAdd(entry) {   // one entry per topic and author: a newer answer replaces the older one
   if (!db || !S.canWrite) return null;
+  if (kbJunk({ kind: entry.kind, a: entry.a })) return null;   // "Answered" isn't an answer
   const kind = entry.kind || "fact", by = entry.by || "?", old = kbList().find(k => k.by === by && k.kind === kind && sameQuestion(k.q, entry.q));
   const doc = { kind, q: clip(entry.q, 400), a: String(entry.a || "").slice(0, 2000), by, dept: entry.dept || "", tags: (entry.tags || []).slice(0, 8).map(String),
     source: clip(entry.source || "", 300), uses: old?.uses || 0, createdAt: now() };
@@ -2484,20 +2554,32 @@ async function paperTrade(agent, a) {
 
 /* ---------- adaptive: dead ends and stuck alerts ---------- */
 const RUN_TIMEOUT_MS = 10 * 60e3;
+const errSig = e => String(e || "").replace(/"[^"]*"|'[^']*'|\d+/g, "").replace(/\s+/g, " ").trim().slice(0, 70);
+function systemProblems(win = 20 * 60e3) {   // an error two or more agents hit recently is the system's fault, not theirs
+  const by = {}; for (const d of S.deadends.filter(x => now() - (x.createdAt || 0) < win)) { const k = errSig(d.error); (by[k] ||= { error: d.error, agents: new Set(), tools: new Set() }); by[k].agents.add(d.agent); by[k].tools.add(d.tool); }
+  return Object.values(by).filter(x => x.agents.size >= 2);
+}
 function deadEndText(agent) {
-  const dept = deptOf(agent);
+  const dept = deptOf(agent), sys = systemProblems();
+  const sysLines = sys.map(p => `- SYSTEM PROBLEM (${[...p.agents].join(", ")} hit it with ${[...p.tools].join(", ")}; the owner has been alerted): ${clip(p.error, 160)}. Don't retry those tools for it; do work that doesn't need them and say what's waiting in your report.`);
   const mine = S.deadends.filter(d => d.agentId === agent.id).slice(0, 6);
   const team = S.deadends.filter(d => d.agentId !== agent.id && deptOf(S.agents.find(a => a.id === d.agentId) || {}) === dept).slice(0, 3);
   const lines = [...mine, ...team].map(d => `- ${d.agent} · ${d.tool}(${clip(d.input, 80)}) → ${clip(d.error, 160)} (${ago(d.createdAt)})`);
   const issues = S.reports.filter(r => r.issues?.length && now() - r.createdAt < 86400e3 && (r.agentId === agent.id || deptOf(S.agents.find(a => a.id === r.agentId) || {}) === dept)).slice(0, 4)
     .map(r => `- ${r.agent} reported: ${clip(r.issues.join("; "), 220)}`);
-  return [...lines, ...issues].join("\n") || "(nothing recent)";
+  return [...sysLines, ...lines, ...issues].join("\n") || "(nothing recent)";
 }
 async function stuckAlert(agent, t, walls, status, result) {
   const atlas = S.agents.find(a => a.listing === "business-architect");
   if (!atlas || atlas.id === agent.id) return;
   const src = "stuck:" + agent.name;
   if (S.tasks.some(x => x.source === src && (x.status === "queued" || now() - x.createdAt < 30 * 60e3))) return;   // one alert per agent per half hour
+  const mineErr = S.deadends.find(d => d.agentId === agent.id)?.error, sys = mineErr && systemProblems().find(p => errSig(p.error) === errSig(mineErr));
+  if (sys) {   // several agents hit the same error: the owner gets one alert, and Atlas isn't sent to chase it
+    raiseAlert("error", "System problem", `${[...sys.agents].join(", ")} hit the same error (${[...sys.tools].join(", ")}): ${clip(sys.error, 160)}. Agents are told not to retry it.`, "sys-" + hashOf(errSig(sys.error)));
+    return;
+  }
+  if (S.tasks.some(x => String(x.source).startsWith("stuck:") && (x.status === "queued" || x.status === "running"))) return;   // one stuck review at a time
   const what = S.deadends.filter(d => d.agentId === agent.id).slice(0, 5).map(d => `- ${d.tool}: ${clip(d.error, 200)}`).join("\n") || clip(result.slice(-500), 500);
   raiseAlert("warn", `${agent.name} is stuck`, `${status === "done" ? walls + " failed attempts" : "Run ended with " + status}. Atlas has been asked to find another way.`, "stuck-" + agent.id);
   await addTask(atlas, `STUCK ALERT: ${agent.name} ${status === "done" ? `hit ${walls} walls` : `ended with "${status}"`} on this job:\n${clip(t.prompt, 500)}\n\nWhat went wrong:\n${what}\n\nGet the work moving another way: re-brief ${agent.name} with a different approach, give the job to someone better placed, or get them what they lack (request_ability with for_agent). Only ask the owner if nothing else can work.`, src, 0);
@@ -2804,7 +2886,7 @@ async function runVoiceover(p, agent) {
     const links = [...new Set((JSON.stringify(st || {}) + JSON.stringify(run || {})).match(/https:\/\/[^"\s\\]+/g) || [])].filter(u => /\.(mp3|wav|m4a|ogg)|audio|download|elevenlabs/i.test(u));
     const ok = st?.all_completed && !st?.has_failures;
     const body = `# Voiceover: ${p.fileName.replace(/-voiceover\.md$/, "")}\n\nVoice: ${v.name || voiceId}${p.voice ? ` (asked for: ${p.voice})` : ""}\nStatus: ${ok ? "ready" : st?.has_failures ? "failed" : "still rendering when this note was written"}\n\n${editUrl ? `Open in ElevenLabs (listen, download, switch voice): ${editUrl}\n\n` : ""}${links.length ? "Audio links:\n" + links.map(u => "- " + u).join("\n") + "\n\n" : ""}## Script\n\n${p.script}`;
-    await db.collection("files").add({ name: p.fileName, content: body, agent: agent?.name || "ElevenLabs", createdAt: now() });
+    await addFile({ name: p.fileName, content: body, agent: agent?.name || "ElevenLabs", createdAt: now() });
     await post(agent?.name || "owner", `Voiceover ${ok ? "ready" : "started"}: ${p.fileName}${editUrl ? " · " + editUrl : ""}`, "results");
     if (agent) await addTask(agent, `Your voiceover "${p.fileName}" is ${ok ? "ready" : "rendering"}. ${editUrl ? "It's in ElevenLabs at " + editUrl + ". " : ""}Note it in your deliverable and carry on.`, "owner:approval");
     toast(ok ? "Voiceover ready. The link is in Downloads." : "Voiceover started. The link is in Downloads.");
@@ -2862,10 +2944,12 @@ const START_CR = 100, CONTRACT_CR = 5;
 // Combining a team's work pays less than doing it, and the workers whose work ships get a credit.
 // Questions the Knowledge Core already answers, or that someone already asked, cost a small fee.
 const PAY = { job: 10, file: 4, fileCap: 3, combine: 4, combineFile: 2, combineFileCap: 2, followup: 4, chain: 3, credit: 2, kbFee: 2, dupFee: 2, ownerFee: 1 };
-const PAY_RULES = `Pay: ${PAY.job} CR for each job you finish yourself, +${PAY.file} CR per new file you write (up to ${PAY.fileCap}). Combining your team's work pays ${PAY.combine} CR (+${PAY.combineFile} per file), and each teammate whose work ships gets ${PAY.credit} CR. Deciding your team's questions pays ${PAY.chain} CR. Asking something the Knowledge Core already answers, or that was already asked, costs ${PAY.kbFee} CR; a question that reaches the owner costs ${PAY.ownerFee} CR of their time. Rank earns nothing extra.`;
-function earnFor(t, files) {   // what a finished job pays under the fair-pay rules
+const PAY_RULES = `Pay: ${PAY.job} CR for each job you finish yourself, +${PAY.file} CR per new file you write (up to ${PAY.fileCap}). Combining your team's work pays ${PAY.combine} CR (+${PAY.combineFile} per file), and each teammate whose work ships gets ${PAY.credit} CR. Deciding your team's questions, handling a stuck alert or an autopilot check-in pays ${PAY.chain} CR; a run that mostly failed and made nothing pays ${PAY.followup} CR. Asking something the Knowledge Core already answers, or that was already asked, costs ${PAY.kbFee} CR; a question that reaches the owner costs ${PAY.ownerFee} CR of their time. Rank earns nothing extra.`;
+function earnFor(t, files, walls = 0) {   // what a finished job pays under the fair-pay rules
   const src = String(t.source || "");
   if (t.chain) return { amount: PAY.chain, why: "decided the team's questions" };
+  if (/^(stuck|autopilot):?/.test(src)) return { amount: PAY.chain, why: src.startsWith("stuck") ? "handled a stuck alert" : "autopilot check-in" };
+  if (walls >= 3 && !files) return { amount: PAY.followup, why: "run mostly failed" };
   if (src.startsWith("team:")) return { amount: PAY.combine + Math.min(PAY.combineFileCap, files) * PAY.combineFile, why: "combined the team's work" };
   if (/^(owner:|lead:)/.test(src)) return { amount: PAY.followup + Math.min(PAY.fileCap, files) * PAY.file, why: "follow-up" };
   return { amount: PAY.job + Math.min(PAY.fileCap, files) * PAY.file, why: files ? `finished, ${files} file${files > 1 ? "s" : ""}` : "finished" };
@@ -3034,10 +3118,10 @@ async function runTask(taskId) {
         if (!/\.(md|txt|csv|json|html|css|js|mjs|ts|tsx|jsx|py|gd|cs|lua|sql|sh|yaml|yml|xml|svg|glsl|srt|mq5|mqh)$/i.test(n)) n += ".md";
         const body = String(content || ""); if (body.length < 20) throw new Error("content is empty; write the full file text");
         return withFileLock(n, async () => {
-          const cur = latestByName(await allFiles()).find(x => x.name.toLowerCase() === n.toLowerCase()), key = n.toLowerCase();
+          const ie = await indexEntry(n), cur = ie && idxFile(ie), key = n.toLowerCase();
           if (cur && (seenFiles[key] ? cur.id !== seenFiles[key] : cur.createdAt > runStart && cur.agent !== agent.name))
             throw new Error(`${n} changed while you were working (saved by ${cur.agent} ${ago(cur.createdAt)}). read_file it again and merge your changes, or use edit_file for a small change, so their work isn't lost.`);
-          const r = await db.collection("files").add({ name: n, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
+          const r = await addFile({ name: n, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
           seenFiles[key] = r.id; made.add(key); logStep(`saved file ${n}`); return "saved." + lintNote(body);
         });
       } },
@@ -3144,7 +3228,7 @@ async function runTask(taskId) {
             }
             if (append) body = body.replace(/\s*$/, "") + "\n\n" + String(append);
             if ((await findFile(name)).id !== f.id) continue;   // changed from another tab in the meantime: redo on the new version
-            const r = await db.collection("files").add({ name: f.name, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
+            const r = await addFile({ name: f.name, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
             seenFiles[f.name.toLowerCase()] = r.id; logStep(`edited ${f.name}`);
             return `Saved ${f.name} (${body.length} chars).` + lintNote(body);
           }
@@ -3154,17 +3238,17 @@ async function runTask(taskId) {
     { name: "make_doc", description: "Build a Word document (.docx) the owner downloads from Downloads. Write it in simple markdown: # headings, ## subheadings, - bullets, **bold**, blank lines between paragraphs.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, title: { type: "string" }, markdown: { type: "string" } }, required: ["name", "markdown"] },
       execute: async ({ name, title, markdown }) => { const md = String(markdown || ""); if (md.length < 40) throw new Error("Write the full document text."); const n = gearName(name, "docx");
-        await db.collection("files").add({ name: n, format: "docx", content: JSON.stringify({ title: clip(title || "", 160), markdown: md.slice(0, 150000) }), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner downloads it as a Word document.`; } },
+        await addFile({ name: n, format: "docx", content: JSON.stringify({ title: clip(title || "", 160), markdown: md.slice(0, 150000) }), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner downloads it as a Word document.`; } },
     { name: "make_chart", description: "Draw a chart as an image file (.svg) for reports, decks and posts. type: bar, line or pie. series: one or more {name, values} matching labels.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, type: { type: "string", enum: ["bar", "line", "pie"] }, title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, series: { type: "array", items: { type: "object", properties: { name: { type: "string" }, values: { type: "array", items: { type: "number" } } }, required: ["values"] } } }, required: ["name", "type", "labels", "series"] },
-      execute: async a => { const svg = chartSVG(a); const n = gearName(a.name, "svg"); await db.collection("files").add({ name: n, format: "svg", content: svg, agent: agent.name, createdAt: now() }); logStep(`drew ${n}`); return `Saved ${n} (${a.type} chart).`; } },
+      execute: async a => { const svg = chartSVG(a); const n = gearName(a.name, "svg"); await addFile({ name: n, format: "svg", content: svg, agent: agent.name, createdAt: now() }); logStep(`drew ${n}`); return `Saved ${n} (${a.type} chart).`; } },
     { name: "calculate", description: "Exact arithmetic. Supports + - * / ^ %, parentheses and round(x,d), min, max, abs, sqrt, pow, floor, ceil, log. Use it for every price, margin, fee and forecast instead of doing maths in your head.",
       inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
       execute: async ({ expression }) => { const v = safeCalc(String(expression || "")); logStep(`calculated ${clip(expression, 40)}`); return `${expression} = ${Number.isInteger(v) ? v : Math.round(v * 1e6) / 1e6}`; } },
     { name: "make_landing_page", description: "Build a polished one-page website (.html) for an offer, ready to upload anywhere. No income claims or invented testimonials.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
-        const n = gearName(a.name, "html"); await db.collection("files").add({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
+        const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
     { name: "make_voiceover", description: "Ask for a voiceover of a script through ElevenLabs. It spends the owner's ElevenLabs credits, so it waits for the owner's approval, then the audio link lands in Downloads. voice: a few words like 'warm male narrator' or 'upbeat young female'.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, script: { type: "string" }, voice: { type: "string" } }, required: ["name", "script"] },
       execute: async ({ name, script, voice }) => { const sc = String(script || "").trim(); if (sc.length < 10) throw new Error("Give the full script."); if (sc.length > 5000) throw new Error("Keep one voiceover under 5,000 characters; split longer scripts.");
@@ -3184,7 +3268,7 @@ async function runTask(taskId) {
       execute: async a => {
         const slides = (Array.isArray(a.slides) ? a.slides : []).slice(0, 40).map(x => ({ title: clip(x.title, 90), bullets: (x.bullets || []).slice(0, 8).map(b => clip(b, 220)), notes: String(x.notes || "").slice(0, 1500), layout: ["bullets", "big-number", "quote", "two-column"].includes(x.layout) ? x.layout : "bullets" }));
         if (!slides.length) throw new Error("Give at least one slide.");
-        const n = gearName(a.name, "pptx"); await db.collection("files").add({ name: n, format: "pptx", content: JSON.stringify({ title: clip(a.title, 120), subtitle: clip(a.subtitle || "", 160), slides }, null, 1), agent: agent.name, createdAt: now() });
+        const n = gearName(a.name, "pptx"); await addFile({ name: n, format: "pptx", content: JSON.stringify({ title: clip(a.title, 120), subtitle: clip(a.subtitle || "", 160), slides }, null, 1), agent: agent.name, createdAt: now() });
         logStep(`built ${n}`); return `Saved ${n} (${slides.length} slides). The owner downloads it as PowerPoint from Downloads.`;
       } },
     { name: "make_sheet", description: "Build an Excel spreadsheet (.xlsx) the owner downloads from Downloads: one or more sheets, each with column headers and rows. Use real numbers; mark estimates as estimates.",
@@ -3192,7 +3276,7 @@ async function runTask(taskId) {
       execute: async a => {
         const sheets = (a.sheets || []).slice(0, 10).map(x => ({ title: clip(x.title, 30) || "Sheet", columns: (x.columns || []).slice(0, 40).map(c => clip(c, 60)), rows: (x.rows || []).slice(0, 2000).map(r => (Array.isArray(r) ? r : [r]).slice(0, 40).map(v => typeof v === "number" ? v : clip(v, 500))) }));
         if (!sheets.length) throw new Error("Give at least one sheet.");
-        const n = gearName(a.name, "xlsx"); await db.collection("files").add({ name: n, format: "xlsx", content: JSON.stringify({ sheets }), agent: agent.name, createdAt: now() });
+        const n = gearName(a.name, "xlsx"); await addFile({ name: n, format: "xlsx", content: JSON.stringify({ sheets }), agent: agent.name, createdAt: now() });
         logStep(`built ${n}`); return `Saved ${n} (${sheets.length} sheet${sheets.length > 1 ? "s" : ""}, ${sheets.reduce((x, y) => x + y.rows.length, 0)} rows).`;
       } },
     { name: "make_captions", description: "Turn a short-video script into timed captions (.srt, ready for CapCut, Premiere or YouTube) plus a shot list file. Pace is words per minute (default 160).",
@@ -3201,8 +3285,8 @@ async function runTask(taskId) {
         const { srt, shots, secs } = buildCaptions(String(a.script || ""), Number(a.wpm) || 160);
         if (!srt) throw new Error("The script is empty.");
         const base = gearName(a.name, "srt");
-        await db.collection("files").add({ name: base, format: "srt", content: srt, agent: agent.name, createdAt: now() });
-        await db.collection("files").add({ name: base.replace(/\.srt$/, "-shot-list.md"), content: shots, agent: agent.name, createdAt: now() + 1 });
+        await addFile({ name: base, format: "srt", content: srt, agent: agent.name, createdAt: now() });
+        await addFile({ name: base.replace(/\.srt$/, "-shot-list.md"), content: shots, agent: agent.name, createdAt: now() + 1 });
         logStep(`built captions ${base}`); return `Saved ${base} (about ${Math.round(secs)} seconds) and a shot list.`;
       } },
     { name: "drive_search", description: "Search the owner's Google Drive by words in titles or text. Read-only.",
@@ -3236,12 +3320,12 @@ async function runTask(taskId) {
         const files = latestByName(await allFiles()).sort((a, b) => a.name.localeCompare(b.name));
         logStep("listed files");
         if (!files.length) return "No files yet.";
-        return `${files.length} files:\n` + files.map(f => `- ${f.name} · ${f.content.length} chars · ${Math.max(1, Math.ceil(f.content.length / PART))} part(s) · by ${f.agent} · ${new Date(f.createdAt).toISOString().slice(0, 10)}${f.versions > 1 ? ` · ${f.versions} versions (newest shown)` : ""}`).join("\n");
+        return `${files.length} files:\n` + files.map(f => `- ${f.name} · ${f.size} chars · ${Math.max(1, Math.ceil(f.size / PART))} part(s) · by ${f.agent} · ${new Date(f.createdAt).toISOString().slice(0, 10)}${f.versions > 1 ? ` · ${f.versions} versions (newest shown)` : ""}`).join("\n");
       } },
     { name: "read_file", description: `Read a shared file's full text (newest version). Long files come in parts of ${PART} characters: pass part 2, 3… for the rest. Read-only.`,
       inputSchema: { type: "object", properties: { name: { type: "string" }, part: { type: "integer", description: "1 for the start (default)" } }, required: ["name"] },
       execute: async ({ name, part }) => {
-        const f = await findFile(name); seenFiles[f.name.toLowerCase()] = f.id;
+        const f = await findFile(name, true); seenFiles[f.name.toLowerCase()] = f.id;
         const total = Math.max(1, Math.ceil(f.content.length / PART));
         const p = Math.max(1, Math.floor(Number(part) || 1));
         if (p > total) throw new Error(`${f.name} has only ${total} part(s).`);
@@ -3253,7 +3337,7 @@ async function runTask(taskId) {
     { name: "lint_file", description: "Check a shared file for leftover [PLACEHOLDER] text and banned claims (income claims, guaranteed results, fake reviews or testimonials). Returns each flag with its line, or 'clean'.",
       inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
       execute: async ({ name }) => {
-        const f = await findFile(name); const flags = lintText(f.content);
+        const f = await findFile(name, true); const flags = lintText(f.content);
         logStep(`checked ${f.name}: ${flags.length ? flags.length + " flag(s)" : "clean"}`);
         return flags.length ? `${f.name}: ${flags.length} flag(s). Fix them and save the file again:\n` + flags.slice(0, 60).join("\n") : `${f.name}: clean. No placeholders or banned claims found.`;
       } },
@@ -3452,7 +3536,7 @@ ${t.prompt}`;
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
   const unfinished = ((status === "done" && (!reported || /\[Cut short/.test(result))) || status === "timeout") && (t.contN || 0) < 2;
   const filesMade = made.size + (t.madeBefore || 0);   // a job cut short is paid once, when its follow-up finishes it
-  if (status === "done" && !unfinished) { const e = earnFor(t, filesMade); pay(null, agent, e.amount, `${e.why} · ${clip(stripBrief(t.prompt), 60)}`, "earn").catch(() => {});
+  if (status === "done" && !unfinished) { const e = earnFor(t, filesMade, walls); pay(null, agent, e.amount, `${e.why} · ${clip(stripBrief(t.prompt), 60)}`, "earn").catch(() => {});
     if (String(t.source).startsWith("team:") && Array.isArray(t.teamIds)) for (const id of t.teamIds) { const w = S.agents.find(a => a.id === id);
       if (w && w.id !== agent.id) pay(null, w, PAY.credit, `credit: your work shipped in ${agent.name}'s deliverable`, "credit").catch(() => {}); } }
   if (status === "done" && !unfinished) for (const q of shownQs) {   // what this manager didn't settle moves up the chain
@@ -4880,9 +4964,10 @@ function renderMarket() {
   </div>`;
 }
 async function computePayReview() {   // old pay vs the fair-pay rules, job by job
-  const [mk, tk, fl] = await Promise.all([db.collection("market").orderBy("createdAt", "desc").limit(2000).get(), db.collection("tasks").orderBy("createdAt", "desc").limit(1500).get(), db.collection("files").orderBy("createdAt", "desc").limit(1500).get()]);
-  const earns = mk.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => m.kind === "earn" && /^finished: /.test(m.memo || ""));
-  const tasks = tk.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => t.status === "done" && t.finishedAt), files = fl.docs.map(d => d.data()), rows = {};
+  const earns = [], tasks = [], files = [], rows = {};   // read in small pages: tasks and files carry long text
+  await scanCollection("market", m => { if (m.kind === "earn" && /^finished: /.test(m.memo || "")) earns.push(m); }, { page: 200 });
+  await scanCollection("tasks", t => { if (t.status === "done" && t.finishedAt) tasks.push({ id: t.id, agentId: t.agentId, source: t.source, chain: t.chain, cont: t.cont, startedAt: t.startedAt, finishedAt: t.finishedAt, createdAt: t.createdAt, result: String(t.result || "").slice(-300) }); }, { page: 25 });
+  await scanCollection("files", f => files.push({ agent: f.agent, name: f.name, createdAt: f.createdAt }), { page: 25 });
   for (const e of earns) {
     const t = tasks.filter(x => x.agentId === e.toId && Math.abs(x.finishedAt - e.createdAt) < 180000).sort((a, b) => Math.abs(a.finishedAt - e.createdAt) - Math.abs(b.finishedAt - e.createdAt))[0];
     let fair = PAY.job;
@@ -5267,11 +5352,11 @@ document.addEventListener("click", async e => {
     }
     if (d.view) { S.openFile = S.openFile === d.view ? null : d.view; render(); }
     if (d.copy) {
-      const f = S.files.find(x => x.id === d.copy);
+      const f = await fileBody(S.files.find(x => x.id === d.copy));
       try { await navigator.clipboard.writeText(f.content); toast("Copied."); } catch { S.openFile = f.id; render(); toast("Copy blocked here. Select the text in the preview instead."); }
     }
     if (d.todocs) {   // only on a click, once per click, as Claude Docs requires
-      const f = S.files.find(x => x.id === d.todocs); let md = f.content;
+      const f = await fileBody(S.files.find(x => x.id === d.todocs)); let md = f.content;
       while (new TextEncoder().encode(md).length >= 32000) md = md.slice(0, Math.floor(md.length * 0.9));
       const title = f.name.replace(/[\u0000-\u001f\u2028\u2029]/g, " ").slice(0, 200) || "Carcass file";
       try { const r = await mcp.callTool("Claude Docs", "batch", { container: { kind: "project", create: { name: title, doc: { markdown: md } } }, batch: [] }); const url = r.payload?.url;
@@ -5279,12 +5364,12 @@ document.addEventListener("click", async e => {
       catch (err) { toast(err.code === "approval_required" ? "Creating a document needs your approval; claude.ai asks when the page is open there." : err.result?.structuredContent?.reason ? "Not created: " + err.result.structuredContent.reason : "It may or may not have been created. Check Claude Docs before trying again."); }
     }
     if (d.pdf) {
-      const f = S.files.find(x => x.id === d.pdf); toast("Building the PDF…");
+      const f = await fileBody(S.files.find(x => x.id === d.pdf)); toast("Building the PDF…");
       try { await downloads.save({ filename: f.name.replace(/\.[a-z0-9]+$/i, "") + ".pdf", data: await buildPdf(f.name, f.content) }); toast("PDF saved."); }
       catch (err) { if (err.code !== "declined") toast(err.message?.startsWith("Couldn't load") ? err.message : "Couldn't make the PDF."); }
     }
     if (d.dl) {
-      const f = S.files.find(x => x.id === d.dl);
+      const f = await fileBody(S.files.find(x => x.id === d.dl));
       try {
         if (["pptx", "xlsx", "docx"].includes(f.format)) { toast(`Building ${f.name}…`); const spec = JSON.parse(f.content); await downloads.save({ filename: f.name, data: f.format === "pptx" ? await buildPptx(spec) : f.format === "xlsx" ? await buildXlsx(spec) : await buildDocx(spec) }); }
         else await downloads.save({ filename: f.name, data: f.content });
@@ -5293,7 +5378,9 @@ document.addEventListener("click", async e => {
       catch (err) { if (err.code !== "declined") toast(err.code === "rejected_extension" ? "That file type can't be saved here." : err.message?.startsWith("Couldn't load") ? err.message : "Couldn't save the file."); }
     }
     if (e.target.id === "dlAll") {
-      const all = latestFiles().filter(f => !["pptx", "xlsx"].includes(f.format)).reverse().map(f => `# ${f.name}\n\n_by ${f.agent}_\n\n${f.content}`).join("\n\n---\n\n");
+      toast("Gathering every file…"); const parts = [];
+      for (const f of latestFiles().filter(f => !["pptx", "xlsx"].includes(f.format)).reverse()) { const b = await fileBody(f).catch(() => null); if (b) parts.push(`# ${b.name}\n\n_by ${b.agent}_\n\n${b.content}`); }
+      const all = parts.join("\n\n---\n\n");
       try { await downloads.save({ filename: "carcass-deliverables.md", data: all }); toast("Saved all files."); }
       catch (err) { if (err.code !== "declined") toast("Couldn't save the file."); }
     }
@@ -5355,7 +5442,12 @@ render();
   sub(db.collection("board").orderBy("createdAt", "desc").limit(80), "board");
   sub(db.collection("approvals").orderBy("createdAt", "desc").limit(60), "approvals");
   sub(db.collection("tasks").orderBy("createdAt", "desc").limit(150), "tasks");
-  sub(db.collection("files").orderBy("createdAt", "desc").limit(300), "files");
+  db.collection("fileindex").orderBy("createdAt", "desc").limit(800).onSnapshot(snap => {
+    const list = snap.docs.map(d => ({ key: d.id, ...d.data() }));
+    S.fileIdx = { ...(S.fileIdx || {}), ...Object.fromEntries(list.map(e => [e.key, e])) }; S.fileIdxLoaded = true;
+    if (list.length || S.fileIdxReady) S.files = Object.values(S.fileIdx).map(idxFile).sort((a, b) => b.createdAt - a.createdAt);
+    render();
+  }, () => {});
   sub(db.collection("sales").orderBy("createdAt", "desc").limit(50), "sales");
   sub(db.collection("weblog").orderBy("createdAt", "desc").limit(30), "weblog");
   sub(db.collection("reports").orderBy("createdAt", "desc").limit(60), "reports");
@@ -5389,6 +5481,7 @@ render();
       await db.doc("tasks/" + t.id).update({ status: "queued", note: "interrupted, re-queued" }).catch(() => {});
     for (const a of S.agents.filter(x => x.listing === "financial-advisor" && Array.isArray(cust(x).skills) && !cust(x).skills.includes("mql5-ea") && !cust(x).eaSkillAdded))
       await db.doc("agents/" + a.id).update({ custom: { ...cust(a), skills: [...cust(a).skills, "mql5-ea"], eaSkillAdded: true } }).catch(() => {});
+    if (!(S.fileIdxLoaded && Object.keys(S.fileIdx || {}).length && S.infraStats?.fileIndexAt)) await buildFileIndex().catch(() => {});   // once: index the files
     await infraKickoff().catch(() => {});   // once: the crew builds the credit-saving infrastructure
     if (S.infraStats && !S.infraStats.kbBackfillAt && Array.isArray(S.knowledge)) {   // once: the owner's past answers seed the Knowledge Core
       const past = (await db.collection("answers").orderBy("createdAt", "desc").limit(300).get().catch(() => null))?.docs.map(x => x.data()) || S.answers;
