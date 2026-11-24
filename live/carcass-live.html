@@ -2371,7 +2371,7 @@ const kbLine = k => `- [${kbWho(k)}, ${ago(k.createdAt)}] ${clip(k.q, 160)} → 
 async function kbAdd(entry) {   // one entry per topic and author: a newer answer replaces the older one
   if (!db || !S.canWrite) return null;
   if (kbJunk({ kind: entry.kind, a: entry.a })) return null;   // "Answered" isn't an answer
-  const kind = entry.kind || "fact", by = entry.by || "?", old = kbList().find(k => k.by === by && k.kind === kind && sameQuestion(k.q, entry.q));
+  const kind = entry.kind || "fact", by = entry.by || "?", old = entry.noMerge ? null : kbList().find(k => k.by === by && k.kind === kind && sameQuestion(k.q, entry.q));
   const doc = { kind, q: clip(entry.q, 400), a: String(entry.a || "").slice(0, 2000), by, dept: entry.dept || "", tags: (entry.tags || []).slice(0, 8).map(String),
     source: clip(entry.source || "", 300), uses: old?.uses || 0, createdAt: now() };
   if (old) { await db.doc("knowledge/" + old.id).set({ ...doc, replaced: clip(old.a, 300) }); S.knowledge = kbList().map(k => k.id === old.id ? { id: old.id, ...doc } : k); return old.id; }
@@ -2952,9 +2952,16 @@ const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accou
   growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["make_landing_page", "make_doc", "make_sheet", "make_deck"],
   biz: ["make_doc", "make_sheet", "make_chart", "make_deck", "deep_research"], insight: ["deep_research", "make_doc", "make_sheet", "make_chart"] };
 const deptTools = a => DEPT_TOOLS[deptOf(a)] || DEPT_TOOLS[DEPT_CAT[deptOf(a)]] || [];
+const CODE_SKILLS = ["coding", "game-dev", "qa-testing", "automation", "ai-engineering", "data-analysis", "game-art", "audio"];
+const codesFor = a => ["eng", "game"].includes(DEPT_CAT[deptOf(a)]) || skillsOf(a).some(k => CODE_SKILLS.includes(k));
 function fitTools(list, agent) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
+  if (codesFor(agent)) {   // the tool they can't work without goes near the top
+    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "suggest", "request_ability", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
+    const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
+    return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
+  }
   const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "delegate_task" ? [n, "record_decision", "steer", "city_planner"] : [n]) : TOOL_RANK;   // leads get decisions and the city planner early
   const order = [...core, ...deptTools(agent), "save_knowledge", "city_planner", "web_automation", "drive_search", "drive_read", "save_to_drive"];
   const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
@@ -3298,6 +3305,7 @@ async function runTask(taskId) {
         let n = String(name || "file").replace(/[^\w.\- ]+/g, "").trim().slice(0, 80) || "file";
         if (!/\.(md|txt|csv|json|html|css|js|mjs|ts|tsx|jsx|py|gd|cs|lua|sql|sh|yaml|yml|xml|svg|glsl|srt|mq5|mqh)$/i.test(n)) n += ".md";
         const body = String(content || ""); if (body.length < 20) throw new Error("content is empty; write the full file text");
+        if (body.length > 200000) throw new Error(`That's ${body.length} characters; one file holds up to 200,000. Split it into parts (e.g. ${n.replace(/(\.[a-z0-9]+)$/i, "-part1$1")}, -part2...) and save each.`);
         return withFileLock(n, async () => {
           const ie = await indexEntry(n), cur = ie && idxFile(ie), key = n.toLowerCase();
           if (cur && (seenFiles[key] ? cur.id !== seenFiles[key] : cur.createdAt > runStart && cur.agent !== agent.name))
@@ -3318,12 +3326,14 @@ async function runTask(taskId) {
           const before = list.length; list = list.filter(n => !n.toLowerCase().includes(key)); removed = before - list.length;
         }
         list.push(text.slice(0, NOTE_MAX));
-        while (list.length > NOTES_MAX) list.shift();
+        const cap = agent.tier === "apex" ? 80 : isLead(agent) ? 60 : NOTES_MAX, pushed = [];
+        while (list.length > cap) pushed.push(list.shift());
+        for (const old of pushed) await kbAdd({ kind: "fact", q: `${agent.name}'s note: ${clip(old, 90)}`, a: old, by: agent.name, dept: deptOf(agent), source: "memory, archived when full", noMerge: true }).catch(() => {});
         await db.doc("memory/" + agent.id).set({ notes: list, updatedAt: now() });
         notes.length = 0; notes.push(...list);
         logStep("saved a memory" + (removed ? ` (replaced ${removed})` : ""));
         return `saved (${Math.min(text.length, NOTE_MAX)} characters${text.length > NOTE_MAX ? `, cut from ${text.length}` : ""})` +
-          (replaces ? (removed ? `; replaced ${removed} older note(s)` : "; no older note matched replaces, so nothing was removed") : "") + `. You have ${list.length} notes.`;
+          (replaces ? (removed ? `; replaced ${removed} older note(s)` : "; no older note matched replaces, so nothing was removed") : "") + `. You have ${list.length} of ${agent.tier === "apex" ? 80 : isLead(agent) ? 60 : NOTES_MAX} notes; when full, the oldest moves to the Knowledge Core.`;
       } },
     { name: "report_to_owner", description: "Call once at the end of every run. Tells the owner what you did, any issues or concerns, and your NEW questions. Questions climb the chain of command: a worker's go to its lead, a lead's to Atlas, and only Atlas's owner-only questions reach the owner. A question the Knowledge Core already answers, or one already asked, is merged and costs you credits, so call ask_knowledge first. Returns 'reported'.",
       inputSchema: { type: "object", properties: {
@@ -3411,22 +3421,34 @@ async function runTask(taskId) {
         logStep(`read the board${channel ? " #" + channel : ""}`);
         return posts.reverse().map(p => `[#${p.channel}] ${p.author} (${ago(p.createdAt)}): ${p.body.slice(0, 1500)}`).join("\n\n") || "No matching posts.";
       } },
-    { name: "edit_file", description: "Change part of a shared file without rewriting it: replace one exact passage (find → replace), or add text to the end (append). Much faster than save_file for small fixes. Saves a new version.",
-      inputSchema: { type: "object", properties: { name: { type: "string" }, find: { type: "string", description: "exact text that appears once in the file" }, replace: { type: "string" }, append: { type: "string", description: "text to add at the end instead" } }, required: ["name"] },
-      execute: async ({ name, find, replace, append }) => {
-        if (!find && !append) throw new Error("Give find+replace or append.");
+    { name: "edit_file", description: "Change part of a shared file without rewriting it: replace an exact passage (find → replace), add text to the end (append), or add text under a heading (after_heading + insert). If find appears more than once, pick one with occurrence (1 = first) or set all to replace every one. Much faster than save_file for small fixes. Edits to the same file wait their turn, so two agents can't overwrite each other. Saves a new version.",
+      inputSchema: { type: "object", properties: { name: { type: "string" }, find: { type: "string", description: "exact text to replace" }, replace: { type: "string" }, occurrence: { type: "integer", description: "which match to replace when find appears more than once (1 = first)" }, all: { type: "boolean", description: "replace every match" },
+        append: { type: "string", description: "text to add at the end" }, after_heading: { type: "string", description: "a heading's text, e.g. 'Crew replies' or '## Crew replies'" }, insert: { type: "string", description: "text to add right under that heading's section" } }, required: ["name"] },
+      execute: async ({ name, find, replace, append, occurrence, all, after_heading, insert }) => {
+        if (!find && !append && !(after_heading && insert)) throw new Error("Give find+replace, append, or after_heading+insert.");
         return withFileLock(name, async () => {
           for (let attempt = 0; attempt < 3; attempt++) {
             const f = await findFile(name); let body = f.content;   // always the newest version, read inside the lock
             if (find) {
               const n = body.split(find).length - 1;
               if (n === 0) throw new Error(`That passage isn't in ${f.name}. read_file it and copy the text exactly.`);
-              if (n > 1) throw new Error(`That passage appears ${n} times in ${f.name}. Include more surrounding words so it's unique.`);
-              body = body.replace(find, () => String(replace ?? ""));
+              if (all) body = body.split(find).join(String(replace ?? ""));
+              else if (n > 1 && !occurrence) throw new Error(`That passage appears ${n} times in ${f.name}. Include more surrounding words, pass occurrence (1-${n}), or set all to replace every one.`);
+              else { const k = Math.max(1, Math.min(n, Math.round(Number(occurrence) || 1))); let i = -1; for (let j = 0; j < k; j++) i = body.indexOf(find, i + 1);
+                body = body.slice(0, i) + String(replace ?? "") + body.slice(i + find.length); }
+            }
+            if (after_heading && insert) {   // the end of that heading's section: just before the next heading of the same or a higher level
+              const want = String(after_heading).replace(/^#+\s*/, "").trim().toLowerCase(), lines = body.split("\n");
+              const at = lines.findIndex(l => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").trim().toLowerCase().startsWith(want));
+              if (at < 0) throw new Error(`No heading "${after_heading}" in ${f.name}. read_file it to see the headings.`);
+              const lvl = lines[at].match(/^#+/)[0].length; let end = lines.findIndex((l, i) => i > at && /^#{1,6}\s/.test(l) && l.match(/^#+/)[0].length <= lvl); if (end < 0) end = lines.length;
+              while (end > at + 1 && !lines[end - 1].trim()) end--;
+              lines.splice(end, 0, String(insert)); body = lines.join("\n");
             }
             if (append) body = body.replace(/\s*$/, "") + "\n\n" + String(append);
             if ((await findFile(name)).id !== f.id) continue;   // changed from another tab in the meantime: redo on the new version
-            const r = await addFile({ name: f.name, content: body.slice(0, 200000), agent: agent.name, createdAt: now() });
+            if (body.length > 200000) throw new Error(`That would make ${f.name} ${body.length} characters; a file holds up to 200,000. Move part of it to a new file.`);
+            const r = await addFile({ name: f.name, content: body, agent: agent.name, createdAt: now() });
             seenFiles[f.name.toLowerCase()] = r.id; logStep(`edited ${f.name}`);
             return `Saved ${f.name} (${body.length} chars).` + lintNote(body);
           }
@@ -3512,13 +3534,14 @@ async function runTask(taskId) {
     { name: "video_trending", description: "Videos gaining views fastest right now on a topic, through vidIQ. Costs vidIQ credits (shares the 3-per-run cap).",
       inputSchema: { type: "object", properties: { topic: { type: "string" }, format: { type: "string", enum: ["short", "long"] } }, required: ["topic"] },
       execute: async ({ topic, format }) => { vidiqBudget(); const p = await connCall("vidIQ", "vidiq_trending_videos", { titleQuery: clip(topic, 200), videoFormat: format === "long" ? "long" : "short", sortBy: "recentVph", limit: 10 }); logStep(`trending: ${clip(topic, 40)}`); return clip(typeof p === "string" ? p : JSON.stringify(p), 7000); } },
-    { name: "list_files", description: "List every shared file (latest version of each) with size, who saved it and when. Read-only.",
-      inputSchema: { type: "object", properties: {} },
-      execute: async () => {
-        const files = latestByName(await allFiles()).sort((a, b) => a.name.localeCompare(b.name));
+    { name: "list_files", description: "List the shared files (latest version of each) with size, who saved it and when, 80 per page. filter narrows by name or author. Read-only.",
+      inputSchema: { type: "object", properties: { filter: { type: "string", description: "part of a file name or an author" }, page: { type: "integer" } } },
+      execute: async ({ filter, page } = {}) => {
+        const q = String(filter || "").trim().toLowerCase(), all = latestByName(await allFiles()).sort((a, b) => a.name.localeCompare(b.name)).filter(f => !q || f.name.toLowerCase().includes(q) || String(f.agent).toLowerCase().includes(q));
+        const pages = Math.max(1, Math.ceil(all.length / 80)), p = Math.min(pages, Math.max(1, Math.round(Number(page) || 1))), files = all.slice((p - 1) * 80, p * 80);
         logStep("listed files");
-        if (!files.length) return "No files yet.";
-        return `${files.length} files:\n` + files.map(f => `- ${f.name} · ${f.size} chars · ${Math.max(1, Math.ceil(f.size / PART))} part(s) · by ${f.agent} · ${new Date(f.createdAt).toISOString().slice(0, 10)}${f.versions > 1 ? ` · ${f.versions} versions (newest shown)` : ""}`).join("\n");
+        if (!all.length) return q ? `No files match "${filter}".` : "No files yet.";
+        return `${all.length} file${all.length > 1 ? "s" : ""}${q ? ` matching "${filter}"` : ""}${pages > 1 ? `, page ${p} of ${pages} (pass page for more)` : ""}:\n` + files.map(f => `- ${f.name} · ${f.size} chars · ${Math.max(1, Math.ceil(f.size / PART))} part(s) · by ${f.agent} · ${new Date(f.createdAt).toISOString().slice(0, 10)}${f.versions > 1 ? ` · ${f.versions} versions (newest shown)` : ""}`).join("\n");
       } },
     { name: "read_file", description: `Read a shared file's full text (newest version). Long files come in parts of ${PART} characters: pass part 2, 3… for the rest. Read-only.`,
       inputSchema: { type: "object", properties: { name: { type: "string" }, part: { type: "integer", description: "1 for the start (default)" } }, required: ["name"] },
@@ -3716,7 +3739,7 @@ TASK (from ${t.source}, queued ${jobAge(t).label}):${jobAge(t).runs >= 5 && !own
 ${t.prompt}`;
 
   const ctl = controllers[agent.id] = new AbortController();
-  let status = "done", result = "", timedOut = false;
+  let status = "done", result = "", timedOut = false, errCode = "";
   const killer = setTimeout(() => { timedOut = true; ctl.abort(); }, RUN_TIMEOUT_MS);
   try {
     const r = await sample(prompt, {
@@ -3727,7 +3750,7 @@ ${t.prompt}`;
     result = r.text + (r.truncated ? "\n\n[Cut short. Ask for less at a time.]" : "");
   } catch (e) {
     result = e.text || "";
-    const code = e.code || "upstream_error";
+    const code = errCode = e.code || "upstream_error";
     status = code === "cancelled" ? (timedOut ? "timeout" : "stopped") : code === "rate_limited" ? "paused" : "error";
     const why = { not_granted: "You declined letting this page use Claude.", rate_limited: e.reason === "usage_limit" ? "Claude usage limit reached. The crew is paused." : "Too many requests at once. The crew is paused.",
       sampling_disabled: "Claude isn't available on this account.", refused: "Claude declined this task. Try rewording it.",
@@ -3739,6 +3762,11 @@ ${t.prompt}`;
   }
   clearTimeout(killer);
   delete S.running[agent.id]; delete controllers[agent.id];
+  if (status === "error" && ["upstream_error", "empty_completion"].includes(errCode) && !t.retried) {   // a dropped connection: one more try, a minute later
+    const note = "[Your last attempt at this job ended with a connection error. Anything it saved is kept: check list_files and the board first, then continue from there. Save in small steps.]\n";
+    await db.doc("tasks/" + t.id).update({ status: "queued", retried: true, notBefore: now() + 60e3, note: "connection error, retrying once", prompt: note + String(t.prompt).slice(0, 19000) }).catch(() => {});
+    S.live[agent.id] = "Connection dropped. Trying once more in a minute."; render(); return "requeued";
+  }
   if (status === "paused") {   // nothing is lost: the job goes back in line and waits for the owner to resume
     await db.doc("tasks/" + t.id).update({ status: "queued", note: "paused by usage limit" }).catch(() => {});
     S.live[agent.id] = "Paused: " + result.slice(-160); render(); return "requeued";
@@ -5304,9 +5332,15 @@ function pauseRunner(why) {
   banner(`${esc(why)} Queued jobs wait safely. <button class="act tiny" id="resumeRun">Resume</button>`); render();
   raiseAlert("error", "Crew paused", why + " Press Resume when you're ready.", "paused");
 }
-const STALE_RUNS = 20, STALE_HOURS = 24, AVENUE_GAP = 6 * 3600e3;
+const STALE_RUNS = 12, STALE_MIN_HOURS = 2, STALE_HOURS = 24, AVENUE_GAP = 6 * 3600e3;
 const runsSince = ts => S.tasks.filter(x => x.finishedAt && x.finishedAt > ts).length;
-function jobAge(t) { const runs = runsSince(t.createdAt), hrs = (now() - t.createdAt) / 3600e3; return { runs, hrs, label: `${ago(t.createdAt)}, ${runs} team run${runs === 1 ? "" : "s"} ago` }; }
+// How far a queued job has fallen behind: runs finished since by its own department (a big crew's other runs don't count) and hours.
+function jobAge(t) {
+  const who = S.agents.find(a => a.id === t.agentId), dept = who ? deptOf(who) : null;
+  const runs = S.tasks.filter(x => x.finishedAt && x.finishedAt > t.createdAt && (x.agentId === t.agentId || (dept && deptOf(S.agents.find(a => a.id === x.agentId) || {}) === dept))).length, hrs = (now() - t.createdAt) / 3600e3;
+  return { runs, hrs, label: `${ago(t.createdAt)}, ${runs} department run${runs === 1 ? "" : "s"} since` };
+}
+const keepQueued = t => t.chain || /^(team:|lead:|chain|stuck:)/.test(t.source || "") || /\b(review|qa|test|tests|security|audit|check|verify|playtest)\b/i.test(stripBrief(t.prompt).slice(0, 300));   // never dropped as out of date
 const ownersOwn = t => !t.cont && (t.source === "owner" || /^owner:/.test(t.source || ""));
 function staleReason(t) {   // why a queued job shouldn't run any more, or null
   if (ownersOwn(t)) return null;   // the owner's own requests and answers always run
@@ -5315,8 +5349,9 @@ function staleReason(t) {   // why a queued job shouldn't run any more, or null
   if (t.source === "autopilot" && S.tasks.some(x => x.source === "autopilot" && x.id !== t.id && x.status === "done" && (x.finishedAt || 0) > t.createdAt))
     return "a newer autopilot check-in already ran";
   const a = jobAge(t);
-  if (a.runs >= STALE_RUNS) return `it was queued ${a.runs} team runs ago`;
-  if (a.hrs >= STALE_HOURS) return `it was queued ${Math.round(a.hrs)} hours ago`;
+  if (a.hrs >= STALE_HOURS * (keepQueued(t) ? 3 : 1)) return `it was queued ${Math.round(a.hrs)} hours ago`;
+  if (keepQueued(t)) return null;
+  if (a.runs >= STALE_RUNS && a.hrs >= STALE_MIN_HOURS) return `its department finished ${a.runs} newer jobs in the ${Math.round(a.hrs)} hours since it was queued`;
   return null;
 }
 async function skipJob(t, why, by = "the runner", avenues = true) {
@@ -5500,6 +5535,7 @@ document.addEventListener("click", async e => {
       if (d.skipq) { q.dismissed = true; await db.doc("reports/" + id).update({ questions: qs }); toast("Dismissed."); return; }
       const box = document.querySelector(`textarea[data-qa="${CSS.escape(id + ":" + i)}"]`); const a = (box?.value || "").trim();
       if (!a) { toast("Type your answer first."); box?.focus(); return; }
+      if (kbJunk({ kind: "answer", a })) { toast("Write the decision itself in a few words (e.g. \"keep loot only with a charmed item\"), so the crew knows what you chose."); box?.focus(); return; }
       q.answer = a.slice(0, 3000); q.answeredAt = now(); q.by = "owner";
       await db.doc("reports/" + id).update({ questions: qs, status: "read" }); r.questions = qs;
       await db.collection("answers").add({ agent: r.agent, q: q.q, a: q.answer, createdAt: now() });
