@@ -1,0 +1,405 @@
+<title>Renaissance Cave</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
+<style>
+/* One deliberate world: a torch-lit cave at night. Full-screen 3D view, HUD panels pinned to the corners. */
+:root {
+  --soot: #0b0a09; --stone: #1c1916; --panel: rgba(20, 16, 12, 0.84); --line: #3a3128;
+  --ink: #efe6d8; --muted: #b3a48f; --ember: #ff8a3d; --rare: #6ab8ff; --mythic: #c49bff; --bad: #ff7a6b;
+  --display: "Cinzel", Georgia, serif; --ui: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { background: var(--soot); color: var(--ink); font-family: var(--ui); font-size: 16px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; }
+#view canvas { display: block; width: 100%; height: 100%; }
+.hud { position: fixed; z-index: 5; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+#top { top: calc(12px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.brand h1 { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: 0.06em; margin: 0; color: var(--ink); text-wrap: balance; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 14px; letter-spacing: 0.04em; }
+.brand .save { color: var(--ember); }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: 600 15px/1 var(--ui); letter-spacing: 0.04em; color: var(--ink); background: var(--stone); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+button:hover { border-color: var(--ember); }
+button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+button.primary { background: var(--ember); color: #1a0f06; border-color: var(--ember); }
+button:disabled { opacity: 0.45; cursor: default; }
+#pack { left: max(16px, env(safe-area-inset-left, 0px)); top: calc(96px + env(safe-area-inset-top, 0px)); width: 220px; }
+#pack h2, .card h2 { font-family: var(--display); font-size: 15px; letter-spacing: 0.12em; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; }
+#pack ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#pack li { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+#pack li b { font-variant-numeric: tabular-nums; }
+#pack .empty { color: var(--muted); }
+.slots { margin-top: 8px; height: 6px; border-radius: 3px; background: var(--stone); overflow: hidden; }
+.slots i { display: block; height: 100%; background: var(--ember); }
+.slotnum { font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.r-rare { color: var(--rare); } .r-mythic { color: var(--mythic); }
+#prompt { left: 50%; bottom: calc(110px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 18px; font-weight: 600; white-space: nowrap; }
+#prompt kbd { font: 700 14px var(--ui); background: var(--ember); color: #1a0f06; border-radius: 4px; padding: 2px 7px; margin-right: 6px; }
+#toast { left: 50%; top: calc(110px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); font-size: 16px; max-width: min(90vw, 520px); text-align: center; }
+#toast.bad { border-color: var(--bad); color: var(--bad); }
+#help { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 14px; color: var(--muted); line-height: 1.5; max-width: 260px; }
+#help b { color: var(--ink); }
+.modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(5, 4, 3, 0.6); padding: 16px; }
+.card { width: min(420px, 100%); display: grid; gap: 12px; }
+.card .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.recipe { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.recipe .arrow { color: var(--ember); }
+.muted { color: var(--muted); font-size: 14px; }
+textarea { width: 100%; min-height: 110px; background: var(--soot); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; box-sizing: border-box; }
+table.odds { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.odds td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+table.odds td:last-child { text-align: right; }
+#stick, #use { display: none; }
+@media (pointer: coarse) {
+  #help { display: none; }
+  #stick { display: block; position: fixed; z-index: 6; left: max(24px, env(safe-area-inset-left, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px)); width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--line); background: rgba(20, 16, 12, 0.5); }
+  #stick i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: var(--ember); opacity: 0.8; }
+  #use { display: block; position: fixed; z-index: 6; right: max(24px, env(safe-area-inset-right, 0px)); bottom: calc(48px + env(safe-area-inset-bottom, 0px)); width: 84px; height: 84px; border-radius: 50%; font-size: 18px; }
+  #pack { width: 170px; font-size: 14px; }
+  #prompt { bottom: calc(170px + env(safe-area-inset-bottom, 0px)); font-size: 16px; }
+}
+@media (max-width: 520px) { .brand h1 { font-size: 18px; } .btns button { padding: 8px 10px; font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div id="view" aria-label="The cave, seen from behind the player"></div>
+<div class="hud" id="top">
+  <div class="brand panel"><h1>Renaissance Cave</h1><p>Milestone 1 · seed <span id="seedNum"></span> · <span class="save" id="saveState">not saved yet</span></p></div>
+  <div class="btns"><button id="saveBtn" class="primary">Save</button><button id="codeBtn">Save code</button><button id="oddsBtn">Chest odds</button></div>
+</div>
+<div class="hud panel" id="pack"><h2>Pack</h2><ul id="packList"></ul><div class="slots"><i id="slotBar"></i></div><div class="slotnum" id="slotNum"></div></div>
+<div class="hud panel" id="prompt" hidden></div>
+<div class="hud panel" id="toast" hidden></div>
+<div class="hud panel" id="help"><b>WASD</b> or arrows to walk · <b>Shift</b> to run · <b>E</b> to use · drag to turn the camera · scroll to zoom</div>
+<div id="stick" aria-hidden="true"><i></i></div>
+<button id="use" aria-label="Use">Use</button>
+
+<div class="modal" id="anvilModal" hidden><div class="card panel" role="dialog" aria-labelledby="anvilTitle">
+  <h2 id="anvilTitle">Anvil</h2>
+  <div class="recipe"><span id="recipeIn"></span><span class="arrow">→</span><span>1 × Iron ingot</span></div>
+  <div class="muted" id="anvilHave"></div>
+  <div class="row"><button class="primary" id="forgeBtn">Forge one</button><button id="forgeAllBtn">Forge all</button><button id="anvilClose">Close</button></div>
+</div></div>
+<div class="modal" id="codeModal" hidden><div class="card panel" role="dialog" aria-labelledby="codeTitle">
+  <h2 id="codeTitle">Save code</h2>
+  <p class="muted">Copy this to keep your progress anywhere. Paste a code and press Load to restore it.</p>
+  <textarea id="codeText" spellcheck="false"></textarea>
+  <div class="row"><button id="copyCode">Copy</button><button class="primary" id="loadCode">Load this code</button><button id="codeClose">Close</button></div>
+</div></div>
+<div class="modal" id="oddsModal" hidden><div class="card panel" role="dialog" aria-labelledby="oddsTitle">
+  <h2 id="oddsTitle">Chest loot table</h2>
+  <table class="odds" id="oddsTable"></table>
+  <p class="muted">Full 90 / 5 / 5 table. In Milestone 1 only the common rows drop; rare and mythic come later.</p>
+  <div class="row"><button id="oddsClose">Close</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================================
+   STATUS BLOCK (keep current; copy it with the code into the next session)
+   PROJECT: MMORPG prototype (browser, 3D, Claude artifact) - "New Age Renaissance"
+   MILESTONE: M0 done | M1 built, waiting for the owner's playtest | M2 not started
+   WORKING: seeded cave, WASD + follow camera with drag-to-rotate, 3 ore nodes with
+            respawn, chest (full 90/5/5 table, commons roll), anvil (2 ore = 1 ingot),
+            20-slot pack, save/load (account, then browser, then save code), touch controls
+   BROKEN: none known
+   SAVE METHOD: the viewer's private account storage (db, data/users/<id>/save);
+                falls back to browser storage, then to the Save code box
+   OPEN QUESTIONS FOR OWNER: Milestone 2 extraction - lose carried loot on failure, or keep it?
+   NEXT STEP: owner playtest, then plan Milestone 2 (use-based skill, extraction timer)
+   ============================================================================ */
+
+// ---- Constants (tune these) ----
+const SEED = 1987, ORE_RESPAWN_SECONDS = 30, INGOT_RECIPE_ORE = 2, INVENTORY_SLOTS = 20, CAVE_SIZE = 36;
+const TILE = 2, WALK = 5.5, RUN = 9, REACH = 2.2, SAVE_KEY = "renaissance-cave-save";
+const LOOT_TABLE = [   // the full 90/5/5 table; Milestone 1 rolls only the common rows
+  { item: "Rusty nail", rarity: "common", weight: 30 }, { item: "Old-World coin", rarity: "common", weight: 25 },
+  { item: "Frayed rope", rarity: "common", weight: 20 }, { item: "Cracked lens", rarity: "common", weight: 15 },
+  { item: "Brass compass", rarity: "rare", weight: 3 }, { item: "Clockwork spring", rarity: "rare", weight: 2 },
+  { item: "Pre-Fall circuit board", rarity: "mythic", weight: 3 }, { item: "Sunsteel shard", rarity: "mythic", weight: 2 },
+];
+const ROLLABLE = ["common"];   // Milestone 1: commons only (owner decision)
+
+// ---- Seeded randomness ----
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---- Milestone 1: the cave, generated from the seed ----
+function makeCave(seed) {
+  const N = CAVE_SIZE;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const rnd = mulberry32(seed + attempt * 7919);
+    let g = Array.from({ length: N }, (_, z) => Array.from({ length: N }, (_, x) => (x === 0 || z === 0 || x === N - 1 || z === N - 1 || rnd() < 0.45) ? 1 : 0));
+    for (let it = 0; it < 5; it++) {
+      const n = g.map(r => r.slice());
+      for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+        let w = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && g[z + dz][x + dx]) w++;
+        n[z][x] = w > 4 ? 1 : w < 4 ? 0 : g[z][x];
+      }
+      g = n;
+    }
+    let spawn = null, best = 1e9;
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) if (!g[z][x]) { const d = (x - N / 2) ** 2 + (z - N / 2) ** 2; if (d < best) { best = d; spawn = [x, z]; } }
+    if (!spawn) continue;
+    const dist = Array.from({ length: N }, () => Array(N).fill(-1)), q = [spawn]; dist[spawn[1]][spawn[0]] = 0;
+    for (let i = 0; i < q.length; i++) { const [x, z] = q[i]; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz;
+      if (!g[nz][nx] && dist[nz][nx] < 0) { dist[nz][nx] = dist[z][x] + 1; q.push([nx, nz]); } } }
+    if (q.length < N * N * 0.33) continue;
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (!g[z][x] && dist[z][x] < 0) g[z][x] = 1;   // seal pockets you can't reach
+    const walls8 = (x, z) => { let w = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && g[z + dz][x + dx]) w++; return w; };
+    const open = q.map(([x, z]) => ({ x, z, d: dist[z][x], r: rnd() }));
+    const far = (a, b, k) => Math.hypot(a.x - b.x, a.z - b.z) >= k;
+    const anvil = open.filter(t => t.d >= 3 && t.d <= 6 && walls8(t.x, t.z) === 0).sort((a, b) => a.r - b.r)[0] || open[4];
+    const chest = open.reduce((m, t) => t.d > m.d ? t : m, open[0]);
+    const ores = [];
+    for (const minGap of [6, 4, 2]) {
+      for (const t of open.filter(t => t.d >= 5 && walls8(t.x, t.z) >= 3).sort((a, b) => a.r - b.r)) {
+        if (ores.length >= 3) break;
+        if (far(t, anvil, 3) && far(t, chest, 3) && ores.every(o => far(t, o, minGap))) ores.push(t);
+      }
+      if (ores.length >= 3) break;
+    }
+    if (ores.length < 3) continue;
+    return { grid: g, spawn: { x: spawn[0], z: spawn[1] }, anvil, chest, ores, seed: seed + attempt * 7919, rnd };
+  }
+  throw new Error("No cave could be made from this seed.");
+}
+const tileToWorld = (tx, tz) => ({ x: (tx - CAVE_SIZE / 2 + 0.5) * TILE, z: (tz - CAVE_SIZE / 2 + 0.5) * TILE });
+const worldToTile = (x, z) => ({ tx: Math.floor(x / TILE + CAVE_SIZE / 2), tz: Math.floor(z / TILE + CAVE_SIZE / 2) });
+
+// ---- Game state: one object, saved and loaded whole ----
+const cave = makeCave(SEED);
+const fresh = () => { const s = tileToWorld(cave.spawn.x, cave.spawn.z);
+  return { v: 1, seed: SEED, player: { x: s.x, z: s.z, yaw: 0 }, cam: { yaw: Math.PI * 0.25, pitch: 1.0, dist: 11 }, inv: {}, nodes: cave.ores.map(() => ({ respawnAt: 0 })), chestOpened: false, chestItem: null }; };
+let state = fresh();
+
+// ---- Milestone 0: scene, light, camera ----
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0a09); scene.fog = new THREE.Fog(0x0b0a09, 24, 60);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+scene.add(new THREE.HemisphereLight(0xb09a80, 0x2a2018, 1.0));
+const lam = c => new THREE.MeshLambertMaterial({ color: c });
+
+// cave floor, rubble and walls (only the walls you can see, as one instanced mesh)
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(CAVE_SIZE * TILE, CAVE_SIZE * TILE), lam(0x4a4036)); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const edge = []; for (let z = 0; z < CAVE_SIZE; z++) for (let x = 0; x < CAVE_SIZE; x++) if (cave.grid[z][x]) {
+  let touches = false; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const nx = x + dx, nz = z + dz;
+    if (nx >= 0 && nz >= 0 && nx < CAVE_SIZE && nz < CAVE_SIZE && !cave.grid[nz][nx]) touches = true; }
+  if (touches) edge.push([x, z]); }
+const deco = mulberry32(SEED ^ 0x5bd1e995);
+const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(TILE, 1, TILE), lam(0xffffff), edge.length);
+const m4 = new THREE.Matrix4(), col = new THREE.Color();
+edge.forEach(([x, z], i) => { const p = tileToWorld(x, z), h = 1.5 + deco() * 1.0;
+  m4.compose(new THREE.Vector3(p.x, h / 2, p.z), new THREE.Quaternion(), new THREE.Vector3(1, h, 1)); walls.setMatrixAt(i, m4);
+  walls.setColorAt(i, col.setHSL(0.07 + deco() * 0.03, 0.2, 0.3 + deco() * 0.1)); });
+scene.add(walls);
+const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3), lam(0x4a4038), 70); let rc = 0;
+for (let i = 0; i < 400 && rc < 70; i++) { const tx = 1 + Math.floor(deco() * (CAVE_SIZE - 2)), tz = 1 + Math.floor(deco() * (CAVE_SIZE - 2));
+  if (cave.grid[tz][tx]) continue; const p = tileToWorld(tx, tz), s = 0.5 + deco() * 1.2;
+  m4.compose(new THREE.Vector3(p.x + (deco() - 0.5) * 1.4, 0.1 * s, p.z + (deco() - 0.5) * 1.4), new THREE.Quaternion().setFromEuler(new THREE.Euler(deco() * 3, deco() * 3, 0)), new THREE.Vector3(s, s * 0.6, s)); rocks.setMatrixAt(rc++, m4); }
+rocks.count = rc; scene.add(rocks);
+
+// the player: a cloaked salvager with a lantern
+const player = new THREE.Group();
+const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.3, 12), lam(0x5b4636)); cloak.position.y = 0.65; player.add(cloak);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), lam(0xd9b38c)); head.position.y = 1.5; player.add(head);
+const hood = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.5, 12), lam(0x3f3026)); hood.position.y = 1.78; player.add(hood);
+const lanternGlass = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc27a })); lanternGlass.position.set(0.42, 0.95, 0.25); player.add(lanternGlass);
+const lantern = new THREE.PointLight(0xffb066, 2.2, 22, 1.4); lantern.position.set(0.42, 1.3, 0.25); player.add(lantern);
+scene.add(player);
+
+// the anvil, with a forge glow
+const anvilAt = tileToWorld(cave.anvil.x, cave.anvil.z), anvil = new THREE.Group();
+const iron = lam(0x3b3f45);
+[[0.9, 0.45, 0.6, 0.22], [0.5, 0.35, 0.4, 0.62], [1.3, 0.28, 0.55, 0.93]].forEach(([w, h, d, y]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), iron); m.position.y = y; anvil.add(m); });
+const horn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 10), iron); horn.rotation.z = -Math.PI / 2; horn.position.set(0.9, 0.93, 0); anvil.add(horn);
+const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.3, 14), new THREE.MeshBasicMaterial({ color: 0xff5a1f })); coals.position.set(-1.3, 0.15, 0.3); anvil.add(coals);
+const forgeLight = new THREE.PointLight(0xff6a2a, 1.6, 10, 1.8); forgeLight.position.set(-1.3, 1, 0.3); anvil.add(forgeLight);
+anvil.position.set(anvilAt.x, 0, anvilAt.z); scene.add(anvil);
+
+// the chest
+const chestAt = tileToWorld(cave.chest.x, cave.chest.z), chest = new THREE.Group();
+const wood = lam(0x6b4423), gold = new THREE.MeshLambertMaterial({ color: 0xd4a640, emissive: 0x3a2a08 });
+const chestBox = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), wood); chestBox.position.y = 0.35; chest.add(chestBox);
+const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.7, -0.4); chest.add(lidPivot);
+const lid = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.25, 0.84), wood); lid.position.set(0, 0.12, 0.42); lidPivot.add(lid);
+const band = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.86), gold); band.position.set(0, 0.2, 0.42); lidPivot.add(band);
+const chestLight = new THREE.PointLight(0xffd27a, 0.9, 7, 2); chestLight.position.y = 1.4; chest.add(chestLight);
+chest.position.set(chestAt.x, 0, chestAt.z); chest.rotation.y = deco() * Math.PI * 2; scene.add(chest);
+
+// three iron veins
+const oreMat = new THREE.MeshLambertMaterial({ color: 0xc8622b, emissive: 0x7a2a08 }), stumpMat = lam(0x3a302a);
+const nodes = cave.ores.map(t => { const p = tileToWorld(t.x, t.z), g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+  const crystals = new THREE.Group(); for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.28 + deco() * 0.22), oreMat);
+    c.position.set((deco() - 0.5) * 0.8, 0.35 + deco() * 0.4, (deco() - 0.5) * 0.8); c.rotation.set(deco() * 3, deco() * 3, 0); crystals.add(c); }
+  const stump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55), stumpMat); stump.position.y = 0.2; stump.scale.y = 0.55;
+  const glow = new THREE.PointLight(0xff7a35, 0.8, 6, 2); glow.position.y = 1; g.add(stump, crystals, glow); scene.add(g);
+  return { g, crystals, glow, p }; });
+
+// ---- HUD ----
+const $ = id => document.getElementById(id);
+$("seedNum").textContent = SEED;
+const count = () => Object.values(state.inv).reduce((a, b) => a + b, 0);
+const rarityOf = name => LOOT_TABLE.find(r => r.item === name)?.rarity || "common";
+function renderPack() {
+  const ul = $("packList"); ul.replaceChildren();
+  const entries = Object.entries(state.inv).filter(([, n]) => n > 0);
+  if (!entries.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "Empty. Find the iron veins."; ul.append(li); }
+  for (const [name, n] of entries) { const li = document.createElement("li"), s = document.createElement("span"), b = document.createElement("b");
+    s.textContent = name; const r = rarityOf(name); if (r !== "common") s.className = "r-" + r; b.textContent = "× " + n; li.append(s, b); ul.append(li); }
+  const used = count(); $("slotBar").style.width = Math.min(100, used / INVENTORY_SLOTS * 100) + "%"; $("slotNum").textContent = `${used} / ${INVENTORY_SLOTS} slots`;
+}
+let toastT = 0;
+function toast(msg, bad = false) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", bad); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
+const oddsTable = $("oddsTable"), totalW = LOOT_TABLE.reduce((a, r) => a + r.weight, 0);
+for (const r of LOOT_TABLE) { const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), c = document.createElement("td");
+  a.textContent = r.item; if (r.rarity !== "common") a.className = "r-" + r.rarity; b.textContent = r.rarity; c.textContent = (r.weight / totalW * 100).toFixed(0) + "%"; tr.append(a, b, c); oddsTable.append(tr); }
+
+// ---- Interactions: mine, open, forge ----
+function addItem(name, n = 1) { if (count() + n > INVENTORY_SLOTS) { toast(`Your pack is full (${INVENTORY_SLOTS} slots). Forge ore into ingots to make room.`, true); return false; }
+  state.inv[name] = (state.inv[name] || 0) + n; renderPack(); return true; }
+function rollLoot() { const rows = LOOT_TABLE.filter(r => ROLLABLE.includes(r.rarity)), w = rows.reduce((a, r) => a + r.weight, 0); let x = Math.random() * w;
+  for (const r of rows) { if ((x -= r.weight) < 0) return r; } return rows[0]; }
+function nearest() {
+  const p = state.player, d = (q) => Math.hypot(q.x - p.x, q.z - p.z), opts = [];
+  nodes.forEach((n, i) => opts.push({ kind: "ore", i, dist: d(n.p) }));
+  opts.push({ kind: "chest", dist: d(chestAt) }, { kind: "anvil", dist: d(anvilAt) });
+  const o = opts.sort((a, b) => a.dist - b.dist)[0]; return o.dist <= REACH ? o : null;
+}
+function useThing() {
+  const o = nearest(); if (!o) return;
+  if (o.kind === "ore") { const n = state.nodes[o.i], left = Math.ceil((n.respawnAt - Date.now()) / 1000);
+    if (left > 0) return toast(`This vein is spent. It regrows in ${left}s.`);
+    if (addItem("Iron ore")) { n.respawnAt = Date.now() + ORE_RESPAWN_SECONDS * 1000; toast("+1 Iron ore"); changed(); } }
+  else if (o.kind === "chest") { if (state.chestOpened) return toast("The chest is empty.");
+    const r = rollLoot(); if (addItem(r.item)) { state.chestOpened = true; state.chestItem = r.item; toast(`You found: ${r.item}`); changed(); } }
+  else openAnvil();
+}
+function openAnvil() { $("recipeIn").textContent = `${INGOT_RECIPE_ORE} × Iron ore`; refreshAnvil(); $("anvilModal").hidden = false; $("forgeBtn").focus(); }
+function refreshAnvil() { const ore = state.inv["Iron ore"] || 0; $("anvilHave").textContent = `You carry ${ore} iron ore.`; $("forgeBtn").disabled = $("forgeAllBtn").disabled = false; }
+function forge(all) {
+  let made = 0;
+  do { if ((state.inv["Iron ore"] || 0) < INGOT_RECIPE_ORE) break; state.inv["Iron ore"] -= INGOT_RECIPE_ORE; state.inv["Iron ingot"] = (state.inv["Iron ingot"] || 0) + 1; made++; } while (all);
+  if (!made) return toast(`You need ${INGOT_RECIPE_ORE} iron ore for an ingot.`, true);
+  renderPack(); refreshAnvil(); toast(`Forged ${made} iron ingot${made > 1 ? "s" : ""}.`); changed();
+}
+$("forgeBtn").onclick = () => forge(false); $("forgeAllBtn").onclick = () => forge(true);
+$("anvilClose").onclick = () => { $("anvilModal").hidden = true; };
+$("oddsBtn").onclick = () => { $("oddsModal").hidden = false; }; $("oddsClose").onclick = () => { $("oddsModal").hidden = true; };
+$("use").onclick = useThing;
+
+// ---- Save and load: account first, then this browser, then a save code ----
+const store = { mode: "none", db: null, uid: null };
+const serialize = () => ({ ...JSON.parse(JSON.stringify(state)), savedAt: Date.now() });
+function apply(data) {
+  if (!data || data.v !== 1 || data.seed !== SEED) throw new Error("That save is from a different cave or version.");
+  const f = fresh(); state = { ...f, ...data, nodes: f.nodes.map((n, i) => ({ respawnAt: Number(data.nodes?.[i]?.respawnAt) || 0 })), inv: { ...(data.inv || {}) } };
+  renderPack();
+}
+function setSaved(where) { $("saveState").textContent = `saved ${where} ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`; }
+async function saveGame(manual) {
+  const data = serialize();
+  try {
+    if (store.mode === "account") { await store.db.doc(`data/users/${store.uid}/save`).set({ state: JSON.stringify(data), savedAt: data.savedAt }); setSaved("to your account"); }
+    else if (store.mode === "browser") { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); setSaved("in this browser"); }
+    else throw new Error("no storage");
+    if (manual) toast("Game saved.");
+  } catch (e) { if (manual) { toast("Couldn't save here. Use Save code to keep your progress.", true); openCode(); } }
+}
+async function loadGame() {
+  try {
+    if (store.mode === "account") { const snap = await store.db.doc(`data/users/${store.uid}/save`).get(); if (snap.exists) { apply(JSON.parse(snap.data().state)); setSaved("to your account"); toast("Welcome back. Your save is loaded."); } }
+    else if (store.mode === "browser") { const raw = localStorage.getItem(SAVE_KEY); if (raw) { apply(JSON.parse(raw)); setSaved("in this browser"); toast("Welcome back. Your save is loaded."); } }
+  } catch (e) { toast("Your save couldn't be read, so a new game started.", true); }
+}
+async function initStore() {
+  try { if (window.claude?.use) { const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const uid = user ? await user.id() : null; if (db && uid) Object.assign(store, { mode: "account", db, uid }); } } catch {}
+  if (store.mode === "none") { try { localStorage.setItem(SAVE_KEY + "-probe", "1"); localStorage.removeItem(SAVE_KEY + "-probe"); store.mode = "browser"; } catch {} }
+  if (store.mode === "none") $("saveState").textContent = "use Save code to keep progress";
+  await loadGame();
+}
+let autoT = 0; function changed() { clearTimeout(autoT); autoT = setTimeout(() => saveGame(false), 2500); }
+function openCode() { $("codeText").value = btoa(unescape(encodeURIComponent(JSON.stringify(serialize())))); $("codeModal").hidden = false; }
+$("saveBtn").onclick = () => saveGame(true); $("codeBtn").onclick = openCode; $("codeClose").onclick = () => { $("codeModal").hidden = true; };
+$("copyCode").onclick = async () => { const t = $("codeText"); try { await navigator.clipboard.writeText(t.value); toast("Save code copied."); } catch { t.select(); toast("Select all and copy the code."); } };
+$("loadCode").onclick = () => { try { apply(JSON.parse(decodeURIComponent(escape(atob($("codeText").value.trim()))))); $("codeModal").hidden = true; toast("Save code loaded."); changed(); }
+  catch (e) { toast(e.message.includes("different") ? e.message : "That code isn't a valid save.", true); } };
+
+// ---- Controls: keyboard, drag to turn, wheel to zoom, touch stick ----
+const keys = new Set(); let stick = { x: 0, y: 0 };
+const modalOpen = () => !$("anvilModal").hidden || !$("codeModal").hidden || !$("oddsModal").hidden;
+addEventListener("keydown", e => { if (e.target.tagName === "TEXTAREA") return;
+  if (e.key === "Escape") { for (const id of ["anvilModal", "codeModal", "oddsModal"]) $(id).hidden = true; return; }
+  if (modalOpen()) return; const k = e.key.toLowerCase(); if (k === "e") { useThing(); return; } keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); });
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+addEventListener("blur", () => keys.clear());
+let drag = null;
+renderer.domElement.addEventListener("pointerdown", e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener("pointermove", e => { if (!drag || drag.id !== e.pointerId) return;
+  state.cam.yaw -= (e.clientX - drag.x) * 0.006; state.cam.pitch = Math.min(1.3, Math.max(0.6, state.cam.pitch + (e.clientY - drag.y) * 0.004)); drag.x = e.clientX; drag.y = e.clientY; });
+renderer.domElement.addEventListener("pointerup", () => { drag = null; });
+renderer.domElement.addEventListener("wheel", e => { state.cam.dist = Math.min(22, Math.max(6, state.cam.dist + e.deltaY * 0.01)); e.preventDefault(); }, { passive: false });
+const stickEl = $("stick"), knob = stickEl.firstElementChild; let stickId = null;
+stickEl.addEventListener("pointerdown", e => { stickId = e.pointerId; stickEl.setPointerCapture(e.pointerId); moveStick(e); e.stopPropagation(); });
+stickEl.addEventListener("pointermove", e => { if (e.pointerId === stickId) moveStick(e); });
+stickEl.addEventListener("pointerup", () => { stickId = null; stick = { x: 0, y: 0 }; knob.style.transform = ""; });
+function moveStick(e) { const r = stickEl.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / 45) / (Math.hypot(dx, dy) || 1);
+  stick = { x: dx * m, y: dy * m }; knob.style.transform = `translate(${stick.x * 35}px, ${stick.y * 35}px)`; }
+
+// ---- Movement with wall collision ----
+const R = 0.45;
+function isWall(tx, tz) { return tx < 0 || tz < 0 || tx >= CAVE_SIZE || tz >= CAVE_SIZE || cave.grid[tz][tx] === 1; }
+function collide(p) {
+  const { tx, tz } = worldToTile(p.x, p.z);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!isWall(tx + dx, tz + dz)) continue;
+    const c = tileToWorld(tx + dx, tz + dz), h = TILE / 2, qx = Math.max(c.x - h, Math.min(p.x, c.x + h)), qz = Math.max(c.z - h, Math.min(p.z, c.z + h)), ex = p.x - qx, ez = p.z - qz, d = Math.hypot(ex, ez);
+    if (d < R) { if (d > 1e-6) { p.x = qx + ex / d * R; p.z = qz + ez / d * R; } else { p.x += R; } } }
+  for (const q of [anvilAt, chestAt, ...nodes.map(n => n.p)]) { const ex = p.x - q.x, ez = p.z - q.z, d = Math.hypot(ex, ez), min = 0.95;
+    if (d < min && d > 1e-6) { p.x = q.x + ex / d * min; p.z = q.z + ez / d * min; } }
+}
+
+// ---- The loop ----
+function resize() { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+const clock = new THREE.Clock(); let lastPromptKey = "";
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime, p = state.player;
+  if (!modalOpen()) {
+    let fx = 0, fz = 0;
+    if (keys.has("w") || keys.has("arrowup")) fz -= 1; if (keys.has("s") || keys.has("arrowdown")) fz += 1;
+    if (keys.has("a") || keys.has("arrowleft")) fx -= 1; if (keys.has("d") || keys.has("arrowright")) fx += 1;
+    fx += stick.x; fz += stick.y;
+    const len = Math.hypot(fx, fz);
+    if (len > 0.05) { const sp = (keys.has("shift") ? RUN : WALK) * Math.min(1, len) * dt, cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+      const mx = (fx * cy + fz * sy) / len, mz = (-fx * sy + fz * cy) / len;
+      p.x += mx * sp; p.z += mz * sp; collide(p); p.yaw = Math.atan2(mx, mz); }
+  }
+  player.position.set(p.x, Math.abs(Math.sin(t * 9)) * 0.03, p.z); player.rotation.y = p.yaw;
+  lantern.intensity = 2.15 + Math.sin(t * 13) * 0.06 + Math.sin(t * 5.3) * 0.05;
+  forgeLight.intensity = 1.5 + Math.sin(t * 7) * 0.25;
+  const now = Date.now();
+  nodes.forEach((n, i) => { const ready = now >= state.nodes[i].respawnAt; n.crystals.visible = ready; n.glow.intensity = ready ? 0.7 + Math.sin(t * 2 + i) * 0.2 : 0;
+    if (ready) n.crystals.rotation.y = t * 0.3; });
+  lidPivot.rotation.x += ((state.chestOpened ? -1.9 : 0) - lidPivot.rotation.x) * 0.12; chestLight.intensity = state.chestOpened ? 0.2 : 0.9;
+  const c = state.cam, target = new THREE.Vector3(p.x, 1.2, p.z);
+  camera.position.set(p.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, 1.2 + Math.sin(c.pitch) * c.dist, p.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist); camera.lookAt(target);
+  const o = modalOpen() ? null : nearest(), pr = $("prompt");
+  let text = "", key = "";
+  if (o) { if (o.kind === "ore") { const left = Math.ceil((state.nodes[o.i].respawnAt - now) / 1000); text = left > 0 ? `Spent vein · regrows in ${left}s` : "Mine iron ore"; key = left > 0 ? "" : "E"; }
+    else if (o.kind === "chest") { text = state.chestOpened ? "The chest is empty" : "Open the chest"; key = state.chestOpened ? "" : "E"; }
+    else { text = "Use the anvil"; key = "E"; } }
+  const pk = key + text; if (pk !== lastPromptKey) { lastPromptKey = pk; pr.hidden = !text; pr.replaceChildren(); if (key) { const k = document.createElement("kbd"); k.textContent = matchMedia("(pointer: coarse)").matches ? "Use" : key; pr.append(k); } pr.append(text); }
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+function start(hot) { try { if (hot && hot.state) apply(hot.state); } catch {} renderPack(); requestAnimationFrame(frame); initStore(); }
+window.claude?.hot?.snapshot?.(() => ({ state: serialize() }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+addEventListener("visibilitychange", () => { if (document.hidden && store.mode !== "none") saveGame(false); });   // keep your spot when you leave
+</script>
