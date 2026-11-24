@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MMORPG Prototype - Milestones 0+1</title>
+<!--
+README - mmorpg-prototype-m1.html (Milestones 0+1)
+Code: Gameplay Programmer (Gameplay Code). LOOT_TABLE and ITEMS data: Comet (Game Economy). Review fixes: Echo II (Game QA).
+Rules: owner's answers + Atlas decisions in the Knowledge Core (30 s ore respawn, 2 ore per ingot, 20 slots,
+       90/5/5 table with commons only in M1, drag-to-rotate + fixed follow camera with no snap-back, saveCharges: 1).
+RUN:  save as mmorpg-prototype-m1.html and open in Chrome/Firefox/Edge (Three.js r128 is bundled into the build),
+      or paste the whole file into a Claude HTML artifact.
+CONTROLS: WASD / arrow keys move (relative to the camera). Drag with the mouse to rotate the camera; it stays where you leave it.
+      E = interact (mine ore, open chest, use anvil). R = respawn at start + reset camera. Esc = close panel
+      (works from the save text box too). While a panel is open the player stands still; ore timers keep running.
+LOOP: mine 3 ore nodes (each respawns after 30 s), craft at the anvil (2 ore -> 1 ingot), open the one-time chest.
+      The chest holds the full 90/5/5 LOOT_TABLE as data; Milestone 1 rolls commons only (M1_ROLL_RARITIES).
+SAVE: autosaves to the player's RUN.world storage (browser storage when run elsewhere). If storage is blocked (e.g. inside an artifact), use Save / Load > Export and keep the JSON;
+      Import restores it (the JSON is checked before it loads).
+TUNING: every number is a named constant at the top of the script. Same WORLD_SEED = same cave every load.
+STATUS: written but not yet run by anyone; needs a playtest (Echo II's 10-step script on #mmorpg-build is the checklist).
+-->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:system-ui,sans-serif;color:#eee}
+canvas{display:block;touch-action:none}
+#help{position:fixed;left:10px;top:10px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:4px;font-size:12px;line-height:1.5}
+#topbar{position:fixed;right:10px;top:10px}
+button{background:#333;color:#eee;border:1px solid #777;border-radius:4px;padding:5px 10px;cursor:pointer;margin:2px}
+button:hover{background:#444}
+#msg{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:6px 14px;border-radius:4px;display:none;max-width:70vw;text-align:center}
+#prompt{position:fixed;bottom:130px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:4px 12px;border-radius:4px;display:none}
+#hudWrap{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);text-align:center}
+#slotsUsed{font-size:12px;margin-bottom:3px}
+#hud{display:grid;grid-template-columns:repeat(10,50px);gap:4px}
+.slot{width:50px;height:50px;background:rgba(0,0,0,.6);border:2px solid #444;border-radius:4px;font-size:9px;position:relative;overflow:hidden;box-sizing:border-box;padding:2px;text-align:left}
+.slot .q{position:absolute;right:3px;bottom:1px;font-size:12px;font-weight:bold}
+.slot.material{border-color:#7a6a55}.slot.common{border-color:#999}.slot.rare{border-color:#4a8cff}.slot.mythic{border-color:#e0a020}
+.panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#222;border:1px solid #666;border-radius:6px;padding:16px;display:none;min-width:300px;max-width:90vw}
+.panel h3{margin:0 0 8px}
+textarea{width:100%;height:140px;box-sizing:border-box;background:#111;color:#ddd;border:1px solid #555;font-family:monospace;font-size:11px}
+</style>
+</head>
+<body>
+<div id="help">WASD/arrows move &middot; drag to rotate camera &middot; E interact &middot; R respawn &middot; Esc close</div>
+<div id="topbar"><button id="btnSavePanel">Save / Load</button></div>
+<div id="msg"></div>
+<div id="prompt"></div>
+<div id="hudWrap"><div id="slotsUsed"></div><div id="hud"></div></div>
+
+<div class="panel" id="craftPanel">
+  <h3>Anvil</h3>
+  <div id="craftInfo"></div>
+  <div style="margin-top:10px">
+    <button id="btnCraft1">Craft 1</button><button id="btnCraftAll">Craft all</button><button class="btnClose">Close</button>
+  </div>
+</div>
+
+<div class="panel" id="savePanel">
+  <h3>Save / Load</h3>
+  <div id="storageInfo" style="font-size:12px;margin-bottom:6px"></div>
+  <button id="btnSaveNow">Save now</button><button id="btnExport">Export</button><button id="btnImport">Import</button><button id="btnNewGame">New game</button><button class="btnClose">Close</button>
+  <p style="font-size:12px;margin:8px 0 4px">Export puts the save JSON below; copy and keep it. To restore, paste a save here and press Import.</p>
+  <textarea id="saveText" spellcheck="false"></textarea>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+
+</body>
+</html>
