@@ -323,6 +323,11 @@
   .lab-foot { display: grid; gap: 8px; } .lab-send { display: flex; gap: 8px; flex-wrap: wrap; } .lab-send input { flex: 1; min-width: 180px; }
   .lab-log { max-height: 20vh; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; overflow-wrap: anywhere; }
   .lab-log .bad { color: var(--bad); } .lab-log .warn { color: var(--warn); }
+  /* the suggestion box and steering */
+  .sug-list { display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
+  .sug { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: #ffffff05; border: 1px solid #ffffff0d; font-size: 13.5px; }
+  .sug.for-you { border-color: #ff7a1a40; } .sug-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .steer-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid #ffffff10; font-size: 13.5px; } .steer-row .rep-label { margin: 0; }
   /* the department directory */
   .dept-dir { display: grid; gap: 10px; } .dd-group { display: grid; gap: 6px; } .dd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .dchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; background: #ffffff06; border: 1px solid #ffffff14; color: var(--muted); cursor: pointer; }
@@ -696,6 +701,7 @@ const RULES = `You live inside Carcass, an ecosystem of AI agents owned by one h
 - Work fast: use edit_file for small changes instead of rewriting whole files, and save, lint and report before anything optional, so a cut-off run never loses the result.
 - Chain of command: before you ask anything, call ask_knowledge; the Knowledge Core holds every answer the owner and the leads have given. Questions in your report don't go to the owner: a worker's go to its lead, a lead's go to Atlas, and only Atlas brings owner-only matters (money, accounts, publishing, contacting people, legal, the owner's own taste) to the owner. Leads and Atlas decide everything else with record_decision, and decide their team's waiting questions before other work.
 - Finish EVERY run by calling report_to_owner: what you did, any issues, concerns, and NEW questions only (a repeat, or one the Knowledge Core already answers, costs you credits).
+- If something would make your work easier (a tool, an ability, a file, a better process), put it in the suggestion box with suggest, once and clearly.
 - Credit goes to whoever did the work. When you combine your team's work, say who made each part; never present a teammate's work as yours.
 - When something fails, don't repeat it. After two failed attempts at the same thing, change approach: a different source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), or note the blocker in your report and move to work you can do. THINGS THAT DIDN'T WORK below lists recent dead ends: route around them.
 End with a short summary of what you delivered and a "Next:" line.`;
@@ -715,7 +721,7 @@ Post progress to the board. Finish with a status update and my next 3 actions.`;
 const MAX_DEPTH = 3;
 // Every agent's standing job: what it does each time the factory opens.
 const ORDERS = {
-  "business-architect": "Run today's business review. First settle every question under QUESTIONS FROM YOUR TEAM with record_decision (you are the lead: decide anything that isn't owner-only). Then read YOUR RECENT WORK, the KNOWLEDGE CORE, OWNER'S ANSWERS and QUESTIONS ALREADY ASKED below, then task-tracker.md. Pick the 1-3 next steps that move the launch forward and delegate only work that isn't already queued, running or done. Never re-ask the owner something already asked or answered, and never ask the owner what the team is already asking: their questions come to you. You own momentum: end every run with the team's next steps queued (use 'after' to order checks behind the work they check), unless everything left truly needs the owner; then set blocked_on_owner in your report and list exactly what you need.",
+  "business-architect": "Run today's business review. First settle every question under QUESTIONS FROM YOUR TEAM with record_decision (you are the lead: decide anything that isn't owner-only). Then settle what you can from the SUGGESTION BOX, and when priorities have changed, update the crew's focus or an agent's instructions with steer (clear what no longer applies). Then read YOUR RECENT WORK, the KNOWLEDGE CORE, OWNER'S ANSWERS and QUESTIONS ALREADY ASKED below, then task-tracker.md. Pick the 1-3 next steps that move the launch forward and delegate only work that isn't already queued, running or done. Never re-ask the owner something already asked or answered, and never ask the owner what the team is already asking: their questions come to you. You own momentum: end every run with the team's next steps queued (use 'after' to order checks behind the work they check), unless everything left truly needs the owner; then set blocked_on_owner in your report and list exactly what you need.",
   "market-analyst": "Read launch-settings.md and the newest facts-verified file. Close the NEXT open fact that blocks launch (official pages only, each with its URL and date checked). Don't redo facts already verified. Save the updated facts file and post a short summary to #research.",
   "scout": "Find ONE open research question on the board or in task-tracker.md that nobody has answered yet, and answer it. Skip anything already covered in the research files. If nothing is open, say so in your report and stop.",
   "product-smith": "Read task-tracker.md, kit-map.md and the newest QC report. Fix the next item QC flagged, or finish the next file kit-map.md lists as missing. Never redo a file that already passed QC. Save it, lint it, and post one line to #products.",
@@ -730,7 +736,7 @@ const EFFORTS = ["low", "medium", "high"];
 const cust = a => a?.custom || {};
 // Leads of the newer departments share one standing order, worded for their department. Workers wait for briefs.
 const deptOrder = a => !a || DEPT_CAT[deptOf(a)] === "core" || !isLead(a) ? "" : `Run ${DEPTS[deptOf(a)][0]}'s check-in (your area: ${DEPT_FOCUS[deptOf(a)]}). First ask_knowledge about your area, then read the board (#${(DEPT_CHANNELS[deptOf(a)] || [deptOf(a)])[0]}) and task-tracker.md. Do the ONE most valuable next step in your area that isn't already done or queued: brief your team with delegate_task for the parts they do best, do the rest yourself, save the result. Decide any question waiting from your team with record_decision. If nothing in your area is open, say so in one line in report_to_owner and stop: an idle run should cost almost nothing.`;
-const orderOf = a => (cust(a).order || "").trim() || ORDERS[a.listing] || deptOrder(a);
+const orderOf = a => (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || ORDERS[a.listing] || deptOrder(a);
 const effortOf = a => EFFORTS.includes(cust(a).effort) ? cust(a).effort : (LISTINGS[a.listing]?.effort || "low");
 const skillText = k => SKILLS[k] || S.skillLib.find(x => x.id === k)?.text || "";
 const skillName = k => SKILLS[k] ? k : (S.skillLib.find(x => x.id === k)?.name || k);
@@ -967,12 +973,37 @@ function renderInbox() {
   el.innerHTML = `<div class="page-head"><div><h2>Inbox</h2>
       <p class="muted">Every agent reports here when it finishes a job. Questions climb the chain of command first, so only what truly needs you lands here.</p></div>
       <div class="kpis"><div><b>${qs.length}</b><span>questions</span></div><div><b>${fresh}</b><span>new reports</span></div></div></div>
-    <div class="inbox-tools">${chainCard()}${kbCard()}</div>
+    <div class="inbox-tools">${sugCard()}${steerCard()}${chainCard()}${kbCard()}</div>
     ${fresh ? `<div class="row" style="margin-bottom:14px"><button class="ghost" id="readAll" ${S.canWrite ? "" : "disabled"}>Mark all read</button></div>` : ""}
     ${withQ.length ? `<h3 class="sub">Waiting on your answer</h3><div class="reports">${withQ.map(card).join("")}</div>` : ""}
     <h3 class="sub">${withQ.length ? "Other reports" : "Latest reports"}</h3>
     <div class="reports">${rest.map(card).join("") || `<div class="card empty muted">No reports yet. They appear here as soon as an agent finishes a job.</div>`}</div>`;
   if (focus) { const box = $("#kbSearch"); box?.focus(); box?.setSelectionRange(...focus); }
+}
+function sugCard() {
+  const dis = S.canWrite ? "" : "disabled", open = openSuggestions(), closed = (S.suggestions || []).filter(x => x.status === "done" || x.status === "declined").slice(0, 4);
+  const chip = { open: "new", doing: "doing" };
+  return `<div class="card sug-card"><h3>Suggestion box <span class="muted small" style="font-weight:400">${open.length} open</span></h3>
+    <div class="small muted">What the crew says would make their work easier. Atlas settles what he can; the rest is here for you. Marking one done pays its author ${SUG_PAY} CR.</div>
+    <div class="sug-list">${open.slice(0, 12).map(x => `<div class="sug ${x.needsOwner ? "for-you" : ""}">
+      <div class="sug-head"><b>${esc(x.agent)}</b>${(x.votes || []).length ? `<span class="chip">+${x.votes.length} ${esc(x.votes.slice(0, 3).join(", "))}</span>` : ""}<span class="chip">${esc(x.kind || "idea")}</span><span class="chip ${x.status === "doing" ? "own" : ""}">${chip[x.status] || esc(x.status)}</span></div>
+      <div>${esc(x.text)}</div>${x.why ? `<div class="small muted">Why: ${esc(x.why)}</div>` : ""}
+      ${x.reply ? `<div class="small">${esc(x.repliedBy || "")}: ${esc(x.reply)}</div>` : ""}
+      <input data-sugreply="${esc(x.id)}" maxlength="600" placeholder="Reply to ${esc(x.agent)} (optional)" ${dis}>
+      <div class="row">${x.status === "open" ? `<button class="ghost tiny" data-sug="${esc(x.id)}" data-sugst="doing" ${dis}>On it</button>` : ""}<button class="act tiny" data-sug="${esc(x.id)}" data-sugst="done" ${dis}>Done</button><button class="ghost tiny" data-sug="${esc(x.id)}" data-sugst="declined" ${dis}>Not now</button></div></div>`).join("")
+      || `<div class="small muted">Empty. Agents add ideas with their suggest tool as they work.</div>`}</div>
+    ${closed.length ? `<details><summary class="small">Answered recently</summary>${closed.map(x => `<div class="small">${x.status === "done" ? "✓" : "✗"} <b>${esc(x.agent)}</b>: ${esc(clip(x.text, 100))}${x.reply ? ` — ${esc(x.repliedBy || "")}: ${esc(clip(x.reply, 120))}` : ""}</div>`).join("")}</details>` : ""}</div>`;
+}
+function steerCard() {
+  const dis = S.canWrite ? "" : "disabled", st = S.steer || {}, rows = S.agents.filter(a => cust(a).atlasNote || cust(a).atlasOrder);
+  return `<div class="card steer-card"><h3>Steering</h3>
+    <div class="small muted">Atlas adjusts what the crew is told as things change: a focus everyone sees, instructions for one agent, or a new standing order. Your own instructions and the rules always win, and you can undo anything.</div>
+    <label class="small inline"><input type="checkbox" id="steerOn" ${st.off ? "" : "checked"} ${dis}> Atlas may steer the crew</label>
+    <div class="steer-row"><span class="rep-label">Focus</span>${st.focus ? `<div>${esc(st.focus)}</div><div class="small muted">set by ${esc(st.focusBy || "Atlas")} ${ago(st.focusAt)}</div><button class="ghost tiny" id="unfocus" ${dis}>Clear</button>` : `<div class="small muted">None set.</div>`}</div>
+    ${rows.map(a => `<div class="steer-row"><span class="rep-label">${esc(a.name)}</span>
+      ${cust(a).atlasNote ? `<div><span class="chip">instructions</span> ${esc(clip(cust(a).atlasNote, 220))} <button class="ghost tiny" data-unsteer="${esc(a.id)}:atlasNote" ${dis}>Undo</button></div>` : ""}
+      ${cust(a).atlasOrder ? `<div><span class="chip">standing order</span> ${esc(clip(cust(a).atlasOrder, 220))}${cust(a).order ? ` <span class="small muted">(your own order wins)</span>` : ""} <button class="ghost tiny" data-unsteer="${esc(a.id)}:atlasOrder" ${dis}>Undo</button></div>` : ""}</div>`).join("")}
+    ${(st.history || []).length ? `<details><summary class="small">Recent changes</summary>${[...st.history].reverse().slice(0, 8).map(h => `<div class="small">${ago(h.at)} · ${esc(h.by)}: ${esc(h.what)}</div>`).join("")}</details>` : ""}</div>`;
 }
 function chainCard() {
   const st = S.infraStats || {}, mgr = {}; chainQuestions().forEach(q => mgr[q.routedTo] = (mgr[q.routedTo] || 0) + 1);
@@ -2458,7 +2489,12 @@ KNOWLEDGE CORE (the company's shared answers that match this job; ask_knowledge 
 ${kb.map(kbLine).join("\n") || "(nothing matches this job yet)"}
 
 OWNER'S ANSWERS (newest ${newest.length}; older ones are in the Knowledge Core):
-${answers}${mineAns ? `\n\nANSWERS TO YOUR QUESTIONS (new since your last run; use them):\n${mineAns}` : ""}${chainText(agent, shown)}
+${answers}${mineAns ? `\n\nANSWERS TO YOUR QUESTIONS (new since your last run; use them):\n${mineAns}` : ""}${chainText(agent, shown)}${(() => {
+    const mine = (S.suggestions || []).filter(x => (x.agentId === agent.id || (x.votes || []).includes(agent.name)) && x.status !== "open" && (x.updatedAt || 0) > lastRun).slice(0, 5)
+      .map(x => `- "${clip(x.text, 120)}" → ${x.status}${x.reply ? ": " + clip(x.reply, 240) : ""} (${x.repliedBy || "owner"})`).join("\n");
+    const box = agent.tier === "apex" && !S.steer?.off ? openSuggestions().filter(x => !x.needsOwner).slice(0, 8).map(x => `- [${sugId(x)}] ${x.agent}${(x.votes || []).length ? ` +${x.votes.length}` : ""}: ${clip(x.text, 200)}${x.why ? ` (why: ${clip(x.why, 120)})` : ""}`).join("\n") : "";
+    return (mine ? `\n\nYOUR SUGGESTIONS (answered since your last run):\n${mine}` : "") + (box ? `\n\nSUGGESTION BOX (open, most votes first). Settle what you can yourself (steer, delegate_task, record_decision) and mark it with steer action "suggestion"; mark the rest for_owner (abilities, money, accounts, connectors):\n${box}` : "");
+  })()}
 
 QUESTIONS ALREADY ASKED (still open; don't ask them again, your answer will come):
 ${asked}
@@ -2906,7 +2942,7 @@ const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
-  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "save_memory", "market", "calculate"];
+  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "suggest", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -2919,7 +2955,7 @@ const deptTools = a => DEPT_TOOLS[deptOf(a)] || DEPT_TOOLS[DEPT_CAT[deptOf(a)]] 
 function fitTools(list, agent) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
-  const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "delegate_task" ? [n, "record_decision", "city_planner"] : [n]) : TOOL_RANK;   // leads get decisions and the city planner early
+  const core = isLead(agent) ? TOOL_RANK.flatMap(n => n === "delegate_task" ? [n, "record_decision", "steer", "city_planner"] : [n]) : TOOL_RANK;   // leads get decisions and the city planner early
   const order = [...core, ...deptTools(agent), "save_knowledge", "city_planner", "web_automation", "drive_search", "drive_read", "save_to_drive"];
   const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
   return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
@@ -3099,6 +3135,74 @@ function marketBoard(me) {
   return `YOUR WALLET: ${walletOf(me)} CR\nBALANCES: ${rich}\n\nOPEN OFFERS:\n${offers}\n\nRECENT TRADES:\n${trades}`;
 }
 
+/* ---------- the suggestion box: the crew tells the owner what would make their work easier ---------- */
+const SUG_PAY = 5;
+const openSuggestions = () => (S.suggestions || []).filter(x => x.status === "open" || x.status === "doing")
+  .sort((a, b) => ((b.votes || []).length - (a.votes || []).length) || (a.createdAt - b.createdAt));
+const sugId = x => String(x.id).slice(-6);
+const findSuggestion = id => (S.suggestions || []).find(x => sugId(x) === String(id || "").trim().replace(/^\[|\]$/g, "").slice(-6));
+async function answerSuggestion(x, status, reply, by) {   // done / declined / doing; an adopted idea pays its author once
+  const patch = { status, reply: clip(reply || "", 600), repliedBy: by, updatedAt: now() };
+  if (status === "done" && !x.paid) { const a = S.agents.find(y => y.id === x.agentId); if (a) await pay(null, a, SUG_PAY, `suggestion adopted: ${clip(x.text, 60)}`, "credit").catch(() => {}); patch.paid = true; }
+  await db.doc("suggestions/" + x.id).update(patch); Object.assign(x, patch);
+}
+
+/* ---------- steering: Atlas adjusts what the crew is told as things change ----------
+   A crew-wide focus, standing instructions for one agent, or a new standing order. The owner's own instructions and
+   the rules always win; the owner sees every change and can undo it or switch steering off. */
+function steerText(agent) {
+  const st = S.steer || {}, c = cust(agent); if (st.off) return "";
+  const out = [];
+  if (st.focus) out.push(`\nCURRENT FOCUS FOR THE WHOLE CREW (set by ${st.focusBy || "Atlas"} ${ago(st.focusAt)}; it changes as things happen):\n${clip(st.focus, 800)}`);
+  if (c.atlasNote) out.push(`\nATLAS'S CURRENT INSTRUCTIONS FOR YOU (${ago(c.atlasNoteAt)}; they never override the rules or the owner's own instructions):\n${clip(c.atlasNote, 1200)}`);
+  return out.length ? out.join("\n") + "\n" : "";
+}
+async function steerSave(patch) {   // write only the fields that changed, so two quick changes can't undo each other
+  S.steer = { ...(S.steer || {}), ...patch };
+  try { await db.doc("settings/steer").update(patch); } catch { await db.doc("settings/steer").set(S.steer); }
+}
+async function steerLog(by, what) {
+  const history = [...(S.steer?.history || []), { at: now(), by, what: clip(what, 200) }].slice(-30);
+  await steerSave({ history });
+  await post(by, what, "decisions").catch(() => {});
+}
+function steerShow() {
+  const st = S.steer || {}, rows = S.agents.filter(a => cust(a).atlasNote || cust(a).atlasOrder);
+  return `CURRENT FOCUS: ${st.focus ? clip(st.focus, 600) + ` (set ${ago(st.focusAt)})` : "(none)"}
+INSTRUCTIONS AND ORDERS YOU'VE SET:
+${rows.map(a => `- ${a.name}:${cust(a).atlasNote ? ` note "${clip(cust(a).atlasNote, 200)}"` : ""}${cust(a).atlasOrder ? ` order "${clip(cust(a).atlasOrder, 200)}"${cust(a).order ? " (the owner's own order wins over it)" : ""}` : ""}`).join("\n") || "(none)"}
+SUGGESTION BOX (open):
+${openSuggestions().slice(0, 12).map(x => `- [${sugId(x)}] ${x.agent}${(x.votes || []).length ? ` +${x.votes.length}` : ""}: ${clip(x.text, 200)}${x.needsOwner ? " (marked for the owner)" : ""}`).join("\n") || "(empty)"}`;
+}
+async function steerAction(atlas, { action, agent_name, text, id, status }, log) {
+  if (S.steer?.off) throw new Error("The owner has paused steering. Put what you'd change in your report instead.");
+  const t = String(text || "").trim();
+  if (action === "show") return steerShow();
+  if (action === "focus") {
+    await steerSave({ focus: t.slice(0, 800), focusBy: atlas.name, focusAt: now() });
+    await steerLog(atlas.name, t ? `New focus for the whole crew: ${clip(t, 180)}` : "Cleared the crew's focus."); log(t ? "set the crew's focus" : "cleared the focus");
+    return t ? "Focus set. Every agent sees it at the top of its next run." : "Focus cleared.";
+  }
+  if (action === "note" || action === "order") {
+    const a = agentByName(agent_name); if (!a) throw new Error("No agent named " + (agent_name || "that") + ".");
+    if (a.id === atlas.id) throw new Error("Steer the crew, not yourself. The owner sets your own instructions.");
+    const field = action === "note" ? "atlasNote" : "atlasOrder";
+    await db.doc("agents/" + a.id).update({ custom: { ...cust(a), [field]: t.slice(0, 1500), [field + "At"]: now() } });
+    await steerLog(atlas.name, t ? `${action === "note" ? "New instructions" : "New standing order"} for ${a.name}: ${clip(t, 160)}` : `Cleared my ${action === "note" ? "instructions" : "standing order"} for ${a.name}.`);
+    log(`${t ? "steered" : "cleared"} ${a.name}'s ${action}`);
+    if (action === "order" && t && cust(a).order) return `Saved, but the owner set ${a.name}'s standing order themselves, and theirs wins. Use action "note" to add instructions instead.`;
+    return t ? `${a.name} sees this from its next run${action === "order" ? " (as the job it does whenever the factory opens)" : ""}.` : "Cleared.";
+  }
+  if (action === "suggestion") {
+    const x = findSuggestion(id); if (!x) throw new Error("No suggestion with that id. Use action show to see the box.");
+    const st = { done: "done", declined: "declined", for_owner: "for_owner" }[status]; if (!st) throw new Error("status must be done, declined or for_owner.");
+    if (st === "for_owner") { await db.doc("suggestions/" + x.id).update({ needsOwner: true, reply: clip(t || "Needs the owner.", 600), repliedBy: atlas.name, updatedAt: now() }); log("passed a suggestion to the owner"); return "Left for the owner, with your note."; }
+    await answerSuggestion(x, st, t, atlas.name); log(`${st === "done" ? "settled" : "declined"} a suggestion`);
+    return st === "done" ? `Marked done${x.paid ? "" : ""}. ${x.agent} sees your reply next run and gets ${SUG_PAY} CR.` : `Declined. ${x.agent} sees your reply next run.`;
+  }
+  throw new Error("action must be focus, note, order, suggestion or show.");
+}
+
 /* ---------- the code lab: run JavaScript, Python or a whole HTML page in a sandbox and report what happened ----------
    The code runs in a sandboxed frame inside this page (scripts only: no access to Carcass, its data or the owner's
    accounts). Python runs on Pyodide, loaded from cdn.jsdelivr.net. */
@@ -3180,6 +3284,7 @@ async function runTask(taskId) {
   const logStep = s => { (S.logs[agent.id] ||= []).push(s); render(); };
   const hasWeb = webOn(agent) && !!mcp && !webProblem;
   let reported = false, walls = 0, vidiqUsed = 0;
+  let sugThisRun = 0;   // suggestions this run
   const seenFiles = {}, runStart = now(), made = new Set();   // which version of each file this run has read or written; files this run wrote
   const vidiqBudget = () => { if (++vidiqUsed > 3) throw new Error("That's 3 vidIQ lookups this run (each costs the owner credits). Work with what you have."); };
 
@@ -3258,6 +3363,23 @@ async function runTask(taskId) {
         bumpInfra("leadDecisions"); logStep(`decided: ${clip(text, 40)}`);
         await notifyAnswered(names.filter(n => n !== agent.name), text, dec, agent.name);
         return `Saved to the Knowledge Core.${names.length ? ` Answered ${[...new Set(names)].join(", ")}.` : " Nobody was waiting on it; it will answer the question if it comes up."}`; } }] : []),
+    { name: "suggest", description: `Put a suggestion in the owner's suggestion box: something that would make your work easier or better (a tool or ability you lack, a file or fact you keep missing, a process that wastes runs, a connector, a teammate you need). One clear idea and why. If someone already suggested the same thing, your vote is added instead. Atlas settles what he can; the rest goes to the owner. An adopted suggestion pays its author ${SUG_PAY} CR.`,
+      inputSchema: { type: "object", properties: { idea: { type: "string" }, why: { type: "string", description: "what it would fix or speed up" }, kind: { type: "string", enum: ["tool", "ability", "info", "process", "teammate", "other"] } }, required: ["idea"] },
+      execute: async ({ idea, why, kind }) => {
+        const text = clip(String(idea || "").trim(), 400); if (text.length < 8) throw new Error("Write the idea in a sentence.");
+        if (sugThisRun >= 2) throw new Error("Two suggestions per run is plenty. Put anything else in your report.");
+        const dup = openSuggestions().find(x => sameQuestion(x.text, text));
+        if (dup) { if (dup.agentId === agent.id || (dup.votes || []).includes(agent.name)) return "You already suggested this. It's in the box.";
+          await db.doc("suggestions/" + dup.id).update({ votes: [...(dup.votes || []), agent.name], updatedAt: now() }); sugThisRun++; logStep("voted for a suggestion");
+          return `${dup.agent} already suggested this, so your vote was added.`; }
+        if (openSuggestions().filter(x => x.agentId === agent.id).length >= 5) throw new Error("You have 5 open suggestions. Wait for answers before adding more.");
+        await db.collection("suggestions").add({ agentId: agent.id, agent: agent.name, dept: deptOf(agent), text, why: clip(why || "", 300), kind: kind || "other", status: "open", votes: [], createdAt: now(), updatedAt: now() });
+        sugThisRun++; bumpInfra("suggestions"); logStep("made a suggestion");
+        return "Added to the suggestion box. Atlas or the owner will answer; you'll see the answer in a later run.";
+      } },
+    ...(agent.tier === "apex" && !S.steer?.off ? [{ name: "steer", description: "Atlas only: adjust how the crew works as things change, without waiting for the owner. action 'focus': the crew-wide focus every agent sees at the top of its prompt (text; empty clears it). 'note': standing instructions one agent sees every run (agent_name, text; empty clears). 'order': change one agent's standing order, the job it does whenever the factory opens (agent_name, text; empty restores its default). 'suggestion': answer a suggestion from the box (id, status done, declined or for_owner, text = your reply). 'show': the current focus, notes, orders and open suggestions. Keep focus and notes short and current; clear them when they stop applying. The owner's own instructions and the rules always win, and the owner can undo any change.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["focus", "note", "order", "suggestion", "show"] }, agent_name: { type: "string" }, text: { type: "string" }, id: { type: "string" }, status: { type: "string", enum: ["done", "declined", "for_owner"] } }, required: ["action"] },
+      execute: async a => steerAction(agent, a, logStep) }] : []),
     { name: "team_status", description: "See the whole team's live state: every queued and running job (id, who, how old, waiting on whom) and the latest reports. Use it before delegating so you don't duplicate work. To clear queued jobs that are already done, redundant or out of date, pass close_ids with a reason: you can close your own, and leads their team's (the owner's own requests can't be closed).",
       inputSchema: { type: "object", properties: { close_ids: { type: "array", items: { type: "string" } }, reason: { type: "string" } } },
       execute: async ({ close_ids, reason } = {}) => {
@@ -3561,7 +3683,7 @@ async function runTask(taskId) {
   const noteChars = notes.reduce((n, x) => n + x.length, 0), bigMem = noteChars > 40000;
   const prompt = `${C.role || L.role}
 \nYOUR WALLET: ${walletOf(agent)} CR. ${PAY_RULES} Spend credits in the market tool: hire teammates, buy department shares, or buy things for yourself in the crew store (credits are points inside Carcass, not money).${cityLine(tools)}
-${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}
+${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}${steerText(agent)}
 ${RULES}
 
 COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
@@ -3869,7 +3991,7 @@ const SYSTEMS = {
 };
 const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade: "exchange", place_trade: "exchange", trading_accounts: "treasury", calculate: "treasury",
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
-  edit_file: "library", lint_file: "library", save_memory: "academy", ask_knowledge: "quantum", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
+  edit_file: "library", lint_file: "library", save_memory: "academy", suggest: "townhall", steer: "townhall", ask_knowledge: "quantum", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
   make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
 const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
 const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
@@ -5522,6 +5644,27 @@ document.addEventListener("click", async e => {
   } catch (err) { toast(err?.code === "invalid_argument" ? "You can view this station but not change it." : "That didn't work: " + clip(err?.message || "", 80)); }
 });
 
+// The suggestion box and steering (Inbox).
+document.addEventListener("change", async e => {
+  if (e.target.id !== "steerOn") return;
+  try { await steerSave({ off: !e.target.checked });
+    toast(e.target.checked ? "Atlas may steer the crew again." : "Steering paused. Atlas's focus and instructions are hidden from the crew until you switch it back on."); render(); }
+  catch { toast("That didn't save. Try again."); }
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.("[data-sug], [data-unsteer], #unfocus"); if (!b) return;
+  try {
+    if (b.dataset.sug) { const x = (S.suggestions || []).find(y => y.id === b.dataset.sug); if (!x) return;
+      const reply = (document.querySelector(`input[data-sugreply="${CSS.escape(x.id)}"]`)?.value || "").trim();
+      await answerSuggestion(x, b.dataset.sugst, reply, "owner"); render();
+      toast(b.dataset.sugst === "done" ? `Done. ${x.agent} gets ${SUG_PAY} CR and sees your reply next run.` : b.dataset.sugst === "doing" ? "Marked as in progress." : `${x.agent} sees your reply next run.`); return; }
+    if (b.dataset.unsteer) { const [id, field] = b.dataset.unsteer.split(":"), a = S.agents.find(x => x.id === id); if (!a || !["atlasNote", "atlasOrder"].includes(field)) return;
+      await db.doc("agents/" + a.id).update({ custom: { ...cust(a), [field]: "", [field + "At"]: now() } });
+      await steerLog("owner", `Undid Atlas's ${field === "atlasNote" ? "instructions" : "standing order"} for ${a.name}.`); toast("Undone."); render(); return; }
+    if (b.id === "unfocus") { await steerSave({ focus: "", focusAt: now() }); await steerLog("owner", "Cleared the crew's focus."); toast("Focus cleared."); render(); }
+  } catch (err) { toast(err?.code === "invalid_argument" ? "You can view this station but not change it." : "That didn't work. Try again."); }
+});
+
 // The chain of command and the Knowledge Core (Inbox).
 document.addEventListener("input", e => { if (e.target.id === "kbSearch") { S.kbQuery = e.target.value; const box = document.querySelector(".kb-list"); if (box) box.innerHTML = kbRows(S.kbQuery ? kbSearch(S.kbQuery, 12) : kbList().slice(0, 8), S.kbQuery); } });
 document.addEventListener("change", async e => {
@@ -5588,6 +5731,9 @@ render();
   sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan");
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
+  sub(db.collection("suggestions").orderBy("createdAt", "desc").limit(120), "suggestions");
+  { const stRef = db.doc("settings/steer"), stSet = snap => { S.steer = snap.exists ? { ...snap.data() } : {}; if (tab === "inbox") render(); };
+    try { if (typeof stRef.onSnapshot === "function") stRef.onSnapshot(stSet, () => {}); else throw 0; } catch { const poll = () => stRef.get().then(stSet).catch(() => {}); poll(); setInterval(poll, 10000); } }
   const opRef = db.doc("settings/ops"), opSet = snap => { S.ops = snap.exists ? { ...snap.data() } : {}; render(); };
   try { if (typeof opRef.onSnapshot === "function") opRef.onSnapshot(opSet, () => {}); else throw 0; } catch { const poll = () => opRef.get().then(opSet).catch(() => {}); poll(); setInterval(poll, 8000); }
   sub(db.collection("orders").orderBy("createdAt", "desc").limit(300), "orders");
