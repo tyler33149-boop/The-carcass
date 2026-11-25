@@ -341,14 +341,14 @@ function cssColour(c) {
 }
 
 function drawSign(text, sub, colour) {
-  const c = document.createElement("canvas"), g = c.getContext("2d");
+  const c = document.createElement("canvas"), g = c.getContext("2d"), k = CX.lite ? 0.5 : 1;   // phones: half-size signs
   const H = 128, caps = /[A-Z]/.test(text) && text === text.toUpperCase();
   const fMain = "600 37px " + FONT, fSub = "500 22px " + FONT, track = caps ? "1.5px" : "0px";
   const measure = (s, f, ls) => { g.font = f; if ("letterSpacing" in g) g.letterSpacing = ls; return g.measureText(s).width; };
   const wMain = measure(text, fMain, track), wSub = sub ? measure(sub, fSub, "0.3px") : 0;
   const plateH = sub ? 82 : 58, y0 = Math.round((H - plateH) / 2), x0 = 2, textX = 30;
   const W = Math.max(H, Math.ceil(textX + Math.max(wMain, wSub) + 20));
-  c.width = W; c.height = H;
+  c.width = Math.ceil(W * k); c.height = Math.ceil(H * k); g.scale(k, k);
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   // the plate: matte charcoal with a hairline edge, like an enamelled sign
   rr(x0, y0, W - 2 * x0, plateH, 6); g.fillStyle = "rgba(24,27,32,0.93)"; g.fill();
@@ -361,7 +361,7 @@ function drawSign(text, sub, colour) {
   g.fillText(text, textX, sub ? y0 + 29 : H / 2 + 1);
   if (sub) { g.fillStyle = "#aeb5bf"; g.font = fSub; if ("letterSpacing" in g) g.letterSpacing = "0.3px"; g.fillText(sub, textX, y0 + 60); }
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
+  tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.LinearFilter; if (CX.lite) { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else { tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; }
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false });
   mat.toneMapped = false;
   mat.userData.cx = true;

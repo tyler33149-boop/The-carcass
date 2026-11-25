@@ -94,6 +94,10 @@ function surface(w, h) {
   return { c, g, img, d: img.data, w, h };
 }
 function finish(c, tile, name, grid) {
+  if (CX.lite && c.width >= 256 && c.height >= 256) {   // phones: half-size textures, a quarter of the memory
+    const h2 = document.createElement("canvas"); h2.width = c.width >> 1; h2.height = c.height >> 1;
+    const g2 = h2.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(c, 0, 0, h2.width, h2.height); c = h2;
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
   t.userData = { tile: [tile[0], tile[1]] }; if (grid) t.userData.grid = grid;

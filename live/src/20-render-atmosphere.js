@@ -186,7 +186,8 @@ R.setup = function setup(HQ) {
   sun.target.position.set(0, 0, 0);
   sun.position.copy(dir).multiplyScalar(SUN_DIST);
   sun.castShadow = true;
-  const narrow = ((HQ.el && HQ.el.clientWidth) || window.innerWidth || 1024) < 700;   // the canvas is not sized yet
+  const narrow = !!CX.lite || ((HQ.el && HQ.el.clientWidth) || window.innerWidth || 1024) < 700;   // the canvas is not sized yet
+  if (CX.lite && renderer.getPixelRatio() > 1.25) renderer.setPixelRatio(1.25);   // phones: fewer pixels, far less memory and heat
   const sh = sun.shadow, sc = sh.camera, mapSize = narrow ? 1024 : 2048;
   if (sh.mapSize.x !== mapSize) { sh.mapSize.set(mapSize, mapSize); if (sh.map) { sh.map.dispose(); sh.map = null; } }
   sc.left = -SHADOW_HALF; sc.right = SHADOW_HALF; sc.top = SHADOW_HALF; sc.bottom = -SHADOW_HALF;

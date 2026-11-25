@@ -146,3 +146,8 @@ The Economy tab (`section#economy`, in the Money group): credits in circulation,
 chart, where credits go, net worth, department output, the exchange ticker and a live feed of the `market` collection
 (every payment the page logs). In the city: a gold coin flies for each new payment (the Treasury stands in for the
 company) with a "+N CR" / "-N CR" pop, and an exchange board stands by the Stock Exchange. Credits are points, not money.
+
+## CX.cityMode: how much city a device carries (05-device.js)
+`CX.cityMode()` is "full", "lite" (the default on phones and tablets: half-size textures and signs, two-mesh people beyond
+45 m, no people shadows, pixel ratio at most 1.25) or "off" (the page's 2D view). `CX.lite` is true in lite mode.
+Search > "City detail" switches it per device.

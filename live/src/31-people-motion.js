@@ -259,9 +259,47 @@ function seatPose(o, S, t) {
 }
 
 // ---------- the frame ----------
+const LOD_V = { x: 0, y: 0, z: 0 };
+let LOD_GEO = null;
+function lodProxy(o) {   // a simple figure for people seen from far away: two meshes instead of ~35
+  const find = root => { let m = null; if (root && root.traverse) root.traverse(x => { if (!m && x.isMesh && x.material) m = x.material; }); return m; };
+  const shirt = find(o.torso) || find(o.av), skin = find(o.head) || shirt;
+  LOD_GEO = LOD_GEO || { body: new THREE.CylinderGeometry(0.2, 0.17, 1.45, 8), head: new THREE.SphereGeometry(0.13, 10, 8) };
+  const g = new THREE.Group(), b = new THREE.Mesh(LOD_GEO.body, shirt), h = new THREE.Mesh(LOD_GEO.head, skin);
+  b.position.y = 0.73; h.position.y = 1.6; b.castShadow = h.castShadow = !CX.lite; g.add(b, h); g.visible = false; g.userData.noRealize = true;
+  o.av.add(g); return g;
+}
+function lod(o, av) {
+  let cam = null; try { cam = HQ.camera; } catch {} if (!cam) return;
+  if (!o._lodInit) { o._lodInit = true; if (CX.lite) av.traverse(x => { if (x.isMesh) x.castShadow = false; }); }   // phones: people cast no shadows
+  const e = av.matrixWorld.elements; LOD_V.x = e[12]; LOD_V.y = e[13]; LOD_V.z = e[14];
+  const p = cam.position, d2 = (LOD_V.x - p.x) ** 2 + (LOD_V.y - p.y) ** 2 + (LOD_V.z - p.z) ** 2, edge = CX.lite ? 45 : 80, was = !!o._far;
+  const far = was ? d2 > (edge - 6) * (edge - 6) : d2 > (edge + 6) * (edge + 6);
+  if (far === was && o._proxy) return;
+  if (!o._proxy) o._proxy = lodProxy(o);
+  o._far = far; for (const k of av.children) if (k !== o._proxy) k.visible = !far;
+  o._proxy.visible = far;
+}
+const DESK_KEEP = [[1.8, 0.7, 0.85], [1.9, 0.06, 0.95], [0.6, 0.5, 0.6]];   // the desk, its top and the chair stay; small details go
+function deskLod(o) {
+  const g = o.grp; if (!g || !g.matrixWorld) return;
+  let cam = null; try { cam = HQ.camera; } catch {} if (!cam) return;
+  const e = g.matrixWorld.elements, p = cam.position, d2 = (e[12] - p.x) ** 2 + (e[13] - p.y) ** 2 + (e[14] - p.z) ** 2;
+  const edge = CX.lite ? 40 : 70, was = !!o._deskFar, far = was ? d2 > (edge - 6) * (edge - 6) : d2 > (edge + 6) * (edge + 6);
+  if (far === was && o._deskSeen) return;
+  o._deskSeen = true; o._deskFar = far;
+  const skip = new Set([o.av, o.tag, o.bubble, o.beam, o.ring].filter(Boolean));
+  for (const k of g.children) {
+    if (skip.has(k) || k.isSprite) continue;
+    const gp = k.geometry && k.geometry.type === "BoxGeometry" && k.geometry.parameters;
+    if (gp && DESK_KEEP.some(([w, h, d]) => Math.abs(gp.width - w) < 1e-3 && Math.abs(gp.height - h) < 1e-3 && Math.abs(gp.depth - d) < 1e-3)) continue;
+    k.visible = !far;   // the monitor, its stand and screen, plants, lamps, mugs and perks are specks from far away
+  }
+}
 P.pose = function pose(o, t, dt, st) {
   const j = o && o.j, av = o && o.av;
   if (!j || !av || !j.hips) return;
+  try { lod(o, av); deskLod(o); } catch {}
   const S = o._pm || init(o);
   st = st || {};
   dt = dt > 0 ? Math.min(dt, 0.1) : 0;

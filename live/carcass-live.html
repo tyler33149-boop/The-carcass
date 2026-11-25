@@ -1034,6 +1034,30 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script id="cx-js">
 window.CX = window.CX || {};
+/* 05-device.js */
+;(function () { try {
+// 05-device.js: how much 3D city this device should carry (v34). Loads first so every module can ask.
+//   CX.cityMode(): "full" (computers), "lite" (phones and tablets: smaller textures and signs, simple distant people,
+//   no people shadows, a capped resolution) or "off" (the 2D view instead of the 3D city, for phones that still struggle).
+//   The owner can switch it in Search ("City detail"); the choice is saved on this device.
+const CX = window.CX = window.CX || {};
+const KEY = "carcass.city3d", MODES = ["full", "lite", "off"];
+CX.cityMode = function cityMode() {
+  try { const m = localStorage.getItem(KEY); if (MODES.includes(m)) return m; } catch {}
+  const small = Math.min(screen.width || 9999, screen.height || 9999) < 900, touch = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || "");
+  return small || touch ? "lite" : "full";
+};
+CX.setCityMode = function setCityMode(m) { if (!MODES.includes(m)) return; try { localStorage.setItem(KEY, m); } catch {} };
+if (!Object.getOwnPropertyDescriptor(CX, "lite")) Object.defineProperty(CX, "lite", { get: () => CX.cityMode() === "lite", configurable: true });
+const NAMES = { full: "Full (computers)", lite: "Lite (phones)", off: "Off (2D view)" };
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: `City detail: ${NAMES[CX.cityMode()]}`, sub: "tap to switch: Full, Lite, Off. Lite or Off if the app crashes or runs hot", run: () => {
+    const next = MODES[(MODES.indexOf(CX.cityMode()) + 1) % MODES.length]; CX.setCityMode(next);
+    try { toast(`City detail: ${NAMES[next]}. Reloading…`); } catch {}
+    setTimeout(() => { try { location.reload(); } catch {} }, 700);
+  } }),
+]);
+} catch (e) { console.warn("CX module 05-device.js failed to load", e); } })();
 /* 10-tex-ground.js */
 ;(function () { try {
 /* 10-tex-ground.js (SURFACE): procedural, photo-real ground and wall textures, and the CX.tex registry.
@@ -1207,6 +1231,10 @@ function surface(w, h) {
 }
 const commit = s => s.g.putImageData(s.img, 0, 0);
 function finish(c, tile, name) {
+  if (CX.lite && c.width >= 256 && c.height >= 256) {   // phones: half-size textures, a quarter of the memory
+    const h2 = document.createElement("canvas"); h2.width = c.width >> 1; h2.height = c.height >> 1;
+    const g2 = h2.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(c, 0, 0, h2.width, h2.height); c = h2;
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
   t.userData = { tile: [tile[0], tile[1]] }; t.name = "cx-" + name; t.needsUpdate = true;
@@ -1682,6 +1710,10 @@ function surface(w, h) {
   return { c, g, img, d: img.data, w, h };
 }
 function finish(c, tile, name, grid) {
+  if (CX.lite && c.width >= 256 && c.height >= 256) {   // phones: half-size textures, a quarter of the memory
+    const h2 = document.createElement("canvas"); h2.width = c.width >> 1; h2.height = c.height >> 1;
+    const g2 = h2.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(c, 0, 0, h2.width, h2.height); c = h2;
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
   t.userData = { tile: [tile[0], tile[1]] }; if (grid) t.userData.grid = grid;
@@ -2157,7 +2189,8 @@ R.setup = function setup(HQ) {
   sun.target.position.set(0, 0, 0);
   sun.position.copy(dir).multiplyScalar(SUN_DIST);
   sun.castShadow = true;
-  const narrow = ((HQ.el && HQ.el.clientWidth) || window.innerWidth || 1024) < 700;   // the canvas is not sized yet
+  const narrow = !!CX.lite || ((HQ.el && HQ.el.clientWidth) || window.innerWidth || 1024) < 700;   // the canvas is not sized yet
+  if (CX.lite && renderer.getPixelRatio() > 1.25) renderer.setPixelRatio(1.25);   // phones: fewer pixels, far less memory and heat
   const sh = sun.shadow, sc = sh.camera, mapSize = narrow ? 1024 : 2048;
   if (sh.mapSize.x !== mapSize) { sh.mapSize.set(mapSize, mapSize); if (sh.map) { sh.map.dispose(); sh.map = null; } }
   sc.left = -SHADOW_HALF; sc.right = SHADOW_HALF; sc.top = SHADOW_HALF; sc.bottom = -SHADOW_HALF;
@@ -2601,14 +2634,14 @@ function cssColour(c) {
 }
 
 function drawSign(text, sub, colour) {
-  const c = document.createElement("canvas"), g = c.getContext("2d");
+  const c = document.createElement("canvas"), g = c.getContext("2d"), k = CX.lite ? 0.5 : 1;   // phones: half-size signs
   const H = 128, caps = /[A-Z]/.test(text) && text === text.toUpperCase();
   const fMain = "600 37px " + FONT, fSub = "500 22px " + FONT, track = caps ? "1.5px" : "0px";
   const measure = (s, f, ls) => { g.font = f; if ("letterSpacing" in g) g.letterSpacing = ls; return g.measureText(s).width; };
   const wMain = measure(text, fMain, track), wSub = sub ? measure(sub, fSub, "0.3px") : 0;
   const plateH = sub ? 82 : 58, y0 = Math.round((H - plateH) / 2), x0 = 2, textX = 30;
   const W = Math.max(H, Math.ceil(textX + Math.max(wMain, wSub) + 20));
-  c.width = W; c.height = H;
+  c.width = Math.ceil(W * k); c.height = Math.ceil(H * k); g.scale(k, k);
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   // the plate: matte charcoal with a hairline edge, like an enamelled sign
   rr(x0, y0, W - 2 * x0, plateH, 6); g.fillStyle = "rgba(24,27,32,0.93)"; g.fill();
@@ -2621,7 +2654,7 @@ function drawSign(text, sub, colour) {
   g.fillText(text, textX, sub ? y0 + 29 : H / 2 + 1);
   if (sub) { g.fillStyle = "#aeb5bf"; g.font = fSub; if ("letterSpacing" in g) g.letterSpacing = "0.3px"; g.fillText(sub, textX, y0 + 60); }
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
+  tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.LinearFilter; if (CX.lite) { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else { tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; }
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false });
   mat.toneMapped = false;
   mat.userData.cx = true;
@@ -3271,9 +3304,47 @@ function seatPose(o, S, t) {
 }
 
 // ---------- the frame ----------
+const LOD_V = { x: 0, y: 0, z: 0 };
+let LOD_GEO = null;
+function lodProxy(o) {   // a simple figure for people seen from far away: two meshes instead of ~35
+  const find = root => { let m = null; if (root && root.traverse) root.traverse(x => { if (!m && x.isMesh && x.material) m = x.material; }); return m; };
+  const shirt = find(o.torso) || find(o.av), skin = find(o.head) || shirt;
+  LOD_GEO = LOD_GEO || { body: new THREE.CylinderGeometry(0.2, 0.17, 1.45, 8), head: new THREE.SphereGeometry(0.13, 10, 8) };
+  const g = new THREE.Group(), b = new THREE.Mesh(LOD_GEO.body, shirt), h = new THREE.Mesh(LOD_GEO.head, skin);
+  b.position.y = 0.73; h.position.y = 1.6; b.castShadow = h.castShadow = !CX.lite; g.add(b, h); g.visible = false; g.userData.noRealize = true;
+  o.av.add(g); return g;
+}
+function lod(o, av) {
+  let cam = null; try { cam = HQ.camera; } catch {} if (!cam) return;
+  if (!o._lodInit) { o._lodInit = true; if (CX.lite) av.traverse(x => { if (x.isMesh) x.castShadow = false; }); }   // phones: people cast no shadows
+  const e = av.matrixWorld.elements; LOD_V.x = e[12]; LOD_V.y = e[13]; LOD_V.z = e[14];
+  const p = cam.position, d2 = (LOD_V.x - p.x) ** 2 + (LOD_V.y - p.y) ** 2 + (LOD_V.z - p.z) ** 2, edge = CX.lite ? 45 : 80, was = !!o._far;
+  const far = was ? d2 > (edge - 6) * (edge - 6) : d2 > (edge + 6) * (edge + 6);
+  if (far === was && o._proxy) return;
+  if (!o._proxy) o._proxy = lodProxy(o);
+  o._far = far; for (const k of av.children) if (k !== o._proxy) k.visible = !far;
+  o._proxy.visible = far;
+}
+const DESK_KEEP = [[1.8, 0.7, 0.85], [1.9, 0.06, 0.95], [0.6, 0.5, 0.6]];   // the desk, its top and the chair stay; small details go
+function deskLod(o) {
+  const g = o.grp; if (!g || !g.matrixWorld) return;
+  let cam = null; try { cam = HQ.camera; } catch {} if (!cam) return;
+  const e = g.matrixWorld.elements, p = cam.position, d2 = (e[12] - p.x) ** 2 + (e[13] - p.y) ** 2 + (e[14] - p.z) ** 2;
+  const edge = CX.lite ? 40 : 70, was = !!o._deskFar, far = was ? d2 > (edge - 6) * (edge - 6) : d2 > (edge + 6) * (edge + 6);
+  if (far === was && o._deskSeen) return;
+  o._deskSeen = true; o._deskFar = far;
+  const skip = new Set([o.av, o.tag, o.bubble, o.beam, o.ring].filter(Boolean));
+  for (const k of g.children) {
+    if (skip.has(k) || k.isSprite) continue;
+    const gp = k.geometry && k.geometry.type === "BoxGeometry" && k.geometry.parameters;
+    if (gp && DESK_KEEP.some(([w, h, d]) => Math.abs(gp.width - w) < 1e-3 && Math.abs(gp.height - h) < 1e-3 && Math.abs(gp.depth - d) < 1e-3)) continue;
+    k.visible = !far;   // the monitor, its stand and screen, plants, lamps, mugs and perks are specks from far away
+  }
+}
 P.pose = function pose(o, t, dt, st) {
   const j = o && o.j, av = o && o.av;
   if (!j || !av || !j.hips) return;
+  try { lod(o, av); deskLod(o); } catch {}
   const S = o._pm || init(o);
   st = st || {};
   dt = dt > 0 ? Math.min(dt, 0.1) : 0;
@@ -10377,6 +10448,7 @@ const HQ = {
 
   init(el) {
     if (this.ok || !window.THREE || !THREE.OrbitControls) return this.ok;
+    try { if (window.CX?.cityMode?.() === "off") return false; } catch {}   // City detail: Off shows the 2D view instead
     let renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch { return false; }
     this.el = el; this.renderer = renderer;
