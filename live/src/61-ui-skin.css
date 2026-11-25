@@ -221,3 +221,5 @@ body.panel-slate .mon:hover { border-color: var(--line-2); border-top-color: var
 body.panel-slate .mon.is-working { box-shadow: 0 0 0 1px color-mix(in srgb, var(--who) 30%, transparent), 0 1px 2px #0000004d; }
 body.panel-slate .mon-head { background: var(--panel); border-bottom: 1px solid var(--line); }
 body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid, .live, .file-pre, .lab-log, .mon-text, .pr-wrap) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent; }
+/* v35: 16px text in fields on touch screens, so iPhones don't zoom the whole page (and the 3D city) when you tap a box */
+@media (pointer: coarse) { textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select { font-size: 16px; } }

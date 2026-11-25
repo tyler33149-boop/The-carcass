@@ -851,6 +851,8 @@ body.panel-slate .mon:hover { border-color: var(--line-2); border-top-color: var
 body.panel-slate .mon.is-working { box-shadow: 0 0 0 1px color-mix(in srgb, var(--who) 30%, transparent), 0 1px 2px #0000004d; }
 body.panel-slate .mon-head { background: var(--panel); border-bottom: 1px solid var(--line); }
 body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid, .live, .file-pre, .lab-log, .mon-text, .pr-wrap) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent; }
+/* v35: 16px text in fields on touch screens, so iPhones don't zoom the whole page (and the 3D city) when you tap a box */
+@media (pointer: coarse) { textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select { font-size: 16px; } }
 /* 70-features.css */
 /* 70-features.css: modals, the search palette, the follow pill and the tour spotlight for 70-features.js.
    Uses the theme variables, so it fits every look in Customize. */
@@ -10040,7 +10042,8 @@ const City = {
       const hit = this.rects.find(b => x >= b.x - b.w * 0.25 && x <= b.x + b.w * 1.25);
       if (hit) { this.selected = hit.id; renderDept(true); }
     });
-    const loop = t => { this.draw(t); requestAnimationFrame(loop); };
+    let seen = true; try { new IntersectionObserver(es => { seen = es.some(x => x.isIntersecting); }).observe(canvas); } catch {}
+    const loop = t => { if (seen && !document.hidden && canvas.clientWidth) this.draw(t); requestAnimationFrame(loop); };
     if (!this.still) requestAnimationFrame(loop);
   },
   update(d) {
@@ -10484,7 +10487,17 @@ const HQ = {
     });
     new ResizeObserver(() => this.resize()).observe(el); this.resize();
     this.clock = new THREE.Clock();
-    const loop = () => { this.frame(); requestAnimationFrame(loop); };
+    // v35: draw only when the city can be seen. Off-screen (scrolled away, another tab, app in the background) it rests,
+    // and on a phone it slows to 8 frames a second while you type, so the keyboard and the 3D city don't fight for memory.
+    this.onScreen = true;
+    try { new IntersectionObserver(es => { this.onScreen = es.some(x => x.isIntersecting); }).observe(el); } catch {}
+    const loop = ts => {
+      requestAnimationFrame(loop);
+      if (document.hidden || !this.onScreen || !el.clientWidth) return;
+      const ae = document.activeElement, typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+      if (typing && window.CX?.lite && ts - (this.lastDraw || 0) < 125) return;
+      this.lastDraw = ts; this.frame();
+    };
     requestAnimationFrame(loop);
     return this.ok = true;
   },
@@ -11199,7 +11212,7 @@ document.addEventListener("click", async e => {
         abilities: Object.fromEntries([...box.querySelectorAll("[data-cabil]")].map(x => [x.dataset.cabil, x.checked])),
         skills: [...box.querySelectorAll("[data-cskill]")].filter(x => x.checked).map(x => x.dataset.cskill), updatedAt: now(),
       };
-      await db.doc("agents/" + a.id).update({ custom });
+      await db.doc("agents/" + a.id).update({ custom: { ...cust(a), ...custom } });   // keep what Atlas and the org set (notes, orders)
       await post("owner", `Customized ${a.name}.`, "general");
       toast(`Saved. ${a.name} uses this from its next run.`);
     }
