@@ -6,7 +6,7 @@
 <title>Carcass Live</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=VT323&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600;700&family=VT323&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 <style>
   /* Layout: a calm operations console. Sticky glass header with segmented tabs; content in soft layered panels.
      One dark look by choice (the 3D city is built for it). */
@@ -499,6 +499,7 @@
   @keyframes boot { 0% { opacity: 0; transform: translateY(10px); clip-path: inset(0 0 100% 0); } 70% { opacity: 1; } 100% { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
   @media (prefers-reduced-motion: reduce) { .shell::before, .door-btn, main > section:not([hidden]) { animation: none !important; } }
 </style>
+<style id="cx-css"></style>
 
 <div class="shell">
 <header>
@@ -546,6 +547,9 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script id="cx-js">
+window.CX = window.CX || {};
+</script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
 const LISTINGS = {
@@ -1537,7 +1541,8 @@ const mkTheme = (bg, panel, text, muted, accent, accent2) => ({ "--bg": bg, "--b
   "--raise": `color-mix(in srgb, ${panel} 88%, #fff 8%)`, "--line": `color-mix(in srgb, ${panel} 84%, #fff 12%)`, "--line-2": `color-mix(in srgb, ${panel} 78%, #fff 18%)`,
   "--text": text, "--muted": muted, "--faint": `color-mix(in srgb, ${muted} 60%, ${bg})`, "--accent": accent, "--accent-2": accent2, "--accent-ink": `color-mix(in srgb, ${accent} 12%, #000)` });
 const VIBES = {
-  reactor: { name: "Reactor", sw: ["#ff7a1a", "#4de8ff", "#04070c"], v: { "--bg": "#04070c", "--bg-2": "#070c13", "--panel": "#0a1019", "--panel-2": "#0e1622", "--raise": "#152131", "--line": "#1a2636", "--line-2": "#243346", "--text": "#e9eef5", "--muted": "#8a97aa", "--faint": "#566275", "--accent": "#ff7a1a", "--accent-2": "#ffa149", "--accent-ink": "#1a0b00" } },
+  metro: { name: "Metro", sw: ["#f0a14a", "#8fb8d8", "#0b0d10"], v: { "--bg": "#0b0d10", "--bg-2": "#0f1216", "--panel": "#14181d", "--panel-2": "#181d23", "--raise": "#1f252d", "--line": "#252c35", "--line-2": "#303844", "--text": "#eef1f4", "--muted": "#97a1ad", "--faint": "#606a76", "--accent": "#f0a14a", "--accent-2": "#f6c07e", "--accent-ink": "#1d1205" } },
+  reactor:{ name: "Reactor", sw: ["#ff7a1a", "#4de8ff", "#04070c"], v: { "--bg": "#04070c", "--bg-2": "#070c13", "--panel": "#0a1019", "--panel-2": "#0e1622", "--raise": "#152131", "--line": "#1a2636", "--line-2": "#243346", "--text": "#e9eef5", "--muted": "#8a97aa", "--faint": "#566275", "--accent": "#ff7a1a", "--accent-2": "#ffa149", "--accent-ink": "#1a0b00" } },
   ember:{ name: "Ember", sw: ["#ff7a1a", "#3ecf8e", "#6aa8ff"], v: {} },
   tactical: { name: "Tactical", sw: ["#f2a900", "#56604a", "#151a13"], v: mkTheme("#0b0d0a", "#151a13", "#e9ecdf", "#9aa38c", "#f2a900", "#ffd25e") },
   nightops: { name: "Night Ops", sw: ["#7cfc4a", "#1d3a24", "#050806"], v: mkTheme("#050806", "#0c140f", "#e3f5e6", "#8aa594", "#7cfc4a", "#b6ff8a") },
@@ -1553,10 +1558,11 @@ const VIBES = {
   apocalypse: { name: "Apocalypse", sw: ["#e8492f", "#f59e0b", "#7c2d12"], v: { "--bg": "#0d0807", "--bg-2": "#130c0a", "--panel": "#1a110e", "--panel-2": "#221612", "--raise": "#2b1c16", "--line": "#3a241c", "--line-2": "#4c2f24", "--text": "#f5ebe6", "--muted": "#ad968c", "--faint": "#7a645b", "--accent": "#e8492f", "--accent-2": "#f5763d", "--accent-ink": "#1a0603" } },
   arcade: { name: "Neon Arcade", sw: ["#ffe600", "#ff2bd6", "#2b0f4c"], v: mkTheme("#0a0614", "#160d2b", "#fff8e6", "#b6a6d6", "#ffe600", "#ff2bd6") },
 };
-const PANELS = { bezel: "Station glass", solid: "Solid", glass: "Glass", metal: "Gunmetal", holo: "Hologram" };
+const PANELS = { slate: "Slate", bezel: "Station glass", solid: "Solid", glass: "Glass", metal: "Gunmetal", holo: "Hologram" };
 const CORNERS = { rounded: "Rounded", soft: "Soft", sharp: "Sharp", chamfer: "Cut corners" };
 const FONTS = {
-  station: { name: "Station", d: '"Pixelify Sans", "VT323", ui-sans-serif, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
+  metro: { name: "Metro", d: '"Sora", "Inter", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
+  station:{ name: "Station", d: '"Pixelify Sans", "VT323", ui-sans-serif, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
   modern:{ name: "Modern", d: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
   tactical: { name: "Tactical", d: '"Teko", "Rajdhani", ui-sans-serif, sans-serif', b: '"Rajdhani", ui-sans-serif, sans-serif', g: "family=Teko:wght@500;600&family=Rajdhani:wght@500;600;700" },
   stencil: { name: "Stencil", d: '"Black Ops One", ui-sans-serif, sans-serif', b: '"Rajdhani", ui-sans-serif, sans-serif', g: "family=Black+Ops+One&family=Rajdhani:wght@500;600;700" },
@@ -1566,7 +1572,8 @@ const FONTS = {
 };
 const FX = { brackets: "HUD corner brackets", stripes: "Hazard stripes", scan: "Scanlines", grain: "Film grain", vignette: "Vignette", grid: "Tactical grid" };
 const LOADOUTS = {
-  station: { name: "Station", note: "The new Carcass look: dark station glass, ember and cyan, pixel headings, scanlines.", set: { vibe: "reactor", panel: "bezel", corners: "soft", font: "station", glow: 60, accent: null, accent2: null, bg: null, fx: { scan: true, vignette: true, brackets: true, grid: false, grain: false, stripes: false } } },
+  metro: { name: "Metro", note: "The realistic look: graphite panels, amber accents, clean type, a real-looking city.", set: { vibe: "metro", panel: "slate", corners: "soft", font: "metro", glow: 20, accent: null, accent2: null, bg: null, fx: { scan: false, vignette: false, brackets: false, grid: false, grain: false, stripes: false } } },
+  station:{ name: "Station", note: "The new Carcass look: dark station glass, ember and cyan, pixel headings, scanlines.", set: { vibe: "reactor", panel: "bezel", corners: "soft", font: "station", glow: 60, accent: null, accent2: null, bg: null, fx: { scan: true, vignette: true, brackets: true, grid: false, grain: false, stripes: false } } },
   ops:{ name: "Tactical Ops", note: "Olive and amber, gunmetal panels, cut corners, stencil type.", set: { vibe: "tactical", panel: "metal", corners: "chamfer", font: "stencil", glow: 35, fx: { brackets: true, stripes: true, grain: true, vignette: true, scan: false, grid: false } } },
   nv: { name: "Night Vision", note: "Green-on-black, hologram glass, terminal type, scanlines.", set: { vibe: "nightops", panel: "holo", corners: "sharp", font: "terminal", glow: 70, fx: { scan: true, vignette: true, grid: true, brackets: true, grain: false, stripes: false } } },
   desert: { name: "Desert Storm", note: "Sand and orange, gunmetal, tactical type.", set: { vibe: "desert", panel: "metal", corners: "chamfer", font: "tactical", glow: 30, fx: { stripes: true, grain: true, vignette: true, brackets: false, scan: false, grid: false } } },
@@ -1574,9 +1581,9 @@ const LOADOUTS = {
   synth: { name: "Synthwave", note: "Pink and cyan, hologram, sci-fi type.", set: { vibe: "synthwave", panel: "holo", corners: "soft", font: "scifi", glow: 75, fx: { grid: true, vignette: true, scan: false, brackets: false, stripes: false, grain: false } } },
   clean: { name: "Clean", note: "The original Carcass look.", set: { vibe: "ember", panel: "solid", corners: "rounded", font: "modern", glow: 40, accent: null, accent2: null, bg: null, fx: { brackets: false, stripes: false, scan: false, grain: false, vignette: false, grid: false } } },
 };
-const DESK_DEFAULT = { lookV: 2, vibe: "reactor", accent: null, accent2: null, bg: null, panel: "bezel", corners: "soft", font: "station", glow: 60, fx: { brackets: true, stripes: false, scan: true, grain: false, vignette: true, grid: false }, depts: {}, compact: false, widgets: { hq: true, panel: true, factory: true, sales: true, latest: true }, label: "name" };
+const DESK_DEFAULT = { lookV: 3, vibe: "metro", accent: null, accent2: null, bg: null, panel: "slate", corners: "soft", font: "metro", glow: 20, fx: { brackets: false, stripes: false, scan: false, grain: false, vignette: false, grid: false }, depts: {}, compact: false, widgets: { hq: true, panel: true, factory: true, sales: true, latest: true }, label: "name" };
 let DESK = (() => { try { const d = JSON.parse(localStorage.getItem("carcass.desk") || "{}");
-  if (d.lookV !== 2) for (const k of ["vibe", "accent", "accent2", "bg", "panel", "corners", "font", "glow", "fx"]) delete d[k];   // the v29 facelift starts everyone on the new look once; "Clean" in Customize brings the old one back if (typeof d.accent === "number") d.accent = "#" + hexOf(`hsl(${d.accent} 90% 55%)`);
+  if (d.lookV !== 3) for (const k of ["vibe", "accent", "accent2", "bg", "panel", "corners", "font", "glow", "fx"]) delete d[k];   // each facelift (v29 Station, v30 Metro) starts everyone on the new look once; Customize brings the older looks back if (typeof d.accent === "number") d.accent = "#" + hexOf(`hsl(${d.accent} 90% 55%)`);
   return { ...DESK_DEFAULT, ...d, fx: { ...DESK_DEFAULT.fx, ...(d.fx || {}) }, depts: { ...(d.depts || {}) }, widgets: { ...DESK_DEFAULT.widgets, ...(d.widgets || {}) } }; } catch { return JSON.parse(JSON.stringify(DESK_DEFAULT)); } })();
 for (const [k, c] of Object.entries(DESK.depts)) if (DEPTS[k] && /^#[0-9a-f]{6}$/i.test(c)) DEPTS[k][1] = c;   // before the 3D office is built
 const deskLevel = () => { try { return cityData().city_level; } catch { return 1; } };
@@ -4495,12 +4502,14 @@ const HQ = {
     ctl.target.set(0, 0, 0); ctl.enableDamping = true; ctl.dampingFactor = 0.08;
     ctl.maxPolarAngle = Math.PI * 0.46; ctl.minDistance = 5; ctl.maxDistance = 420; ctl.autoRotateSpeed = 0.6;
     ctl.addEventListener("start", () => { this.flyTo = null; this.tourHold = performance.now() + 25000; });   // touching the view pauses the display tour
-    scene.add(new THREE.HemisphereLight(0xb8c8ff, 0x1a1c24, 1.05));
+    const hemi = new THREE.HemisphereLight(0xb8c8ff, 0x1a1c24, 1.05); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(8, 20, 12); scene.add(sun);
     const fill = new THREE.DirectionalLight(0x9fb4ff, 0.35); fill.position.set(-14, 16, -10); scene.add(fill);
+    this.lights = { hemi, sun, fill };   // CX.render.setup may retune or replace these
     this.buildOffice();
     for (const [id, [x, z]] of Object.entries(ZONES)) this.grab("dept:" + id, () => OUTER.has(id) ? this.buildDistrict(id, x, z) : this.buildZone(id, x, z));
     this.grab("dept:command", () => this.buildWall()); this.buildCommons();
+    try { window.CX?.render?.setup?.(this); } catch (e) { console.warn("CX render setup", e); }
     const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
     renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
     renderer.domElement.addEventListener("pointerup", e => {
@@ -4527,6 +4536,7 @@ const HQ = {
   },
 
   label(text, sub, colour, size = 1) {
+    if (window.CX?.label) try { return window.CX.label(text, sub, colour, size); } catch (e) { console.warn("CX label", e); }
     const c = document.createElement("canvas"), g = c.getContext("2d"), H = 144;
     g.font = "700 50px system-ui, sans-serif"; let w = g.measureText(text).width;
     if (sub) { g.font = "500 30px system-ui, sans-serif"; w = Math.max(w, g.measureText(sub).width); }
@@ -4544,10 +4554,10 @@ const HQ = {
   // The building: floor plate, glass curtain walls with mullions, columns, light strips, reception, plants, skyline outside.
   buildOffice() {   // the camp: ditch, walls, gates, towers, the main streets, a ring road, barracks rows and a skyline beyond
     const S3 = this.scene, add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
-    const lam = c => new THREE.MeshLambertMaterial({ color: c }), X = 92, Z = 86;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground);
-    add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
-    const stone = lam(0x3a3f4a), road = lam(0x1b1f27), line = new THREE.MeshBasicMaterial({ color: 0x5c5a3a });
+    const lam = c => new THREE.MeshLambertMaterial({ color: c }), X = 92, Z = 86, cm = (k, w, d) => window.CX?.mat?.(k, w, d) || null;   // cm: a realistic material from the CX modules, when they are loaded
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), cm("grass", 900, 900) || lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground);
+    add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), cm("plaza", X * 2, Z * 2) || lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
+    const stone = cm("stone") || lam(0x3a3f4a), road = cm("asphalt") || lam(0x1b1f27), line = cm("lane") || new THREE.MeshBasicMaterial({ color: 0x5c5a3a });
     // walls with a gate in the middle of every side, towers at the corners and gates
     const wallRun = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); add(new THREE.BoxGeometry(len, 3.2, 1.2), stone, (x0 + x1) / 2, 1.6, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)); };
     const G = 7;
@@ -4560,7 +4570,7 @@ const HQ = {
     archShape.moveTo(-8.5, 0); archShape.lineTo(-8.5, 18); archShape.lineTo(8.5, 18); archShape.lineTo(8.5, 0); archShape.lineTo(5.3, 0); archShape.lineTo(5.3, 10);
     archShape.absarc(0, 10, 5.3, 0, Math.PI, false); archShape.lineTo(-5.3, 0); archShape.lineTo(-8.5, 0);
     const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 4.2, bevelEnabled: false }); archGeo.translate(0, 0, -2.1);
-    const archStone = lam(0x6b7180), cornice = lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
+    const archStone = cm("stoneLight") || lam(0x6b7180), cornice = cm("stoneDark") || lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
     for (const [gx, gz, ry, nm] of [[0, -Z, 0, "NORTH GATE"], [0, Z, 0, "SOUTH GATE"], [-X, 0, Math.PI / 2, "WEST GATE"], [X, 0, Math.PI / 2, "EAST GATE"]]) {
       const g = new THREE.Group(); g.position.set(gx, 0, gz); g.rotation.y = ry; S3.add(g);
       const put = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); g.add(m); return m; };
@@ -4594,20 +4604,23 @@ const HQ = {
       ripple.rotation.x = -Math.PI / 2; this.fountainFx = { pts, pos, N, ripple, x: fx, z: fz }; }
     for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
     // via praetoria / decumana (north-south) and via principalis (east-west), plus the ring road inside the walls
-    const street = (x, z, w, d) => add(new THREE.BoxGeometry(w, 0.03, d), road, x, 0.01, z);
+    const street = (x, z, w, d) => add(new THREE.BoxGeometry(w, 0.03, d), cm("asphalt", w, d) || road, x, 0.01, z);
     street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
     for (let z = -Z + 4; z < Z - 4; z += 6) add(new THREE.BoxGeometry(0.2, 0.035, 2.4), line, 0, 0.02, z);
     for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4);
-    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
-    for (let z = -Z + 10; z < Z - 8; z += 14) for (const x of [-6, 6]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
-    for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
+    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), oldLamps = !window.CX?.camp?.streetscape;   // CX.camp.streetscape brings its own street lamps
+    if (oldLamps) for (let z = -Z + 10; z < Z - 8; z += 14) for (const x of [-6, 6]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
+    if (oldLamps) for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     // barracks rows filling each quadrant around its department building
     const hut = lam(0x232a36), roof = lam(0x3a2e28);
-    for (const { x, z } of campHuts()) { add(new THREE.BoxGeometry(12, 1.8, 3.4), hut, x, 0.9, z); add(new THREE.BoxGeometry(12.4, 0.3, 3.8), roof, x, 1.95, z); }
+    campHuts().forEach(({ x, z }, i) => {
+      if (window.CX?.camp?.hut) try { return window.CX.camp.hut(this, x, z, i); } catch (e) { console.warn("CX hut", e); }
+      add(new THREE.BoxGeometry(12, 1.8, 3.4), hut, x, 0.9, z); add(new THREE.BoxGeometry(12.4, 0.3, 3.8), roof, x, 1.95, z); });
     // the department buildings (they grow taller as each team levels up) and the HQ tower
     const glassFor = hex => new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
     this.towers = {};
     const building = (id, w, d, h) => {
+      if (window.CX?.towers?.dept) try { return window.CX.towers.dept(this, id, w, d, h); } catch (e) { console.warn("CX tower", e); }
       const [x, z] = ZONES[id], hex = DEPTS[id][1], grp = new THREE.Group(), g = glassFor(id === "command" ? 0x7fb4ff : hex), band = new THREE.MeshBasicMaterial({ color: hex });
       const put = (geo, mat, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.y = ry; grp.add(m); };
       const faceZ = z < 4 ? d / 2 : -d / 2;
@@ -4623,8 +4636,10 @@ const HQ = {
     this.grab("dept:command", () => building("command", 16, 14, 14)); for (const id of ["research", "product", "marketing", "finance"]) this.grab("dept:" + id, () => building(id, 18, 15, 7));
     // hills and a distant skyline beyond the walls
     let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-    for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 262 + rnd() * 90, h = 10 + rnd() * 40;   // beyond the outer districts
+    if (window.CX?.backdrop?.build) { try { window.CX.backdrop.build(this); } catch (e) { console.warn("CX backdrop", e); } }
+    else for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 262 + rnd() * 90, h = 10 + rnd() * 40;   // beyond the outer districts
       add(new THREE.ConeGeometry(18 + rnd() * 25, h, 7), lam(0x0e1512), Math.cos(a) * r, h / 2 - 0.5, Math.sin(a) * r); }
+    if (window.CX?.camp?.streetscape) try { window.CX.camp.streetscape(this, { X, Z, G }); } catch (e) { console.warn("CX streetscape", e); }
   },
 
   buildZone(id, x, z) {
@@ -4632,7 +4647,7 @@ const HQ = {
     const w = id === "command" ? 11 : 13, d = id === "command" ? 9.5 : 10;
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.16) }));   // carpet
     base.position.set(x, 0.03, z); this.scene.add(base);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(base.geometry), new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.6 }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(base.geometry), new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: window.CX?.render ? 0.2 : 0.6 }));
     edges.position.copy(base.position); this.scene.add(edges);
     // glass partitions on the back and sides, with a coloured header band
     const pg = new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), band = new THREE.MeshBasicMaterial({ color: hex });
@@ -4640,7 +4655,7 @@ const HQ = {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.4), pg); m.position.set(px, 1.2, pz); m.rotation.y = ry; this.scene.add(m);
       const b = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.06), band); b.position.set(px, 2.4, pz); b.rotation.y = ry; this.scene.add(b);
     }
-    const glow = new THREE.PointLight(hex, 0.7, 14); glow.position.set(x, 4, z); this.scene.add(glow);
+    const glow = new THREE.PointLight(hex, window.CX?.render ? 0.2 : 0.7, 14); glow.position.set(x, 4, z); this.scene.add(glow);
     const sign = this.label(name.toUpperCase(), null, hex, 1.15); sign.position.set(x, 0.6, z + d / 2 + 0.3); this.scene.add(sign); (this.zoneSigns ||= []).push(sign);
     this.decorZone(id, x, z, w, d, hex);
     if (id === "command") {
@@ -4652,6 +4667,7 @@ const HQ = {
   },
 
   buildDistrict(id, x, z) {   // a newer department: a plot, a glass block that grows with the team's level, and a sign. Kept light: 59 of these
+    if (window.CX?.towers?.district) try { return window.CX.towers.district(this, id, x, z); } catch (e) { console.warn("CX district", e); }
     const [name, hex] = DEPTS[id], col = new THREE.Color(hex), S3 = this.scene, w = 13, d = 10;
     const M = this.distMats ||= { plot: {}, glass: {}, band: {}, col: new THREE.MeshLambertMaterial({ color: 0x2a3140 }), base: new THREE.MeshLambertMaterial({ color: 0x141922 }) };
     const plot = M.plot[hex] ||= new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.16) }), glass = M.glass[hex] ||= new THREE.MeshPhongMaterial({ color: hex, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, shininess: 90 });
@@ -4709,7 +4725,8 @@ const HQ = {
       .sort((a, b) => ((b.tier === "apex") - (a.tier === "apex")) || (isLead(b) - isLead(a)) || a.name.localeCompare(b.name));
     const idx = Math.max(0, mates.findIndex(a => a.id === agent.id));
     const [sx, sz] = SLOTS[Math.min(idx, SLOTS.length - 1)];
-    return new THREE.Vector3(zx + sx, 0.25 + (dept === "command" && idx === 0 ? 0.35 : 0), zz + sz);
+    const real = !!window.CX?.people;   // real people stand on the carpet, so their desks do too
+    return new THREE.Vector3(zx + sx, (real ? 0.06 : 0.25) + (dept === "command" && idx === 0 ? (real ? 0.47 : 0.35) : 0), zz + sz);
   },
 
   office(agent) {
@@ -4728,10 +4745,13 @@ const HQ = {
     bezel.scale.set(1.66, 1.65, 1); bezel.position.set(0, 1.32, 0.55);
     const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.08), dark); stand.position.set(0, 0.9, 0.55); grp.add(stand);
     const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), new THREE.MeshLambertMaterial({ color: 0x141922 })); chair.position.set(0, 0.25, -0.2); grp.add(chair);
-    // avatar
-    const av = new THREE.Group(); av.position.set(0, 0.5, -0.2);
-    const scale = agent.tier === "apex" ? 1.22 : 1; av.scale.setScalar(scale);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.33, 0.72, 16), deptMat); body.position.y = 0.36; av.add(body);
+    // avatar: a full person from the CX people module (legs, walks on the ground), else the original figure
+    const P = window.CX?.people; let built = null;
+    if (P?.build) try { built = P.build(agent, hex, { scale: agent.tier === "apex" ? 1.04 : 1 }); } catch (e) { console.warn("CX people", e); }
+    const av = built ? built.av : new THREE.Group(); av.position.set(0, built ? -0.4 : 0.5, -0.2);
+    const scale = built ? 1 : agent.tier === "apex" ? 1.22 : 1; if (!built) av.scale.setScalar(scale);
+    let body = built?.torso, hands = built?.hands || [];
+    if (!built) { body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.33, 0.72, 16), deptMat); body.position.y = 0.36; av.add(body);
     const skin = new THREE.MeshLambertMaterial({ color: SKIN[hashOf(agent.name) % SKIN.length] });
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 16), skin); head.position.y = 0.92; av.add(head);
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.225, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.2),
@@ -4739,11 +4759,11 @@ const HQ = {
     hair.position.y = 0.94; av.add(hair);
     const eyeM = new THREE.MeshBasicMaterial({ color: 0x0b0e14 });
     for (const ex of [-0.08, 0.08]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeM); e.position.set(ex, 0.95, 0.2); av.add(e); }
-    const hands = [-0.3, 0.3].map(hx => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), skin); h.position.set(hx, 0.48, 0.32); av.add(h); return h; });
+    hands = [-0.3, 0.3].map(hx => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), skin); h.position.set(hx, 0.48, 0.32); av.add(h); return h; });
     if (agent.tier === "apex" || isLead(agent)) {
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 8, 32), new THREE.MeshBasicMaterial({ color: agent.tier === "apex" ? 0xff9a3c : 0xffd166 }));
       halo.rotation.x = Math.PI / 2; halo.position.y = 1.25; av.add(halo); av.userData.halo = halo;
-    }
+    } }
     grp.add(av);
     this.prop(agent.listing, grp, hex);
     this.decorDesk(grp, agent, hex);
@@ -4756,7 +4776,7 @@ const HQ = {
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
     beam.position.set(0, 3.5, 0.2); beam.visible = false; grp.add(beam);
     this.scene.add(grp); this.pick.push(grp);
-    const o = { grp, av, body, hands, monitor, screenMat, ring, bubble, beam, tag, home: av.position.clone(), hex, state: "idle", seed: Math.random() * 10, scr: { c: sc, g: sc.getContext("2d"), tex: stex, key: "" }, agent };
+    const o = { grp, av, body, hands, j: built?.j || null, sit: 1, monitor, screenMat, ring, bubble, beam, tag, home: av.position.clone(), hex, state: "idle", seed: Math.random() * 10, scr: { c: sc, g: sc.getContext("2d"), tex: stex, key: "" }, agent };
     back.userData.agentId = agent.id; back.userData.screen = true; this.drawScreen(o); return o;
   },
 
@@ -4910,7 +4930,7 @@ const HQ = {
     for (const b of d.buildings) { const tw = this.towers?.[b.id]; if (!tw) continue;
       const lvl = b.id === "command" ? d.city_level : b.level, sub = b.id === "command" ? `city level ${lvl}` : OUTER.has(b.id) && !b.floors.length ? "not open yet" : `level ${lvl}`;
       tw.open = !OUTER.has(b.id) || b.floors.length > 0;
-      if (tw.level !== lvl || (tw.sub && tw.sub !== sub)) { tw.level = lvl; if (tw.sub) tw.sub = sub; const h = tw.base + (lvl - 1) * 3.2; tw.grp.scale.y = h;
+      if (tw.level !== lvl || (tw.sub && tw.sub !== sub)) { tw.level = lvl; if (tw.sub) tw.sub = sub; const h = tw.base + (lvl - 1) * 3.2; tw.grp.scale.y = h; try { tw.onHeight?.(h); } catch (e) { console.warn("CX onHeight", e); }
         const old = tw.sign; this.scene.remove(old); tw.sign = this.label(tw.name, sub, tw.hex, tw.size || 1.3); tw.sign.position.set(tw.x, h + 1.4, tw.z); this.scene.add(tw.sign);
         const pp = this.parts?.["dept:" + b.id]; if (pp) { const k = pp.indexOf(old); if (k >= 0) pp[k] = tw.sign; else pp.push(tw.sign); } } }
     if (performance.now() - (this.wallAt || 0) > 900) { this.drawWall(d); this.wallAt = performance.now(); }
@@ -5089,8 +5109,8 @@ const HQ = {
       const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
     }
     if (!o.trip) return false;
-    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (w ? 16 : 5) * dt;
-    if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
+    const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (o.j ? (w ? 4.2 : 1.6) : (w ? 16 : 5)) * dt;   // people walk at a real pace and jog back to work
+    if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); if (!o.j) o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
     else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
     else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }
     o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
@@ -5107,9 +5127,10 @@ const HQ = {
     for (const [id, o] of Object.entries(this.offices)) {
       const w = o.state === "working", q = o.state === "waiting", sel = this.selected === id;
       o.tag.visible = !far || sel;
-      if (!o.trip) o.body.position.y = 0.36 + (w ? Math.abs(Math.sin(t * 7 + o.seed)) * 0.04 : Math.sin(t * 1.5 + o.seed) * 0.012);
-      o.hands.forEach((h, i) => { h.position.y = 0.48 + (w ? Math.max(0, Math.sin(t * 16 + i * Math.PI)) * 0.07 : 0); });
+      if (!o.j) { if (!o.trip) o.body.position.y = 0.36 + (w ? Math.abs(Math.sin(t * 7 + o.seed)) * 0.04 : Math.sin(t * 1.5 + o.seed) * 0.012);
+        o.hands.forEach((h, i) => { h.position.y = 0.48 + (w ? Math.max(0, Math.sin(t * 16 + i * Math.PI)) * 0.07 : 0); }); }
       const moving = this.walk(o, id, t, dt);
+      if (o.j && !this.poseOff) try { window.CX?.people?.pose?.(o, t, dt, { working: w, waiting: q, moving, selected: sel }); } catch (e) { this.poseOff = true; console.warn("CX pose", e); }
       if (!moving) { o.av.rotation.y = w ? 0 : Math.sin(t * 0.4 + o.seed) * 0.35; o.tag.position.x = o.av.position.x; o.tag.position.z = o.av.position.z; }
       if (o.av.userData.halo) o.av.userData.halo.rotation.z = t * 1.5;
       const c = new THREE.Color(w || party ? o.hex : q ? "#f5c542" : "#0c1220");
@@ -5140,13 +5161,14 @@ const HQ = {
       a.needsUpdate = true; b.life -= 0.011; b.pts.material.opacity = Math.max(0, b.life);
       if (b.life <= 0) { this.scene.remove(b.pts); return false; } return true;
     });
-    this.scene.background.set(party ? 0x120a22 : 0x05070d);
+    if (this.scene.background?.isColor && !window.CX?.render) this.scene.background.set(party ? 0x120a22 : 0x05070d);
     if (this.flyTo) { this.controls.target.lerp(this.flyTo, 0.08);
       const want = this.flyTo.clone().add(this.flyOff || new THREE.Vector3(0, 2.6, 4.6)); this.camera.position.lerp(want, 0.05);
       if (this.controls.target.distanceTo(this.flyTo) < 0.05 && this.camera.position.distanceTo(want) < 0.25) this.flyTo = null; }
     this.controls.autoRotate = false;
     if (this.displayMode && !this.flyTo && performance.now() > (this.tourHold || 0)) this.tourStep(t, dt);
     this.controls.update();
+    if (window.CX?.render?.tick && !this.cxOff) try { window.CX.render.tick(this, t, dt); } catch (e) { this.cxOff = true; console.warn("CX tick", e); }
     this.renderer.render(this.scene, this.camera);
   },
 };

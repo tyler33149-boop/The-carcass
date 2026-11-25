@@ -33,7 +33,8 @@ from . import config, db, runtime
 
 router = APIRouter()
 
-LIVE_PAGE = Path(__file__).resolve().parent.parent / "live" / "carcass-live.html"
+# CARCASS_LIVE_PAGE points the station at a built test copy of the page (tools/build_live.py --out ...)
+LIVE_PAGE = Path(os.environ.get("CARCASS_LIVE_PAGE") or Path(__file__).resolve().parent.parent / "live" / "carcass-live.html")
 RUNTIME_JS = Path(__file__).parent / "static" / "station-runtime.js"
 
 TIER_MODELS = {

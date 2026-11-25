@@ -1,0 +1,130 @@
+# CX modules: the contract
+
+The live page (`live/carcass-live.html`) is one file. Its visual modules live here in `live/src/` and are inlined
+into the page by `python3 tools/build_live.py` (slots `<style id="cx-css">` and `<script id="cx-js">`, filled in
+file-name order). Each `.js` file is wrapped in its own `(function () { ... })();` and runs BEFORE the page's main
+script, so:
+
+- Export only through `window.CX`: start every module with `const CX = window.CX = window.CX || {};`.
+- Do nothing at load time except define functions. THREE and the page's globals (`ZONES`, `SYSTEMS`, `FOUNTAIN`,
+  `DEPTS`, `OUTER`, `SKIN`, `hashOf`, `isLead`, `campHuts()`, `cityObstacles()`, `S`) exist by the time your
+  functions are called.
+- No `</script` and no `<!--` anywhere in a `.js` file; no `</style` in a `.css` file. No external URLs, images or
+  fonts: everything is procedural (canvas textures, geometry). three.js is r128 (global `THREE`, no ES modules, no
+  addons except OrbitControls).
+- Tolerate missing sibling modules: `CX.tex?.get?.(...)` with a plain-colour fallback, never a crash.
+- Performance: the city must stay smooth on a phone. Share geometries and materials, use `THREE.InstancedMesh` for
+  repeated things (trees, windows, lamps, skyline towers), keep textures at 512 px or less, and keep the total of new
+  draw calls under about 400.
+
+World facts: 1 unit = 1 metre, y is up. The walled camp spans x in [-92, 92] and z in [-86, 86], with a gate in the
+middle of each side (gap +-7). Main streets: north-south along x = 0 (9 m wide) and east-west along z = 4 (9 m wide);
+ring roads 7 m wide at x = +-86 and z = +-80. The fountain plaza is at `FOUNTAIN {x, z, r}`. Department zones sit at
+`ZONES[id] = [x, z]` (13 x 10 m carpets with desks); `OUTER` (a Set) holds the 59 outer district ids, placed out to
+about r 250. Camera: fov 42-55, far plane 900, starts at (0, 120, 170) looking at the origin, orbit distance 5-420.
+
+## CX.tex: textures (10-tex-ground.js, 11-tex-facade.js)
+`CX.tex.get(name, opts?) -> THREE.Texture`, cached, RepeatWrapping both ways, `encoding = THREE.sRGBEncoding`,
+`anisotropy = 4`, and `texture.userData.tile = [metresX, metresY]` (the real size one repeat covers).
+- Ground (10): "grass", "asphalt", "paving" (plaza stone slabs), "sidewalk", "stone" (wall blocks), "stoneLight",
+  "stoneDark", "gravel", "dirt", "concrete", "bark", "leaves".
+- Facades (11): "facadeOffice", "facadeResidential", "facadeGlass" (a curtain wall with mullions), "roof".
+  `opts = { lit: true }` returns a matching night map whose windows glow (for use as an emissiveMap). A facade tile is
+  one floor (3.2 m) tall and one bay wide, or a whole number of each, so `repeat = [width / tile[0], height / tile[1]]`
+  lines windows up with floors.
+- `CX.tex.repeat(tex, w, h) -> THREE.Texture`: a clone (sharing the image) with repeat set from `userData.tile`.
+  Put this helper in 10-tex-ground.js.
+
+## CX.mat, CX.realize, CX.label: materials (21-render-materials.js)
+- `CX.mat(key, w?, d?) -> THREE.MeshStandardMaterial | null`, cached per key and size. The page asks for "grass",
+  "plaza", "asphalt", "lane" (road paint), "stone", "stoneLight", "stoneDark". Also provide "concrete", "metal",
+  "glass", "roof", "sidewalk", "wood", "foliage", "bark". With w and d, texture repeat = size / tile. Mark every
+  material you make `userData.cx = true`.
+- `CX.realize(root, renderer)` walks the scene and converts anything not yet converted (`material.userData.cx !==
+  true`): Lambert/Phong become MeshStandardMaterial (keep colour, map, transparent, opacity, side, depthWrite,
+  vertexColors; shininess maps to roughness; transparent tinted glass gets roughness 0.08, metalness 0.4); colours
+  go sRGB to linear once; canvas maps get sRGBEncoding; Basic and Sprite materials with canvas maps (signs, screens)
+  and bright Basic materials (bulbs, flames) get `toneMapped = false`. Shared materials stay shared (map old uuid to
+  new). Shadows: `castShadow` for opaque meshes with a bounding radius over 0.3 within 170 m of the origin,
+  `receiveShadow` for opaque meshes; none for Points, Lines and Sprites. Cheap enough to run every 1.5 s.
+- `CX.label(text, sub, colour, size) -> THREE.Sprite` replaces the page's sign maker with the same return type and
+  scale convention (sizeAttenuation false, `h = 0.05 * size`, `scale.set(h * W / H, h, 1)` from the canvas W x H,
+  depthTest false, renderOrder 10). Make it read like real wayfinding signage, not a game label: smaller, crisp, with
+  a slim colour tick.
+
+## CX.render: atmosphere (20-render-atmosphere.js)
+- `CX.render.setup(HQ)`. HQ has `.renderer .scene .camera .controls .el .lights {hemi, sun, fill}`. Switch to sRGB
+  output with ACESFilmic tone mapping and PCFSoft shadows; a realistic warm sun at a low afternoon angle with a
+  shadow camera covering +-140 m (2048 map on desktop, 1024 on phones); hemisphere sky and ground light; a gradient
+  sky dome with a sun glow (fog false, depthWrite false, following the camera); fog matched to the horizon; keep
+  `scene.background` a THREE.Color (the page checks `isColor`). Then call `CX.realize(scene, renderer)`.
+- `CX.render.tick(HQ, t, dt)`, every frame before rendering: keep the dome on the camera, call
+  `CX.backdrop?.tick?.(HQ, t, dt)`, run `CX.realize` every 1.5 s for objects added later, and warm the sky toward
+  sunset pinks while `performance.now() < HQ.partyUntil` (the sales party).
+
+## CX.people: people (30-people-body.js, 31-people-motion.js)
+- `CX.people.build(agent, hex, { scale }) -> { av, j, torso, hands, head }` (30). `av` is a THREE.Group with its
+  origin at the FEET, facing +z, standing about 1.75 m x scale. Joints are THREE.Group pivots, all in `j`:
+  `j.hips` (y 0.92), `j.torso` (child of hips), `j.neck`, `j.head`, `j.hipL / j.hipR` (x +-0.1, y 0.92, legs hang
+  along -y), `j.kneeL / j.kneeR` (0.45 below the hip), `j.shL / j.shR` (x +-0.2, y 1.45), `j.elL / j.elR` (0.29 below
+  the shoulder). Rotating a hip by -PI/2 about x points that leg forward (+z); a knee at +PI/2 then hangs the shin
+  straight down. Clothes: a top in a muted version of the department colour `hex`, varied trousers and shoes, skin
+  from the page's `SKIN` palette by `hashOf(agent.name)`, a few hair styles. Leads and the CEO (`isLead(agent)`,
+  `agent.tier === "apex"`) wear a jacket or blazer, never a halo. `hands` = [left, right] meshes. Meshes cast
+  shadows. Share geometries and materials across agents (only colour variants are new materials), at most about 40
+  meshes per person.
+- `CX.people.pose(o, t, dt, st)` (31), with `st = { working, waiting, moving, selected }`. `o` has `av, j, home`
+  (av's seated position in desk-local space), `grp` (the desk group; `grp.position.y` is the floor height), `sit`
+  (0..1, starts at 1), `seed` and `trip`. Seated at the desk when `!st.moving && !o.trip`: hips on the chair seat
+  (`av.position.y = -0.4` in desk-local space), thighs forward, shins down, forearms on the desk, typing while
+  `working`, small idle shifts and head turns otherwise. Walking while `moving`: a proper gait (opposite arm and leg
+  swing, knee bend, slight bob) with the feet on the ground, which in desk-local space is `-grp.position.y` once
+  more than about 2.5 m from home (on the carpet near home it is 0); blend between the two. Standing (weight shifts,
+  looking around) when `o.trip` exists but the agent is not moving. Blend sitting and standing smoothly through
+  `o.sit` (about 0.4 s). Raise a hand while `waiting` (the agent has a question for the owner). The page moves
+  `av.position.x/z` and `av.rotation.y` itself; pose owns `av.position.y` and the joints.
+
+## CX.camp: the camp (40-camp.js)
+- `CX.camp.hut(HQ, x, z, i)` replaces a barracks hut: footprint 12 x 3.4 m centred on (x, z), long side along x.
+  Build a real-looking 2-4 storey building (vary it by i): facade texture, a flat roof with a parapet and rooftop
+  units, an entrance. There are about 70, so share everything (InstancedMesh or shared geometry and materials).
+- `CX.camp.streetscape(HQ, { X, Z, G })`: sidewalks with kerbs along the main streets; real street lights (pole,
+  arm, luminaire) where the old lamps were (x = +-6 every 14 m along z from -Z+10; and z in {-2, 10} every 14 m along
+  x from -X+12); instanced street trees; benches; a few parked cars along the ring roads. Keep clear of the driving
+  lanes, the department zones (ZONES, 13 x 10 m plus 2 m), the fountain plaza, the SYSTEMS landmarks and the huts
+  (use the page's `cityObstacles()` when it exists).
+
+## CX.towers: department buildings (41-towers.js)
+- `CX.towers.dept(HQ, id, w, d, h)` replaces `building()` for the 5 core departments (command 16 x 14 x 14, the
+  others 18 x 15 x 7) at ZONES[id]. Register `HQ.towers[id] = { grp, sign, base: h, level: 1, x, z, hex, name,
+  onHeight }` exactly like the original: `grp` is built at UNIT height (y 0..1); the page sets `grp.scale.y = height`
+  as the team levels up (+3.2 m a level), then calls `onHeight(height)`. `sign = HQ.label(name, sub, hex, 1.3)` at
+  (x, h + 1.4, z), added to the scene; name "HEADQUARTERS" (sub "Atlas · command tower") for command, else
+  `DEPTS[id][0].toUpperCase()` (sub "level 1"). `hex = DEPTS[id][1]`. Desks and people are inside, so keep the
+  walls clear glass with mullions (a curtain wall) and no opaque roof: the default camera, high and looking down,
+  must still see the team. Floor slab edges every 3.2 m (rebuilt in onHeight), a plinth (w+1 x 0.25 x d+1) and an
+  entrance canopy on the street side (the front is at +d/2 when z < 4, else -d/2).
+- `CX.towers.district(HQ, id, x, z)` replaces `buildDistrict()` for the 59 outer districts: plot 16 x 14, building
+  13 x 10. Register `HQ.towers[id] = { grp, sign, base: 4, level: 1, x, z, hex, name: label, size: 1.05,
+  sub: "not open yet", open: false, onHeight }` with `sign = HQ.label(label, "not open yet", hex, 1.05)` at
+  (x, 5.4, z) and label = `DEPTS[id][0].toUpperCase()`. Same unit-height and scale.y convention. Staff may sit
+  inside, so glass walls. While `HQ.towers[id].open` is false it can read as a site under construction. There are
+  59: share all geometry and materials and keep each to a handful of meshes.
+
+## CX.backdrop: beyond the walls (50-backdrop-skyline.js, 51-backdrop-terrain.js)
+- `CX.backdrop.skyline(HQ)` (50): a distant city skyline ring (r about 330-480): instanced towers of varied
+  footprint and height (25-170 m) with facade textures and a few landmark spires, hazy in the fog.
+- `CX.backdrop.terrain(HQ)` (51): rolling hills and mountain ridges far out (r 550-850, inside the far plane of
+  900); a forest belt on open ground outside the walls where nothing else stands; soft clouds high up.
+- `CX.backdrop.build(HQ)` (51) calls both; `CX.backdrop.tick(HQ, t, dt)` (51) drifts the clouds.
+
+## CX.menu and the skin: the app chrome (60-ui-menu.js, 60-ui-menu.css, 61-ui-skin.css)
+- The page keeps its original tab buttons (`#nav button[data-tab]`, inside `aside.deck`) and its tab logic. The new
+  menu drives them by calling `.click()` on those buttons, and mirrors their `aria-selected` and their badges
+  (#inBadge, #moneyBadge, #apBadge, #fileBadge).
+- Groups: City [city] · Crew [station "Agents", armory "Armory"] · Work [inbox "Inbox", board "Board", approvals
+  "Approvals"] · Money [money "Money", insights "Insights"] · Launch [files "Downloads", golive "Go live"].
+- `CX.menu.init()` runs itself on DOMContentLoaded (or at once if the DOM is ready).
+- The default look is the desk preset "metro": `body.panel-slate.font-metro` and `:root[data-desk-vibe="metro"]`
+  (graphite #0b0d10, amber #f0a14a, Sora headings, Inter body). Under metro the skin switches off the v29 Station
+  effects (the `.shell::before` starfield, the `.hq-stage::after` scanlines, pixel and terminal fonts).
