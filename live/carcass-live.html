@@ -6,7 +6,7 @@
 <title>Carcass Live</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=VT323&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 <style>
   /* Layout: a calm operations console. Sticky glass header with segmented tabs; content in soft layered panels.
      One dark look by choice (the 3D city is built for it). */
@@ -32,7 +32,7 @@
   body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
   ::selection { background: #ff7a1a55; }
   .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  body > header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid #ffffff0d; }
+  .shell > header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid #ffffff0d; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 22px; padding-block: 14px 10px; }
   .brand { font: 700 18px/1 var(--display); letter-spacing: .14em; margin: 0; display: flex; align-items: center; }
   .brand::before { content: ""; width: 26px; height: 26px; border-radius: 8px; flex: none;
@@ -395,30 +395,137 @@
   details.custom label { display: inline-flex; align-items: center; gap: 4px; }
   details.custom select { margin-left: 6px; }
   @media (prefers-reduced-motion: reduce) { main > section, .toast, .door-btn, .card { animation: none !important; transition: none !important; } .dot.working, .door-btn.running .gear { animation: none !important; } .ticker .track { animation: none; padding-left: 0; } .sale-flash.show { animation: none; opacity: 1; } }
+  /* ---------- Station facelift (v29) ----------
+     Layout: the HUD bar across the top, the deck (section menu) down the left on wide screens and along
+     the bottom on phones, the station view as the hero of the City tab. Skin: ember and cyan glow, pixel
+     headings, terminal numbers, framed station glass, soft scanlines, a slow starfield. */
+  :root { --hud: "VT323", ui-monospace, monospace; --cyan: #4de8ff; --glow-px: 19px; --glow-mix: 36%; --deck-w: 232px; --hdr-h: 64px; }
+  .shell { position: relative; z-index: 0; min-height: 100vh; }
+  .shell::before { content: ""; position: fixed; inset: -280px 0 0; z-index: -1; pointer-events: none; opacity: .5; animation: drift 70s linear infinite; background-size: 440px 280px;
+    background-image: radial-gradient(1px 1px at 24px 36px, #ffffffb0, transparent 60%), radial-gradient(1px 1px at 140px 92px, #9fefffa0, transparent 60%), radial-gradient(1.6px 1.6px at 236px 170px, #ffffffa0, transparent 60%), radial-gradient(1px 1px at 318px 44px, #ffd6b0a0, transparent 60%), radial-gradient(1px 1px at 402px 224px, #ffffff80, transparent 60%), radial-gradient(1.2px 1.2px at 88px 250px, #bfe9ff90, transparent 60%); }
+  .shell::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 520px at 88% -8%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%), radial-gradient(760px 520px at -6% 108%, color-mix(in srgb, var(--cyan) 8%, transparent), transparent 60%); }
+  @keyframes drift { to { transform: translateY(280px); } }
+  .shell > header .wrap { max-width: none; }
+  .shell > header { border-bottom-color: color-mix(in srgb, var(--accent) 20%, #ffffff0a); box-shadow: 0 10px 30px -22px color-mix(in srgb, var(--accent) 60%, transparent); }
+  .top { min-height: var(--hdr-h); padding-block: 10px; flex-wrap: nowrap; }
+  .brand-wrap { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .brand { font-size: 20px; letter-spacing: .16em; white-space: nowrap; text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .crumb { display: grid; gap: 3px; padding-left: 16px; border-left: 1px solid #ffffff14; line-height: 1; white-space: nowrap; }
+  .crumb span { font: 14px var(--hud); letter-spacing: .22em; color: var(--muted); }
+  .crumb b { font: 600 15px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+  .hdr-right { flex-wrap: nowrap; min-width: 0; }
+  .stats { flex-wrap: nowrap; overflow: hidden; min-width: 0; } .stats span { white-space: nowrap; }
+  body.font-station .stats span { font: 17px/1.1 var(--hud); letter-spacing: .04em; border-radius: 6px; padding: 4px 9px; background: #050a11b8; border-color: color-mix(in srgb, var(--cyan) 18%, #ffffff0a); }
+  body.font-station .stats b { font: 19px var(--hud); text-shadow: 0 0 10px color-mix(in srgb, var(--cyan) 45%, transparent); }
+  .deck nav svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .deck nav button { position: relative; }
+  .deck-foot { display: none; }
+  @media (min-width: 900px) {
+    .shell { display: grid; grid-template-columns: var(--deck-w) minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "top top" "deck main" "deck foot"; }
+    .shell > header { grid-area: top; }
+    .shell > main { grid-area: main; width: 100%; max-width: 1280px; padding-inline: 28px; }
+    .shell > .legal { grid-area: foot; }
+    .deck { grid-area: deck; position: sticky; top: calc(var(--hdr-h) + 1px); align-self: start; height: calc(100vh - var(--hdr-h) - 1px); display: flex; flex-direction: column; gap: 14px; padding: 18px 12px 16px; border-right: 1px solid #ffffff0d; background: linear-gradient(180deg, #ffffff05, transparent 45%); overflow-y: auto; scrollbar-width: none; }
+    .deck nav { flex-direction: column; width: 100%; max-width: none; margin: 0; padding: 0; gap: 3px; background: none; border: 0; border-radius: 0; overflow: visible; }
+    .deck nav button { width: 100%; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 9px; font: 500 15px var(--display); letter-spacing: .03em; }
+    .deck nav button .badge { margin-left: auto; }
+    .deck nav button[aria-selected="true"] { color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 3%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 var(--glow-px) -4px color-mix(in srgb, var(--accent) var(--glow-mix), transparent); }
+    .deck nav button[aria-selected="true"] svg { color: var(--accent); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
+    .deck nav button[aria-selected="true"]::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .deck-foot { display: grid; gap: 2px; margin-top: auto; padding: 12px; border-radius: 10px; border: 1px solid #ffffff0d; background: #ffffff04; }
+    .deck-foot b { font: 400 19px var(--hud); letter-spacing: .16em; color: var(--accent); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent); }
+    .deck-foot span { font: 15px var(--hud); letter-spacing: .06em; color: var(--muted); }
+  }
+  @media (max-width: 899.98px) {
+    .top { flex-wrap: wrap; min-height: 0; padding-block: 10px 8px; }
+    .crumb { display: none; }
+    .deck { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-top: 1px solid color-mix(in srgb, var(--accent) 24%, #ffffff10); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); box-shadow: 0 -14px 30px -18px #000; }
+    .deck nav { width: 100%; max-width: none; margin: 0; padding: 7px 4px 6px; gap: 0; background: none; border: 0; border-radius: 0; }
+    .deck nav button { flex: 1 0 64px; flex-direction: column; gap: 3px; padding: 5px 6px; border-radius: 10px; font: 500 11px/1.1 var(--display); letter-spacing: .03em; }
+    .deck nav button svg { width: 22px; height: 22px; }
+    .deck nav button .badge { position: absolute; top: 0; left: calc(50% + 6px); }
+    .deck nav button:hover { background: none; }
+    .deck nav button[aria-selected="true"] { background: none; box-shadow: none; color: var(--accent); }
+    .deck nav button[aria-selected="true"] svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); }
+    .deck nav button[aria-selected="true"]::before { content: ""; position: absolute; top: -7px; left: 26%; right: 26%; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .shell > main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+    .shell > .legal { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+    .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  }
+  body.display .deck { display: none !important; }
+  /* type: pixel headings, terminal readouts */
+  body.font-station :is(h2, .page-head h2) { text-transform: uppercase; letter-spacing: .06em; text-shadow: 0 0 calc(var(--glow-px) * .7) color-mix(in srgb, var(--accent) var(--glow-mix), transparent); }
+  body.font-station .page-head h2 { font-size: 27px; }
+  body.font-station .page-head { position: relative; padding-bottom: 14px; border-bottom: 1px solid #ffffff0d; }
+  body.font-station .page-head::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 160px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); box-shadow: 0 0 10px var(--accent); }
+  body.font-station :is(h3.sub, .rep-label, .ops-label, th, .kpis span, .chain-stats span, .pf-stats span, .display-stats span, .tl-day, .sugg-label, .hq-latest span, .locker-head h3, .mon-state) { font-family: var(--hud); font-weight: 400; font-size: 16px; letter-spacing: .14em; }
+  body.font-station h3.sub::before { content: "// "; color: var(--accent); }
+  body.font-station :is(.kpis b, .chain-stats b, .pf-stats b, .display-stats b) { font-family: var(--hud); font-weight: 400; letter-spacing: .02em; line-height: 1; text-shadow: 0 0 12px color-mix(in srgb, var(--cyan) 38%, transparent); }
+  body.font-station .kpis b { font-size: 36px; } body.font-station :is(.chain-stats b, .pf-stats b) { font-size: 28px; } body.font-station .display-stats b { font-size: 46px; }
+  body.font-station :is(.status, .badge, .gear-st, .tier, .chip, .eq) { font-family: var(--hud); font-weight: 400; font-size: 15px; letter-spacing: .05em; line-height: 1.15; }
+  body.font-station .badge { line-height: 18px; }
+  body.font-station :is(button.act, button.ghost, .seg button, .filebtn, .door-btn) { font-family: var(--display); letter-spacing: .04em; }
+  body.font-station :is(button.act, .door-btn) { text-transform: uppercase; }
+  body.font-station :is(.log, .live, .mon-text, .mon-steps, .lab-log) { font-family: var(--hud); font-size: 17px; line-height: 1.35; }
+  body.font-station .wall-grid.focus .mon-text { font-size: 21px; }
+  body.font-station :is(.city-hud, .hq-hint, .hq-latest) { font-family: var(--hud); font-size: 16px; letter-spacing: .03em; }
+  /* small pixel type closes up its C ("City" read as "Oity"), so the logo, menu and sector name use the terminal face */
+  body.font-station .brand { font: 400 30px/1 var(--hud); letter-spacing: .2em; }
+  body.font-station .crumb b { font: 400 20px/1 var(--hud); letter-spacing: .12em; }
+  body.font-station .deck nav button { font-family: var(--hud); font-weight: 400; font-size: 20px; letter-spacing: .06em; }
+  @media (max-width: 899.98px) { body.font-station .deck nav button { font-size: 15px; line-height: 1; } }
+  /* station glass: a lit top edge, a hairline frame, a faint ember glow */
+  body.panel-bezel :is(.card, .agent-card, .report, .gear, .kpis div, .door, .mon, .chain-stats div, .pf-stats div, .mk-stock) {
+    background: linear-gradient(90deg, transparent 4%, color-mix(in srgb, var(--accent) 55%, transparent) 32%, color-mix(in srgb, var(--cyan) 42%, transparent) 68%, transparent 96%) top / 100% 1px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 86%, transparent), color-mix(in srgb, var(--panel) 94%, transparent));
+    border-color: color-mix(in srgb, var(--accent) 13%, #ffffff10);
+    box-shadow: 0 1px 0 #ffffff0c inset, 0 0 0 1px #0000007a, 0 18px 40px -26px #000, 0 0 calc(var(--glow-px) * .9) -8px color-mix(in srgb, var(--accent) var(--glow-mix), transparent); }
+  body.panel-bezel .mon { border-top: 3px solid var(--who); }
+  body.panel-bezel .door { background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 86%, transparent), color-mix(in srgb, var(--panel) 94%, transparent)); }
+  body.panel-bezel :is(.card, .gear, .report):hover { border-color: color-mix(in srgb, var(--accent) 32%, #ffffff12); }
+  body.panel-bezel button.ghost { background: #ffffff05; border-color: color-mix(in srgb, var(--cyan) 16%, var(--line-2)); }
+  body.panel-bezel button.ghost:not(:disabled):hover { border-color: color-mix(in srgb, var(--cyan) 45%, var(--line-2)); box-shadow: 0 0 14px -6px color-mix(in srgb, var(--cyan) 60%, transparent); }
+  body.panel-bezel :is(textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=color])) { background: #04080dcc; }
+  textarea:focus, input:focus, select:focus { border-color: color-mix(in srgb, var(--cyan) 50%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 14%, transparent), 0 0 18px -6px color-mix(in srgb, var(--cyan) 50%, transparent); }
+  body.fx-scan.font-station #fxLayer .fx-s { opacity: .5; }
+  /* the station view: bigger, framed like a monitor, with soft scanlines */
+  #hq { height: min(66vh, 720px); border-color: color-mix(in srgb, var(--accent) 22%, #ffffff10); box-shadow: 0 0 0 1px #000, 0 30px 70px -32px #000, 0 0 calc(var(--glow-px) * 1.5) -10px color-mix(in srgb, var(--accent) var(--glow-mix), transparent); }
+  .hq-stage::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: var(--r-lg); background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001f 3px 4px), radial-gradient(ellipse at center, transparent 60%, #00000090 100%); }
+  .hq-stage :is(.hq-btns, .city-hud, .hq-latest, .hq-hint, .sale-flash) { z-index: 3; }
+  body.display .hq-stage::after { border-radius: 0; }
+  @media (max-width: 600px) { #hq { height: min(58vh, 520px); } }
+  .door-btn:not(.running):not(:disabled) { animation: core 3s ease-in-out infinite; }
+  @keyframes core { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 7%, transparent), 0 0 0 15px color-mix(in srgb, var(--accent) 24%, transparent), 0 18px 64px -6px color-mix(in srgb, var(--accent) 70%, transparent); } }
+  main > section:not([hidden]) { animation: boot .45s var(--ease); }
+  @keyframes boot { 0% { opacity: 0; transform: translateY(10px); clip-path: inset(0 0 100% 0); } 70% { opacity: 1; } 100% { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+  @media (prefers-reduced-motion: reduce) { .shell::before, .door-btn, main > section:not([hidden]) { animation: none !important; } }
 </style>
 
+<div class="shell">
 <header>
   <div class="wrap">
     <div class="top">
-      <h1 class="brand">CAR<span>CASS</span></h1>
+      <div class="brand-wrap"><h1 class="brand">CAR<span>CASS</span></h1><div class="crumb"><span>SECTOR</span><b id="crumbName">City</b></div></div>
       <div class="hdr-right"><div class="stats" id="stats"><span>Loading your station…</span></div>
         <button class="iconbtn" id="bellBtn" aria-label="Alerts"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg><span id="bellBadge" class="badge q" hidden></span></button>
         <button class="iconbtn" id="deskBtn" aria-label="Customize"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 6h10.2a3 3 0 0 1 5.6 0H21v2h-2.2a3 3 0 0 1-5.6 0H3zm13 2a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM3 16h2.2a3 3 0 0 1 5.6 0H21v2H10.8a3 3 0 0 1-5.6 0H3zm5 2a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button></div>
     </div>
-    <nav role="tablist" id="nav">
-      <button role="tab" data-tab="city" aria-selected="true">City</button>
-      <button role="tab" data-tab="inbox" aria-selected="false">Inbox <span id="inBadge" class="badge" hidden></span></button>
-      <button role="tab" data-tab="station" aria-selected="false">Agents</button>
-      <button role="tab" data-tab="money" aria-selected="false">Money <span id="moneyBadge" class="badge q" hidden></span></button>
-      <button role="tab" data-tab="armory" aria-selected="false">Armory</button>
-      <button role="tab" data-tab="insights" aria-selected="false">Insights</button>
-      <button role="tab" data-tab="board" aria-selected="false">Board</button>
-      <button role="tab" data-tab="approvals" aria-selected="false">Approvals <span id="apBadge" class="badge" hidden></span></button>
-      <button role="tab" data-tab="files" aria-selected="false">Downloads <span id="fileBadge" class="badge" hidden></span></button>
-      <button role="tab" data-tab="golive" aria-selected="false">Go live</button>
-    </nav>
   </div>
 </header>
+<aside class="deck" aria-label="Sections">
+  <nav role="tablist" id="nav">
+    <button role="tab" data-tab="city" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13.5 10h2.5M13.5 14h2.5M7 12h1M7 16h1"/></svg><span class="lbl">City</span></button>
+    <button role="tab" data-tab="inbox" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5 6 5h12l3 8.5V19H3zM3 13.5h5l1.5 2.5h5l1.5-2.5h5"/></svg><span class="lbl">Inbox</span> <span id="inBadge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="station" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.3M18.2 14.8c1.8.8 2.9 2.4 3.3 5.2"/></svg><span class="lbl">Agents</span></button>
+    <button role="tab" data-tab="money" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.8 9c-.5-.9-1.5-1.4-2.8-1.4-1.7 0-2.8.9-2.8 2.1 0 2.9 5.6 1.5 5.6 4.4 0 1.2-1.1 2.1-2.8 2.1-1.3 0-2.4-.5-3-1.4M12 6v12"/></svg><span class="lbl">Money</span> <span id="moneyBadge" class="badge q" hidden></span></button>
+    <button role="tab" data-tab="armory" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h17v11h-17zM9 8.5v-3h6v3M3.5 13.5h17M10.5 13.5v2h3v-2"/></svg><span class="lbl">Armory</span></button>
+    <button role="tab" data-tab="insights" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5h18M6 17v-5M11 17V6M16 17v-8M20 17v-3"/></svg><span class="lbl">Insights</span></button>
+    <button role="tab" data-tab="board" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5"/></svg><span class="lbl">Board</span></button>
+    <button role="tab" data-tab="approvals" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.6-3.3 8-8 9-4.7-1-8-4.4-8-9V6zM8.8 12.2l2.2 2.2 4.2-4.4"/></svg><span class="lbl">Approvals</span> <span id="apBadge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="files" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 19.5h16"/></svg><span class="lbl">Downloads</span> <span id="fileBadge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="golive" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5c2.5-1.2 4.6-1.4 5.5-1 .4.9.2 3-1 5.5-1.3 2.6-3.7 5-6.8 6.6l-3.3-3.3C10 9.2 11.4 5.8 14 4.5zM8.4 12.3 5 11.6 7.6 9h3M11.7 15.6l.7 3.4 2.6-2.6v-3M7.5 16.5l-3 3M15.5 9.2h.01"/></svg><span class="lbl">Go live</span></button>
+  </nav>
+  <div class="deck-foot" aria-hidden="true"><b>CARCASS OS</b><span>v29 · station build</span></div>
+</aside>
 
 <main class="wrap">
   <div id="banner" class="banner section" hidden></div>
@@ -434,6 +541,7 @@
   <section id="golive" hidden></section>
 </main>
 <div class="legal" style="text-align:center;font-size:11px;color:var(--muted,#8f98a6);opacity:.75;padding:18px 16px 28px">Carcass &copy; 2026. All rights reserved. Proprietary software: copying or redistribution without permission is prohibited.</div>
+</div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -1429,7 +1537,8 @@ const mkTheme = (bg, panel, text, muted, accent, accent2) => ({ "--bg": bg, "--b
   "--raise": `color-mix(in srgb, ${panel} 88%, #fff 8%)`, "--line": `color-mix(in srgb, ${panel} 84%, #fff 12%)`, "--line-2": `color-mix(in srgb, ${panel} 78%, #fff 18%)`,
   "--text": text, "--muted": muted, "--faint": `color-mix(in srgb, ${muted} 60%, ${bg})`, "--accent": accent, "--accent-2": accent2, "--accent-ink": `color-mix(in srgb, ${accent} 12%, #000)` });
 const VIBES = {
-  ember: { name: "Ember", sw: ["#ff7a1a", "#3ecf8e", "#6aa8ff"], v: {} },
+  reactor: { name: "Reactor", sw: ["#ff7a1a", "#4de8ff", "#04070c"], v: { "--bg": "#04070c", "--bg-2": "#070c13", "--panel": "#0a1019", "--panel-2": "#0e1622", "--raise": "#152131", "--line": "#1a2636", "--line-2": "#243346", "--text": "#e9eef5", "--muted": "#8a97aa", "--faint": "#566275", "--accent": "#ff7a1a", "--accent-2": "#ffa149", "--accent-ink": "#1a0b00" } },
+  ember:{ name: "Ember", sw: ["#ff7a1a", "#3ecf8e", "#6aa8ff"], v: {} },
   tactical: { name: "Tactical", sw: ["#f2a900", "#56604a", "#151a13"], v: mkTheme("#0b0d0a", "#151a13", "#e9ecdf", "#9aa38c", "#f2a900", "#ffd25e") },
   nightops: { name: "Night Ops", sw: ["#7cfc4a", "#1d3a24", "#050806"], v: mkTheme("#050806", "#0c140f", "#e3f5e6", "#8aa594", "#7cfc4a", "#b6ff8a") },
   arctic: { name: "Arctic", sw: ["#8fd8ff", "#c9efff", "#121b24"], v: mkTheme("#0a0f14", "#121b24", "#eef6fb", "#93a7b6", "#8fd8ff", "#c9efff") },
@@ -1444,10 +1553,11 @@ const VIBES = {
   apocalypse: { name: "Apocalypse", sw: ["#e8492f", "#f59e0b", "#7c2d12"], v: { "--bg": "#0d0807", "--bg-2": "#130c0a", "--panel": "#1a110e", "--panel-2": "#221612", "--raise": "#2b1c16", "--line": "#3a241c", "--line-2": "#4c2f24", "--text": "#f5ebe6", "--muted": "#ad968c", "--faint": "#7a645b", "--accent": "#e8492f", "--accent-2": "#f5763d", "--accent-ink": "#1a0603" } },
   arcade: { name: "Neon Arcade", sw: ["#ffe600", "#ff2bd6", "#2b0f4c"], v: mkTheme("#0a0614", "#160d2b", "#fff8e6", "#b6a6d6", "#ffe600", "#ff2bd6") },
 };
-const PANELS = { solid: "Solid", glass: "Glass", metal: "Gunmetal", holo: "Hologram" };
+const PANELS = { bezel: "Station glass", solid: "Solid", glass: "Glass", metal: "Gunmetal", holo: "Hologram" };
 const CORNERS = { rounded: "Rounded", soft: "Soft", sharp: "Sharp", chamfer: "Cut corners" };
 const FONTS = {
-  modern: { name: "Modern", d: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
+  station: { name: "Station", d: '"Pixelify Sans", "VT323", ui-sans-serif, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
+  modern:{ name: "Modern", d: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
   tactical: { name: "Tactical", d: '"Teko", "Rajdhani", ui-sans-serif, sans-serif', b: '"Rajdhani", ui-sans-serif, sans-serif', g: "family=Teko:wght@500;600&family=Rajdhani:wght@500;600;700" },
   stencil: { name: "Stencil", d: '"Black Ops One", ui-sans-serif, sans-serif', b: '"Rajdhani", ui-sans-serif, sans-serif', g: "family=Black+Ops+One&family=Rajdhani:wght@500;600;700" },
   scifi: { name: "Sci-fi", d: '"Orbitron", ui-sans-serif, sans-serif', b: '"Exo 2", ui-sans-serif, sans-serif', g: "family=Orbitron:wght@500;700&family=Exo+2:wght@400;500;600" },
@@ -1456,15 +1566,17 @@ const FONTS = {
 };
 const FX = { brackets: "HUD corner brackets", stripes: "Hazard stripes", scan: "Scanlines", grain: "Film grain", vignette: "Vignette", grid: "Tactical grid" };
 const LOADOUTS = {
-  ops: { name: "Tactical Ops", note: "Olive and amber, gunmetal panels, cut corners, stencil type.", set: { vibe: "tactical", panel: "metal", corners: "chamfer", font: "stencil", glow: 35, fx: { brackets: true, stripes: true, grain: true, vignette: true, scan: false, grid: false } } },
+  station: { name: "Station", note: "The new Carcass look: dark station glass, ember and cyan, pixel headings, scanlines.", set: { vibe: "reactor", panel: "bezel", corners: "soft", font: "station", glow: 60, accent: null, accent2: null, bg: null, fx: { scan: true, vignette: true, brackets: true, grid: false, grain: false, stripes: false } } },
+  ops:{ name: "Tactical Ops", note: "Olive and amber, gunmetal panels, cut corners, stencil type.", set: { vibe: "tactical", panel: "metal", corners: "chamfer", font: "stencil", glow: 35, fx: { brackets: true, stripes: true, grain: true, vignette: true, scan: false, grid: false } } },
   nv: { name: "Night Vision", note: "Green-on-black, hologram glass, terminal type, scanlines.", set: { vibe: "nightops", panel: "holo", corners: "sharp", font: "terminal", glow: 70, fx: { scan: true, vignette: true, grid: true, brackets: true, grain: false, stripes: false } } },
   desert: { name: "Desert Storm", note: "Sand and orange, gunmetal, tactical type.", set: { vibe: "desert", panel: "metal", corners: "chamfer", font: "tactical", glow: 30, fx: { stripes: true, grain: true, vignette: true, brackets: false, scan: false, grid: false } } },
   arcade: { name: "Neon Arcade", note: "Yellow and pink neon, glass, pixel headings, glow.", set: { vibe: "arcade", panel: "glass", corners: "rounded", font: "arcade", glow: 85, fx: { scan: true, grid: true, brackets: false, stripes: false, grain: false, vignette: true } } },
   synth: { name: "Synthwave", note: "Pink and cyan, hologram, sci-fi type.", set: { vibe: "synthwave", panel: "holo", corners: "soft", font: "scifi", glow: 75, fx: { grid: true, vignette: true, scan: false, brackets: false, stripes: false, grain: false } } },
   clean: { name: "Clean", note: "The original Carcass look.", set: { vibe: "ember", panel: "solid", corners: "rounded", font: "modern", glow: 40, accent: null, accent2: null, bg: null, fx: { brackets: false, stripes: false, scan: false, grain: false, vignette: false, grid: false } } },
 };
-const DESK_DEFAULT = { vibe: "ember", accent: null, accent2: null, bg: null, panel: "solid", corners: "rounded", font: "modern", glow: 40, fx: { brackets: false, stripes: false, scan: false, grain: false, vignette: false, grid: false }, depts: {}, compact: false, widgets: { hq: true, panel: true, factory: true, sales: true, latest: true }, label: "name" };
-let DESK = (() => { try { const d = JSON.parse(localStorage.getItem("carcass.desk") || "{}"); if (typeof d.accent === "number") d.accent = "#" + hexOf(`hsl(${d.accent} 90% 55%)`);
+const DESK_DEFAULT = { lookV: 2, vibe: "reactor", accent: null, accent2: null, bg: null, panel: "bezel", corners: "soft", font: "station", glow: 60, fx: { brackets: true, stripes: false, scan: true, grain: false, vignette: true, grid: false }, depts: {}, compact: false, widgets: { hq: true, panel: true, factory: true, sales: true, latest: true }, label: "name" };
+let DESK = (() => { try { const d = JSON.parse(localStorage.getItem("carcass.desk") || "{}");
+  if (d.lookV !== 2) for (const k of ["vibe", "accent", "accent2", "bg", "panel", "corners", "font", "glow", "fx"]) delete d[k];   // the v29 facelift starts everyone on the new look once; "Clean" in Customize brings the old one back if (typeof d.accent === "number") d.accent = "#" + hexOf(`hsl(${d.accent} 90% 55%)`);
   return { ...DESK_DEFAULT, ...d, fx: { ...DESK_DEFAULT.fx, ...(d.fx || {}) }, depts: { ...(d.depts || {}) }, widgets: { ...DESK_DEFAULT.widgets, ...(d.widgets || {}) } }; } catch { return JSON.parse(JSON.stringify(DESK_DEFAULT)); } })();
 for (const [k, c] of Object.entries(DESK.depts)) if (DEPTS[k] && /^#[0-9a-f]{6}$/i.test(c)) DEPTS[k][1] = c;   // before the 3D office is built
 const deskLevel = () => { try { return cityData().city_level; } catch { return 1; } };
@@ -5146,6 +5258,12 @@ document.addEventListener("change", async e => {
   if (e.target.id === "nightOn") { AUTO.night = e.target.checked; saveAuto(); toast(AUTO.night ? "Night shift on: browser actions, voiceovers, live trades and city building are locked. A summary waits for you in the Inbox." : "Night shift off."); render(); }
 });
 document.addEventListener("click", e => { const g = e.target.closest("[data-goto]"); if (!g) return; e.preventDefault(); document.querySelector(`nav button[data-tab="${g.dataset.goto}"]`)?.click(); });
+(() => {   // the header names the open section; body[data-tab] lets the styles follow it; the phone tab bar keeps the open tab in view
+  const nav = document.getElementById("nav"), out = document.getElementById("crumbName"); if (!nav) return;
+  const sync = () => { const b = nav.querySelector('[aria-selected="true"]'); if (out) out.textContent = b?.querySelector(".lbl")?.textContent || "City"; document.body.dataset.tab = b?.dataset.tab || "city";
+    if (b && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: "smooth" }); };
+  new MutationObserver(sync).observe(nav, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] }); sync();
+})();
 document.addEventListener("click", async e => {   // question choices and the Outbox button
   const c = e.target.closest("[data-qchoice]");
   if (c) { if (c.disabled) return; const [rid, qi] = c.dataset.qchoice.split(":"); const box = document.querySelector(`textarea[data-qa="${CSS.escape(rid + ":" + qi)}"]`); if (!box) return; box.value = c.textContent.replace(/\s*·\s*recommended\s*$/i, "").trim(); document.querySelector(`[data-ans="${CSS.escape(rid)}"][data-qi="${qi}"]`)?.click(); return; }
