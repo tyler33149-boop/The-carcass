@@ -25,7 +25,8 @@ def build(page: str, src: pathlib.Path) -> str:
         t = p.read_text(encoding="utf-8").strip()
         if re.search(r"</script|<!--", t, re.I):
             sys.exit(f"{p.name}: contains </script or <!-- (split the string, e.g. '<' + '/script')")
-        parts.append(f"/* {p.name} */\n;(function () {{\n{t}\n}})();")
+        # each module runs in its own function and its own try, so one that throws while loading can't stop the rest
+        parts.append(f"/* {p.name} */\n;(function () {{ try {{\n{t}\n}} catch (e) {{ console.warn(\"CX module {p.name} failed to load\", e); }} }})();")
     js = "\n".join(parts)
     page, n1 = re.subn(r'(<style id="cx-css">)(.*?)(</style>)', lambda m: m.group(1) + ("\n" + css + "\n" if css else "") + m.group(3), page, count=1, flags=re.S)
     page, n2 = re.subn(r'(<script id="cx-js">)(.*?)(</script>)', lambda m: m.group(1) + "\n" + js + "\n" + m.group(3), page, count=1, flags=re.S)

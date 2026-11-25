@@ -190,9 +190,10 @@ R.tick = function tick(HQ, t, dt) {
     if (!S.backdropOff && B && typeof B.tick === "function") {
       try { B.tick(HQ, t, dt); } catch (e) { S.backdropOff = true; console.warn("CX backdrop tick", e); }
     }
-    const now = performance.now();
-    if (now - S.lastRealize > 1500) {
-      S.lastRealize = now;
+    const now = performance.now(), kids = HQ.scene.children.length;
+    // every 1.5 s, and at once when the page adds or removes something (offices, builds), so nothing pops later
+    if (now - S.lastRealize > 1500 || (kids !== S.kids && now - S.lastRealize > 100)) {
+      S.lastRealize = now; S.kids = kids;
       if (!S.realizeOff && typeof CX.realize === "function") {
         try { CX.realize(HQ.scene, HQ.renderer); } catch (e) { S.realizeOff = true; console.warn("CX realize", e); }
       }
