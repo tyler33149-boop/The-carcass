@@ -5642,9 +5642,7 @@ function renderStation() {
   el.querySelectorAll("textarea[data-draft]").forEach(t => S.drafts[t.dataset.draft] = t.value);
   if (!S.loaded) { el.innerHTML = `<div class="card empty"><span class="muted">Opening your station…</span></div>`; return; }
   if (!S.agents.length) {
-    el.innerHTML = `<div class="card empty"><h3>Your station is empty</h3>
-      <p class="muted">Install the starter crew: Scout, Scribe, Clerk, Market Analyst, Product Smith and Atlas (the Business Architect).</p>
-      <div class="row"><button class="act" id="installCrew" ${S.canWrite ? "" : "disabled"}>Install starter crew</button></div></div>`;
+    el.innerHTML = `<div class="card empty"><h3>Your station is empty</h3>${recipePicker()}</div>`;
     return;
   }
   const queued = S.tasks.filter(t => t.status === "queued");
@@ -6132,7 +6130,7 @@ function opsBar() {
 }
 async function setOps(patch) {
   S.ops = { ...S.ops, ...patch };
-  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
+  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), mission: S.ops.mission || "", recipe: S.ops.recipe || "", ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
   render();
 }
 
@@ -6705,6 +6703,53 @@ async function installCrew(onlyDept) {
   }
   if (onlyDept) return;
   await post("system", "Your crew is ready. Atlas already has its first task typed in on the Station tab.");
+}
+
+
+/* ---------- team recipes: a new station starts from one, so it opens to real work instead of an empty city ----------
+   Each recipe hires the core company, opens the departments it needs, sets the company mission every agent sees,
+   gives every agent a daily job limit (so a new owner's Claude usage can't run away) and queues Atlas's first job. */
+const RECIPES = [
+  { id: "digital-product", name: "Sell a digital product", pitch: "A guide, template pack or kit, from idea to first sale.", depts: ["writing", "email", "sales"],
+    mission: "Make and sell one digital product (a guide, template pack or kit) and get the first sale within 14 days, using free channels first.",
+    first: "Pick one digital product we can make in a week for a group that is already paying for similar things. Show the evidence of demand, the price, what goes in it and the free channels to sell it. Hand Research, Writing and Sales their first piece each." },
+  { id: "youtube", name: "Grow a YouTube channel", pitch: "Niche, video ideas, scripts, titles and thumbnails.", depts: ["video", "seo", "content"],
+    mission: "Start a YouTube channel in a niche with real search demand and publish the first 3 videos, each with a script, title, description and thumbnail brief.",
+    first: "Find 3 YouTube niches with growing demand and room for a new channel; pick one and say why. Then plan the first 3 videos (working title, hook, outline) and hand Video, SEO and Content their first piece each." },
+  { id: "store", name: "Open an online store", pitch: "Products, listings, prices and customer answers.", depts: ["ecommerce", "pricing", "design", "support"],
+    mission: "Plan an online store with a short product range people already search for: listings, prices with margins, a simple look, and answers to customers' questions.",
+    first: "Propose a store idea with 5-10 products: who buys them, where we'd source or make them, the price and margin for each, and the first sales channel. Hand E-commerce, Pricing, Design and Support their first piece each." },
+  { id: "app", name: "Build an app or website", pitch: "Spec, screens, working code and tests.", depts: ["engineering", "frontend", "qa"],
+    mission: "Build a small working web app or site that solves one clear problem, with a written spec, working code saved as files, and a test report.",
+    first: "Write a one-page spec for a small web app or site that solves one clear problem for a group we can reach: the problem, who it's for, the 3 core screens and what done looks like. Hand Engineering, Frontend and QA their first piece each." },
+  { id: "game", name: "Make an indie game", pitch: "Game design, playable code, art plan and playtests.", depts: ["game_design", "gameplay", "game_art", "game_qa"],
+    mission: "Make a small browser game that's fun in its first minute: a design doc, a playable build saved as an HTML file, an art plan and a playtest report.",
+    first: "Pitch 3 small browser game ideas that are fun in the first minute; pick one and write a one-page design (core loop, controls, win and lose). Hand Game Design, Gameplay, Game Art and Game QA their first piece each." },
+  { id: "research", name: "Research a market", pitch: "Competitors, prices, customers and a go or no-go.", depts: ["intel", "data", "strategy"],
+    mission: "Research one market in depth and recommend whether to enter it: the size, the customers, the competitors and their prices, the gaps, and a go or no-go with reasons.",
+    first: "Ask me which market to study if the board doesn't say. Then plan the research: the questions to answer, the sources, and who does what. Hand Research, Competitive Intel, Data and Strategy their first piece each." },
+];
+const RECIPE_CAPS = { apex: 20, lead: 15, worker: 10 };
+function recipePicker() {
+  const dis = S.canWrite ? "" : "disabled";
+  return `<div class="small muted" style="margin:6px 0 10px">Pick what you're building. Each recipe hires the company and opens the departments it needs, then gives Atlas its first job.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px">${RECIPES.map(r => `<button class="ghost" data-recipe="${r.id}" ${dis} style="text-align:left;padding:12px;height:auto;white-space:normal;display:flex;flex-direction:column;gap:4px">
+      <b>${esc(r.name)}</b><span class="small muted">${esc(r.pitch)}</span><span class="small muted">${r.depts.map(d => esc(DEPTS[d]?.[0] || d)).join(" · ")}</span></button>`).join("")}</div>
+    <div class="row" style="margin-top:10px"><button class="ghost" id="installCrew" ${dis}>Or start with the general company</button></div>`;
+}
+async function startRecipe(id) {
+  const r = RECIPES.find(x => x.id === id); if (!r) return;
+  await installCrew();
+  for (let i = 0; i < 40 && !CREW.every(([, name]) => agentByName(name)); i++) await sleep(250);   // wait for the new crew to arrive from the database
+  for (const d of r.depts) if (DEPT_STAFF[d]) await openDept(d);
+  await setOps({ mission: r.mission, recipe: r.id });
+  await Promise.all(S.agents.filter(a => !opsOf(a).cap).map(a => {   // a sensible daily job limit for everyone; change it per agent in Customize
+    const cap = a.tier === "apex" ? RECIPE_CAPS.apex : isLead(a) ? RECIPE_CAPS.lead : RECIPE_CAPS.worker;
+    return db.doc("agents/" + a.id).update({ custom: { ...cust(a), ops: { ...opsOf(a), cap } } }).catch(() => {});
+  }));
+  const atlas = S.agents.find(a => a.tier === "apex") || agentByName("Atlas");
+  if (atlas) await addTask(atlas, `${r.first}\n\nThe company mission: ${r.mission}`, "owner");
+  await post("system", `Started from the "${r.name}" recipe. Mission: ${r.mission} Atlas's first job is queued: press Open the factory to start. Every agent has a daily job limit (Atlas ${RECIPE_CAPS.apex}, leads ${RECIPE_CAPS.lead}, workers ${RECIPE_CAPS.worker}); change it in Customize.`);
 }
 
 /* ---------- running an agent ---------- */
@@ -8516,7 +8561,8 @@ async function runTask(taskId) {
 ${personaOf(agent, leanOn()) ? `\nYOUR PERSONA (your character and working style; your job and the rules still come first):\n${personaOf(agent, leanOn())}\n` : ""}${C.instructions ? `\nYOUR OWNER'S INSTRUCTIONS FOR YOU (follow them, unless they conflict with the rules below; the rules win):\n${String(C.instructions).slice(0, 3000)}\n` : ""}${steerText(agent)}
 ${RULES}
 
-COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
+${S.ops.mission ? `COMPANY MISSION (set by the owner; every job should move it forward): ${clip(S.ops.mission, 600)}
+` : ""}COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
 
 YOUR SKILLS:
 ${mySkills.length ? mySkills.map(s => `- ${skillName(s)}: ${skillText(s)}`).join("\n") : "(none switched on: work from your role)"}
@@ -10115,9 +10161,7 @@ function renderCity() {
   renderDept(); renderDeptDir(); renderMarket(); renderCityPlan();
   const busy = Object.keys(S.running).length, queued = S.tasks.filter(t => t.status === "queued").length;
   const door = $("#cityDoor");
-  if (!door.contains(document.activeElement)) door.innerHTML = !S.agents.length && S.loaded ? `<div class="section card empty"><h3>Your city is empty</h3>
-      <p class="muted">Hire the starter company: Atlas, three department leads and their workers.</p>
-      <div class="row"><button class="act" id="installCrew" ${S.canWrite ? "" : "disabled"}>Hire the company</button></div></div>` : `
+  if (!door.contains(document.activeElement)) door.innerHTML = !S.agents.length && S.loaded ? `<div class="section card empty"><h3>What are you building?</h3>${recipePicker()}</div>` : `
     <div class="section door">
       <button class="door-btn ${busy ? "running" : ""}" id="openFactory" ${busy || factoryRunning || !S.canWrite || !sample ? "disabled" : ""}>${GEAR}<span>${busy ? "Running" : "Open the<br>factory"}</span></button>
       <h2 class="door-title">${busy ? `${busy} working · ${queued} in line` : "The city is quiet"}</h2>
@@ -10314,6 +10358,7 @@ document.addEventListener("click", async e => {
   const d = e.target.dataset || {};
   try {
     if (e.target.id === "installCrew") { e.target.disabled = true; await installCrew(); toast("Crew installed."); }
+    { const rb = e.target.closest?.("[data-recipe]"); if (rb && !S.agents.length) { document.querySelectorAll("[data-recipe]").forEach(x => x.disabled = true); toast("Setting up your company. This takes a minute…"); await startRecipe(rb.dataset.recipe); toast("Your company is ready. Press Open the factory to start."); } }
     if (d.send) {
       const ta = document.getElementById("draft-" + d.send); const text = ta.value.trim();
       if (!text) { toast("Type a task first."); return; }

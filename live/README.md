@@ -54,6 +54,18 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   - game-style fonts, and effects: HUD brackets, hazard stripes, scanlines, film grain, vignette and a tactical grid
   - a rank and XP bar
 
+## Team recipes and daily job limits
+
+- **A new station starts from a recipe.** The empty city and Station tab ask "What are you building?" and offer six
+  recipes: Sell a digital product, Grow a YouTube channel, Open an online store, Build an app or website, Make an indie
+  game, Research a market. A recipe hires the core company, opens the departments it needs, sets the **company mission**
+  (every agent's prompt carries it) and queues Atlas's first job. "Or start with the general company" keeps the old start.
+- **Daily job limits.** Each agent can have a limit (Customize > Operations > Jobs a day, at most). When it's used up
+  the agent stops for the day and its queued jobs wait. The owner gets one approval a day per agent ("allow N more?");
+  approving allows that many more jobs today only. Recipes start Atlas at 20, leads at 15 and workers at 10. Stations
+  set up before this have no limits until you set one.
+- **Wallets never go below zero** when agents pay each other: a payer pays at most what it has.
+
 ## Updating
 
 Edit `carcass-live.html`, then republish it to the same artifact link. Commit every published version here so the repo always matches what's live.

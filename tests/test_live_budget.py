@@ -45,3 +45,19 @@ def test_only_started_jobs_since_the_day_began_count():
         {"agentId": "b", "startedAt": 150, "status": "done"},     # someone else
     ]
     assert run(f"jobsSince({json.dumps(tasks)}, 'a', 100)") == 3
+
+
+def test_every_recipe_opens_departments_that_exist():
+    page = PAGE.read_text()
+    staffed = set(re.findall(r"(\w+): \[\"[\w-]+\", \"[\w-]+\"\]", re.search(r"const DEPT_STAFF = \{(.*?)\};", page, re.S).group(1)))
+    recipes = re.search(r"const RECIPES = \[(.*?)\n\];", page, re.S).group(1)
+    depts = [d for group in re.findall(r"depts: \[(.*?)\]", recipes) for d in re.findall(r'"(\w+)"', group)]
+    assert len(re.findall(r'\{ id: "', recipes)) == 6
+    assert depts and set(depts) <= staffed, set(depts) - staffed
+
+
+def test_new_stations_start_from_a_recipe_and_keep_the_mission():
+    page = PAGE.read_text()
+    assert page.count("${recipePicker()}") == 2          # the city and the station both offer the recipes
+    assert 'mission: S.ops.mission || ""' in page        # saved with the other settings
+    assert "COMPANY MISSION (set by the owner" in page   # and every agent sees it
