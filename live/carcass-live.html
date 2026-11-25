@@ -2117,7 +2117,8 @@ function placeSky(force) {
   const u = S.dome && S.dome.material.uniforms;
   if (u) { u.uSunDir.value.copy(S.dir); u.uSunI.value = 1.0 - 0.2 * kn; }
   S.renderer.toneMappingExposure = LIGHT.exposure * (1 + 0.45 * kn);
-  for (const g of S.glows || []) g.visible = kn > 0.35;   // the coloured zone and fountain lights are night lighting
+  // The coloured zone and fountain point lights stay off at night too: switching them on makes every lit pixel pay for
+  // several more lights and recompiles every shader at dusk (a long stall on phones). Lit windows and moonlight carry the night.
   nightWindows(kn);
 }
 
@@ -6869,7 +6870,7 @@ function render() {
   const nq = openQuestions().length, nr = S.reports.filter(r => r.status === "new").length;
   const nt = S.orders.filter(o => o.status === "awaiting_owner").length; $("#moneyBadge").textContent = nt; $("#moneyBadge").hidden = !nt;
   $("#inBadge").textContent = nq || nr; $("#inBadge").hidden = !(nq || nr); $("#inBadge").classList.toggle("q", !!nq);
-  ({ city: renderCity, inbox: renderInbox, money: renderMoney, armory: renderArmory, insights: renderInsights, station: renderStation, board: renderBoard, approvals: renderApprovals, files: renderFiles, golive: renderGoLive })[tab]();
+  ({ city: renderCity, inbox: renderInbox, money: renderMoney, armory: renderArmory, insights: renderInsights, station: renderStation, board: renderBoard, approvals: renderApprovals, files: renderFiles, golive: renderGoLive, economy: () => { try { window.CX?.econ?.render?.(); } catch (e) { console.warn("CX economy", e); } } })[tab]?.();
 }
 
 function agentByName(n) { n = String(n || "").trim().toLowerCase(); return S.agents.find(a => a.name.toLowerCase() === n); }

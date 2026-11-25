@@ -146,7 +146,8 @@ function placeSky(force) {
   const u = S.dome && S.dome.material.uniforms;
   if (u) { u.uSunDir.value.copy(S.dir); u.uSunI.value = 1.0 - 0.2 * kn; }
   S.renderer.toneMappingExposure = LIGHT.exposure * (1 + 0.45 * kn);
-  for (const g of S.glows || []) g.visible = kn > 0.35;   // the coloured zone and fountain lights are night lighting
+  // The coloured zone and fountain point lights stay off at night too: switching them on makes every lit pixel pay for
+  // several more lights and recompiles every shader at dusk (a long stall on phones). Lit windows and moonlight carry the night.
   nightWindows(kn);
 }
 
