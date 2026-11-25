@@ -25,7 +25,7 @@ const CLUSTERS = [
 const LANDMARKS = [
   { kind: "spire", b: 3, r: 404 }, { kind: "deco", b: -23, r: 390 }, { kind: "drum", b: 25, r: 371 },
   { kind: "pyramid", b: 213, r: 397 }, { kind: "twins", b: 229, r: 428 }, { kind: "mast", b: 66, r: 457 },
-  { kind: "pencil", b: 299, r: 386 },
+  { kind: "pencil", b: 299, r: 386 },   // a slender stone tower
 ];
 const FACADE = {   // texture name, fallback tile in metres (4 bays x 4 floors), surface, roof colour
   glass: { tex: "facadeGlass", tile: [12, 12.8], rough: 0.14, metal: 0.6, roof: 0x5c6166 },
@@ -132,6 +132,31 @@ const FACADE_FRAG = [
   "diffuseColor.rgb = mix( diffuseColor.rgb, cxRoof * ( 0.7 + 0.3 * cxTint ), vCxRoof );",
   "diffuseColor.rgb *= mix( 0.62, 1.0, smoothstep( 0.0, 24.0, vCxY ) );"].join("\n");
 
+// Haze that leans toward the sky behind it (as in 51, which keeps these colours in step with the sky dome).
+function skyFog() {
+  return BD._sky || (BD._sky = { cxSky: { value: new THREE.Color(0x7ba3d6) }, cxZen: { value: new THREE.Color(0x2a5fb4) } });
+}
+const FOG_SKY = [
+  "#ifdef USE_FOG",
+  "  #ifdef FOG_EXP2",
+  "    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );",
+  "  #else",
+  "    float fogFactor = smoothstep( fogNear, fogFar, fogDepth );",
+  "  #endif",
+  "  float cxUp = normalize( vCxW - cameraPosition ).y;",
+  "  vec3 cxFog = mix( fogColor, cxSky, 0.55 * smoothstep( 0.0, 0.2, cxUp ) );",
+  "  cxFog = mix( cxFog, cxZen, 0.3 * smoothstep( 0.15, 0.9, cxUp ) );",
+  "  gl_FragColor.rgb = mix( gl_FragColor.rgb, cxFog, fogFactor );",
+  "#endif"].join("\n");
+function withSkyFog(sh) {
+  const U = skyFog();
+  sh.uniforms.cxSky = U.cxSky; sh.uniforms.cxZen = U.cxZen;
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCxW;")
+    .replace("#include <fog_vertex>", "#include <fog_vertex>\n#ifdef USE_INSTANCING\n  vCxW = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz;\n#else\n  vCxW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n#endif");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cxSky;\nuniform vec3 cxZen;\nvarying vec3 vCxW;")
+    .replace("#include <fog_fragment>", FOG_SKY);
+}
+
 function facadeMaterial(kind, round) {
   const F = FACADE[kind];
   let tex = null;
@@ -148,12 +173,14 @@ function facadeMaterial(kind, round) {
       .replace("#include <uv_vertex>", FACADE_VERT);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cxRoof;\nvarying float vCxY;\nvarying float vCxRoof;")
       .replace("#include <color_fragment>", FACADE_FRAG);
+    withSkyFog(sh);
   };
   return m;
 }
 function plainMaterial(hex, rough, metal, extra) {
   const m = new THREE.MeshStandardMaterial(Object.assign({ color: lin(hex), roughness: rough, metalness: metal }, extra || {}));
   m.userData.cx = true;
+  m.onBeforeCompile = withSkyFog;
   return m;
 }
 
@@ -243,42 +270,42 @@ function planCity() {
     } else if (L.kind === "mast") {   // the TV tower: a concrete shaft, a pod and an antenna
       P.masts.push({ x, z });
       keep(box(x, z, rot, 22, 22));
-    } else if (L.kind === "pencil") {   // a slender residential tower
-      tower(x, z, rot, "resi", [[19, 19, -3, 140.8]], { col: 0xece4d8, near, band: true });
+    } else if (L.kind === "pencil") {
+      tower(x, z, rot, "office", [[19, 19, -3, 140.8]], { col: 0xe9dfd0, near, band: true });
       keep(box(x, z, rot, 21, 21));
     }
   }
 
   // towers: thrown at the ring, kept where the district is dense enough and the plot is free
   const radial = r => 0.5 + 0.5 * Math.exp(-(((r - 408) / 52) ** 2));   // the tallest stand mid-ring, lower at its edges
-  for (let tries = 0; tries < 14000 && P.towers < 340; tries++) {
+  for (let tries = 0; tries < 40000 && P.towers < 420; tries++) {
     const b = R() * 360, C = cityAt(b);
     if (C.d < 0.16 || R() > C.d) continue;
-    const r = CITY.rIn + 10 + R() * (CITY.rOut - CITY.rIn - 20), [x, z] = polar(b, r);
+    const r = CITY.rIn + 8 + R() * (CITY.rOut - CITY.rIn - 16), [x, z] = polar(b, r);
     const H = snapH(Math.max(25, C.h * radial(r) * (0.28 + 0.72 * Math.pow(R(), 1.7)))) + 1.2;
-    let w = H > 95 ? 22 + R() * 18 : H > 55 ? 18 + R() * 24 : 15 + R() * 40, d = w * (0.65 + R() * 0.7);
+    const slab = H <= 55 && R() < 0.25;   // a long mid-rise block
+    let w = slab ? 36 + R() * 24 : H > 95 ? 20 + R() * 14 : H > 55 ? 16 + R() * 16 : 15 + R() * 22, d = slab ? 15 + R() * 7 : w * (0.7 + R() * 0.6);
     w = Math.min(60, Math.max(15, w)); d = Math.min(60, Math.max(15, d));
-    const glassP = H > 100 ? 0.68 : H > 55 ? 0.42 : 0.14, officeP = H > 100 ? 1 : H > 55 ? 0.8 : 0.52;
-    const u = R(), kind = u < glassP ? "glass" : u < officeP ? "office" : "resi";
+    const u = R(), kind = H > 100 ? (u < 0.65 ? "glass" : "office") : H > 60 ? (u < 0.42 ? "glass" : "office") : (u < 0.12 ? "glass" : u < 0.5 ? "office" : "resi");
     let pieces, foot = [w, d];
     const style = R();
     if (H > 70 && style < 0.5) pieces = setbacks(w, d, H, 0.5 + R() * 0.18, 0.48 + R() * 0.2);
-    else if (H > 40 && H < 120 && style > 0.72 && w < 40) { const pw = w + 10 + R() * 12, pd = d + 8 + R() * 12, ph = snapH(9 + R() * 9); pieces = [[pw, pd, -3, ph], [w, d, ph, H]]; foot = [pw, pd]; }
+    else if (H > 40 && H < 120 && style > 0.8 && w < 30) { const pw = w + 8 + R() * 10, pd = d + 8 + R() * 10, ph = snapH(9 + R() * 9); pieces = [[pw, pd, -3, ph], [w, d, ph, H]]; foot = [pw, pd]; }
     else pieces = [[w, d, -3, H]];
-    const rot = (C.grid + (R() - 0.5) * 6) * -DEG, o = box(x, z, rot, foot[0], foot[1]);
-    if (!fits(o, H > 90 ? 12 : 8)) continue;
+    const rot = (C.grid + (slab && R() < 0.4 ? 90 : 0) + (R() - 0.5) * 6) * -DEG, o = box(x, z, rot, foot[0] + 3, foot[1] + 3);   // +3: room to snap to whole bays
+    if (!fits(o, H > 90 ? 8 : 5.5)) continue;
     keep(o);
     tower(x, z, rot, kind, pieces, { near: r < 430 || H > 70, band: H > 50 && R() < 0.45, mast: H > 85 && R() < 0.22 ? 8 + R() * 16 : 0 });
   }
 
   // the low-rise fabric between the towers: two to nine floors of offices and flats
-  for (let tries = 0; tries < 16000 && P.low < 1200; tries++) {
+  for (let tries = 0; tries < 40000 && P.low < 1600; tries++) {
     const b = R() * 360, C = cityAt(b);
     if (C.d < 0.09 || R() > C.d * 1.3) continue;
     const r = CITY.rIn + 6 + R() * (CITY.rOut - CITY.rIn - 12), [x, z] = polar(b, r);
-    const H = snapH(6.4 + R() * R() * 24) + 1.0, w = 12 + R() * 22, d = 10 + R() * 16;
-    const rot = (C.grid + (R() < 0.85 ? 0 : 90) + (R() - 0.5) * 4) * -DEG, o = box(x, z, rot, w, d);
-    if (!fits(o, 4.5)) continue;
+    const H = snapH(6.4 + R() * R() * 24) + 1.0, w = 10 + R() * 20, d = 9 + R() * 13;
+    const rot = (C.grid + (R() < 0.85 ? 0 : 90) + (R() - 0.5) * 4) * -DEG, o = box(x, z, rot, w + 3, d + 3);
+    if (!fits(o, 3)) continue;
     keep(o);
     const kind = R() < 0.55 ? "resi" : "office";
     P[kind].push({ x, z, rot, w: snapW(w), d: snapW(d), y0: -3, y1: H, col: pick(TINTS[kind]) });

@@ -125,6 +125,7 @@ CX.mat = function mat(key, w, d) {
     }
   } else m.color.setHex(spec.col).convertSRGBToLinear();
   if (spec.glass) { m.transparent = true; m.opacity = spec.glass; m.depthWrite = false; m.side = THREE.DoubleSide; m.envMapIntensity = 1.3; }
+  else if (spec.rough >= 0.8) m.envMapIntensity = 0.8;   // rough ground and stone: less sky fill in the shade
   m.userData.cx = true;
   matCache.set(ck, m);
   return m;
@@ -155,7 +156,7 @@ function toStandard(m) {
       s.roughness = 0.08; s.metalness = 0.4; s.envMapIntensity = 1.3;
       if (m.opacity < 0.15) s.opacity = 0.18;                                         // near-invisible panes read as glass
     } else if (m.transparent) { s.roughness = 0.08; }                                 // water and clear plastic
-  } else { s.roughness = 0.88; s.metalness = 0; }
+  } else { s.roughness = 0.88; s.metalness = 0; s.envMapIntensity = 0.8; }
   s.userData = Object.assign({}, m.userData, { cx: true, cxFrom: m.type });
   return s;
 }

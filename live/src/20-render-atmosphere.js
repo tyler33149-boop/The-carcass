@@ -83,8 +83,10 @@ function applyPalette(k) {
 
 function buildEnvironment(renderer, sunDir) {
   // A small copy of the sky (the PMREM cube camera sees only 0.1 .. 100 m) with a brighter sun for glints.
-  const mat = skyMaterial(5.0, 0.0);
-  mat.uniforms.uSunDir.value.copy(sunDir);
+  const mat = skyMaterial(5.0, 0.0), u = mat.uniforms;
+  u.uSunDir.value.copy(sunDir);
+  // Lighting from a deep-blue zenith turns every shadow cobalt; real skylight is paler than the sky looks.
+  u.uZenith.value.lerp(u.uHorizon.value, 0.4); u.uMid.value.lerp(u.uHorizon.value, 0.25);
   const geo = new THREE.SphereGeometry(10, 32, 16), envScene = new THREE.Scene();
   envScene.add(new THREE.Mesh(geo, mat));
   const pm = new THREE.PMREMGenerator(renderer);

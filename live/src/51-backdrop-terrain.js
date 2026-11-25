@@ -1,12 +1,14 @@
 // 51-backdrop-terrain.js: CX.backdrop.terrain(HQ), CX.backdrop.build(HQ) and CX.backdrop.tick(HQ, t, dt)
 // (see CONTRACT.md, "CX.backdrop").
 // The land beyond the walls, built as one displaced ring (r 432-878): it starts flush with the page's 900 m ground
-// plane, in the ground's own material, so the join never shows, then rolls into green hills (r 490-700) and
-// blue-grey mountain ridges (r 630-860) that the fog turns to haze. On the open ground around the camp (r 100-320)
-// stands a forest belt of instanced spruce, pine, oak and poplar that keeps clear of the camp, every district (14 m),
-// the crew's builds and roads, and re-clears itself when the city plan changes. Lighter far trees fill the parks
-// between the skyline's districts (50) and the woods on the hills. Soft clouds drift high up (y 185-300) in one
-// instanced billboard draw. 13 draws in all (plus 4 shadow draws for the trees near the walls).
+// plane, in the ground's own material, so the join never shows, then rolls into green hills (r 490-700) and soft
+// mountain ridges (r 640-860). Distant haze leans toward the colour of the sky behind it (synced from the sky dome),
+// so the ridges read blue-grey instead of as pale cut-outs. Around the camp (r 100-320) stands a forest belt of
+// instanced spruce, pine, oak and poplar: woods with closed canopies and meadows between them, kept clear of the camp,
+// every district (14 m), the crew's builds and roads, and re-cleared when the city plan changes. Lighter far trees
+// fill the parks between the skyline's districts (50) and the woods on the hills. Soft clouds drift high up
+// (y 185-300) in one instanced billboard draw. 13 draws in all, plus 4 shadow draws for the trees near the walls.
+// Narrow (phone) screens get about 60% of the trees.
 const CX = window.CX = window.CX || {};
 const BD = CX.backdrop = CX.backdrop || {};
 
@@ -35,13 +37,41 @@ function fbm(x, z, seed) {   // about 0..1
   for (let i = 0; i < 4; i++) { s += a * gnoise(x * f, z * f, seed + i * 101); n += a; a *= 0.5; f *= 2.03; }
   return clamp01(0.5 + 0.75 * s / n);
 }
-function ridges(phi, r, seed) {   // 0..1: sharp crests that run round the ring (periodic in the bearing)
-  let s = 0, a = 1, n = 0, P = 20, wgt = 1;
-  for (let o = 0; o < 4; o++) {
-    let v = Math.max(0, 1 - Math.abs(gnoise(phi / 6.283185307 * P, r * (1 << o) / 150, seed + o * 57, P) * 1.45));
-    v *= v; s += v * a * wgt; n += a; wgt = Math.min(1, v * 1.7); a *= 0.5; P *= 2;
+function ridges(phi, r, seed) {   // 0..1: rounded crests that run round the ring (periodic in the bearing)
+  let s = 0, a = 1, n = 0, P = 14, wgt = 1;
+  for (let o = 0; o < 3; o++) {
+    let v = Math.max(0, 1 - Math.abs(gnoise(phi / 6.283185307 * P, r * (1 << o) / 170, seed + o * 57, P) * 1.4));
+    v = v * v * (3 - 2 * v);
+    s += v * a * wgt; n += a; wgt = Math.min(1, v * 1.5); a *= 0.45; P *= 2;
   }
   return s / n;
+}
+
+// ---------- haze that leans toward the sky behind it ----------
+// r128 applies fog in display space, after tone mapping. Above the horizon the haze takes on part of the sky's own
+// colour there (the dome's mid and zenith tones), so distant ridges and clouds fade into the sky, not to a pale wall.
+function skyFog() {
+  return BD._sky || (BD._sky = { cxSky: { value: new THREE.Color(0x7ba3d6) }, cxZen: { value: new THREE.Color(0x2a5fb4) } });
+}
+const FOG_SKY = [
+  "#ifdef USE_FOG",
+  "  #ifdef FOG_EXP2",
+  "    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );",
+  "  #else",
+  "    float fogFactor = smoothstep( fogNear, fogFar, fogDepth );",
+  "  #endif",
+  "  float cxUp = normalize( vCxW - cameraPosition ).y;",
+  "  vec3 cxFog = mix( fogColor, cxSky, 0.55 * smoothstep( 0.0, 0.2, cxUp ) );",
+  "  cxFog = mix( cxFog, cxZen, 0.3 * smoothstep( 0.15, 0.9, cxUp ) );",
+  "  gl_FragColor.rgb = mix( gl_FragColor.rgb, cxFog, fogFactor );",
+  "#endif"].join("\n");
+function withSkyFog(sh, worldExpr) {
+  const U = skyFog();
+  sh.uniforms.cxSky = U.cxSky; sh.uniforms.cxZen = U.cxZen;
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCxW;")
+    .replace("#include <fog_vertex>", "#include <fog_vertex>\nvCxW = " + worldExpr + ";");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cxSky;\nuniform vec3 cxZen;\nvarying vec3 vCxW;")
+    .replace("#include <fog_fragment>", FOG_SKY);
 }
 
 // ---------- the land ----------
@@ -51,11 +81,11 @@ function heightAt(x, z) {
   if (r < RIN - 12) return -2;
   let h = -0.7 + 0.7 * ss(440, 489, r);   // under the page's ground plane (it ends at +-450), then up to meet it
   const hills = ss(487, 590, r) * (1 - 0.3 * ss(690, 800, r));
-  if (hills > 0) h += hills * (6 + 46 * clamp01((fbm(x / 190, z / 190, 11) - 0.25) / 0.6) + 9 * fbm(x / 62, z / 62, 13));
-  const mtn = ss(628, 752, r) * (1 - ss(836, 874, r));
+  if (hills > 0) h += hills * (6 + 42 * clamp01((fbm(x / 190, z / 190, 11) - 0.25) / 0.6) + 8 * fbm(x / 62, z / 62, 13));
+  const mtn = ss(632, 760, r) * (1 - ss(838, 874, r));
   if (mtn > 0) {
-    const phi = Math.atan2(x, -z), massif = 0.5 + 0.5 * fbm(Math.cos(phi) * 2.3 + 7, Math.sin(phi) * 2.3 - 3, 29);
-    h += mtn * (28 + 225 * ridges(phi, r, 41) * massif);
+    const phi = Math.atan2(x, -z), massif = 0.55 + 0.45 * fbm(Math.cos(phi) * 2.3 + 7, Math.sin(phi) * 2.3 - 3, 29);
+    h += mtn * (18 + 128 * (0.68 * ridges(phi, r, 41) + 0.32 * fbm(x / 140, z / 140, 43)) * massif);
   }
   if (r > 864) h -= (r - 864) * 3.6;   // a skirt below the horizon at the very edge
   return h;
@@ -76,38 +106,38 @@ function groundLook(HQ) {
     for (let i = 0; i < d.length; i += 16) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
     avg = [r / n / 255, gg / n / 255, b / n / 255];
   } catch (e) { avg = null; }
+  let m, G, tint;
   if (gm && gm.isMeshStandardMaterial && gm.userData && gm.userData.cx) {   // a CX material: share it, map and all
-    const m = gm.clone();
-    m.vertexColors = true; m.userData = Object.assign({}, gm.userData, { cx: true });
-    const G = gm.color.clone();
-    if (m.map && avg) {
-      G.multiply(new THREE.Color(avg[0], avg[1], avg[2]).convertSRGBToLinear());
-      const A = new THREE.Vector3(avg[0], avg[1], avg[2]);
-      m.onBeforeCompile = sh => {
-        sh.uniforms.cxAvg = { value: A };
-        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vCxR;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCxR = length( position.xz );");
-        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cxAvg;\nvarying float vCxR;")
-          .replace("#include <map_fragment>", ["#ifdef USE_MAP",
-            "  vec4 texelColor = texture2D( map, vUv );",
-            "  texelColor.rgb = mix( texelColor.rgb, cxAvg, smoothstep( 515.0, 610.0, vCxR ) );",   // no tiling on the far hills
-            "  texelColor = mapTexelToLinear( texelColor );",
-            "  diffuseColor *= texelColor;",
-            "#endif"].join("\n"));
-      };
-    } else if (m.map) G.multiplyScalar(0.25);
-    return { mat: m, G, tint: true };
+    m = gm.clone(); m.vertexColors = true; m.userData = Object.assign({}, gm.userData, { cx: true });
+    G = gm.color.clone(); tint = true;
+    if (m.map && avg) G.multiply(new THREE.Color(avg[0], avg[1], avg[2]).convertSRGBToLinear());
+    else if (m.map) { G.multiplyScalar(0.25); avg = null; }
+  } else {   // the page's own ground (realize turns its colour linear later) or none at all: plain vertex colours
+    G = lin(0x5f7d3f);
+    if (gm && gm.color) { G = gm.color.clone(); if (typeof CX.realize === "function" && !(gm.userData && gm.userData.cx)) G.convertSRGBToLinear(); }
+    m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0 });
+    m.userData.cx = true; tint = false; avg = null;
   }
-  // the page's own ground (realize turns its colour linear later) or none at all: plain vertex colours
-  let G = lin(0x5f7d3f);
-  if (gm && gm.color) { G = gm.color.clone(); if (typeof CX.realize === "function" && !(gm.userData && gm.userData.cx)) G.convertSRGBToLinear(); }
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0 });
-  m.userData.cx = true;
-  return { mat: m, G, tint: false };
+  const A = avg ? new THREE.Vector3(avg[0], avg[1], avg[2]) : null;
+  m.onBeforeCompile = sh => {
+    withSkyFog(sh, "( modelMatrix * vec4( transformed, 1.0 ) ).xyz");
+    if (!A) return;
+    sh.uniforms.cxAvg = { value: A };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vCxR;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCxR = length( position.xz );");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cxAvg;\nvarying float vCxR;")
+      .replace("#include <map_fragment>", ["#ifdef USE_MAP",
+        "  vec4 texelColor = texture2D( map, vUv );",
+        "  texelColor.rgb = mix( texelColor.rgb, cxAvg, smoothstep( 515.0, 610.0, vCxR ) );",   // no tiling on the far hills
+        "  texelColor = mapTexelToLinear( texelColor );",
+        "  diffuseColor *= texelColor;",
+        "#endif"].join("\n"));
+  };
+  return { mat: m, G, tint };
 }
 
 function landMesh(HQ) {
-  const NR = 72, NA = 480, look = groundLook(HQ), G = look.G;
+  const NR = 64, NA = 400, look = groundLook(HQ), G = look.G;
   const nV = (NR + 1) * NA, pos = new Float32Array(nV * 3), uv = new Float32Array(nV * 2);
   for (let i = 0; i <= NR; i++) {
     const r = RIN + (ROUT - RIN) * i / NR;
@@ -128,18 +158,18 @@ function landMesh(HQ) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
   // colours: the ground's own grass near the city, meadows and woods on the hills, forest and rock on the ridges
   const nor = geo.attributes.normal, col = new Float32Array(nV * 3), T = new THREE.Color(), M = new THREE.Color(), tmp = new THREE.Color();
-  const dry = G.clone().multiply(new THREE.Color(1.14, 1.07, 0.84)), lush = G.clone().multiply(new THREE.Color(0.84, 0.95, 0.8));
-  const wood = lin(0x2c3f26), forest = lin(0x2b3a2d), conifer = lin(0x223029), rock = lin(0x6f6c66), rockHi = lin(0x8a8884);
+  const dry = G.clone().multiply(new THREE.Color(1.12, 1.06, 0.86)), lush = G.clone().multiply(new THREE.Color(0.84, 0.95, 0.8));
+  const wood = lin(0x26371f), forest = lin(0x283629), conifer = lin(0x1f2b25), rock = lin(0x66645f), rockHi = lin(0x7c7b78);
   for (let k = 0; k < nV; k++) {
     const x = pos[k * 3], h = pos[k * 3 + 1], z = pos[k * 3 + 2], r = Math.hypot(x, z);
     const n1 = fbm(x / 120, z / 120, 71), n2 = fbm(x / 45, z / 45, 73);
     T.copy(lush).lerp(dry, n2);
-    T.lerp(wood, 0.75 * ss(0.56, 0.68, n1));   // woods (51 plants trees in the same places)
+    T.lerp(wood, 0.8 * ss(0.56, 0.68, n1));   // woods (the far trees stand in the same places)
     const m = ss(640, 745, r);
     if (m > 0) {
       const slope = 1 - nor.getY(k);
       M.copy(forest).lerp(conifer, n2);
-      M.lerp(rock, ss(0.3, 0.62, slope + (h - 130) / 320)); M.lerp(rockHi, 0.6 * ss(175, 245, h));
+      M.lerp(rock, ss(0.32, 0.64, slope + (h - 100) / 300)); M.lerp(rockHi, 0.5 * ss(120, 160, h));
       T.lerp(M, m);
     }
     tmp.copy(G).lerp(T, ss(492, 600, r));
@@ -174,22 +204,22 @@ function mergeParts(parts) {   // [[geometry, colourFn(x, y, z, ny)]] -> one geo
   return geo;
 }
 function trunk(r0, r1, y0, y1, seg) { const g = new THREE.CylinderGeometry(r0, r1, y1 - y0, seg, 1, true); g.translate(0, (y0 + y1) / 2, 0); return g; }
-function tier(rad, h, y, k, under) {   // one whorl of a conifer: a cone, or the shallow cone that closes it underneath
-  const g = new THREE.ConeGeometry(rad, under ? 0.85 : h, 8, 1, true);
+function tier(rad, h, y, k, under, seg) {   // one whorl of a conifer: a cone, or the shallow cone that closes it underneath
+  const uh = Math.min(1.1, h * 0.25), g = new THREE.ConeGeometry(rad, under ? uh : h, seg, 1, true), step = Math.PI * 2 / seg;
   if (under) g.rotateZ(Math.PI);
-  const p = g.attributes.position, base = under ? 0.425 : -h / 2;
+  const p = g.attributes.position, base = under ? uh / 2 : -h / 2;
   for (let i = 0; i < p.count; i++) {
     if (Math.abs(p.getY(i) - base) > 1e-4) continue;
-    const a = Math.round((Math.atan2(p.getX(i), p.getZ(i)) + Math.PI) / (Math.PI / 4)) % 8, j = hash(a, k, 5), s = 0.84 + 0.32 * j;
-    p.setXYZ(i, p.getX(i) * s, p.getY(i) - 0.35 * hash(a, k, 9), p.getZ(i) * s);   // ragged, drooping branch tips
+    const a = ((Math.round(Math.atan2(p.getX(i), p.getZ(i)) / step) % seg) + seg) % seg, s = 0.8 + 0.4 * hash(a, k, 5);
+    p.setXYZ(i, p.getX(i) * s, p.getY(i) - 0.45 * hash(a, k, 9), p.getZ(i) * s);   // ragged, drooping branch tips
   }
-  g.rotateY(k * 1.13); g.translate(0, y + (under ? -0.425 : h / 2), 0); g.computeVertexNormals();
+  g.rotateY(k * 1.13); g.translate(0, y + (under ? -uh / 2 : h / 2), 0); g.computeVertexNormals();
   return g;
 }
-function lobe(det, sx, sy, sz, cx, cy, cz, seed) {   // a lumpy ellipsoid of leaves with soft (ellipsoid) normals
-  const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position, nrm = new Float32Array(p.count * 3);
+function lobe(sx, sy, sz, cx, cy, cz, seed) {   // a lumpy clump of leaves with soft (ellipsoid) normals
+  const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, nrm = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.28 * hash(Math.round(x * 97), Math.round(y * 97), Math.round(z * 97) + seed);
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.84 + 0.32 * hash(Math.round(x * 97), Math.round(y * 97), Math.round(z * 97) + seed);
     p.setXYZ(i, cx + x * sx * k, cy + y * sy * k, cz + z * sz * k);
     const a = x / sx, b = y / sy, c = z / sz, l = Math.hypot(a, b, c) || 1;
     nrm[i * 3] = a / l; nrm[i * 3 + 1] = b / l; nrm[i * 3 + 2] = c / l;
@@ -198,55 +228,60 @@ function lobe(det, sx, sy, sz, cx, cy, cz, seed) {   // a lumpy ellipsoid of lea
   return g;
 }
 function treeGeometries() {   // unit trees, base at y 0 (trunks run 0.6 m into the ground)
-  const C = { bark: lin(0x4a3c2e), barkLo: lin(0x2e261d), pineBark: lin(0x6a4a35), birch: lin(0xc4beb1),
-    spruce: lin(0x22381f), spruceTip: lin(0x3b5a2e), spruceIn: lin(0x16241a), pine: lin(0x2d4728), pineTip: lin(0x4b6836),
-    leafLo: lin(0x2a3d1f), leaf: lin(0x45612c), leafHi: lin(0x67843b), popLo: lin(0x3b5424), pop: lin(0x56722f), popHi: lin(0x86a04a) };
+  const C = { barkLo: lin(0x2b241c), bark: lin(0x45392d), pineBark: lin(0x5e4331), greyBark: lin(0x857f74),
+    spruce: lin(0x1d2d20), spruceTip: lin(0x33472d), spruceIn: lin(0x121c14), pine: lin(0x26371f), pineTip: lin(0x3f5430),
+    leafLo: lin(0x1f2d17), leaf: lin(0x334824), leafHi: lin(0x4d6432), popLo: lin(0x2b3c1d), pop: lin(0x405628), popHi: lin(0x5d7438) };
   const t = new THREE.Color(), mix = (a, b, k) => t.copy(a).lerp(b, clamp01(k));
   const barkFn = (lo, hi, top) => (x, y) => mix(lo, hi, (y + 0.6) / top);
   const whorls = (list, lo, hi, inner) => list.flatMap(([y, rad, h], k) => [
-    [tier(rad, h, y, k, false), (x, yy) => mix(lo, hi, 0.15 + 0.75 * (yy - y) / h)], [tier(rad, h, y, k, true), () => inner]]);
-  const leaves = (lo, mid, hi, y0, y1) => (x, y, z, ny) => { const v = clamp01((y - y0) / (y1 - y0)); return mix(lo, mid, clamp01(ny * 0.8 + 0.6)).lerp(hi, clamp01(v * 0.7 + ny * 0.35)); };
+    [tier(rad, h, y, k, false, 7), (x, yy) => mix(lo, hi, 0.12 + 0.8 * (yy - y) / h)], [tier(rad, h, y, k, true, 7), () => inner]]);
+  const leaves = (lo, mid, hi, y0, y1) => (x, y, z, ny) => {   // shaded underneath, sunlit on top, clumps varying
+    const v = clamp01((y - y0) / (y1 - y0)), n = 0.86 + 0.28 * hash(Math.round(x * 3), Math.round(y * 3), Math.round(z * 3));
+    return mix(lo, mid, clamp01(ny * 0.8 + 0.6)).lerp(hi, clamp01(v * 0.6 + ny * 0.3)).multiplyScalar(n);
+  };
+  const oak = leaves(C.leafLo, C.leaf, C.leafHi, 3.8, 9.8), pop = leaves(C.popLo, C.pop, C.popHi, 3.4, 11.4);
   return [
-    mergeParts([[trunk(0.16, 0.3, -0.6, 2.6, 6), barkFn(C.barkLo, C.bark, 3)],   // 0 spruce
-      ...whorls([[1.5, 3.0, 4.3], [4.0, 2.45, 3.8], [6.4, 1.85, 3.4], [8.6, 1.2, 3.3]], C.spruce, C.spruceTip, C.spruceIn)]),
-    mergeParts([[trunk(0.14, 0.26, -0.6, 5.8, 6), barkFn(C.barkLo, C.pineBark, 6)],   // 1 pine: a tall bare trunk
-      ...whorls([[4.6, 2.2, 3.4], [6.8, 1.8, 3.0], [8.9, 1.25, 2.9]], C.pine, C.pineTip, C.spruceIn)]),
-    mergeParts([[trunk(0.2, 0.34, -0.6, 4.4, 6), barkFn(C.barkLo, C.bark, 5)],   // 2 oak / linden: a broad lumpy crown
-      [lobe(1, 3.3, 2.7, 3.3, 0, 6.9, 0, 1), leaves(C.leafLo, C.leaf, C.leafHi, 4.2, 9.6)],
-      [lobe(0, 2.2, 1.9, 2.2, 1.7, 5.9, 0.9, 2), leaves(C.leafLo, C.leaf, C.leafHi, 4.2, 9.6)],
-      [lobe(0, 2.1, 1.8, 2.1, -1.5, 6.3, -1.2, 3), leaves(C.leafLo, C.leaf, C.leafHi, 4.2, 9.6)]]),
-    mergeParts([[trunk(0.15, 0.24, -0.6, 5.4, 6), barkFn(C.birch, C.birch, 6)],   // 3 poplar / birch: a tall narrow crown
-      [lobe(1, 2.0, 3.9, 2.0, 0, 8.0, 0, 4), leaves(C.popLo, C.pop, C.popHi, 4.2, 11.8)],
-      [lobe(0, 1.5, 2.2, 1.5, 0.5, 10.6, -0.3, 5), leaves(C.popLo, C.pop, C.popHi, 4.2, 11.8)]]),
+    mergeParts([[trunk(0.15, 0.28, -0.6, 2.2, 5), barkFn(C.barkLo, C.bark, 2.8)],   // 0 spruce: narrow, four drooping whorls
+      ...whorls([[1.2, 2.5, 5.2], [4.1, 2.0, 4.5], [6.8, 1.45, 4.1], [9.2, 0.85, 3.6]], C.spruce, C.spruceTip, C.spruceIn)]),
+    mergeParts([[trunk(0.13, 0.24, -0.6, 6.6, 5), barkFn(C.barkLo, C.pineBark, 7)],   // 1 pine: a tall bare trunk, a loose crown
+      ...whorls([[5.2, 2.1, 3.6], [7.4, 1.6, 3.2], [9.5, 0.95, 2.8]], C.pine, C.pineTip, C.spruceIn)]),
+    mergeParts([[trunk(0.2, 0.34, -0.6, 4.2, 5), barkFn(C.barkLo, C.bark, 5)],   // 2 oak / linden: a broad crown of clumps
+      [lobe(3.0, 2.5, 3.0, 0, 7.0, 0, 1), oak], [lobe(2.3, 2.0, 2.3, 1.9, 5.8, 0.6, 2), oak],
+      [lobe(2.2, 1.9, 2.2, -1.6, 6.0, 1.3, 3), oak], [lobe(2.1, 1.8, 2.1, -0.4, 5.7, -1.9, 4), oak]]),
+    mergeParts([[trunk(0.14, 0.22, -0.6, 4.4, 5), barkFn(C.greyBark, C.greyBark, 5)],   // 3 poplar / birch: tall and narrow
+      [lobe(1.8, 3.0, 1.8, 0, 7.2, 0, 5), pop], [lobe(1.4, 2.1, 1.4, 0.5, 9.7, 0.2, 6), pop], [lobe(1.5, 1.9, 1.5, -0.4, 5.3, -0.4, 7), pop]]),
     mergeParts([[trunk(0.2, 0.3, -0.6, 2.0, 4), barkFn(C.barkLo, C.bark, 3)],   // 4 a far conifer: one cone
-      [tier(2.5, 9.5, 1.4, 0, false), (x, y) => mix(C.spruce, C.spruceTip, (y - 1.4) / 9.5)]]),
-    mergeParts([[trunk(0.22, 0.32, -0.6, 3.6, 4), barkFn(C.barkLo, C.bark, 4)],   // 5 a far broadleaf
-      [lobe(0, 3.2, 2.7, 3.2, 0, 6.4, 0, 6), leaves(C.leafLo, C.leaf, C.leafHi, 3.8, 9.1)]]),
+      [tier(2.4, 9.5, 1.4, 0, false, 7), (x, y) => mix(C.spruce, C.spruceTip, (y - 1.4) / 9.5)]]),
+    mergeParts([[trunk(0.22, 0.32, -0.6, 3.6, 4), barkFn(C.barkLo, C.bark, 4)],   // 5 a far broadleaf: one clump
+      [lobe(3.2, 2.7, 3.2, 0, 6.4, 0, 8), leaves(C.leafLo, C.leaf, C.leafHi, 3.8, 9.1)]]),
   ];
 }
-const CROWN = [3.0, 2.2, 3.6, 2.1, 2.5, 3.2];   // crown radius of each kind at scale 1
+const CROWN = [2.5, 2.1, 4.0, 1.9, 2.4, 3.2];   // crown radius of each kind at scale 1
 
-function forestPlan(dens) {
-  const R = rng(31337), belt = [], far = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), Sc = new THREE.Vector3();
+function forestPlan(dens, lite) {
+  const R = rng(31337), belt = [], far = [], skip = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), Sc = new THREE.Vector3();
   const tree = (x, y, z, v, s, out, extra) => {
     Q.setFromAxisAngle(Y, R() * Math.PI * 2); const lat = s * (0.86 + R() * 0.28);
     M.compose(V.set(x, y, z), Q, Sc.set(lat, s, lat));
-    const warm = (v === 2 || v === 3 || v === 5) && R() < 0.08;   // the odd broadleaf already turning
-    const b = 0.8 + R() * 0.36, w = (R() - 0.5) * 0.16 + (warm ? 0.34 : 0);   // a near-neutral tint over the tree's own colours
+    const warm = (v === 2 || v === 3 || v === 5) && R() < 0.07;   // the odd broadleaf already turning
+    const b = 0.8 + R() * 0.26, w = (R() - 0.5) * 0.14 + (warm ? 0.3 : 0);   // a near-neutral tint over the tree's own colours
+    if (lite && hash(Math.round(x * 8), Math.round(z * 8), 3) < 0.4) out = skip;   // phones: about 60% of the trees
     out.push(Object.assign({ x, z, v, c: CROWN[v] * lat, m: M.elements.slice(), col: [b * (1 + w), b * (1 + w * 0.3), b * (1 - w)] }, extra));
   };
-  // the belt round the camp: woods and meadows, thinner near the walls, open fields along the gate roads
-  const STEP = 5.3;
+  // the belt round the camp: woods with closed canopies, meadows with the odd tree, open fields along the gate roads
+  const STEP = 5;
   for (let gx = -322; gx <= 322; gx += STEP) for (let gz = -322; gz <= 322; gz += STEP) {
-    const x = gx + (R() - 0.5) * STEP * 0.95, z = gz + (R() - 0.5) * STEP * 0.95, r = Math.hypot(x, z);
+    const x = gx + (R() - 0.5) * STEP * 0.9, z = gz + (R() - 0.5) * STEP * 0.9, r = Math.hypot(x, z);
     if (r < 100 || r > 322 || (Math.abs(x) < 100 && Math.abs(z) < 94)) continue;
-    let d = (0.3 + 0.7 * ss(110, 215, r)) * (1 - ss(298, 322, r)) * ss(0.4, 0.6, fbm(x / 80, z / 80, 5));
-    if (Math.abs(z) > 90) d *= ss(12, 30, Math.abs(x));
-    if (Math.abs(x) > 96) d *= ss(10, 26, Math.abs(z));
-    if (R() > d) continue;
-    const conif = 0.2 + 0.55 * ss(130, 300, r) + (fbm(x / 150 + 3, z / 150 - 8, 7) - 0.5) * 1.2;
-    const v = R() < conif ? (R() < 0.64 ? 0 : 1) : (R() < 0.72 ? 2 : 3);
-    tree(x, 0, z, v, 0.68 + R() * 0.56, belt, { shadow: Math.abs(x) < 150 && Math.abs(z) < 150 });
+    const woods = ss(0.44, 0.58, fbm(x / 90, z / 90, 5)), radial = 0.45 + 0.55 * ss(120, 230, r);
+    let p = (0.035 + 0.885 * woods * radial) * (1 - ss(300, 322, r));
+    if (Math.abs(z) > 90) p *= ss(12, 30, Math.abs(x));
+    if (Math.abs(x) > 96) p *= ss(10, 26, Math.abs(z));
+    if (R() > p) continue;
+    const inWoods = woods > 0.5, conif = inWoods ? 0.25 + 0.6 * ss(140, 300, r) + (fbm(x / 150 + 3, z / 150 - 8, 7) - 0.5) * 1.2 : 0.15;
+    const v = R() < conif ? (R() < 0.66 ? 0 : 1) : (R() < 0.72 ? 2 : 3);
+    const s = inWoods ? (0.95 + R() * 0.6) * (0.8 + 0.2 * radial) : 0.72 + R() * 0.45;
+    tree(x, 0, z, v, s, belt, { shadow: Math.abs(x) < 150 && Math.abs(z) < 150 });
   }
   // parks between the skyline's districts, and woods on the hills where the land is coloured as woods
   for (let r = 340; r < 668; r += 7.5) {
@@ -255,11 +290,11 @@ function forestPlan(dens) {
       const b = (j + R() * 0.9) / n * 360, rr = r + (R() - 0.5) * 6, x = Math.sin(b * Math.PI / 180) * rr, z = -Math.cos(b * Math.PI / 180) * rr;
       let d;
       if (rr < 482) d = (dens ? (dens(b) < 0.07 ? 0.5 : 0) : 0.12) * ss(0.36, 0.56, fbm(x / 70, z / 70, 8));
-      else { const n1 = fbm(x / 120, z / 120, 71); d = 0.55 * ss(0.58, 0.7, n1) * (1 - ss(640, 668, rr)) + 0.03; }
+      else d = 0.55 * ss(0.58, 0.7, fbm(x / 120, z / 120, 71)) * (1 - ss(640, 668, rr)) + 0.03;
       if (R() > d) continue;
       const y = rr < 490 ? 0 : heightAt(x, z);   // the parks stand on the page's ground plane
       if (rr > 482 && Math.abs(heightAt(x + 3, z) - y) + Math.abs(heightAt(x, z + 3) - y) > 2.6) continue;   // too steep
-      tree(x, y, z, R() < (rr > 482 ? 0.55 : 0.3) ? 4 : 5, 0.75 + R() * 0.55, far);
+      tree(x, y, z, R() < (rr > 482 ? 0.55 : 0.3) ? 4 : 5, 0.8 + R() * 0.6, far);
     }
   }
   return { belt, far };
@@ -286,7 +321,12 @@ function planSig() {   // changes whenever a district moves or the crew builds, 
   let h = 7;
   const mix = v => { h = (Math.imul(h ^ (Math.round((+v || 0) * 10) | 0), 0x01000193) + 0x9e37) | 0; };
   try { if (typeof ZONES !== "undefined" && ZONES) for (const id of Object.keys(ZONES)) { mix(ZONES[id][0]); mix(ZONES[id][1]); } } catch (e) { mix(1); }
-  try { if (typeof S !== "undefined" && S && Array.isArray(S.cityplan)) for (const p of S.cityplan) { if (!p) continue; mix(p.type === "road" ? 1 : p.type === "build" ? 2 : p.type === "move" ? 3 : 4); mix(p.x); mix(p.z); mix(p.x2); mix(p.z2); mix(p.w); mix(p.d); } } catch (e) { mix(2); }
+  try {
+    if (typeof S !== "undefined" && S && Array.isArray(S.cityplan)) for (const p of S.cityplan) {
+      if (!p) continue;
+      mix(p.type === "road" ? 1 : p.type === "build" ? 2 : p.type === "move" ? 3 : 4); mix(p.x); mix(p.z); mix(p.x2); mix(p.z2); mix(p.w); mix(p.d);
+    }
+  } catch (e) { mix(2); }
   return h;
 }
 function clearOf(t, ob) {
@@ -319,18 +359,19 @@ function treeMesh(geo, mat, list, shadow) {
   im.frustumCulled = false; im.castShadow = !!shadow; im.receiveShadow = false;
   return im;
 }
-function forest(grp) {
+function forest(HQ, grp) {
   const geos = treeGeometries(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   mat.userData.cx = true;
-  const plan = forestPlan(typeof BD.cityDensity === "function" ? BD.cityDensity : null);
+  const lite = ((HQ.el && HQ.el.clientWidth) || window.innerWidth || 1024) < 700;
+  const plan = forestPlan(typeof BD.cityDensity === "function" ? BD.cityDensity : null, lite);
   const groups = [];   // belt trees: one mesh per kind, split into the ones near enough to cast a shadow and the rest
   for (const t of plan.belt) t.g = t.v * 2 + (t.shadow ? 0 : 1);
   for (let g = 0; g < 8; g++) {
-    const list = plan.belt.filter(t => t.g === g), im = treeMesh(geos[g >> 1], mat, list, g % 2 === 0);
+    const im = treeMesh(geos[g >> 1], mat, plan.belt.filter(t => t.g === g), g % 2 === 0);
     im.name = "cx-trees-" + g; grp.add(im); groups.push(im);
   }
   for (const v of [4, 5]) { const im = treeMesh(geos[v], mat, plan.far.filter(t => t.v === v), false); im.name = "cx-trees-far-" + v; grp.add(im); }
-  return { belt: plan.belt, ims: groups, far: plan.far.length, checked: 0, sig: null, shown: 0 };
+  return { belt: plan.belt, ims: groups, far: plan.far.length, lite, checked: 0, sig: null, shown: 0 };
 }
 
 // ---------- clouds ----------
@@ -339,21 +380,27 @@ function cloudTextures() {   // a 2 x 2 atlas of cumulus: an opaque shading map 
   col.width = col.height = alp.width = alp.height = W;
   const gc = col.getContext("2d"), ga = alp.getContext("2d"), R = rng(4242);
   ga.fillStyle = "#000"; ga.fillRect(0, 0, W, W);
+  const blob = (g, x, y, rad, rgba0, rgba1) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, rgba0); gr.addColorStop(1, rgba1); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
   for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 2; cx++) {
-    const ox = cx * cell, oy = cy * cell, base = oy + cell * (0.64 + R() * 0.06);
-    const gr = gc.createLinearGradient(0, oy + cell * 0.18, 0, base + 8);   // sunlit tops, cool grey bases
-    gr.addColorStop(0, "rgb(255,250,242)"); gr.addColorStop(0.5, "rgb(240,239,240)"); gr.addColorStop(1, "rgb(176,186,203)");
+    const ox = cx * cell, oy = cy * cell, base = oy + cell * (0.6 + R() * 0.06), spread = 0.6 + R() * 0.18;
+    const gr = gc.createLinearGradient(0, base - cell * 0.42, 0, base + 6);   // sunlit tops, cool grey bases
+    gr.addColorStop(0, "rgb(255,251,244)"); gr.addColorStop(0.55, "rgb(236,236,238)"); gr.addColorStop(1, "rgb(168,178,196)");
     gc.fillStyle = gr; gc.fillRect(ox, oy, cell, cell);
-    ga.save(); ga.beginPath(); ga.rect(ox + 6, oy + 6, cell - 12, cell - 12); ga.clip();
-    const n = 16 + ((R() * 12) | 0), spread = 0.56 + R() * 0.16;
-    for (let i = 0; i < n; i++) {
-      const u = (R() - 0.5) * spread, rad = cell * (0.07 + R() * 0.12) * (1 - Math.abs(u) * 1.1), x = ox + cell * (0.5 + u), y = base - rad * (0.2 + R() * 1.1);
-      const g = ga.createRadialGradient(x, y, 0, x, y, rad);
-      g.addColorStop(0, "rgba(255,255,255,0.85)"); g.addColorStop(0.5, "rgba(255,255,255,0.5)"); g.addColorStop(1, "rgba(255,255,255,0)");
-      ga.fillStyle = g; ga.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    const puffs = [];
+    for (let i = 0, n = 18 + ((R() * 12) | 0); i < n; i++) {   // a heap of puffs, biggest in the middle
+      const u = (R() - 0.5) * spread, rad = cell * (0.06 + R() * 0.11) * (1 - Math.abs(u) * 1.05);
+      puffs.push([ox + cell * (0.5 + u), base - rad * (0.15 + R() * 1.2), rad]);
     }
+    gc.save(); gc.beginPath(); gc.rect(ox, oy, cell, cell); gc.clip();
+    for (const [x, y, rad] of puffs) {   // billows: a light cap toward the sun, a soft shade on the far side
+      blob(gc, x - rad * 0.25, y - rad * 0.3, rad * 0.85, "rgba(255,253,248,0.55)", "rgba(255,253,248,0)");
+      blob(gc, x + rad * 0.3, y + rad * 0.35, rad * 0.9, "rgba(150,160,180,0.28)", "rgba(150,160,180,0)");
+    }
+    gc.restore();
+    ga.save(); ga.beginPath(); ga.rect(ox + 6, oy + 6, cell - 12, cell - 12); ga.clip();
+    for (const [x, y, rad] of puffs) blob(ga, x, y, rad, "rgba(255,255,255,0.9)", "rgba(255,255,255,0)");
     ga.globalCompositeOperation = "multiply";   // a flat base, as cumulus have
-    const fl = ga.createLinearGradient(0, base - 14, 0, base + 10); fl.addColorStop(0, "#fff"); fl.addColorStop(1, "#000");
+    const fl = ga.createLinearGradient(0, base - 12, 0, base + 8); fl.addColorStop(0, "#fff"); fl.addColorStop(1, "#000");
     ga.fillStyle = fl; ga.fillRect(ox, oy, cell, cell);
     ga.restore(); ga.globalCompositeOperation = "source-over";
   }
@@ -384,14 +431,15 @@ function cloudLayer() {
       .replace("#include <project_vertex>", CLOUD_VERT);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vCxA;")
       .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vCxA;");
+    withSkyFog(sh, "cxC.xyz");
   };
   const im = new THREE.InstancedMesh(geo, m, N), M = new THREE.Matrix4();
   for (let i = 0; i < N; i++) {
     // each cloud drifts down a chord of a disc 860 m across and wraps where it is already faded out
     const c = (R() * 2 - 1) * 700, L = Math.sqrt(860 * 860 - c * c), a = (R() * 2 - 1) * L;
-    const w = 150 + R() * 210, h = w * (0.38 + R() * 0.14), y = 185 + (w - 150) / 210 * 70 + R() * 45;
+    const w = 190 + R() * 220, y = 185 + (w - 190) / 220 * 70 + R() * 45;
     C.a0.push(a); C.c0.push(c); C.L.push(L); C.speed.push(3.2 * (0.8 + R() * 0.4));
-    M.makeScale(w, h, 1); M.setPosition(a * C.wx - c * C.wz, y, a * C.wz + c * C.wx); im.setMatrixAt(i, M);
+    M.makeScale(w, w, 1); M.setPosition(a * C.wx - c * C.wz, y, a * C.wz + c * C.wx); im.setMatrixAt(i, M);
     cell[i * 3] = (R() < 0.5 ? 0 : 0.5); cell[i * 3 + 1] = (R() < 0.5 ? 0 : 0.5); cell[i * 3 + 2] = R() < 0.5 ? 1 : -1;
   }
   geo.setAttribute("cxCell", new THREE.InstancedBufferAttribute(cell, 3));
@@ -414,6 +462,12 @@ function step(HQ) {
   if (!st) return;
   const now = performance.now();
   if (st.clouds) driftClouds(st.clouds, now / 1000);
+  if (now - (st.skyAt || 0) > 500 && (st.dome || (st.domeTries || 0) < 40)) {   // follow the dome's sky (and the party's sunset)
+    st.skyAt = now;
+    if (!st.dome) { st.domeTries = (st.domeTries || 0) + 1; st.dome = HQ.scene.getObjectByName("cx-sky-dome") || null; }
+    const u = st.dome && st.dome.material && st.dome.material.uniforms;
+    if (u && u.uMid && u.uZenith) { const U = skyFog(); U.cxSky.value.copy(u.uMid.value).convertLinearToSRGB(); U.cxZen.value.copy(u.uZenith.value).convertLinearToSRGB(); }
+  }
   const F = st.forest;
   if (F && now - F.checked > 1200) {   // the crew may have built, moved a district or laid a road
     F.checked = now;
@@ -430,7 +484,7 @@ BD.terrain = function terrain(HQ) {
   grp.name = "cx-terrain"; grp.userData.backdrop = "terrain";
   grp.userData.noRealize = true;   // materials are marked already, and the shadows chosen here (trees near the walls) stand
   grp.add(landMesh(HQ));
-  const F = st.forest = forest(grp);
+  const F = st.forest = forest(HQ, grp);
   F.sig = planSig(); writeForest(F); F.checked = performance.now();
   const C = st.clouds = cloudLayer();
   driftClouds(C, performance.now() / 1000);
@@ -439,7 +493,7 @@ BD.terrain = function terrain(HQ) {
   grp.add(C.im);
   HQ.scene.add(grp);
   st.terrain = grp;
-  st.terrainStats = { trees: F.belt.length, treesShown: F.shown, farTrees: F.far, clouds: C.n };
+  st.terrainStats = { trees: F.belt.length, treesShown: F.shown, farTrees: F.far, clouds: C.n, lite: F.lite };
   return grp;
 };
 

@@ -278,7 +278,7 @@ function crownGeometry() {   // a ring of small lumpy lobes round a core: an irr
   const b = new Batch(true), tmp = new THREE.Color(), lobes = [[0, 5.0, 0, 1.6], [0.15, 6.2, -0.1, 1.1], [-0.45, 5.9, 0.45, 0.95]];
   for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2 + (k % 2) * 0.35, r = 1.3 + (k % 3) * 0.22; lobes.push([Math.cos(a) * r, 4.3 + ((k * 7) % 5) * 0.32, Math.sin(a) * r, 0.92 + ((k * 5) % 4) * 0.12]); }
   for (const [lx, ly, lz, lr] of lobes) {
-    const g = new THREE.SphereGeometry(lr, 11, 8), P = g.attributes.position;
+    const g = new THREE.SphereGeometry(lr, 9, 6), P = g.attributes.position;
     for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), d = 1 + 0.2 * nz3(x * 2.2 + lx * 3, y * 2.2 + ly, z * 2.2 + lz * 3); P.setXYZ(k, x * d, y * d * 0.86, z * d); }
     g.computeVertexNormals();
     b.push(g, mat(lx, ly, lz), { uv: [2, 1.5], colorFn: (v, n) => { const a = 0.62 + 0.3 * clamp((v.y - 3.4) / 3.4, 0, 1) + 0.16 * (0.5 + 0.5 * n.y); return tmp.setRGB(a, a, a); } });
