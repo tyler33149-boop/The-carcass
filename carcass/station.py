@@ -89,7 +89,9 @@ def client():
 
 SHELL_HEAD = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
               '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-              '<meta name="theme-color" content="#0a0c10">'
+              '<meta name="theme-color" content="#0a0c10"><title>Carcass</title>'
+              '<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+              '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
               '<style>[hidden]{display:none!important}body{margin:0}</style>'
               '<script src="/station/runtime.js"></script></head><body>\n')
 

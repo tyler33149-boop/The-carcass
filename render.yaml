@@ -17,5 +17,7 @@ services:
         generateValue: true  # your login: copy it from the Environment tab after deploy
       - key: CARCASS_OPEN_SIGNUP
         value: "0"           # change to 1 when you want other people to sign up
+      - key: CARCASS_DAILY_CAP_USD
+        value: "5"           # the most the crew can spend on Claude API calls a day; raise it in the Environment tab
       # Add STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET later in the Environment tab
       # when you're ready to take card payments (see LAUNCH.md, step 6).

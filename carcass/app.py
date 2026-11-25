@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, shop_web, station
@@ -158,7 +158,12 @@ OWNER = Depends(owner_only)
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return RedirectResponse("/station")   # the station is the app: its home is the front door
+
+
+@app.get("/dashboard")
+def dashboard():
+    return FileResponse(STATIC / "index.html")   # the older dashboard
 
 
 @app.get("/health")
