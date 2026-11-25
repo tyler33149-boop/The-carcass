@@ -5274,7 +5274,7 @@ else CX.menu.init();
 ;(function () { try {
 // 70-features.js: owner features for the live station (v31).
 //   1 Briefing: "while you were away", shown when you come back after 30+ minutes.
-//   2 Recipes: one tap queues a chain of jobs across departments; each step reads the files the steps before it saved.
+//   2 Playbooks: one tap queues a chain of jobs across departments; each step reads the files the steps before it saved.
 //   3 Schedules: repeat a job every day, every weekday or once a week (queued while the station is open, or caught up on
 //     the next visit within a day).
 //   4 Search palette: Ctrl/Cmd+K, "/" or the magnifier in the header jumps to sections, agents, files and actions.
@@ -5370,9 +5370,9 @@ function initBriefing(skipAuto) {
   if (!skipAuto && last && Date.now() - last > 30 * 60e3) waitData(() => { if (!document.getElementById("cxfModal")) showBriefing(last, true); });
 }
 
-/* ---------- 2 Recipes ---------- */
+/* ---------- 2 Playbooks ---------- */
 // [department, instruction, file type ("md" | "html" | "none" for a report to the owner)]
-const RECIPES = [
+const PLAYBOOKS = [
   { id: "launch", name: "Launch a product", note: "Research, offer, landing page, launch plan, brief.", ask: "What are you launching?", steps: [
     ["research", "Research the market for {topic}: who buys it, the top 5 competitors with their prices, and the gap we can win. Save it as {file}.", "md"],
     ["product", "Using the research, write the offer for {topic}: who it is for, the promise, what is included, price tiers and a guarantee. Save it as {file}.", "md"],
@@ -5406,10 +5406,10 @@ const RECIPES = [
     ["research", "Read the file {topic} with read_file and list every bug, error and weak spot, with the fix for each. Save it as {file}.", "md"],
     ["product", "Apply the fixes to {topic} and save the corrected version under the same name, then save notes on what changed as {file}.", "md"]] },
 ];
-F.RECIPES = RECIPES;
+F.PLAYBOOKS = PLAYBOOKS;
 function stepPrompt(run, i) {
   const s = run.steps[i], prev = run.steps.slice(0, i).map(x => x.file).filter(Boolean), topic = run.topic || "our business";
-  return `RECIPE "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
+  return `PLAYBOOK "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
     (prev.length ? `Earlier steps saved: ${prev.join(", ")}. Read them with read_file first and build on them.\n` : "") +
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
     (s.file ? "\nWhen the file is saved, end your report with its name." : "");
@@ -5417,26 +5417,26 @@ function stepPrompt(run, i) {
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
   if (!force && F.runs && Date.now() - (F.runsAt || 0) < 30000) return F.runs;
-  try { const snap = await db.collection("recipes").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...d.data() })); F.runsAt = Date.now(); } catch {}
+  try { const snap = await db.collection("playbooks").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...d.data() })); F.runsAt = Date.now(); } catch {}
   return F.runs || [];
 }
 async function saveRun(run) {
   const { db } = P(); if (!db) return;
   run.updatedAt = Date.now(); const { id, ...rest } = run;
-  try { await db.collection("recipes").doc(id).set(rest); } catch (e) { console.warn("recipe save", e); }
+  try { await db.collection("playbooks").doc(id).set(rest); } catch (e) { console.warn("recipe save", e); }
 }
 async function startRecipe(id, topic) {
-  const { db, can } = P(), R = RECIPES.find(r => r.id === id);
+  const { db, can } = P(), R = PLAYBOOKS.find(r => r.id === id);
   if (!R) return null;
-  if (!db || !can) { say("Only the owner can start a recipe."); return null; }
-  if (!agentsArr().length) { say("Hire the company first, then start a recipe."); return null; }
-  const ref = db.collection("recipes").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
+  if (!db || !can) { say("Only the owner can start a playbook."); return null; }
+  if (!agentsArr().length) { say("Hire the company first, then start a playbook."); return null; }
+  const ref = db.collection("playbooks").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
   const slug = String(topic || R.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || R.id;
   const run = { recipe: R.id, name: R.name, topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
     steps: R.steps.map(([dept, text, ext], i) => ({ dept, text, file: ext === "none" ? null : `${slug}-${tag}-${i + 1}.${ext || "md"}`, taskId: null, agent: null, status: "waiting" })) };
   await ref.set(run); run.id = ref.id; F.runs = [run, ...(F.runs || [])];
-  say(`Recipe started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);
-  try { await post("Recipes", `Started "${R.name}"${run.topic ? ` for ${run.topic}` : ""}: ${R.steps.length} steps.`, "recipes"); } catch {}
+  say(`Playbook started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);
+  try { await post("Playbooks", `Started "${R.name}"${run.topic ? ` for ${run.topic}` : ""}: ${R.steps.length} steps.`, "playbooks"); } catch {}
   recipeTick().catch(() => {});
   return run.id;
 }
@@ -5460,13 +5460,13 @@ async function recipeTick() {
       if (t.status === "done") {
         st.status = "done"; run.current++;
         if (run.current >= run.steps.length) {
-          run.status = "done"; say(`Recipe finished: ${run.name}`);
-          try { await post("Recipes", `Finished "${run.name}"${run.topic ? ` (${run.topic})` : ""}. Files: ${run.steps.map(s => s.file).filter(Boolean).join(", ") || "see the reports"}.`, "recipes"); } catch {}
+          run.status = "done"; say(`Playbook finished: ${run.name}`);
+          try { await post("Playbooks", `Finished "${run.name}"${run.topic ? ` (${run.topic})` : ""}. Files: ${run.steps.map(s => s.file).filter(Boolean).join(", ") || "see the reports"}.`, "playbooks"); } catch {}
         }
         await saveRun(run);
       } else if (["failed", "cancelled", "skipped"].includes(t.status)) {
         st.status = t.status; run.status = "failed"; await saveRun(run);
-        try { await post("Recipes", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Recipes to start it again.`, "recipes"); } catch {}
+        try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
     }
   } catch (e) { console.warn("recipes", e); }
@@ -5474,16 +5474,16 @@ async function recipeTick() {
 }
 async function openRecipes() {
   const { can } = P(), runs = (await loadRuns(true)).filter(r => r.status === "running");
-  const body = modal("Recipes", `
+  const body = modal("Playbooks", `
     <p class="muted small">One tap queues a chain of jobs across your departments; each step reads the files the steps before it saved. The jobs run when the factory is open or Autopilot is on.</p>
     ${runs.length ? `<h4>Running</h4>${runs.map(r => `<div class="cxf-run"><b>${H(r.name)}</b>${r.topic ? `<span class="muted small">${H(r.topic)}</span>` : ""}<span class="cxf-steps">${r.steps.map((s, i) => `<i class="${s.status === "done" ? "ok" : i === r.current ? "now" : ""}" title="${H(deptName(s.dept))}"></i>`).join("")}</span><span class="small muted">Step ${Math.min(r.current + 1, r.steps.length)} of ${r.steps.length}${r.steps[r.current]?.agent ? ` · ${H(r.steps[r.current].agent)}` : ""}</span>${can ? `<button class="ghost tiny" data-stop="${H(r.id)}">Stop</button>` : ""}</div>`).join("")}` : ""}
-    <div class="cxf-grid">${RECIPES.map(r => `<button class="cxf-card" type="button" data-r="${r.id}"><b>${H(r.name)}</b><span>${H(r.note)}</span><small>${r.steps.length} steps · ${H([...new Set(r.steps.map(s => deptName(s[0])))].join(", "))}</small></button>`).join("")}</div>
-    <div class="cxf-start" hidden><h4 class="cxf-rname"></h4><label class="cxf-ask small muted"></label><input class="cxf-topic" maxlength="200"><div class="row cxf-actions"><button class="ghost" type="button" data-back>Back</button><button class="act" type="button" data-go ${can ? "" : "disabled"}>Start recipe</button></div></div>`, { wide: true });
+    <div class="cxf-grid">${PLAYBOOKS.map(r => `<button class="cxf-card" type="button" data-r="${r.id}"><b>${H(r.name)}</b><span>${H(r.note)}</span><small>${r.steps.length} steps · ${H([...new Set(r.steps.map(s => deptName(s[0])))].join(", "))}</small></button>`).join("")}</div>
+    <div class="cxf-start" hidden><h4 class="cxf-rname"></h4><label class="cxf-ask small muted"></label><input class="cxf-topic" maxlength="200"><div class="row cxf-actions"><button class="ghost" type="button" data-back>Back</button><button class="act" type="button" data-go ${can ? "" : "disabled"}>Start playbook</button></div></div>`, { wide: true });
   let pick = null;
   body.addEventListener("click", async e => {
     const c = e.target.closest("[data-r]"), st = e.target.closest("[data-stop]");
     if (c) {
-      pick = RECIPES.find(r => r.id === c.dataset.r); body.querySelector(".cxf-grid").hidden = true;
+      pick = PLAYBOOKS.find(r => r.id === c.dataset.r); body.querySelector(".cxf-grid").hidden = true;
       const s = body.querySelector(".cxf-start"); s.hidden = false; s.querySelector(".cxf-rname").textContent = pick.name; s.querySelector(".cxf-ask").textContent = pick.ask; s.querySelector(".cxf-topic").focus();
     } else if (e.target.closest("[data-back]")) { body.querySelector(".cxf-grid").hidden = false; body.querySelector(".cxf-start").hidden = true; }
     else if (e.target.closest("[data-go]") && pick) { const topic = body.querySelector(".cxf-topic").value.trim(); closeModal(); await startRecipe(pick.id, topic); }
@@ -5578,7 +5578,7 @@ function cycleSky() {
 function ACTIONS() {
   return [
     { kind: "Action", label: "Briefing: what happened while I was away", run: () => showBriefing(ls.get(SEEN + ".prev", Date.now() - 864e5), false) },
-    { kind: "Action", label: "Recipes: start a chain of jobs", run: openRecipes },
+    { kind: "Action", label: "Playbooks: run a chain of jobs", run: openRecipes },
     { kind: "Action", label: "Schedules: repeat a job daily or weekly", run: openSchedules },
     { kind: "Action", label: `Sky: ${SKY_NAMES[skyNow()] || "follows your clock"}`, sub: "tap to switch: clock, day, night", run: cycleSky },
     { kind: "Action", label: "Follow the selected agent", sub: "tap someone in the city first", run: () => toggleFollow(true) },
@@ -5666,7 +5666,7 @@ if (CX.render && typeof CX.render.tick === "function" && !CX.render._followWrapp
 
 /* ---------- 7 Backup and restore ---------- */
 const BACKUP = ["agents", "tasks", "reports", "answers", "approvals", "knowledge", "memory", "skills", "fileindex", "files", "board", "suggestions",
-  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "recipes", "schedules", "settings"];
+  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings"];
 const SECRET = /(key|token|secret|password|passwd|credential|cookie|session)/i;
 const REMOVED = "[removed]";
 function scrub(v, depth = 0) {
@@ -5733,8 +5733,8 @@ const TOUR = [
   { t: "Welcome to Carcass", b: "Your AI crew lives and works in this city. Each building is a department; tap a person to see what they're doing.", el: "#hq" },
   { t: "The menu", b: "City, Crew, Work, Money and Launch hold every part of the station. Sections with more than one page show sub-tabs.", el: ".cx-menu, #nav" },
   { t: "Start the crew", b: "Hire the company to create your team, then Open the factory (or turn on Autopilot) to run their jobs.", el: ".door-btn" },
-  { t: "Find anything", b: "Search (the magnifier, Ctrl/⌘ K or /) jumps to agents, files and sections, and holds actions like Recipes, Schedules, the sky, Follow and Backup.", el: "#cxfSearch" },
-  { t: "Recipes and schedules", b: "Recipes queue a chain of jobs across departments in one tap. Schedules repeat a job every day or week.", el: null },
+  { t: "Find anything", b: "Search (the magnifier, Ctrl/⌘ K or /) jumps to agents, files and sections, and holds actions like Playbooks, Schedules, the sky, Follow and Backup.", el: "#cxfSearch" },
+  { t: "Playbooks and schedules", b: "Playbooks queue a chain of jobs across departments in one tap. Schedules repeat a job every day or week.", el: null },
 ];
 function clearSpot() { document.querySelectorAll(".cxf-spot").forEach(e => e.classList.remove("cxf-spot")); }
 function tour(i = 0) {
