@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-'use strict';
 /*
  * shoot.js: the Carcass QA harness. It starts the station server on a built copy of the live page, drives the page in
  * headless Chromium and records what the city looks like and whether it works.
@@ -18,15 +17,21 @@
  * own code), or walking people float or sink. 2: the harness itself could not finish (server, browser or login), so
  * there is no verdict. The server runs on a fresh temporary data dir and is always stopped at the end, even on failure,
  * unless --keep-server is given.
+ *
+ * An ES module (the repo's package.json says "type": "module"). Playwright is loaded with require() so NODE_PATH and
+ * global installs still work.
  */
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const net = require('net');
-const http = require('http');
-const { spawn } = require('child_process');
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import net from 'net';
+import http from 'http';
+import { spawn } from 'child_process';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 
-const REPO = path.resolve(__dirname, '..', '..');
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THREE_DIR = '/tmp/claude-0/-home-user/8404e8db-a46a-5a29-a205-716614987dde/scratchpad/three/package';
 const USAGE = `usage: node tools/qa/shoot.js --page <built.html> --out <dir> [--port 8871] [--keep-server]
                          [--three <three.min.js>] [--orbit <OrbitControls.js>]
@@ -114,7 +119,7 @@ async function startServer(o, R) {
   // detached: the server gets its own process group, so uv and the python it starts are stopped together
   const child = spawn('uv', ['run', '--no-sync', 'python', '-c', code], { cwd: REPO, env, detached: true, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
-  const srv = SERVER = { pid: child.pid, port: o.port, dataDir, logFile, exited: null, stopped: false };
+  const srv = SERVER = { child, pid: child.pid, port: o.port, dataDir, logFile, exited: null, stopped: false };
   child.on('exit', (c, sig) => { srv.exited = { code: c, signal: sig }; });
   child.on('error', e => { srv.exited = { error: e.message }; });
   Object.assign(R.server, { port: o.port, log: logFile, data_dir: dataDir, command: `uv run --no-sync python -c "${code}"` });
@@ -188,16 +193,16 @@ async function openPage(browser, label, ctxOpts, o, R) {
   const ctx = await browser.newContext({ reducedMotion: 'no-preference', ...ctxOpts });
   const three = fs.readFileSync(o.three), orbit = fs.readFileSync(o.orbit);
   await ctx.route(/.*/, route => {
-    const url = route.request().url();
-    if (/three\.min\.js/.test(url)) return route.fulfill({ body: three, contentType: 'text/javascript' });
-    if (/OrbitControls\.js/.test(url)) return route.fulfill({ body: orbit, contentType: 'text/javascript' });
-    if (/fonts\.googleapis\.com/.test(url)) return route.fulfill({ body: '', contentType: 'text/css' });
+    const url = route.request().url(), quiet = pr => pr.catch(() => {});   // a request can outlive its page; that's fine
+    if (/three\.min\.js/.test(url)) return quiet(route.fulfill({ body: three, contentType: 'text/javascript' }));
+    if (/OrbitControls\.js/.test(url)) return quiet(route.fulfill({ body: orbit, contentType: 'text/javascript' }));
+    if (/fonts\.googleapis\.com/.test(url)) return quiet(route.fulfill({ body: '', contentType: 'text/css' }));
     let host = '';
     try { host = new URL(url).hostname; } catch {}
-    if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(host)) return route.continue();
+    if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(host)) return quiet(route.continue());
     const seen = R.external_requests.find(x => x.url === url.slice(0, 300));   // CONTRACT.md: no external URLs
     if (seen) seen.count++; else if (R.external_requests.length < MAX_ITEMS) R.external_requests.push({ ctx: label, url: url.slice(0, 300), count: 1 });
-    return route.abort();
+    return quiet(route.abort());
   });
   const page = await ctx.newPage();
   page.on('pageerror', e => push(R.errors.page, { ctx: label, message: String(e && e.message || e).slice(0, 2000),
@@ -212,14 +217,23 @@ async function openPage(browser, label, ctxOpts, o, R) {
   return { ctx, page };
 }
 
-async function login(page, o, label) {
-  try {
-    await page.goto(`http://127.0.0.1:${o.port}/station`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForSelector('#crcTok', { timeout: 20000 });
-  } catch (e) { throw new Fatal(`${label}: the sign-in box (#crcTok) never appeared: ${e.message.split('\n')[0]}`); }
+// The sign-in box appears once the page has parsed (DOMContentLoaded). On a busy machine (other software-rendered
+// browsers) that can take a while, so wait up to a minute and try a second load before giving up; a retry is reported.
+async function login(page, o, label, R) {
+  let err = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.goto(`http://127.0.0.1:${o.port}/station`, { waitUntil: 'commit', timeout: 30000 });
+      await page.waitForSelector('#crcTok', { timeout: 60000 });
+      if (attempt > 1) R.warnings.push(`${label}: the page loaded only on the second try (first try: ${err.message.split('\n')[0]})`);
+      err = null;
+      break;
+    } catch (e) { err = e; }
+  }
+  if (err) throw new Fatal(`${label}: the sign-in box (#crcTok) never appeared, twice: ${err.message.split('\n')[0]}`);
   await page.fill('#crcTok', TOKEN);
   await page.click('form button');
-  try { await page.waitForFunction(() => typeof db !== 'undefined' && db, null, { timeout: 30000 }); }
+  try { await page.waitForFunction(() => typeof db !== 'undefined' && db, null, { timeout: 60000 }); }
   catch (e) { throw new Fatal(`${label}: signed in, but the page's database (db) never became ready: ${e.message.split('\n')[0]}`); }
 }
 
@@ -354,25 +368,31 @@ function judgePeople(raw) {
 
 async function run(o, R) {
   let chromium;
-  try { ({ chromium } = require('playwright')); R.env.playwright = require('playwright/package.json').version; }
+  try { ({ chromium } = require('playwright')); }
   catch (e) { throw new Fatal(`can't load playwright (${e.message.split('\n')[0]}); install it or set NODE_PATH to where it lives`); }
+  try { R.env.playwright = require('playwright/package.json').version; } catch { R.env.playwright = 'unknown'; }
   for (const f of [o.three, o.orbit]) if (!fs.existsSync(f)) throw new Fatal(`missing ${f} (pass --three / --orbit)`);
   MAP = slotMap(fs.readFileSync(o.page, 'utf8'));
   R.page_modules = MAP ? MAP.mods.map(m => m.name) : null;
   if (!MAP) R.warnings.push('the page has no <script id="cx-js"> slot: is it a built copy of live/carcass-live.html?');
 
+  let t = Date.now();
+  const lap = name => { R.timings_ms[name] = Date.now() - t; t = Date.now(); };   // how long each step took (a busy machine shows here)
   await startServer(o, R);
+  lap('server_start');
   console.log(`shoot.js: server up on 127.0.0.1:${o.port} (pid ${SERVER.pid}); driving Chromium...`);
   const browser = await chromium.launch({ args: BROWSER_ARGS });
   R.env.chromium = browser.version();
   try {
     // ---- desktop
     const d = await openPage(browser, 'desktop', { viewport: DESKTOP }, o, R), p = d.page;
-    await login(p, o, 'desktop');
+    await login(p, o, 'desktop', R);
+    lap('desktop_sign_in');
     const crewErr = await p.evaluate(async () => { try { await installCrew(); return null; } catch (e) { return String(e && e.stack || e); } });
     if (crewErr) R.warnings.push(`installCrew() threw: ${crewErr.split('\n')[0]}`);
     const n = await settleOffices(p, 30000);
     await wait(2500);
+    lap('crew_install');
     const info = await pageInfo(p);
     if (!info.hq) throw new Fatal('the 3D city did not start (HQ.ok is false): WebGL or three.js failed to load in this browser');
     R.cx = { present: info.cx.present, modules: info.cx.modules, missing_api: Object.keys(CX_API).filter(k => !info.cx.api[k]).map(k => `CX.${k} (${CX_API[k]})`) };
@@ -384,6 +404,7 @@ async function run(o, R) {
     R.render.city = await renderInfo(p);
     R.fps = { ...frameStats(await sampleFrames(p, 5000)), view: 'City, default camera',
       note: 'headless Chromium with SwiftShader (software WebGL): compare builds with it, not devices' };
+    lap('city_and_fps');
 
     const office = await p.evaluate(() => {
       const e = Object.entries(HQ.offices)[0];
@@ -399,26 +420,32 @@ async function run(o, R) {
       R.render.office = await renderInfo(p);
     } else R.warnings.push('no office to fly to: HQ.offices is empty');
     await setCamera(p, DEFAULT_CAM); await wait(500);
+    lap('office_close_up');
 
     R.people = judgePeople(await samplePeople(p, FEET));
+    lap('people_check');
 
     const tabs = await p.evaluate(() => [...document.querySelectorAll('#nav button[data-tab]')].map(b => ({ tab: b.dataset.tab,
       label: (b.textContent || '').trim().replace(/\s+/g, ' ') || b.getAttribute('aria-label') || '' })));
     if (!tabs.length) R.warnings.push('no section tabs (#nav button[data-tab]) found');
     for (const t of tabs) {
-      await p.evaluate(id => document.querySelector(`#nav button[data-tab="${CSS.escape(id)}"]`).click(), t.tab);   // the menu clicks them the same way
+      // a DOM click, as the CX menu does it: the original buttons may be hidden behind the new menu
+      const found = await p.evaluate(id => { const b = document.querySelector(`#nav button[data-tab="${CSS.escape(id)}"]`); if (b) b.click(); return !!b; }, t.tab);
+      if (!found) { R.warnings.push(`tab button "${t.tab}" disappeared before it could be clicked`); continue; }
       await wait(1300);
-      const st = await p.evaluate(id => ({ selected: document.querySelector(`#nav button[data-tab="${CSS.escape(id)}"]`).getAttribute('aria-selected') === 'true',
-        body_tab: document.body.dataset.tab || null }), t.tab);
+      const st = await p.evaluate(id => { const b = document.querySelector(`#nav button[data-tab="${CSS.escape(id)}"]`);
+        return { selected: !!b && b.getAttribute('aria-selected') === 'true', body_tab: document.body.dataset.tab || null }; }, t.tab);
       const file = `desk-tab-${t.tab.replace(/[^\w-]/g, '_')}.png`;
       await shot(p, o, R, file, 'desktop 1360x860', `tab ${t.tab} (${GROUPS[t.tab] || 'other'})`);
       R.tabs.push({ ...t, group: GROUPS[t.tab] || 'other', ...st, file });
     }
     await d.ctx.close();
+    lap('tabs');
 
     // ---- phone
     const m = await openPage(browser, 'phone', { viewport: PHONE, isMobile: true, hasTouch: true }, o, R), q = m.page;
-    await login(q, o, 'phone');
+    await login(q, o, 'phone', R);
+    lap('phone_sign_in');
     await settleOffices(q, 30000);
     await wait(2500);
     await shot(q, o, R, 'phone-city.png', 'phone 390x844', 'City');
@@ -430,6 +457,7 @@ async function run(o, R) {
       scroll_width: document.documentElement.scrollWidth }));
     R.phone = { hq: before.hq, width: before.width, city_scroll_width: before.scroll_width, inbox_scroll_width: after.scroll_width, inbox_selected: after.selected };
     await m.ctx.close();
+    lap('phone_shots');
   } finally {
     await Promise.race([browser.close().catch(() => {}), wait(15000)]);
   }
@@ -457,7 +485,7 @@ function summary(R) {
   const s = R.server;
   L.push(`  server    127.0.0.1:${s.port}${s.pid ? `, pid ${s.pid}` : ''}, ${s.kept ? 'LEFT RUNNING (--keep-server)' : s.stopped ? `stopped${s.port_closed ? ', port closed' : ', PORT STILL ANSWERS'}` : 'not stopped'}; log ${s.log || '-'}`);
   if (R.renderer) L.push(`  renderer  ${R.renderer.gl || '?'} | ${R.renderer.webgl2 ? 'WebGL2' : 'WebGL1'} | ${R.renderer.outputEncoding} | ${R.renderer.toneMapping} | shadows ${R.renderer.shadows} | fog ${R.renderer.fog}`);
-  if (R.fps) L.push(`  frames    ${R.fps.fps} fps over ${R.fps.seconds} s (p50 ${R.fps.ms_p50} ms, p95 ${R.fps.ms_p95} ms) in software WebGL`);
+  if (R.fps) L.push(`  frames    ${R.fps.fps} fps over ${R.fps.seconds} s (p50 ${R.fps.ms_p50} ms, p95 ${R.fps.ms_p95} ms) in software WebGL; machine load ${R.env.load_start[0]} on ${R.env.cpus} CPUs`);
   if (R.render.city) L.push(`  draws     city ${f(R.render.city.calls)} calls / ${f(R.render.city.triangles)} triangles${R.render.office ? `; office ${f(R.render.office.calls)} / ${f(R.render.office.triangles)}` : ''}`);
   if (R.scene) L.push(`  scene     ${f(R.scene.objects)} objects, ${f(R.scene.meshes)} meshes (${R.scene.instanced_meshes} instanced, ${f(R.scene.instances)} instances), ${R.scene.materials} materials (${R.scene.cx_materials} cx, ${R.scene.standard_materials} standard), ${R.scene.offices} desks, ${R.scene.towers} towers`);
   if (R.cx) {
@@ -476,34 +504,45 @@ function summary(R) {
   console.log(L.join('\n'));
 }
 
+function finish(R) {   // verdict, report.json, summary; returns the exit code
+  R.env.load_end = os.loadavg().map(v => +v.toFixed(2));
+  judge(R);
+  R.exit_code = R.fatal ? 2 : R.failures.length ? 1 : 0;
+  R.verdict = R.fatal ? 'NO VERDICT' : R.failures.length ? 'FAIL' : 'PASS';
+  R.finished = new Date().toISOString();
+  fs.writeFileSync(path.join(R.out, 'report.json'), JSON.stringify(R, null, 2) + '\n');
+  summary(R);
+  return R.exit_code;
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   KEEP = o.keepServer;
   fs.mkdirSync(o.out, { recursive: true });
   const R = { tool: 'tools/qa/shoot.js', started: new Date().toISOString(), finished: null, page: o.page, out: o.out, verdict: null, exit_code: null,
-    fatal: null, failures: [], warnings: [], env: { node: process.version }, server: {}, page_modules: null, screenshots: [], tabs: [],
+    fatal: null, failures: [], warnings: [], env: { node: process.version, cpus: os.cpus().length, load_start: os.loadavg().map(v => +v.toFixed(2)) },
+    timings_ms: {}, server: {}, page_modules: null, screenshots: [], tabs: [],
     fps: null, render: {}, renderer: null, scene: null, cx: null, people: null, phone: null,
     errors: { page: [], console: [], dropped: 0 }, external_requests: [] };
-  const watchdog = setTimeout(() => { console.error('shoot.js: gave up after 8 minutes'); process.exit(2); }, 8 * 60000);
+  const watchdog = setTimeout(() => {   // a hung browser must not keep the server alive: report what we have and stop
+    R.fatal = 'gave up after 8 minutes (the page or the browser hung)';
+    try { finish(R); } catch {}
+    process.exit(2);   // the exit hook stops the server
+  }, 8 * 60000);
   try { await run(o, R); }
   catch (e) { R.fatal = e instanceof Fatal ? e.message : String(e && e.stack || e); }
   finally {
     if (SERVER) {
-      if (KEEP) { R.server.kept = true; SERVER.stopped = false; }
+      if (KEEP) { R.server.kept = true; if (SERVER.child) SERVER.child.unref(); }
       else { await stopServer(SERVER); R.server.stopped = SERVER.stopped; R.server.port_closed = SERVER.portClosed; }
     }
     clearTimeout(watchdog);
   }
-  judge(R);
-  R.exit_code = R.fatal ? 2 : R.failures.length ? 1 : 0;
-  R.verdict = R.fatal ? 'NO VERDICT' : R.failures.length ? 'FAIL' : 'PASS';
-  R.finished = new Date().toISOString();
-  fs.writeFileSync(path.join(o.out, 'report.json'), JSON.stringify(R, null, 2) + '\n');
-  summary(R);
+  const code = finish(R);
   if (KEEP && SERVER && SERVER.pid) {
     console.log(`  the server is still running: http://127.0.0.1:${o.port}/station (token ${TOKEN}), data ${SERVER.dataDir}; stop it with: kill -- -${SERVER.pid}`);
   }
-  process.exitCode = R.exit_code;
+  process.exit(code);
 }
 
 main();

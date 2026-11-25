@@ -9,12 +9,12 @@ const R = CX.render = CX.render || {};
 // mixed in display space by three r128, so they take the hex as it is and match the dome's horizon exactly.
 const DAY = { zenith: 0x2a5fb4, mid: 0x7ba3d6, horizon: 0xd8d6cc, ground: 0xb3ab9a, glow: 0xffd7a0, sun: 0xfff3dc,
   light: 0xfff0d8, sky: 0xbcd7ff, bounce: 0x5b4a36 };
-const DUSK = { zenith: 0x2c2f74, mid: 0x9c5f8e, horizon: 0xf0a47c, ground: 0x8a6a62, glow: 0xff8a52, sun: 0xffc48a,
-  light: 0xffb27a, sky: 0xd9b0c8, bounce: 0x5b3a36 };
+const DUSK = { zenith: 0x34417e, mid: 0xb07f86, horizon: 0xf2b88a, ground: 0x8f7a68, glow: 0xff9a55, sun: 0xffcf96,
+  light: 0xffd2a0, sky: 0xe3c9bc, bounce: 0x5e4636 };
 // Late afternoon: the sun stands in the west-south-west (x is east, z is south), 26 degrees up.
 const SUN_ELEV = 26 * Math.PI / 180, SUN_BEARING = 247.5 * Math.PI / 180;
 const SUN_DIST = 260, SHADOW_HALF = 140, DOME_R = 850;
-const LIGHT = { sun: 2.7, hemi: 0.42, exposure: 1.0 };
+const LIGHT = { sun: 2.3, hemi: 0.3, exposure: 0.88 };
 
 let S = null;   // state of the one city this page has
 
@@ -127,6 +127,13 @@ R.setup = function setup(HQ) {
   if (!hemi || !hemi.isHemisphereLight) { hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi); lights.hemi = hemi; }
   hemi.intensity = LIGHT.hemi;
   if (lights.fill) { lights.fill.intensity = 0; lights.fill.visible = false; }
+  // The page's coloured glow lights (zones, fountain) are night lighting: invisible in sunshine, yet every lit pixel
+  // would pay for them. Switch them off for the day.
+  S.glows = [];
+  scene.traverse(o => { if ((o.isPointLight || o.isSpotLight) && o.visible) { o.visible = false; S.glows.push(o); } });
+  // The city is static and people walk slowly: refresh the shadow map every other frame (every third on phones).
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  S.shadowEvery = narrow ? 3 : 2; S.frame = 0;
 
   // The sky dome: drawn first, never written to depth, always centred on the camera, inside the 900 m far plane.
   const dome = S.dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 48, 24), skyMaterial(1.0, 1.0));
@@ -153,23 +160,30 @@ R.setup = function setup(HQ) {
 
 R.tick = function tick(HQ, t, dt) {
   if (!S || S.HQ !== HQ) return;
-  if (S.dome) S.dome.position.copy(HQ.camera.position);
-  const B = CX.backdrop;
-  if (!S.backdropOff && B && typeof B.tick === "function") {
-    try { B.tick(HQ, t, dt); } catch (e) { S.backdropOff = true; console.warn("CX backdrop tick", e); }
-  }
-  const now = performance.now();
-  if (now - S.lastRealize > 1500) {
-    S.lastRealize = now;
-    if (!S.realizeOff && typeof CX.realize === "function") {
-      try { CX.realize(HQ.scene, HQ.renderer); } catch (e) { S.realizeOff = true; console.warn("CX realize", e); }
+  // Never throw: the page switches CX.render.tick off for good after one exception.
+  try {
+    if (S.dome) S.dome.position.copy(HQ.camera.position);
+    if (++S.frame % S.shadowEvery === 0) HQ.renderer.shadowMap.needsUpdate = true;
+    const B = CX.backdrop;
+    if (!S.backdropOff && B && typeof B.tick === "function") {
+      try { B.tick(HQ, t, dt); } catch (e) { S.backdropOff = true; console.warn("CX backdrop tick", e); }
     }
-  }
-  // The sales party: warm toward a sunset while it lasts, then ease back to the afternoon.
-  const want = now < (HQ.partyUntil || 0) ? 1 : 0;
-  if (S.k !== want) {
-    const step = Math.max(0.001, dt || 1 / 60) * 1.4;
-    S.k = want > S.k ? Math.min(want, S.k + step) : Math.max(want, S.k - step);
-    applyPalette(S.k * S.k * (3 - 2 * S.k));
+    const now = performance.now();
+    if (now - S.lastRealize > 1500) {
+      S.lastRealize = now;
+      if (!S.realizeOff && typeof CX.realize === "function") {
+        try { CX.realize(HQ.scene, HQ.renderer); } catch (e) { S.realizeOff = true; console.warn("CX realize", e); }
+      }
+    }
+    // The sales party: warm toward a sunset while it lasts, then ease back to the afternoon.
+    const want = now < (HQ.partyUntil || 0) ? 1 : 0;
+    if (S.k !== want) {
+      const step = Math.max(0.001, dt || 1 / 60) * 1.4;
+      S.k = want > S.k ? Math.min(want, S.k + step) : Math.max(want, S.k - step);
+      applyPalette(S.k * S.k * (3 - 2 * S.k));
+    }
+  } catch (e) {
+    HQ.renderer.shadowMap.autoUpdate = true;   // keep shadows live even if this tick is broken
+    if (!S.tickWarned) { S.tickWarned = true; console.warn("CX render tick", e); }
   }
 };

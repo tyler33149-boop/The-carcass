@@ -205,34 +205,36 @@ function spots(g, R, w, h, n, rMin, rMax, cols, alpha) {   // small round marks:
 // ---------- grass: a mown lawn, 4 x 4 m ----------
 TX.makers.grass = (o = {}) => {
   if (o.lit) return null;
+  // Anything over half a metre stays within a few percent, or the 4 m repeat shows from the city camera.
   const W = 512, N = W * W, S = seedOf("grass", o), R = rng(S + 9);
-  const macro = noise(W, W, S + 1, 2, 2, 0.5, 8);       // drifts over a metre or two, faint: the tile repeats every 4 m
-  const clump = noise(W, W, S + 2, 16, 16, 0.6, 128);   // tufts and hollows, 5-30 cm
-  const fine = noise(W, W, S + 3, 128, 128, 0.7);       // blade-scale grain
-  const dry = noise(W, W, S + 4, 4, 4, 0.55, 64);       // thin, straw-coloured patches
-  const hgt = new Float32Array(N); for (let i = 0; i < N; i++) hgt[i] = clump[i] * 1.4 + fine[i] * 0.6;
-  const lit = relief(hgt, W, W, 0.9, 0.55), sp = white(N, S + 5), s = surface(W, W), d = s.d;
+  const macro = noise(W, W, S + 1, 2, 2, 0.5, 8);       // faint drifts over a metre or two
+  const patch = noise(W, W, S + 2, 8, 8, 0.6, 64);      // 30-60 cm: denser and thinner turf, low contrast
+  const clump = noise(W, W, S + 3, 32, 32, 0.6, 256);   // tufts and hollows, 5-15 cm
+  const fine = noise(W, W, S + 4, 128, 128, 0.7);       // blade-scale grain
+  const dry = noise(W, W, S + 5, 16, 16, 0.6, 128);     // small straw-coloured tufts
+  const hgt = new Float32Array(N); for (let i = 0; i < N; i++) hgt[i] = clump[i] * 1.2 + fine[i] * 0.7;
+  const lit = relief(hgt, W, W, 0.9, 0.55), sp = white(N, S + 6), s = surface(W, W), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const c = clump[i], m = macro[i];
-    let t = 0.52 + 0.15 * c + 0.1 * fine[i] + 0.04 * m + (sp[i] - 0.5) * 0.18;   // 0 deep shade .. 1 sunlit tips
+    let t = 0.5 + 0.035 * patch[i] + 0.15 * c + 0.1 * fine[i] + 0.015 * m + (sp[i] - 0.5) * 0.2;   // 0 deep shade .. 1 sunlit tips
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     let r, g, b;
-    if (t < 0.5) { const k = t * 2; r = 40 + 38 * k; g = 54 + 42 * k; b = 27 + 19 * k; }
-    else { const k = t * 2 - 1; r = 78 + 40 * k; g = 96 + 34 * k; b = 46 + 20 * k; }
-    const dr = ss(0.9, 2.2, dry[i] + 0.45 * c) * 0.6;
-    r += (146 - r) * dr; g += (134 - g) * dr; b += (90 - b) * dr;
-    r *= 1 + 0.03 * m; b *= 1 - 0.04 * m;
+    if (t < 0.5) { const k = t * 2; r = 37 + 36 * k; g = 51 + 38 * k; b = 29 + 19 * k; }
+    else { const k = t * 2 - 1; r = 73 + 38 * k; g = 89 + 34 * k; b = 48 + 22 * k; }
+    const dr = ss(1.5, 2.6, dry[i] + 0.35 * c) * 0.45;
+    r += (128 - r) * dr; g += (122 - g) * dr; b += (80 - b) * dr;
+    r *= 1 + 0.015 * m; b *= 1 - 0.02 * m;
     const L = lit[i]; d[p] = r * L; d[p + 1] = g * L; d[p + 2] = b * L; d[p + 3] = 255;
   }
   commit(s);
   // blades: short strokes, shaded ones first and sunlit tips last
-  const g = s.g, lean = noise(32, 32, S + 6, 2, 2, 0.5);
+  const g = s.g, lean = noise(32, 32, S + 7, 2, 2, 0.5);
   g.lineCap = "round"; g.lineWidth = 1;
-  for (const [r, gg, b, a, n] of [[34, 48, 24, 0.5, 3400], [56, 74, 34, 0.45, 3800], [80, 98, 46, 0.42, 3800], [106, 120, 60, 0.4, 3000], [134, 134, 82, 0.32, 900], [122, 136, 70, 0.4, 1400]]) {
+  for (const [r, gg, b, a, n] of [[30, 44, 22, 0.5, 4200], [52, 70, 34, 0.45, 4200], [76, 96, 46, 0.42, 4000], [102, 118, 58, 0.42, 3200], [124, 124, 78, 0.3, 700], [116, 134, 68, 0.42, 1600]]) {
     g.strokeStyle = rgb(r, gg, b); g.globalAlpha = a; g.beginPath();
     for (let k = 0; k < n; k++) {
       const x = R() * W, y = R() * W, an = lean[((y >> 4) & 31) * 32 + ((x >> 4) & 31)] * 0.9 - Math.PI / 2 + (R() - 0.5) * 2.4;
-      const len = 3 + R() * 7, ex = Math.cos(an) * len, ey = Math.sin(an) * len, bend = (R() - 0.5) * 0.5 * len;
+      const len = 3.5 + R() * 7.5, ex = Math.cos(an) * len, ey = Math.sin(an) * len, bend = (R() - 0.5) * 0.5 * len;
       const cx = ex * 0.5 - Math.sin(an) * bend, cy = ey * 0.5 + Math.cos(an) * bend;
       wrapAt(W, W, x, y, len, (ox, oy) => { g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + cx, y + oy + cy, x + ox + ex, y + oy + ey); });
     }
@@ -245,34 +247,44 @@ TX.makers.grass = (o = {}) => {
 // ---------- asphalt: worn dense asphalt with a repaired patch and faint cracks, 6 x 6 m ----------
 TX.makers.asphalt = (o = {}) => {
   if (o.lit) return null;
+  // No outlines and nothing high-contrast bigger than a hand: the tile repeats every 6 m along every street.
   const W = 512, N = W * W, S = seedOf("asphalt", o), R = rng(S + 9);
   const macro = noise(W, W, S + 1, 2, 2, 0.5, 16), mott = noise(W, W, S + 2, 16, 16, 0.6, 256);
-  const grain = noise(W, W, S + 3, 256, 256, 0.6), stain = noise(W, W, S + 4, 4, 4, 0.6, 64);
-  const wn = white(N, S + 5), wt = white(N, S + 6);
-  const px0 = 40 + R() * 220, py0 = 40 + R() * 250, pw = 120 + R() * 100, ph = 80 + R() * 70;   // one repair, inside the tile
-  const s = surface(W, W), d = s.d;
+  const grain = noise(W, W, S + 3, 128, 128, 0.6), stain = noise(W, W, S + 4, 4, 4, 0.6, 64), wear = noise(W, W, S + 5, 8, 8, 0.55, 64);
+  const wn = white(N, S + 6), st = cells(W, W, S + 7, 128, 128, 0.9);   // aggregate stones: candidate sites every 4 px
+  const rad = new Float32Array(st.n), lift = new Float32Array(st.n), warm = new Float32Array(st.n);
+  for (let k = 0; k < st.n; k++) { rad[k] = R() < 0.45 ? 0.8 + R() * 1.1 : 0; lift[k] = 12 + R() * 30; warm[k] = R() - 0.5; }
+  const blob = noise(W, W, S + 8, 2, 2, 0.5, 8);   // a resurfaced area: newer, darker, fewer exposed stones, no hard edge
+  const s = surface(W, W), d = s.d, lx = -0.45, ly = -0.55, lz = 0.7;
   for (let y = 0, i = 0, p = 0; y < W; y++) for (let x = 0; x < W; x++, i++, p += 4) {
-    const din = Math.min(x - px0, px0 + pw - x, y - py0, py0 + ph - y) + mott[i] * 1.6;   // ragged saw-cut edge
-    const pm = ss(-1, 1.5, din), seam = 1 - ss(1.1, 2.4, Math.abs(din));
-    let v = 84 * (1 + 0.035 * macro[i] + 0.05 * mott[i] + 0.045 * grain[i]);
-    v *= (1 - 0.1 * pm) * (1 - ss(1.3, 2.5, stain[i]) * 0.13);
-    let r, g, b; const q = wn[i];
-    if (q > 0.9) { const k = (q - 0.9) * 10, lift = (14 + 44 * k) * (1 - 0.65 * pm), t = wt[i]; r = v + lift * (0.94 + 0.12 * t); g = v + lift * (0.93 + 0.07 * t); b = v + lift * 0.92; }
-    else if (q < 0.06) { r = g = b = v * 0.7; }
-    else { r = v * 0.995; g = v; b = v * 1.03; }
-    const sm = seam * 0.78; r += (34 - r) * sm; g += (34 - g) * sm; b += (36 - b) * sm;
+    const pm = ss(0.9, 1.25, blob[i] + 0.12 * mott[i]);
+    let v = 86 * (1 + 0.02 * macro[i] + 0.04 * mott[i] + 0.035 * grain[i] + 0.03 * wear[i]);
+    v *= (1 - 0.05 * pm) * (1 - ss(1.4, 2.6, stain[i]) * 0.1);
+    const q = wn[i]; if (q < 0.05) v *= 0.8; else if (q > 0.96) v += 9;
+    let r = v * 0.995, g = v, b = v * 1.025;
+    const k = st.id[i], rr = rad[k] * (1 - 0.35 * pm);
+    if (rr > 0) {   // an exposed stone, lit from the upper left; shadowed fines on its far side
+      const t = st.f1[i] / rr;
+      if (t < 1) {
+        const nx = -st.ox[i] / rr, ny = -st.oy[i] / rr, nz = Math.sqrt(1 - t * t) + 0.35, ndl = (nx * lx + ny * ly + nz * lz) / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        const a = lift[k] * (0.45 + 0.75 * Math.max(0, ndl)), w = warm[k];
+        r += a * (1 + 0.1 * w); g += a; b += a * (1 - 0.08 * w);
+      } else if (t < 1.8 && st.ox[i] < 0 && st.oy[i] < 0) { r *= 0.86; g *= 0.86; b *= 0.86; }
+    }
     d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255;
   }
   commit(s);
   const g = s.g; g.lineCap = "round"; g.lineJoin = "round";
-  g.strokeStyle = rgb(30, 30, 32); g.globalAlpha = 0.82; g.lineWidth = 3.2; g.beginPath();   // a sealed crack (tar band)
-  strokeWrapped(g, walk(R, R() * W, R() * W, R() * Math.PI * 2, 90, 4, 0.35), W, W); g.stroke();
-  g.lineWidth = 1; g.globalAlpha = 0.42; g.strokeStyle = rgb(28, 28, 30); g.beginPath();      // fine open cracks
-  for (let c = 0; c < 5; c++) {
-    const pts = walk(R, R() * W, R() * W, R() * Math.PI * 2, 25 + R() * 50, 3, 0.9); strokeWrapped(g, pts, W, W);
-    for (let b = 0; b < 2; b++) { const k = 2 * ((R() * (pts.length / 2)) | 0); strokeWrapped(g, walk(R, pts[k], pts[k + 1], R() * Math.PI * 2, 6 + R() * 14, 2.5, 1.0), W, W); }
+  const sealed = walk(R, R() * W, R() * W, R() * Math.PI * 2, 80, 4, 0.3);   // an old sealed crack: a soft darker band
+  g.strokeStyle = rgb(44, 44, 46); g.globalAlpha = 0.2; g.lineWidth = 6; g.beginPath(); strokeWrapped(g, sealed, W, W); g.stroke();
+  g.globalAlpha = 0.28; g.lineWidth = 2.5; g.beginPath(); strokeWrapped(g, sealed, W, W); g.stroke();
+  g.strokeStyle = rgb(30, 30, 32);
+  for (let c = 0; c < 4; c++) {   // fine open cracks, uneven: a faint wide pass and a sharper core
+    const pts = walk(R, R() * W, R() * W, R() * Math.PI * 2, 20 + R() * 40, 3, 0.9), br = [];
+    for (let b = 0; b < 2; b++) { const j = 2 * ((R() * (pts.length / 2)) | 0); br.push(walk(R, pts[j], pts[j + 1], R() * Math.PI * 2, 5 + R() * 12, 2.5, 1.0)); }
+    for (const [lw, a] of [[2.2, 0.1], [1, 0.26]]) { g.lineWidth = lw; g.globalAlpha = a; g.beginPath(); strokeWrapped(g, pts, W, W); for (const b of br) strokeWrapped(g, b, W, W); g.stroke(); }
   }
-  g.stroke(); g.globalAlpha = 1;
+  g.globalAlpha = 1;
   return finish(s.c, [6, 6], "asphalt");
 };
 
@@ -287,7 +299,7 @@ TX.makers.paving = (o = {}) => {
     rows.push({ y0: y * M, y1: (y + hm) * M, off: R() * W, xs }); y += hm;
   }
   rows[rows.length - 1].y1 = W;
-  const C = coursed(W, W, rows), pal = [[150, 147, 140], [157, 150, 139], [142, 140, 135], [153, 146, 142], [134, 133, 129], [147, 144, 136]];
+  const C = coursed(W, W, rows), pal = [[150, 147, 140], [155, 149, 139], [143, 141, 136], [150, 145, 141], [137, 136, 132], [147, 144, 137]];
   const tone = [], tint = [], dirt = [];
   for (let k = 0; k < C.n; k++) { const c = pal[(R() * pal.length) | 0], b = 0.95 + R() * 0.1; tone.push([c[0] * b, c[1] * b, c[2] * b]); tint.push(R()); dirt.push(R() < 0.25 ? 0.4 + R() * 0.6 : 0); }
   const cloud = noise(W, W, S + 1, 8, 8, 0.6, 128), fine = noise(W, W, S + 2, 128, 128, 0.7), chip = noise(W, W, S + 3, 64, 64, 0.5);
@@ -316,14 +328,15 @@ TX.makers.sidewalk = (o = {}) => {
   const C = coursed(W, W, [{ y0: 0, y1: H2, off: 0, xs: [0, H2] }, { y0: H2, y1: W, off: 0, xs: [0, H2] }]);
   const tone = [], pal = [[161, 159, 153], [155, 154, 149], [166, 163, 156], [151, 150, 146]];
   for (let k = 0; k < C.n; k++) { const c = pal[k % 4], b = 0.97 + R() * 0.06; tone.push([c[0] * b, c[1] * b, c[2] * b]); }
-  const broom = noise(W, W, S + 1, 4, 256, 0.55), cloud = noise(W, W, S + 2, 4, 4, 0.6, 64), fine = noise(W, W, S + 3, 128, 128, 0.7);
+  const broom = noise(W, W, S + 1, 8, 256, 0.6), press = noise(W, W, S + 7, 4, 4, 0.5, 32), cloud = noise(W, W, S + 2, 4, 4, 0.6, 64), fine = noise(W, W, S + 3, 128, 128, 0.7);
   const grime = noise(W, W, S + 4, 8, 8, 0.6, 128), chip = noise(W, W, S + 5, 64, 64, 0.5), wn = white(N, S + 6);
   const hgt = new Float32Array(N), jw = 1.5;
-  for (let i = 0; i < N; i++) hgt[i] = ss(jw * 0.5, jw + 3.5, C.d[i] + chip[i] * 0.4) * 2.4 + broom[i] * 0.05 * ss(jw + 9, jw + 12, C.d[i]);
+  for (let i = 0; i < N; i++) hgt[i] = ss(jw * 0.5, jw + 3.5, C.d[i] + chip[i] * 0.4) * 2.4 + broom[i] * 0.02 * ss(jw + 9, jw + 12, C.d[i]);
   const lit = relief(hgt, W, W, 1, 0.5), s = surface(W, W), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const t = tone[C.id[i]], dj = C.d[i] + chip[i] * 0.4, edge = ss(jw + 9, jw + 12, dj), q = wn[i];   // edge 0: the smooth tooled margin
-    let f = 1 + 0.045 * cloud[i] + 0.022 * fine[i] + 0.045 * broom[i] * edge + 0.02 * (1 - edge) - ss(0.7, 2.3, grime[i]) * 0.09;
+    const bm = 0.012 * (0.5 + 0.5 * ss(-1.2, 1.2, press[i]));   // a light broom finish, uneven like a real one
+    let f = 1 + 0.03 * cloud[i] + 0.028 * fine[i] + bm * broom[i] * edge + 0.02 * (1 - edge) - ss(0.7, 2.3, grime[i]) * 0.08 + (q - 0.5) * 0.04;
     if (q < 0.015) f -= 0.22; else if (q > 0.99) f += 0.08;
     f -= (1 - ss(jw, jw + 5, dj)) * 0.12;
     let r = t[0] * f, g = t[1] * f, b = t[2] * f;
@@ -374,7 +387,7 @@ function ashlar(name, o, cfg) {
   return finish(s.c, [2.4, 1.2], name);
 }
 TX.makers.stone = (o = {}) => ashlar("stone", o, { courses: [0.4, 0.4, 0.4], lens: [0.6, 0.8, 0.9, 1.0, 1.2], base: [164, 155, 137], mortar: [150, 145, 134],
-  vary: 0.12, hue: 0.03, joint: 1.6, bevel: 2.6, chip: 1.0, rough: 0.12, streak: 0.07, pores: 0.02, lichen: 26 });
+  vary: 0.08, hue: 0.02, joint: 1.6, bevel: 2.6, chip: 1.0, rough: 0.12, streak: 0.07, pores: 0.02, lichen: 26 });
 TX.makers.stoneLight = (o = {}) => ashlar("stoneLight", o, { courses: [0.6, 0.6], lens: [0.9, 1.1, 1.2, 1.5], base: [196, 188, 171], mortar: [178, 172, 160],
   vary: 0.07, hue: 0.02, joint: 1.2, bevel: 2.0, chip: 0.6, rough: 0.06, streak: 0.05, pores: 0.008, veins: true, lichen: 0 });
 TX.makers.stoneDark = (o = {}) => ashlar("stoneDark", o, { courses: [0.3, 0.3, 0.3, 0.3], lens: [0.45, 0.6, 0.75, 0.9], base: [102, 98, 92], mortar: [82, 80, 76],
@@ -440,7 +453,7 @@ TX.makers.concrete = (o = {}) => {
   const hgt = new Float32Array(N); for (let i = 0; i < N; i++) hgt[i] = cloud[i] * 0.25 + fine[i] * 0.2 + grain[i] * 0.12;
   const lit = relief(hgt, W, W, 1, 0.5), s = surface(W, W), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
-    let f = 1 + 0.035 * macro[i] + 0.05 * cloud[i] + 0.025 * fine[i] + 0.03 * grain[i] - ss(1.0, 2.3, stain[i]) * 0.1;
+    let f = 1 + 0.02 * macro[i] + 0.026 * cloud[i] + 0.03 * fine[i] + 0.035 * grain[i] - ss(1.1, 2.4, stain[i]) * 0.08 + (wn[i] - 0.5) * 0.05;
     if (wn[i] < 0.004) f -= 0.3;
     const L = lit[i] * f; d[p] = 152 * L; d[p + 1] = 151 * L; d[p + 2] = 146 * L; d[p + 3] = 255;
   }
@@ -455,22 +468,30 @@ TX.makers.concrete = (o = {}) => {
 // ---------- bark: furrowed tree bark with ridges and lichen, 0.8 x 1.6 m ----------
 TX.makers.bark = (o = {}) => {
   if (o.lit) return null;
-  const W = 256, H = 512, N = W * H, S = seedOf("bark", o);
-  const ridge = noise(W, H, S + 1, 8, 2, 0.5, 64), warp = noise(W, H, S + 2, 2, 4, 0.5, 16), plate = noise(W, H, S + 3, 32, 16, 0.55);
-  const fine = noise(W, H, S + 4, 128, 128, 0.7), lich = noise(W, H, S + 5, 8, 8, 0.6, 128), wn = white(N, S + 6);
-  const hv = new Float32Array(N);
+  // Long plates (elongated cells) split by wavy fissures, with rough, striated plate faces.
+  const W = 256, H = 512, N = W * H, S = seedOf("bark", o), R = rng(S + 9);
+  const pc = cells(W, H, S + 1, 10, 4, 0.85), edge = new Float32Array(N);
+  for (let i = 0; i < N; i++) edge[i] = pc.f2[i] - pc.f1[i];
+  const wx = noise(W, H, S + 2, 8, 8, 0.5, 64), wy = noise(W, H, S + 3, 16, 4, 0.5, 64), stri = noise(W, H, S + 4, 64, 4, 0.6);
+  const fine = noise(W, H, S + 5, 128, 128, 0.7), lich = noise(W, H, S + 6, 8, 8, 0.6, 128), wn = white(N, S + 7);
+  const tone = new Float32Array(pc.n); for (let k = 0; k < pc.n; k++) tone[k] = 0.86 + R() * 0.24;
+  const hv = new Float32Array(N), fis = new Float32Array(N), pid = new Int32Array(N);
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
-    const v = sample(ridge, W, H, x + warp[i] * 7, y);
-    hv[i] = ss(-0.9, 0.7, v + plate[i] * 0.25) * (1 - (1 - ss(0.15, 0.5, Math.abs(plate[i] - 1.2))) * 0.6 * ss(0.2, 0.6, v)) + fine[i] * 0.06;
+    const sx = x + wx[i] * 5, sy = y + wy[i] * 9, e = sample(edge, W, H, sx, sy);
+    const xi = ((Math.round(sx) % W) + W) % W, yi = ((Math.round(sy) % H) + H) % H;
+    pid[i] = pc.id[yi * W + xi];
+    fis[i] = 1 - ss(0.8, 4.2 + fine[i] * 0.8, e);
+    hv[i] = (1 - fis[i]) * (0.55 + 0.45 * ss(0, 16, e)) + stri[i] * 0.06 + fine[i] * 0.04;
   }
-  const lit = relief(hv, W, H, 7, 0.38), s = surface(W, H), d = s.d;
+  const lit = relief(hv, W, H, 4, 0.4), s = surface(W, H), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
-    const h = hv[i], f = 1 + 0.06 * fine[i] + (wn[i] - 0.5) * 0.08;
-    let r, g, b;
-    if (h < 0.45) { const k = h / 0.45; r = 40 + 44 * k; g = 34 + 36 * k; b = 29 + 28 * k; }
-    else { const k = (h - 0.45) / 0.55; r = 84 + 40 * k; g = 70 + 38 * k; b = 57 + 36 * k; }
-    const lm = ss(0.9, 1.9, lich[i]) * ss(0.4, 0.8, h) * 0.65;   // grey-green lichen on the ridges
-    r += (132 - r) * lm; g += (136 - g) * lm; b += (114 - b) * lm;
+    const k = fis[i], t = tone[pid[i]], f = 1 + 0.07 * fine[i] + 0.06 * stri[i] + (wn[i] - 0.5) * 0.08;
+    let r = 114 * t, g = 103 * t, b = 90 * t;
+    const inner = ss(0.2, 0.7, k) * (1 - ss(0.75, 1, k));   // reddish inner bark at the fissure walls
+    r += (78 - r) * inner * 0.6; g += (58 - g) * inner * 0.6; b += (42 - b) * inner * 0.6;
+    const deep = ss(0.55, 1, k) * 0.85; r += (34 - r) * deep; g += (28 - g) * deep; b += (23 - b) * deep;
+    const lm = ss(0.9, 1.9, lich[i]) * (1 - k) * 0.55;   // grey-green lichen on the plates
+    r += (132 - r) * lm; g += (137 - g) * lm; b += (115 - b) * lm;
     const L = lit[i] * f; d[p] = r * L; d[p + 1] = g * L; d[p + 2] = b * L; d[p + 3] = 255;
   }
   commit(s);
@@ -480,9 +501,9 @@ TX.makers.bark = (o = {}) => {
 // ---------- leaves: foliage clumps with transparent (black) gaps, for crowns and hedges, 2 x 2 m ----------
 TX.makers.leaves = (o = {}) => {
   if (o.lit) return null;
-  const W = 512, S = seedOf("leaves", o), R = rng(S + 9), dens = noise(64, 64, S + 1, 4, 4, 0.55, 32), s = surface(W, W), g = s.g;
+  const W = 512, S = seedOf("leaves", o), R = rng(S + 9), dens = noise(64, 64, S + 1, 8, 8, 0.55, 64), s = surface(W, W), g = s.g;
   const pal = [[52, 70, 32], [64, 84, 38], [78, 98, 44], [90, 108, 52], [60, 80, 44], [102, 112, 58], [70, 90, 50]];
-  const layers = [[3400, 0.55, -0.2], [3000, 0.78, 0.15], [2300, 1.0, 0.5]];   // leaves per layer, brightness, density needed
+  const layers = [[4400, 0.58, -1.05], [3400, 0.8, -0.35], [2400, 1.0, 0.35]];   // leaves per layer, brightness, density needed: about 80% cover
   for (const [n, lum, need] of layers) {
     const shade = [], leafs = [];
     for (let k = 0; k < n * 3 && leafs.length < n; k++) {
