@@ -5536,7 +5536,35 @@ function unavailable(a) {
   if (a.status === "offline") return "offline";
   if (!tierAllows(a)) return "off in Survival mode";
   if (!inHours(a)) { const h = opsOf(a).hours; return `outside working hours (${h.start}–${h.end})`; }
+  { const c = capOf(a); if (c.limited && c.left <= 0) return `at its limit of ${c.limit} jobs today`; }
   return "";
+}
+/* budget:start. Daily job limits: an agent with a limit stops for the day when it's used, and its queued jobs wait.
+   Pure helpers (no page state), tested in tests/test_live_budget.py. */
+const CAP_CHOICES = [0, 3, 5, 10, 20, 40];
+function jobsSince(tasks, agentId, since) {   // jobs this agent started since `since` (queued and skipped ones don't count)
+  return (tasks || []).filter(t => t.agentId === agentId && (t.startedAt || 0) >= since && t.status !== "queued" && t.status !== "skipped").length;
+}
+function capState(cap, used, extra) {   // cap 0 = no limit; extra = more jobs the owner allowed today
+  cap = Math.max(0, Math.round(Number(cap) || 0));
+  if (!cap) return { limited: false, limit: 0, left: Infinity };
+  const limit = cap + Math.max(0, Math.round(Number(extra) || 0));
+  return { limited: true, limit, left: Math.max(0, limit - (Number(used) || 0)) };
+}
+/* budget:end */
+const capExtraToday = a => (a?.capExtra && a.capExtra.day === dayStart()) ? Number(a.capExtra.n) || 0 : 0;
+const capOf = a => capState(opsOf(a).cap, jobsSince(S.tasks, a.id, dayStart()), capExtraToday(a));
+const CAP_ASKED = new Set();
+async function maybeAskForRuns(a) {   // once a day per agent: ask the owner whether it may do more today
+  const c = capOf(a); if (!c.limited || c.left > 0 || !db || !S.canWrite) return;
+  const key = a.id + "|" + dayStart(); if (CAP_ASKED.has(key)) return; CAP_ASKED.add(key);
+  if (S.approvals.some(p => p.kind === "budget" && p.agentId === a.id && p.day === dayStart())) return;
+  const more = Math.round(Number(opsOf(a).cap)) || 0;
+  await db.collection("approvals").add({ agentId: a.id, agent: a.name, kind: "budget", day: dayStart(), more,
+    summary: `${a.name} used all ${c.limit} jobs it may do today. Allow ${more} more?`,
+    details: `${a.name}'s daily job limit is ${more}. Its queued jobs wait until tomorrow unless you approve. Approving allows ${more} more jobs today only. Change the limit in Customize ${a.name} > Operations.`,
+    status: "pending", note: "", createdAt: now() }).catch(() => CAP_ASKED.delete(key));
+  raiseAlert("warn", `${a.name} reached its daily limit`, `${c.limit} jobs today. Its other jobs wait for tomorrow, or approve more in Approvals.`, "cap-" + key);
 }
 const PRIO_RANK = { high: 0, normal: 1, low: 2 };
 function opsEffort(a) {
@@ -6551,7 +6579,7 @@ function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
   const card = (p, live) => `<div class="card">
-    <h3>${esc(p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
+    <h3>${esc(p.kind === "budget" ? "daily job limit" : p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
     <div><b>${esc(p.summary)}</b></div>
     <div class="body muted small">${esc(p.details)}</div>
     ${live ? `<textarea data-note="${esc(p.id)}" placeholder="Note back to the agent, e.g. a link or what you did (optional)"></textarea>
@@ -7806,7 +7834,7 @@ function walletAdd(id, delta, { floor = false } = {}) {
 }
 async function pay(from, to, amount, memo, kind) {
   amount = Math.round(Number(amount) || 0); if (!to || amount <= 0) return;
-  if (from) await walletAdd(from.id, -amount);
+  if (from) { amount = -(await walletAdd(from.id, -amount, { floor: true })); if (!amount) return; }   // a payer never goes below zero; the payee gets what was actually paid
   await walletAdd(to.id, amount); const t = S.agents.find(x => x.id === to.id) || to;
   await db.collection("market").add({ from: from ? from.name : "Company", fromId: from?.id || null, to: t.name, toId: t.id, amount, memo: clip(memo || "", 120), kind, createdAt: now() });
 }
@@ -9767,6 +9795,7 @@ function customizer(a) {
     <textarea id="cOrder" maxlength="3000" placeholder="${esc(ORDERS[a.listing] || "Leave empty to use the default")}" ${dis}>${esc(C.order || "")}</textarea>
     ${(() => { const o = opsOf(a); return `<div class="small">Operations</div>
     <div class="row"><label class="small">Priority <select id="cPrio" ${dis}>${["high", "normal", "low"].map(v => `<option value="${v}" ${o.prio === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="small">Jobs a day, at most <select id="cCap" ${dis}>${CAP_CHOICES.map(n => `<option value="${n}" ${(Math.round(Number(o.cap)) || 0) === n ? "selected" : ""}>${n || "no limit"}</option>`).join("")}</select></label>
       <label class="small inline"><input type="checkbox" id="cHoursOn" ${o.hours.on ? "checked" : ""} ${dis}> Working hours</label>
       <input type="time" id="cHStart" value="${esc(o.hours.start)}" style="max-width:120px" ${dis}><input type="time" id="cHEnd" value="${esc(o.hours.end)}" style="max-width:120px" ${dis}></div>
     <div class="row"><label class="small inline"><input type="checkbox" id="cPub" ${o.perms.publish !== false ? "checked" : ""} ${dis}> May ask you to publish</label>
@@ -9805,7 +9834,7 @@ document.addEventListener("click", async e => {
         role: $("#cRole", box).value.trim().slice(0, 2500), persona: $("#cPersona", box).value.trim().slice(0, 1500),
         instructions: $("#cInstr", box).value.trim().slice(0, 3000), order: $("#cOrder", box).value.trim().slice(0, 3000),
         effort: $("#cEffort", box).value, brain: $("#cBrain", box).value,
-        ops: { prio: $("#cPrio", box).value, hours: { on: $("#cHoursOn", box).checked, start: $("#cHStart", box).value || "09:00", end: $("#cHEnd", box).value || "18:00" },
+        ops: { prio: $("#cPrio", box).value, cap: Number($("#cCap", box).value) || 0, hours: { on: $("#cHoursOn", box).checked, start: $("#cHStart", box).value || "09:00", end: $("#cHEnd", box).value || "18:00" },
           perms: { publish: $("#cPub", box).checked, spend: $("#cSpend", box).checked } },
         abilities: Object.fromEntries([...box.querySelectorAll("[data-cabil]")].map(x => [x.dataset.cabil, x.checked])),
         skills: [...box.querySelectorAll("[data-cskill]")].filter(x => x.checked).map(x => x.dataset.cskill), updatedAt: now(),
@@ -10273,6 +10302,7 @@ function flow(budget = 12) {
       { const why = staleReason(t); if (why) { taken.add(t.id); await skipJob(t, why).catch(() => {}); continue; } }   // costs no run
       taken.add(t.id); const paid = spend();
       if (await runTask(t.id) === "requeued") { taken.delete(t.id); refund(paid); }
+      { const ag = S.agents.find(x => x.id === t.agentId); if (ag) maybeAskForRuns(ag).catch(() => {}); }
     }
   };
   RUN.active = Promise.all(Array.from({ length: LANES }, (_, i) => lane(i))).finally(() => { RUN.active = null; if (!RUN.paused) RUN.budget = 0; factoryRunning = false; render(); });
@@ -10415,12 +10445,15 @@ document.addEventListener("click", async e => {
       const agent = S.agents.find(a => a.id === p.agentId);
       if (p.kind === "ability" && d.d === "approved" && ABILITIES[p.ability] && agent)
         await db.doc("agents/" + agent.id).update({ custom: { ...cust(agent), abilities: { ...(cust(agent).abilities || {}), [p.ability]: true } } });
+      if (d.d === "approved" && p.kind === "budget" && agent && p.day === dayStart())
+        await db.doc("agents/" + agent.id).update({ capExtra: { day: dayStart(), n: capExtraToday(agent) + (Number(p.more) || 0) } });
       if (d.d === "approved" && p.kind === "voiceover") runVoiceover(p, agent);
       if (d.d === "approved" && p.kind === "web_action") runBrowser(agent || { name: "owner" }, p.url, p.goal).then(r => agent && addTask(agent, `The owner approved your browser action on ${p.url}. Result:\n${r}`, "owner:approval")).catch(err => agent && addTask(agent, `Your approved browser action failed: ${err.message}`, "owner:approval"));
-      if (agent && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
+      if (agent && p.kind !== "budget" && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
         (d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
       await post("owner", `${d.d} — ${p.summary}`, "approvals");
-      toast(d.d === "approved" ? "Approved. Run the follow-up task from the Station queue." : "Denied.");
+      toast(p.kind === "budget" ? (d.d === "approved" ? (p.day === dayStart() ? `${p.agent} may do ${p.more} more jobs today.` : "That request was for an earlier day, so nothing changed.") : `${p.agent} waits until tomorrow.`)
+        : d.d === "approved" ? "Approved. Run the follow-up task from the Station queue." : "Denied.");
     }
     if (d.view) { S.openFile = S.openFile === d.view ? null : d.view; render(); }
     if (d.copy) {
