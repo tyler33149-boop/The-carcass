@@ -927,6 +927,16 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
   .cxf-scrim.tour .cxf-modal { border-radius: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .cxf-scrim, .cxf-flash { animation: none; } }
+/* 75-life.css */
+/* 75-life.css: the org chart. */
+.cxo-top { display: grid; justify-items: center; gap: 2px; padding: 10px 14px; margin: 0 auto; border-radius: 12px; border: 1px solid var(--accent, #f0a14a);
+  background: color-mix(in srgb, var(--accent, #f0a14a) 10%, var(--bg-2, #0f1216)); }
+.cxo-top span, .cxo-ov span, .cxo-m span { font-size: 12px; color: var(--muted, #97a1ad); }
+.cxo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.cxo-div { display: grid; gap: 8px; align-content: start; }
+.cxo-ov { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2, #0f1216); border: 1px solid var(--line-2, #303844); }
+.cxo-m { display: grid; gap: 3px; padding: 9px 12px; margin-left: 12px; border-radius: 10px; background: var(--bg-2, #0f1216); border: 1px solid var(--line, #252c35); }
+.cxo-m small { font-size: 12px; color: var(--text, #eef1f4); opacity: .8; }
 </style>
 
 <div class="shell">
@@ -5602,7 +5612,7 @@ function showFile(name) {
 function search(text) {
   const q = String(text || "").trim().toLowerCase(), all = [];
   for (const b of document.querySelectorAll("#nav button[data-tab]")) all.push({ kind: "Section", label: (b.querySelector(".lbl")?.textContent || b.textContent).trim(), run: () => b.click() });
-  all.push(...ACTIONS());
+  all.push(...ACTIONS(), ...(F.extraActions || []).map(f => { try { return f(); } catch { return null; } }).filter(Boolean));
   for (const a of agentsArr()) all.push({ kind: "Agent", label: a.name, sub: `${deptName(deptOfA(a))}${a.tier === "apex" ? " · CEO" : leadOf(a) ? " · lead" : ""}`, run: () => { tab("city"); setTimeout(() => { try { selectAgent(a.id, true); } catch {} }, 250); } });
   try { for (const f of Object.values(S.fileIdx || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 400)) all.push({ kind: "File", label: f.name, sub: `${f.agent || ""}${f.delivered ? " · Outbox" : ""}`, run: () => showFile(f.name) }); } catch {}
   if (!q) return all.filter(x => x.kind !== "File").slice(0, 40);
@@ -5777,11 +5787,249 @@ F.init = function init() {
   setInterval(() => { scheduleTick().catch(() => {}); }, 30000);
   setInterval(() => { addHeaderButton(); syncFollowPill(); }, 600);
 };
-Object.assign(F, { openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
+Object.assign(F, { modal, openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
   scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, tour });
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => F.init());
 else setTimeout(() => F.init(), 0);
 } catch (e) { console.warn("CX module 70-features.js failed to load", e); } })();
+/* 75-life.js */
+;(function () { try {
+// 75-life.js: the crew's life beyond work (v32).
+//   where(agent): what an agent can see around it, added to every run's prompt: nearby buildings, landmarks and statues,
+//     who is walking past, the time of day, what's new in the city, and the Library (where questions start).
+//   Free time: now and then an idle agent gets a short break (at most 4 a day, from the owner's page): either a curious
+//     break (notice something, explore it, make a drawing, a story or a statue for the city) or study at the Library
+//     (read a skill, check what the crew knows, save one lesson for everyone).
+//   statue(): real statue figures for city_planner statues (cat, bird, dog, person, abstract, obelisk).
+//   The gallery wall near the fountain shows the crew's three newest drawings (SVG files).
+//   Org chart (Search): Atlas, the 3 overseers, the 9 managers and their leads.
+// It reads the page's globals at call time (S, db, HQ, ZONES, SYSTEMS, FOUNTAIN, DEPTS, ORG, deptOf, addTask, fileBody,
+// cityObstacles, overlaps) and never throws into the page.
+const CX = window.CX = window.CX || {};
+const L = CX.life = CX.life || {};
+const pg = () => { try { return { st: S, db, can: !!(S && S.canWrite) }; } catch { return { st: null, db: null, can: false }; } };
+const hq = () => { try { return HQ; } catch { return null; } };
+const H = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const say = m => { try { toast(m); } catch { console.log(m); } };
+const deptOfA = a => { try { return deptOf(a); } catch { return a.department || "command"; } };
+const deptName = d => { try { return DEPTS[d][0]; } catch { return d; } };
+
+/* ---------- a sense of place ---------- */
+L.where = function where(agent) {
+  const { st } = pg(); if (!st || !agent) return "";
+  const dept = deptOfA(agent), h = hq(), o = h && h.offices && h.offices[agent.id];
+  let x = null, z = null, out = false;
+  if (o && window.THREE) { const p = o.av.getWorldPosition(L._v || (L._v = new THREE.Vector3())); x = p.x; z = p.z; out = !!o.trip; }
+  else { try { const zz = ZONES[dept]; if (zz) { x = zz[0]; z = zz[1]; } } catch {} }
+  if (x == null) return "";
+  const dist = (px, pz) => Math.hypot(px - x, pz - z), near = [];
+  try { for (const s of Object.values(SYSTEMS)) near.push([s.name, dist(s.at[0], s.at[1])]); } catch {}
+  try { near.push(["the fountain plaza", dist(FOUNTAIN.x, FOUNTAIN.z)]); } catch {}
+  const builds = (st.cityplan || []).filter(p => p.type === "build");
+  for (const p of builds) near.push([`${p.name} (${p.kind === "statue" && p.figure ? `a ${p.figure} statue` : p.kind}${p.by ? `, by ${p.by}` : ""})`, dist(p.x, p.z)]);
+  try { for (const [id, zz] of Object.entries(ZONES)) if (id !== dept && (st.agents || []).some(a => deptOfA(a) === id)) near.push([`${deptName(id)}'s building`, dist(zz[0], zz[1])]); } catch {}
+  near.sort((a, b) => a[1] - b[1]);
+  const close = near.slice(0, 4).map(([n, d]) => `${n} (${Math.round(d)} m)`).join(", ");
+  const who = [];
+  if (h && h.offices && window.THREE) for (const [id, oo] of Object.entries(h.offices)) {
+    if (id === agent.id) continue;
+    const p = oo.av.getWorldPosition(L._w || (L._w = new THREE.Vector3()));
+    if (Math.hypot(p.x - x, p.z - z) < 14) { const a = (st.agents || []).find(q => q.id === id); if (a) who.push(a.name + (oo.trip ? " (walking)" : "")); }
+  }
+  const hr = new Date().getHours() + new Date().getMinutes() / 60, sky = (() => { try { return CX.render.sky(); } catch { return "live"; } })();
+  const tod = sky === "night" ? "night, and the windows are lit" : sky === "day" ? "a bright afternoon"
+    : hr < 6 || hr >= 21 ? "night, and the windows are lit" : hr < 9 ? "early morning" : hr < 12 ? "morning" : hr < 17 ? "afternoon" : hr < 19.5 ? "late afternoon, the light going gold" : "dusk";
+  const fresh = builds.filter(p => Date.now() - (p.createdAt || 0) < 2 * 864e5).slice(-3).map(p => `${p.name} by ${p.by || "the crew"}`);
+  return `WHERE YOU ARE (you live in this city as well as work in it; notice it): ${out ? "out walking" : `at your desk in ${deptName(dept)}`}. Close by: ${close}.` +
+    `${who.length ? ` Around you: ${who.slice(0, 4).join(", ")}.` : ""} It's ${tod}.${fresh.length ? ` New in the city: ${fresh.join("; ")}.` : ""}` +
+    ` The Library is where the crew learns: ask_knowledge reads what everyone has learned, skills holds the skill library, and web research starts there. With a question, look in the Library before you ask up the chain.`;
+};
+
+/* ---------- statues ---------- */
+function mat(key) {
+  const M = L._mats || (L._mats = {}); if (M[key]) return M[key];
+  const spec = { bronze: [0x8c6a3f, 0.38, 0.85], stone: [0xc9c2b3, 0.85, 0], steel: [0xc9ccd1, 0.18, 1], plinth: [0x8e8a82, 0.8, 0] }[key];
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(spec[0]).convertSRGBToLinear(), roughness: spec[1], metalness: spec[2] });
+  m.userData.cx = true; return (M[key] = m);
+}
+L.statue = function statue(p, g, put, w, d, h) {
+  const fig = String(p.figure || "").toLowerCase(), base = 1.2, figH = Math.max(1.6, (h || 6) - base), s = figH / 2;
+  put(new THREE.BoxGeometry(w * 0.8, base, d * 0.8), mat("plinth"), 0, base / 2, 0);
+  put(new THREE.BoxGeometry(w * 0.9, 0.16, d * 0.9), mat("stone"), 0, base + 0.02, 0);
+  const f = new THREE.Group(); f.position.y = base + 0.1; g.add(f);
+  const sph = new THREE.SphereGeometry(1, 22, 16), cone = new THREE.ConeGeometry(1, 1, 14), cyl = new THREE.CylinderGeometry(1, 1, 1, 14);
+  const add = (geo, m, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
+    const me = new THREE.Mesh(geo, m); me.position.set(x * s, y * s, z * s); me.scale.set(sx * s, sy * s, sz * s); me.rotation.set(rx, ry, rz);
+    me.castShadow = true; me.receiveShadow = true; f.add(me); return me;
+  };
+  const B = mat("bronze");
+  if (fig === "cat") {   // sitting, tail curled round its paws
+    add(sph, B, 0, 0.42, -0.05, 0.42, 0.45, 0.55); add(sph, B, 0, 0.8, 0.14, 0.3, 0.42, 0.3); add(sph, B, 0, 1.3, 0.22, 0.27, 0.24, 0.25);
+    add(cone, B, -0.14, 1.56, 0.2, 0.08, 0.2, 0.06, 0, 0, 0.25); add(cone, B, 0.14, 1.56, 0.2, 0.08, 0.2, 0.06, 0, 0, -0.25);
+    add(sph, B, -0.1, 0.06, 0.4, 0.08, 0.06, 0.12); add(sph, B, 0.1, 0.06, 0.4, 0.08, 0.06, 0.12);
+    add(new THREE.TorusGeometry(1, 0.13, 8, 28, Math.PI * 1.15), B, 0, 0.08, -0.02, 0.46, 0.46, 0.46, Math.PI / 2, 0, 0.2);
+  } else if (fig === "bird") {   // perched, wings half open
+    add(cyl, B, 0, 0.35, 0, 0.06, 0.7, 0.06); add(sph, B, 0, 0.98, 0, 0.32, 0.3, 0.5); add(sph, B, 0, 1.3, 0.3, 0.2, 0.2, 0.2);
+    add(cone, B, 0, 1.27, 0.56, 0.06, 0.22, 0.06, Math.PI / 2, 0, 0);
+    add(sph, B, -0.34, 1.14, -0.05, 0.06, 0.34, 0.55, 0, 0, 0.7); add(sph, B, 0.34, 1.14, -0.05, 0.06, 0.34, 0.55, 0, 0, -0.7);
+    add(cone, B, 0, 0.86, -0.56, 0.14, 0.42, 0.05, -2.0, 0, 0);
+  } else if (fig === "dog") {   // sitting up, ears down
+    add(sph, B, 0, 0.42, -0.05, 0.42, 0.42, 0.55); add(sph, B, 0, 0.86, 0.16, 0.32, 0.45, 0.32); add(sph, B, 0, 1.36, 0.25, 0.27, 0.25, 0.27);
+    add(sph, B, 0, 1.29, 0.5, 0.12, 0.1, 0.2); add(sph, B, -0.25, 1.3, 0.2, 0.06, 0.18, 0.12); add(sph, B, 0.25, 1.3, 0.2, 0.06, 0.18, 0.12);
+    add(cyl, B, -0.12, 0.3, 0.32, 0.07, 0.58, 0.07); add(cyl, B, 0.12, 0.3, 0.32, 0.07, 0.58, 0.07);
+    add(cone, B, 0, 0.25, -0.6, 0.06, 0.4, 0.06, -2.4, 0, 0);
+  } else if (fig === "person" && CX.people && typeof CX.people.build === "function") {   // a bronze figure, one arm raised
+    const b = CX.people.build({ id: "statue-" + (p.id || p.name || "x"), name: String(p.name || "Statue"), tier: "pro", boss: null }, "#8c6a3f", { scale: 1 });
+    b.av.traverse(m => { if (m.isMesh) { m.material = B; m.castShadow = true; m.receiveShadow = true; } });
+    if (b.j && b.j.shR) { b.j.shR.rotation.x = -2.7; if (b.j.elR) b.j.elR.rotation.x = -0.25; }
+    b.av.scale.setScalar(figH / 1.8); b.av.userData.noRealize = true; f.add(b.av);
+  } else if (fig === "obelisk") {
+    const S2 = mat("stone"); add(new THREE.CylinderGeometry(0.18, 0.32, 1.8, 4), S2, 0, 0.9, 0, 1, 1, 1, 0, Math.PI / 4, 0);
+    add(new THREE.ConeGeometry(0.255, 0.3, 4), S2, 0, 1.95, 0, 1, 1, 1, 0, Math.PI / 4, 0);
+  } else {   // abstract: a polished knot
+    add(new THREE.TorusKnotGeometry(0.5, 0.14, 140, 16), mat("steel"), 0, 1.0, 0, 1, 1, 1, 0.3, 0.4, 0);
+  }
+};
+
+/* ---------- the gallery wall ---------- */
+const SVG_START = /^\s*(<\?xml[^>]*>\s*)?(<!doctype[^>]*>\s*)?<svg[\s>]/i;
+function cleanSvg(t) {
+  if (!SVG_START.test(t) || t.length > 200000) return null;
+  return t.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "").replace(/<image\b[^>]*>/gi, "")
+    .replace(/\s(?:xlink:)?href\s*=\s*("|')(?!#)[^"']*\1/gi, "").replace(/@import[^;]*;/gi, "").replace(/url\(\s*(?!#)[^)]*\)/gi, "none");
+}
+function svgTexture(svg, done) {
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const g = c.getContext("2d"); g.fillStyle = "#f4efe6"; g.fillRect(0, 0, 512, 512);
+  const img = new Image();
+  img.onload = () => {
+    try { g.drawImage(img, 20, 20, 472, 472); g.getImageData(0, 0, 1, 1); } catch { done(null); return; }   // a tainted canvas would break the renderer
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; done(t);
+  };
+  img.onerror = () => done(null);
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+function buildGallery(h) {
+  let obs = []; try { obs = cityObstacles(); } catch {}
+  const F0 = (() => { try { return FOUNTAIN; } catch { return { x: 0, z: 4 }; } })();
+  let spot = null;
+  for (let r = 12; r <= 30 && !spot; r += 3) for (let k = 0; k < 24 && !spot; k++) {
+    const a = k / 24 * Math.PI * 2, c = { x: F0.x + Math.cos(a) * r, z: F0.z + Math.sin(a) * r, w: 6.6, d: 2.2 };
+    if (!obs.some(o => { try { return overlaps(c, o, 1); } catch { return false; } })) spot = c;
+  }
+  if (!spot) return null;
+  const grp = new THREE.Group(); grp.position.set(spot.x, 0, spot.z); grp.rotation.y = Math.atan2(F0.x - spot.x, F0.z - spot.z);
+  const frame = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2a2d33).convertSRGBToLinear(), roughness: 0.6, metalness: 0.4 }); frame.userData.cx = true;
+  const box = (w, hh, dd, x, y, z, m) => { const me = new THREE.Mesh(new THREE.BoxGeometry(w, hh, dd), m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; grp.add(me); return me; };
+  box(0.14, 3.6, 0.14, -3.1, 1.8, -0.06, frame); box(0.14, 3.6, 0.14, 3.1, 1.8, -0.06, frame); box(6.4, 2.3, 0.1, 0, 2.35, -0.1, frame);
+  const panels = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.toneMapped = false; m.userData.cx = true;
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), m); pl.position.set((i - 1) * 2.05, 2.35, -0.04); pl.visible = false; pl.userData.noRealize = true;
+    grp.add(pl); panels.push(pl);
+  }
+  h.scene.add(grp);
+  return { grp, panels, x: spot.x, z: spot.z, sign: null };
+}
+async function galleryTick(h) {
+  if (!h || !h.scene || !window.THREE || L._gBusy) return;
+  const t0 = performance.now(); if (L._gal && t0 - (L._gAt || 0) < 60000) return;
+  L._gAt = t0; L._gBusy = true;
+  try {
+    const { st } = pg(); if (!st) return;
+    const svgs = Object.values(st.fileIdx || {}).filter(f => /\.svg$/i.test(f.name || "")).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 3);
+    if (!svgs.length) return;
+    const key = svgs.map(f => f.name + ":" + (f.createdAt || 0)).join("|"); if (L._gKey === key) return;
+    if (!L._gal) L._gal = buildGallery(h);
+    if (!L._gal) return;
+    L._gKey = key;
+    for (let i = 0; i < 3; i++) {
+      const f = svgs[i], panel = L._gal.panels[i];
+      if (!f) { panel.visible = false; continue; }
+      let body = null; try { body = await fileBody(f); } catch {}
+      const svg = body && cleanSvg(String(body.content || ""));
+      if (!svg) { panel.visible = false; continue; }
+      await new Promise(res => svgTexture(svg, tex => { if (tex) { const old = panel.material.map; panel.material.map = tex; panel.material.needsUpdate = true; panel.visible = true; if (old) old.dispose(); } else panel.visible = false; res(); }));
+    }
+    try {
+      const top = svgs[0], lab = h.label("Crew gallery", `newest: ${top.name} by ${top.agent || "the crew"}`, "#f0a14a", 0.9);
+      if (L._gal.sign) h.scene.remove(L._gal.sign);
+      lab.position.set(L._gal.x, 4.4, L._gal.z); h.scene.add(lab); L._gal.sign = lab;
+    } catch {}
+  } finally { L._gBusy = false; }
+}
+L.galleryTick = galleryTick;
+
+/* ---------- free time: curious breaks and study at the Library ---------- */
+const FT = "carcass.freeTime", CAP = 4;
+L.freeTimeOn = () => ls.get(FT, true) !== false;
+L.setFreeTime = on => ls.set(FT, !!on);
+const today = () => new Date().toDateString();
+const usedToday = () => { const v = ls.get(FT + ".day", {}); return v.d === today() ? v.n || 0 : 0; };
+const bump = () => ls.set(FT + ".day", { d: today(), n: usedToday() + 1 });
+const CURIOUS = `FREE TIME (not a work task; keep it small: at most 6 tool calls).
+You have a short break. You live in this city: look at WHERE YOU ARE. Pick ONE thing you noticed or have wondered about (a building, a statue, a teammate, the sky, an idea from your last job) and follow your curiosity:
+1. Explore it a little: ask_knowledge first (the Library), then your memory, or the web if you have it.
+2. Make ONE small, real thing from it: a drawing (save_file a simple SVG, name ending .svg, viewBox 0 0 512 512, flat shapes and no text-heavy layouts; the newest drawings hang on the gallery wall by the fountain), or a short story, poem or fact sheet (save_file .md), or, only if it would make the city better, one city_planner build: a statue (kind statue with a figure: cat, bird, dog, person, abstract or obelisk), a garden or a small landmark, placed where it fits and costs little.
+3. save_memory one line: what caught your eye and why. This is how your interests grow.
+4. report_to_owner in two lines: what you noticed and what you made.`;
+const STUDY = `FREE TIME AT THE LIBRARY (not a work task; keep it small: at most 6 tool calls).
+You walk over to the Library to learn something that will make your work better.
+1. skills (action list), then read ONE skill you don't have yet that fits your job.
+2. ask_knowledge about your own area: what has the crew learned, and what is missing?
+3. Save ONE practical lesson for everyone with save_knowledge (a clear topic, the fact, and where it comes from), and one line in save_memory about what you studied.
+4. report_to_owner in two lines: what you studied and the lesson you saved.`;
+async function freeTime(force) {
+  const { st, db, can } = pg(); if (!st || !db || !can) return null;
+  if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible")) return null;
+  const T = st.tasks || [];
+  if (!force && T.some(t => t.source === "curiosity" && (t.status === "queued" || t.status === "running"))) return null;
+  const busy = new Set(T.filter(t => t.status === "queued" || t.status === "running").map(t => t.agentId));
+  const pool = (st.agents || []).filter(a => a.tier !== "apex" && !busy.has(a.id) && !(() => { try { return typeof unavailable === "function" && unavailable(a); } catch { return false; } })());
+  if (!pool.length) return null;
+  const a = pool[Math.floor(Math.random() * pool.length)], study = Math.random() < 0.5;
+  await addTask(a, study ? STUDY : CURIOUS, "curiosity"); bump();
+  try { const h = hq(); if (study && h && typeof h.visit === "function") h.visit(a.id, "ask_knowledge"); } catch {}
+  return { agent: a.name, kind: study ? "study" : "curious" };
+}
+L.freeTime = freeTime;
+
+/* ---------- the org chart ---------- */
+function orgChart() {
+  const { st } = pg(); if (!st) return;
+  const A = st.agents || [], atlas = A.find(a => a.tier === "apex"), ovs = A.filter(a => a.rank === "overseer"), M = A.filter(a => a.rank === "manager");
+  const divName = id => { try { return (ORG.find(d => d.id === id) || {}).name || ""; } catch { return ""; } };
+  const html = !ovs.length ? `<p class="muted">The chain of command appears once the crew is hired (the owner's page adds it).</p>` :
+    `<div class="cxo-top"><b>${H(atlas ? atlas.name : "Atlas")}</b><span>CEO</span></div><div class="cxo">${ovs.map(o => `<div class="cxo-div"><div class="cxo-ov"><b>${H(o.name)}</b><span>Overseer · ${H(divName(o.orgDivision))}</span></div>${M.filter(m => m.orgDivision === o.orgDivision).map(m => {
+      const leads = A.filter(a => !a.rank && a.boss === m.name);
+      return `<div class="cxo-m"><b>${H(m.name)}</b><span>${H(m.orgArea)}</span><small>${leads.length ? leads.map(l => `${H(l.name)} (${H(deptName(deptOfA(l)))})`).join(", ") : "No leads yet: departments open as work needs them."}</small></div>`;
+    }).join("")}</div>`).join("")}</div><p class="muted small">Briefs flow down (overseer, manager, lead, team); questions flow up, and the Library is checked first.</p>`;
+  if (CX.features && typeof CX.features.modal === "function") CX.features.modal("Chain of command", html, { wide: true });
+}
+L.orgChart = orgChart;
+
+/* ---------- search actions, timers, the per-frame hook ---------- */
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: "Org chart: who leads whom", sub: "Atlas, 3 overseers, 9 managers, their leads", run: orgChart }),
+  () => ({ kind: "Action", label: `Free time: ${L.freeTimeOn() ? "on" : "off"}`, sub: "curious breaks and Library study, 4 a day at most (tap to switch)", run: () => { L.setFreeTime(!L.freeTimeOn()); say(`Free time is ${L.freeTimeOn() ? "on" : "off"}.`); } }),
+  () => ({ kind: "Action", label: "Send someone on a break now", sub: "a curious break or a Library visit", run: async () => { const r = await freeTime(true); say(r ? `${r.agent} is taking a ${r.kind === "study" ? "study break at the Library" : "curious break"}.` : "Everyone is busy, or the crew isn't hired yet."); } }),
+]);
+if (CX.render && typeof CX.render.tick === "function" && !CX.render._lifeWrapped) {
+  const base = CX.render.tick;
+  CX.render.tick = function (h, t, dt) { base(h, t, dt); try { galleryTick(h).catch(() => {}); } catch {} };
+  CX.render._lifeWrapped = true;
+}
+L.init = function init() {
+  if (L._inited) return; L._inited = true;
+  setInterval(() => { if (Math.random() < 0.3) freeTime(false).catch(e => console.warn("free time", e)); }, 8 * 60e3);
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => L.init());
+else setTimeout(() => L.init(), 0);
+} catch (e) { console.warn("CX module 75-life.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -5814,12 +6062,81 @@ const DEPTS = { command: ["Command", "#ff7a1a"], research: ["Research", "#4aa8ff
 const HOME_DEPT = { "business-architect": "command", clerk: "command", "market-analyst": "research", scout: "research", researcher: "research",
   "product-smith": "product", checker: "product", scribe: "marketing", writer: "marketing", "financial-advisor": "finance", quant: "finance" };
 // The org chart: [listing, name, department, reports to]. Leads report to Atlas; workers to their lead.
+LISTINGS["division-overseer"] = { name: "Division Overseer", tier: "pro", effort: "low", tagline: "Leads one of the three divisions under Atlas: sets its priorities and briefs its three managers.",
+  role: "You are a Division Overseer, one of the three senior leaders under Atlas (the CEO). You own one division of the company: you set its priorities, brief your three managers, check what comes back, and keep Atlas informed. You lead through your managers; you don't do department work yourself.",
+  skills: ["coordination", "business-building"] };
+LISTINGS["department-manager"] = { name: "Department Manager", tier: "pro", effort: "low", tagline: "Runs a group of departments for an overseer: turns priorities into clear tasks for each department lead.",
+  role: "You are a Department Manager, middle management under one of the three overseers. You run a group of departments: you turn your overseer's priorities into clear, well-scoped tasks for each department lead, check the results against the brief, and send precise fixes back.",
+  skills: ["coordination"] };
 const CREW = [["business-architect", "Atlas", "command", null], ["clerk", "Clerk", "command", "Atlas"],
   ["financial-advisor", "Vault", "finance", "Atlas"], ["quant", "Ticker", "finance", "Vault"],
   ["market-analyst", "Market Analyst", "research", "Atlas"], ["scout", "Scout", "research", "Market Analyst"], ["researcher", "Vega", "research", "Market Analyst"],
   ["product-smith", "Product Smith", "product", "Atlas"], ["writer", "Forge", "product", "Product Smith"], ["checker", "Gauge", "product", "Product Smith"],
   ["scribe", "Scribe", "marketing", "Atlas"], ["writer", "Spark", "marketing", "Scribe"], ["checker", "Echo", "marketing", "Scribe"]];
 // 59 more departments, so 64 in all: [id, name, ticker, group, what it covers]. Each opens with a lead and one worker.
+/* ---------- the chain of command (v32): Atlas (CEO) > 3 division overseers > 9 managers > department leads > their teams ---------- */
+const ORG = [
+  { id: "build", name: "Build", overseer: "Orion", managers: [
+    { name: "Kepler", area: "Engineering", depts: ["engineering", "frontend", "backend", "mobile", "devops", "data", "ai_lab", "security", "qa", "automation"] },
+    { name: "Arcade", area: "Game studio", depts: ["game_design", "gameplay", "level_design", "game_art", "animation", "game_audio", "narrative", "game_economy", "game_qa", "live_ops"] },
+    { name: "Blueprint", area: "Product", depts: ["product", "ux", "product_mgmt", "docs"] }] },
+  { id: "growth", name: "Growth", overseer: "Nova", managers: [
+    { name: "Beacon", area: "Marketing", depts: ["marketing", "seo", "social", "content", "ads", "email", "community", "partnerships", "pr", "growth"] },
+    { name: "Muse", area: "Creative", depts: ["design", "brand", "video", "imagery", "music", "podcast", "writing", "localisation"] },
+    { name: "Harbor", area: "Sales & customers", depts: ["sales", "support", "success", "ecommerce", "pricing", "crm"] }] },
+  { id: "business", name: "Business", overseer: "Sage", managers: [
+    { name: "Anchor", area: "Operations", depts: ["operations", "people", "training", "procurement", "logistics"] },
+    { name: "Ledger", area: "Finance & legal", depts: ["finance", "accounting", "investors", "legal", "compliance"] },
+    { name: "Compass", area: "Strategy & research", depts: ["research", "strategy", "rnd", "intel", "knowledge"] }] },
+];
+const orgSpec = dept => { for (const dv of ORG) for (const m of dv.managers) if (m.depts.includes(dept)) return { dv, m }; return null; };
+const orgOn = () => S.agents.some(a => a.rank === "overseer");
+const orgManagerFor = dept => { const sp = orgSpec(dept); return sp ? S.agents.find(a => a.rank === "manager" && a.orgArea === sp.m.area) || null : null; };
+const orgOrder = a => {
+  if (a.rank === "overseer") {
+    const dv = ORG.find(x => x.id === a.orgDivision), mgrs = S.agents.filter(x => x.rank === "manager" && x.orgDivision === a.orgDivision);
+    return `You oversee the ${dv ? dv.name : ""} division for Atlas. Your managers: ${mgrs.map(m => `${m.name} (${m.orgArea})`).join(", ") || "none yet"}. Each run: 1) team_status and the board: what is your division doing, what is stuck, what finished? 2) Settle questions from your managers with record_decision. 3) Pick the most valuable next goal for each manager that isn't already queued and give it with delegate_task: the goal, the inputs, the deliverable and its file name. Brief your managers only; they brief the department leads. 4) Read what came back and send a fix where it misses the brief. 5) report_to_owner one short division summary. Nothing needed? Say so in one line and stop: an idle run should cost almost nothing.`;
+  }
+  if (a.rank === "manager") {
+    const dv = ORG.find(x => x.id === a.orgDivision), ov = S.agents.find(x => x.rank === "overseer" && x.orgDivision === a.orgDivision);
+    const leads = S.agents.filter(x => x.id !== a.id && !x.rank && x.boss === a.name);
+    return `You manage ${a.orgArea} in the ${dv ? dv.name : ""} division (your overseer: ${ov ? ov.name : "Atlas"}). Your departments: ${(a.scope || []).map(d => (DEPTS[d] || [d])[0]).join(", ")}. Your leads: ${leads.map(l => `${l.name} (${(DEPTS[deptOf(l)] || [deptOf(l)])[0]})`).join(", ") || "none yet"}. Each run: 1) Start from your overseer's newest brief and your queue. 2) Turn it into ONE clear task per lead who fits it, with delegate_task: what to make, the inputs, the file name and how you'll judge it. 3) Check finished files against the brief and send precise fixes back. 4) Settle your leads' questions with record_decision; pass up only what you can't decide. 5) post_to_board a 3-line status for ${ov ? ov.name : "Atlas"}. Nothing to do? One line and stop.`;
+  }
+  return "";
+};
+const orgAtlasNote = () => { const ovs = S.agents.filter(a => a.rank === "overseer"); return ovs.length ? `\nCHAIN OF COMMAND: delegate through your ${ovs.length} overseers (${ovs.map(o => `${o.name}: ${(ORG.find(d => d.id === o.orgDivision) || {}).name || ""}`).join(", ")}). Give each overseer its division's goal; don't brief department leads directly.` : ""; };
+const lifeWhere = agent => { try { const w = window.CX?.life?.where?.(agent); return w ? "\n" + w + "\n" : ""; } catch { return ""; } };
+async function ensureOrg() {   // add the overseers and managers once, then point every department lead at its manager
+  if (!db || !S.canWrite) return 0;
+  const atlas = S.agents.find(a => a.tier === "apex") || agentByName("Atlas"); if (!atlas) return 0;
+  let made = 0, i = 0; const base = now(), byArea = {}, taken = new Set(S.agents.map(a => a.name.toLowerCase()));
+  const nameFor = want => { let n = want; if (taken.has(n.toLowerCase())) n = freeName(); taken.add(n.toLowerCase()); return n; };
+  for (const dv of ORG) {
+    let ov = S.agents.find(a => a.rank === "overseer" && a.orgDivision === dv.id);
+    if (!ov) { const name = nameFor(dv.overseer), id = slugId(name);
+      ov = { name, listing: "division-overseer", tier: "pro", department: "command", boss: atlas.name, rank: "overseer", orgDivision: dv.id, custom: {}, createdAt: base + i++ };
+      await db.collection("agents").doc(id).set(ov); ov = { id, ...ov }; S.agents.push(ov); made++; }
+    for (const m of dv.managers) {
+      let mg = S.agents.find(a => a.rank === "manager" && a.orgArea === m.area);
+      if (!mg) { const name = nameFor(m.name), id = slugId(name), home = m.depts.find(d => S.agents.some(a => deptOf(a) === d)) || m.depts[0];
+        mg = { name, listing: "department-manager", tier: "pro", department: home, boss: ov.name, rank: "manager", orgDivision: dv.id, orgArea: m.area, scope: m.depts, custom: {}, createdAt: base + i++ };
+        await db.collection("agents").doc(id).set(mg); mg = { id, ...mg }; S.agents.push(mg); made++; }
+      byArea[m.area] = mg;
+    }
+  }
+  for (const a of S.agents) {   // every department lead (founding ones too) now reports to its manager
+    if (a.tier === "apex" || a.rank) continue;
+    const d = deptOf(a), sp = orgSpec(d); if (d === "command" || !sp) continue;
+    const mg = byArea[sp.m.area], b = bossOf(a); if (!mg || a.boss === mg.name) continue;
+    if (!b || b.tier === "apex" || deptOf(b) !== d) { await db.doc("agents/" + a.id).update({ boss: mg.name }).catch(() => {}); a.boss = mg.name; }
+  }
+  if (made) await post("system", `New chain of command: Atlas leads 3 overseers (${ORG.map(dv => `${S.agents.find(a => a.rank === "overseer" && a.orgDivision === dv.id)?.name}: ${dv.name}`).join(", ")}), each with 3 managers. Department leads report to their manager, so briefs flow down: overseer, manager, lead, team.`, "general").catch(() => {});
+  return made;
+}
+(function orgBoot(n = 0) {   // once per station: the owner's page adds the chain of command as soon as the crew exists
+  try { if (db && S.canWrite && S.agents.some(a => a.tier === "apex")) { if (!orgOn()) ensureOrg().catch(e => console.warn("org", e)); return; } } catch {}
+  if (n < 1800) setTimeout(() => orgBoot(n + 1), 4000);
+})();
 const DEPT_CATS = { core: ["Founding departments", 24], eng: ["Engineering & code", 205], game: ["Game studio", 280], creative: ["Creative", 330],
   growth: ["Growth & marketing", 45], sales: ["Sales & customers", 150], biz: ["Business & operations", 95], insight: ["Research & product", 185] };
 const MORE_DEPTS = [
@@ -5959,7 +6276,7 @@ const bossOf = a => {
   const row = CREW.find(c => c[1] === a.name);
   return row && row[3] ? agentByName(row[3]) : null;
 };
-const isLead = a => { const b = bossOf(a); return !b || deptOf(b) !== deptOf(a); };
+const isLead = a => { if (a.rank === "overseer" || a.rank === "manager") return true; const b = bossOf(a); return !b || deptOf(b) !== deptOf(a); };
 const teamOf = a => S.agents.filter(x => bossOf(x)?.id === a.id);
 // The owner's own brief for MetaTrader 5 Expert Advisors, word for word. The agent panel fills it in for finance agents.
 const EA_TEMPLATE = `You are an expert MQL5 developer. Write a complete Expert Advisor for MetaTrader 5.
@@ -6107,8 +6424,8 @@ let factoryRunning = false;
 const EFFORTS = ["low", "medium", "high"];
 const cust = a => a?.custom || {};
 // Leads of the newer departments share one standing order, worded for their department. Workers wait for briefs.
-const deptOrder = a => !a || DEPT_CAT[deptOf(a)] === "core" || !isLead(a) ? "" : `Run ${DEPTS[deptOf(a)][0]}'s check-in (your area: ${DEPT_FOCUS[deptOf(a)]}). First ask_knowledge about your area, then read the board (#${(DEPT_CHANNELS[deptOf(a)] || [deptOf(a)])[0]}) and task-tracker.md. Do the ONE most valuable next step in your area that isn't already done or queued: brief your team with delegate_task for the parts they do best, do the rest yourself, save the result. Decide any question waiting from your team with record_decision. If nothing in your area is open, say so in one line in report_to_owner and stop: an idle run should cost almost nothing.`;
-const orderOf = a => (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || ORDERS[a.listing] || deptOrder(a);
+const deptOrder = a => !a || DEPT_CAT[deptOf(a)] === "core" || !isLead(a) ? "" : `Run ${DEPTS[deptOf(a)][0]}'s check-in (your area: ${DEPT_FOCUS[deptOf(a)]}). ${bossOf(a)?.rank === "manager" ? `Start from your manager ${bossOf(a).name}'s newest brief in your queue. ` : ""}First ask_knowledge about your area, then read the board (#${(DEPT_CHANNELS[deptOf(a)] || [deptOf(a)])[0]}) and task-tracker.md. Do the ONE most valuable next step in your area that isn't already done or queued: brief your team with delegate_task for the parts they do best, do the rest yourself, save the result. Decide any question waiting from your team with record_decision. If nothing in your area is open, say so in one line in report_to_owner and stop: an idle run should cost almost nothing.`;
+const orderOf = a => { const o = (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || orgOrder(a) || ORDERS[a.listing] || deptOrder(a); return a.tier === "apex" && o && orgOn() ? o + orgAtlasNote() : o; };
 const effortOf = a => EFFORTS.includes(cust(a).effort) ? cust(a).effort : (LISTINGS[a.listing]?.effort || "low");
 const skillText = k => SKILLS[k] || (LIB_SKILLS[k] ? LIB_SKILLS[k].t : "") || S.skillLib.find(x => x.id === k)?.text || "";
 const skillName = k => SKILLS[k] ? k : LIB_SKILLS[k] ? LIB_SKILLS[k].n : (S.skillLib.find(x => x.id === k)?.name || k);
@@ -7343,8 +7660,9 @@ async function openDept(dept) {   // a newer department opens with a lead (repor
   const atlas = S.agents.find(a => a.tier === "apex") || agentByName("Atlas");
   let lead = S.agents.find(a => deptOf(a) === dept && isLead(a)); const made = [];
   if (!lead) { const name = freeName(), L = LISTINGS[staff[0]], id = slugId(name);
-    await db.collection("agents").doc(id).set({ name, listing: staff[0], tier: L.tier, department: dept, boss: atlas?.name || null, custom: {}, createdAt: now() });
-    lead = { id, name }; made.push(`${name} (${L.name}, lead)`); S.agents.push({ id, name, listing: staff[0], tier: L.tier, department: dept, boss: atlas?.name || null }); }
+    const chief = (orgManagerFor(dept) || atlas)?.name || null;
+    await db.collection("agents").doc(id).set({ name, listing: staff[0], tier: L.tier, department: dept, boss: chief, custom: {}, createdAt: now() });
+    lead = { id, name }; made.push(`${name} (${L.name}, lead)`); S.agents.push({ id, name, listing: staff[0], tier: L.tier, department: dept, boss: chief }); }
   if (!S.agents.some(a => deptOf(a) === dept && a.boss === lead.name)) { const name = freeName(), L = LISTINGS[staff[1]], id = slugId(name);
     await db.collection("agents").doc(id).set({ name, listing: staff[1], tier: L.tier, department: dept, boss: lead.name, custom: {}, createdAt: now() + 1 });
     made.push(`${name} (${L.name})`); S.agents.push({ id, name, listing: staff[1], tier: L.tier, department: dept, boss: lead.name }); }
@@ -7909,7 +8227,8 @@ async function sendUp(agent, q) {   // a question its current holder couldn't se
   if (up) await ensureChainJob(up);
   return next;
 }
-async function routeQuestion(agent, text) {   // returns the question to store on the report, or null when it merged into another
+async function routeQuestion(agent, text) {
+  try { HQ.visit(agent.id, "ask_knowledge"); } catch {}   // a question sends its asker to the Library first   // returns the question to store on the report, or null when it merged into another
   const owner = ownerOnly(text);
   const hit = kbAnswerFor(agent, text);
   if (hit) {
@@ -9125,8 +9444,8 @@ async function runTask(taskId) {
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
         return `Paid ${target.name} ${CONTRACT_CR} CR. Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
       } },
-    { name: "city_planner", description: "Explore and shape the crew's city, laid out like a Roman camp (walls at x ±92 and z ±86, a gate in the middle of each side, open land outside up to ±230). action 'survey': every building, road, free plot and the costs. 'build': a new structure (kind, name, x, z; optional width, depth, height, rotation 0/90/180/270, purpose). 'move': move any building, including department buildings and landmarks (target = name or id from survey, x, z). 'road': lay a road from x,z to x2,z2 (through gates, not walls). 'demolish': remove something the crew built (target). 'explore': walk there next time you're idle (x, z or target). Outside the walls everything is free; inside, land costs credits from your wallet. Infrastructure kinds (archive, granary, beacon, courier, watchtower) save the crew credits on every run while they stand; survey shows which are missing.",
-      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["survey", "build", "move", "road", "demolish", "explore"] }, kind: { type: "string", enum: Object.keys(BUILD_KINDS) }, name: { type: "string" }, target: { type: "string" }, x: { type: "number" }, z: { type: "number" }, x2: { type: "number" }, z2: { type: "number" }, width: { type: "number" }, depth: { type: "number" }, height: { type: "number" }, rotation: { type: "number" }, purpose: { type: "string" } }, required: ["action"] },
+    { name: "city_planner", description: "Explore and shape the crew's city, laid out like a Roman camp (walls at x ±92 and z ±86, a gate in the middle of each side, open land outside up to ±230). action 'survey': every building, road, free plot and the costs. 'build': a new structure (kind, name, x, z; optional width, depth, height, rotation 0/90/180/270, purpose; for a statue, figure: cat, bird, dog, person, abstract or obelisk). 'move': move any building, including department buildings and landmarks (target = name or id from survey, x, z). 'road': lay a road from x,z to x2,z2 (through gates, not walls). 'demolish': remove something the crew built (target). 'explore': walk there next time you're idle (x, z or target). Outside the walls everything is free; inside, land costs credits from your wallet. Infrastructure kinds (archive, granary, beacon, courier, watchtower) save the crew credits on every run while they stand; survey shows which are missing.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["survey", "build", "move", "road", "demolish", "explore"] }, kind: { type: "string", enum: Object.keys(BUILD_KINDS) }, name: { type: "string" }, target: { type: "string" }, x: { type: "number" }, z: { type: "number" }, x2: { type: "number" }, z2: { type: "number" }, width: { type: "number" }, depth: { type: "number" }, height: { type: "number" }, rotation: { type: "number" }, purpose: { type: "string" }, figure: { type: "string", enum: ["cat", "bird", "dog", "person", "abstract", "obelisk"] } }, required: ["action"] },
       execute: async a => cityPlanner(agent, a, logStep) },
     { name: "market", description: "The crew's internal market. action 'board': your wallet, everyone's balances, open offers and recent trades. 'offer': post a service you sell to teammates (service, price 1-50 CR). 'hire': pay for a teammate's offer (offer_id, brief) and they get the job. 'withdraw': close your offer (offer_id). 'stocks': department share prices and your holdings. 'buy' / 'sell': trade department shares (ticker, shares); a team's stock rises as it finishes jobs, falls when it fails, and shareholders get dividends from real sales. 'store': what you can buy for yourself (desk items, coffee, a priority pass, savings bonds, gifts for teammates, a home in the city). 'buy_item': buy one (item; amount for a bond or gift; to for a gift; note). Credits are points inside Carcass, not money. You earn CR by finishing jobs; delegating pays the teammate " + CONTRACT_CR + " CR.",
       inputSchema: { type: "object", properties: { action: { type: "string", enum: ["board", "offer", "hire", "withdraw", "stocks", "buy", "sell", "store", "buy_item"] }, service: { type: "string" }, price: { type: "integer" }, offer_id: { type: "string" }, brief: { type: "string" }, ticker: { type: "string" }, shares: { type: "integer" },
@@ -9223,7 +9542,7 @@ ${RULES}
 
 ${S.ops.mission ? `COMPANY MISSION (set by the owner; every job should move it forward): ${clip(S.ops.mission, 600)}
 ` : ""}COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
-
+${lifeWhere(agent)}
 YOUR SKILLS:
 ${mySkills.length ? mySkills.map(s => `- ${skillName(s)}: ${skillText(s)}`).join("\n") : "(none switched on: work from your role)"}
 
@@ -9532,8 +9851,8 @@ const SYSTEMS = {
 };
 const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade: "exchange", place_trade: "exchange", trading_accounts: "treasury", calculate: "treasury",
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
-  edit_file: "library", lint_file: "library", save_memory: "academy", skills: "academy", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "quantum", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
-  make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "gate", web_fetch: "gate", deep_research: "gate", web_automation: "gate" };
+  edit_file: "library", lint_file: "library", save_memory: "academy", skills: "library", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "library", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
+  make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "library", web_fetch: "library", deep_research: "library", web_automation: "gate" };
 const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
 const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
 const SYS_SIZE = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7], academy: [14, 10], canteen: [9, 9], quantum: [13, 13] };
@@ -9747,7 +10066,7 @@ async function cityPlanner(agent, a, log) {
     if (roadCrosses(fp)) throw new Error("A crew road runs through that spot. Pick another or demolish the road.");
     const inside = inCamp(x, z), cost = inside ? 10 + Math.round(w * d / 20) : 0;
     await cityCharge(agent, cost, `built ${name}`);
-    const r = await db.collection("cityplan").add({ type: "build", kind: a.kind, name, x, z, w, d, h, rot, by: agent.name, byId: agent.id, purpose: clip(String(a.purpose || ""), 140), createdAt: now() });
+    const r = await db.collection("cityplan").add({ type: "build", kind: a.kind, name, x, z, w, d, h, rot, by: agent.name, byId: agent.id, purpose: clip(String(a.purpose || ""), 140), figure: String(a.figure || "").toLowerCase().replace(/[^a-z]/g, "").slice(0, 16), createdAt: now() });
     await post(agent.name, `Built ${name} (${a.kind}) at (${x}, ${z})${inside ? `, inside the walls for ${cost} CR` : ", outside the walls"}.${a.purpose ? " " + clip(String(a.purpose), 140) : ""}`, "city");
     log(`built ${name}`); return `Built ${name} at (${x}, ${z}) [id ${r.id}]${cost ? ` for ${cost} CR` : ", free"}.`;
   }
@@ -10374,6 +10693,7 @@ const HQ = {
       if (p.kind === "farm") for (let r = -d / 2 + 1; r < d / 2; r += 2) put(new THREE.BoxGeometry(w - 1, 0.25, 0.5), lam(0x8fbf3f), 0, 0.15, r);
       else for (let t = 0; t < Math.min(9, Math.round(w * d / 12)); t++) { const tx = (t % 3 - 1) * w / 3.5, tz = (Math.floor(t / 3) - 1) * d / 3.5;
         put(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6), lam(0x4a3626), tx, 0.6, tz); put(new THREE.SphereGeometry(0.9, 10, 8), lam(0x2f7a4a), tx, 1.7, tz); }
+    } else if (p.kind === "statue" && window.CX?.life?.statue) { try { window.CX.life.statue(p, g, put, w, d, h); } catch (e) { console.warn("CX statue", e); }
     } else if (p.kind === "statue") {
       put(new THREE.BoxGeometry(w, 1, d), lam(0x3a3f4a), 0, 0.5, 0); put(new THREE.CylinderGeometry(0.4, 0.6, h - 1.6, 10), accent, 0, 1 + (h - 1.6) / 2, 0); put(new THREE.SphereGeometry(0.6, 12, 10), accent, 0, h - 0.3, 0);
     } else if (p.kind === "market") {

@@ -1,0 +1,9 @@
+/* 75-life.css: the org chart. */
+.cxo-top { display: grid; justify-items: center; gap: 2px; padding: 10px 14px; margin: 0 auto; border-radius: 12px; border: 1px solid var(--accent, #f0a14a);
+  background: color-mix(in srgb, var(--accent, #f0a14a) 10%, var(--bg-2, #0f1216)); }
+.cxo-top span, .cxo-ov span, .cxo-m span { font-size: 12px; color: var(--muted, #97a1ad); }
+.cxo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.cxo-div { display: grid; gap: 8px; align-content: start; }
+.cxo-ov { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2, #0f1216); border: 1px solid var(--line-2, #303844); }
+.cxo-m { display: grid; gap: 3px; padding: 9px 12px; margin-left: 12px; border-radius: 10px; background: var(--bg-2, #0f1216); border: 1px solid var(--line, #252c35); }
+.cxo-m small { font-size: 12px; color: var(--text, #eef1f4); opacity: .8; }

@@ -134,3 +134,9 @@ The briefing ("while you were away"), playbooks (the `playbooks` collection), sc
 search palette (Ctrl/Cmd+K, "/", or the magnifier added before `#bellBtn`), follow cam (rides on `CX.render.tick`),
 backup and restore (secret-looking fields removed), and the welcome tour. Day and night live in 20-render-atmosphere.js:
 `CX.render.setSky("live" | "day" | "night")`, `CX.render.sky()`; "live" follows the viewer's clock.
+
+## CX.life: life beyond work (75-life.js, 75-life.css)
+`CX.life.where(agent)` (a sense of place added to every prompt), free time (curious breaks and Library study, at most 4 a
+day from the owner's page; `CX.life.freeTime(force)`), `CX.life.statue(p, g, put, w, d, h)` (statue figures: cat, bird,
+dog, person, abstract, obelisk), the gallery wall of the newest SVG drawings near the fountain, and the org chart.
+Search actions come in through `CX.features.extraActions`.

@@ -328,7 +328,7 @@ function showFile(name) {
 function search(text) {
   const q = String(text || "").trim().toLowerCase(), all = [];
   for (const b of document.querySelectorAll("#nav button[data-tab]")) all.push({ kind: "Section", label: (b.querySelector(".lbl")?.textContent || b.textContent).trim(), run: () => b.click() });
-  all.push(...ACTIONS());
+  all.push(...ACTIONS(), ...(F.extraActions || []).map(f => { try { return f(); } catch { return null; } }).filter(Boolean));
   for (const a of agentsArr()) all.push({ kind: "Agent", label: a.name, sub: `${deptName(deptOfA(a))}${a.tier === "apex" ? " · CEO" : leadOf(a) ? " · lead" : ""}`, run: () => { tab("city"); setTimeout(() => { try { selectAgent(a.id, true); } catch {} }, 250); } });
   try { for (const f of Object.values(S.fileIdx || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 400)) all.push({ kind: "File", label: f.name, sub: `${f.agent || ""}${f.delivered ? " · Outbox" : ""}`, run: () => showFile(f.name) }); } catch {}
   if (!q) return all.filter(x => x.kind !== "File").slice(0, 40);
@@ -503,7 +503,7 @@ F.init = function init() {
   setInterval(() => { scheduleTick().catch(() => {}); }, 30000);
   setInterval(() => { addHeaderButton(); syncFollowPill(); }, 600);
 };
-Object.assign(F, { openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
+Object.assign(F, { modal, openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
   scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, tour });
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => F.init());
 else setTimeout(() => F.init(), 0);
