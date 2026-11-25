@@ -143,6 +143,8 @@ function materials(s) {
     glass: std({ vertexColors: true, roughness: 0.18, metalness: 0.15 }),
   };
   M.tile = { res: tileOf(T.res, [3, 3.2]), off: tileOf(T.off, [3, 3.2]), shop: tileOf(T.shop, [3, 3.2]), roof: tileOf(T.roof, [4, 4]), walk: tileOf(T.walk, [2, 2]), conc: tileOf(T.conc, [2, 2]) };
+  const bay = (t, fb) => { const b = t?.userData?.grid?.bay; return b > 0 ? b : fb; };   // a facade tile holds whole bays (11-tex-facade grid)
+  M.bay = { res: bay(T.res, 3), off: bay(T.off, 3), shop: bay(T.shop, 1.5) };
   return M;
 }
 
@@ -189,13 +191,15 @@ function hutPlan(s) {   // where each block goes, how tall, which face; nudged o
 function hutGeometry(B, M, h) {
   const c = colours(), r = rng(h.seed), H = h.n * FH, L = HUT_L, D = HUT_D, { x, z, front } = h;
   const fac = h.office ? B.off : B.res, ft = h.office ? M.tile.off : M.tile.res, sh = M.tile.shop, tint = c.tints[h.tint];
-  const bays = Math.max(1, Math.round(L / ft[0])), endBays = Math.max(1, Math.round(D / ft[0])), shopBays = Math.max(1, Math.round(L / sh[0]));
+  const fb = h.office ? M.bay.off : M.bay.res, uOf = (len, tile, bay) => Math.max(1, Math.round(len / bay)) * bay / tile[0];   // whole bays, never a cut window
+  const uL = uOf(L, ft, fb), uD = uOf(D, ft, fb), uS = uOf(L, sh, M.bay.shop);
+  const nb = Math.max(2, Math.round(L / fb)), bayX = k => x - L / 2 + (k + 0.5) * L / nb;   // window bays along the long faces
   const zf = z + front * D / 2, zb = z - front * D / 2, tw = { world: M.tile.conc };
   // facades: shopfront on the ground floor of the street face when there is one, windows above
-  if (h.shop) { B.shop.quad(x, zf, 0, front, L, 0, FH, 0, shopBays, 0, FH / sh[1], c.white); fac.quad(x, zf, 0, front, L, FH, H, 0, bays, FH / ft[1], H / ft[1], tint); }
-  else fac.quad(x, zf, 0, front, L, 0, H, 0, bays, 0, H / ft[1], tint);
-  fac.quad(x, zb, 0, -front, L, 0, H, 0, bays, 0, H / ft[1], tint);
-  for (const sd of [-1, 1]) fac.quad(x + sd * L / 2, z, sd, 0, D, 0, H, 0, endBays, 0, H / ft[1], tint);
+  if (h.shop) { B.shop.quad(x, zf, 0, front, L, 0, FH, 0, uS, 0, FH / sh[1], c.white); fac.quad(x, zf, 0, front, L, FH, H, 0, uL, FH / ft[1], H / ft[1], tint); }
+  else fac.quad(x, zf, 0, front, L, 0, H, 0, uL, 0, H / ft[1], tint);
+  fac.quad(x, zb, 0, -front, L, 0, H, 0, uL, 0, H / ft[1], tint);
+  for (const sd of [-1, 1]) fac.quad(x + sd * L / 2, z, sd, 0, D, 0, H, 0, uD, 0, H / ft[1], tint);
   // stone plinth, floor bands, parapet with coping
   for (const sd of [-1, 1]) {
     B.trim.box(x, 0.25, z + sd * (D / 2 + 0.02), L + 0.1, 0.5, 0.1, { ...tw, color: c.plinth });
@@ -222,8 +226,9 @@ function hutGeometry(B, M, h) {
     B.metal.push(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 14), mat(ux + 0.35, H + 0.14 + 1.16, uz), { color: c.fan });
   }
   for (let k = 0; k < 2; k++) B.metal.push(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 8), mat(x + (r() - 0.5) * 7, H + 0.14 + 0.45, z + (r() - 0.5) * 1.6), { color: c.vent });
-  // the entrance: a door in a stone surround and a steel canopy; shops get a long canopy under the sign band
-  const ex = h.shop ? x + (r() < 0.5 ? -3 : 3) : x;
+  // the entrance, on a window bay near the middle: a door in a stone surround and a steel canopy; shops get a long
+  // canopy under the sign band instead
+  const ex = bayX(Math.floor(nb / 2) - (r() < 0.5 ? 1 : 0));
   if (h.shop) B.metal.box(x, 2.62, zf + front * 0.62, 7.2, 0.1, 1.2, { color: c.canopy });
   else {
     for (const sd of [-1, 1]) B.trim.box(ex + sd * 1.08, 1.4, zf + front * 0.1, 0.26, 2.8, 0.2, { ...tw, color: c.coping });
@@ -231,12 +236,14 @@ function hutGeometry(B, M, h) {
     B.metal.box(ex, 1.35, zf + front * 0.04, 1.9, 2.7, 0.08, { color: c.door });
     B.metal.box(ex, 3.18, zf + front * 0.66, 2.9, 0.1, 1.3, { color: c.canopy });
   }
-  // balconies on residential blocks: slab and a solid balustrade, two per upper floor on the street face
-  if (!h.office && h.n >= 3 && r() < 0.75) for (let k = 1; k < h.n; k++) for (const bx of [-3.1, 3.1]) {
-    if (Math.abs(x + bx - ex) < 2 && k === 1) continue;
-    B.trim.box(x + bx, k * FH + 0.06, zf + front * 0.5, 2.0, 0.14, 1.0, { ...tw, color: c.balcony });
-    B.metal.box(x + bx, k * FH + 0.6, zf + front * 0.98, 2.0, 0.95, 0.05, { color: c.rail });
-    for (const sd of [-1, 1]) B.metal.box(x + bx + sd * 0.98, k * FH + 0.6, zf + front * 0.52, 0.05, 0.95, 0.94, { color: c.rail });
+  // balconies on residential blocks, in front of the outer window bays: a slab and a steel railing
+  if (!h.office && h.n >= 3 && r() < 0.75) for (let k = 1; k < h.n; k++) for (const bx of [bayX(0), bayX(nb - 1)]) {
+    const y = k * FH, zr = zf + front * 0.97, rail = { color: c.rail };
+    B.trim.box(bx, y + 0.06, zf + front * 0.5, 2.0, 0.14, 1.0, { ...tw, color: c.balcony });
+    B.metal.box(bx, y + 1.08, zr, 2.0, 0.05, 0.05, rail); B.metal.box(bx, y + 0.22, zr, 2.0, 0.04, 0.04, rail);
+    for (const sd of [-1, 1]) { B.metal.box(bx + sd * 0.98, y + 1.08, zf + front * 0.5, 0.05, 0.05, 0.94, rail); B.metal.box(bx + sd * 0.98, y + 0.64, zr, 0.05, 0.9, 0.05, rail); }
+    for (let k2 = 1; k2 < 10; k2++) B.metal.box(bx - 0.98 + k2 * 0.196, y + 0.64, zr, 0.024, 0.84, 0.024, rail);
+    for (const sd of [-1, 1]) for (let k2 = 1; k2 < 5; k2++) B.metal.box(bx + sd * 0.98, y + 0.64, zf + front * (0.97 - k2 * 0.19), 0.024, 0.84, 0.024, rail);
   }
 }
 
@@ -364,7 +371,7 @@ function buildStreets(HQ, X, Z, G) {
     const along = l.along + 7, p = P(l.axis, along, l.cross);
     if (!segAt(segs, l.axis, l.sd, along, { road: 1.2, solid: 2.6 })) continue;
     if (solids.some(o => hitCircle(p.x, p.z, 2.3, o))) continue;
-    trees.push({ ...p, axis: l.axis, along, ry: R() * Math.PI * 2, s: 0.86 + R() * 0.3, g: Math.floor(R() * 5) });
+    trees.push({ ...p, axis: l.axis, along, ry: R() * Math.PI * 2, s: 0.8 + R() * 0.24, g: Math.floor(R() * 5) });
   }
   lit.forEach((l, k) => {
     if (k % 2) return;

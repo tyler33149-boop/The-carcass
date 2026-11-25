@@ -157,7 +157,7 @@ function standPose(o, S, t, dt, ground) {
         F.u = u; const e = u * u * (3 - 2 * u);
         fx = F.sx + (F.tx - F.sx) * e; fz = F.sz + (F.tz - F.sz) * e;
         const step = Math.hypot(F.tx - F.sx, F.tz - F.sz) / sc;
-        lift = Math.min(lerp(0.11, 0.21, run), 0.022 + 0.14 * step) * Math.sin(PI * u);
+        lift = Math.min(lerp(0.085, 0.2, run), 0.02 + 0.12 * step) * Math.sin(PI * u);
         psi = lerp(F.psi0, lerp(-0.22 * gait, 0.05, run), sstep(0, 0.8, u));
       }
     }

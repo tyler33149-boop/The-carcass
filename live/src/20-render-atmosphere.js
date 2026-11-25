@@ -166,6 +166,7 @@ R.setup = function setup(HQ) {
 // a row (under about 36 fps for 5 s) step the pixel ratio down by 15%. It only ever steps down, so a device that
 // keeps up with its display is never touched.
 function adaptResolution(renderer, now) {
+  if (R.adaptive === false) return;   // switched off (tests, kiosks)
   const gap = S.last ? now - S.last : 0; S.last = now;
   if (gap > 0 && gap < 500) S.ema = S.ema ? S.ema * 0.94 + gap * 0.06 : gap;
   if (now - S.since < 5000 || now - S.prAt < 2500) return;

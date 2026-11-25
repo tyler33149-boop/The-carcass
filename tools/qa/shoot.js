@@ -156,7 +156,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { conso
 process.on('uncaughtException', e => { console.error(`shoot.js: ${e && e.stack || e}`); process.exit(2); });
 process.on('unhandledRejection', e => { console.error(`shoot.js: ${e && e.stack || e}`); process.exit(2); });
 
-// ---- where an error comes from: a line of the served page -> "page line N" or "NN-module.js:M" --------------------------
+// ---- where an error comes from: a line of the served page -> "page line N" or "NN-module.js line M (as built)" --------
 
 function slotMap(text) {
   const start = text.indexOf('<script id="cx-js">');

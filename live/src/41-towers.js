@@ -70,9 +70,9 @@ function texGet(name) { try { const t = window.CX?.tex?.get?.(name); return t &&
 const tileOf = (t, fb) => { const u = t?.userData?.tile; return Array.isArray(u) && u[0] > 0 && u[1] > 0 ? u : fb; };
 function colours() {
   if (C) return C;
-  C = { plinth: lin(0x4f4c47), band: lin(0xd2d3cf), parapet: lin(0xc8c9c5), coping: lin(0xdddeda), beam: lin(0x5c6268), steel: lin(0x3b4045), door: lin(0x2b2f34),
-    paving: lin(0xb9b4aa), planter: lin(0x9a968e), shrub: lin(0x58703c), kerb: lin(0xbcb8af), plant: lin(0xa4a8aa), fan: lin(0x3d4145),
-    concrete: lin(0xaaa7a0), core: lin(0x96938c), form: lin(0x8a5b38), rebar: lin(0x5a4a3f), tube: lin(0x8f9598), board: lin(0x9b7c55),
+  C = { plinth: lin(0x4f4c47), band: lin(0xcbccc8), parapet: lin(0xbcbebb), coping: lin(0xd2d3cf), beam: lin(0x5c6268), steel: lin(0x3b4045), door: lin(0x2b2f34),
+    paving: lin(0xb9b4aa), planter: lin(0x9a968e), shrub: lin(0x58703c), kerb: lin(0x9c9992), plant: lin(0xa4a8aa), fan: lin(0x3d4145),
+    concrete: lin(0x9d9a93), core: lin(0x8b8882), form: lin(0x7a5b42), rebar: lin(0x5b4b40), tube: lin(0x8f9598), board: lin(0x957a57), spoil: lin(0x6f604d),
     hoard: lin(0x47524b), hoardTop: lin(0xd8d6cf), crane: lin(0xc6a23c), weight: lin(0x9b9994), cab: lin(0xdcdcd6), cabGlass: lin(0x26313a), rope: lin(0x2a2a2a), deck: lin(0x3a3d40) };
   return C;
 }
@@ -97,7 +97,7 @@ function materials() {
     pave: std({ map: pave, vertexColors: true, roughness: 0.9, metalness: 0 }),
     floor: std({ map: conc, color: 0xffffff, roughness: 0.55, metalness: 0 }),
     dirt: std({ map: dirt, color: dirt ? 0xffffff : lin(0x7a6a55), roughness: 1, metalness: 0 }),
-    site: std({ vertexColors: true, roughness: 0.82, metalness: 0.08 }),
+    site: std({ map: conc, vertexColors: true, roughness: 0.85, metalness: 0.05 }),
     crane: std({ vertexColors: true, roughness: 0.6, metalness: 0.25 }),
     net: std({ color: lin(0x3e6352), transparent: true, opacity: 0.62, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, depthWrite: false }),
   };
@@ -164,7 +164,7 @@ towers.dept = function (HQ, id, w, d, h) {
 };
 
 // ---------- district parts (local to the plot centre; the building is 13 x 10 on a 16 x 14 plot) ----------
-function kerbGeometry() { const c = colours(), b = new Batch(true); b.box(0, 0.06, PD / 2 - 0.12, PW, 0.12, 0.24, c.kerb); b.box(0, 0.06, -PD / 2 + 0.12, PW, 0.12, 0.24, c.kerb); b.box(PW / 2 - 0.12, 0.06, 0, 0.24, 0.12, PD - 0.48, c.kerb); b.box(-PW / 2 + 0.12, 0.06, 0, 0.24, 0.12, PD - 0.48, c.kerb); return b.geometry(); }
+function kerbGeometry() { const c = colours(), b = new Batch(true); b.box(0, 0.045, PD / 2 - 0.12, PW, 0.09, 0.24, c.kerb); b.box(0, 0.045, -PD / 2 + 0.12, PW, 0.09, 0.24, c.kerb); b.box(PW / 2 - 0.12, 0.045, 0, 0.24, 0.09, PD - 0.48, c.kerb); b.box(-PW / 2 + 0.12, 0.045, 0, 0.24, 0.09, PD - 0.48, c.kerb); return b.geometry(); }
 function dirtGeometry(tile) { return new Batch(false, tile).box(0, 0.02, 0, PW - 0.48, 0.04, PD - 0.48).geometry(); }
 function paveGeometry(tile) {   // paving round the building, a stone plinth course and four planters with shrubs
   const c = colours(), b = new Batch(true, tile), iw = BW + 0.6, id = BD + 0.6, ow = PW - 0.48, od = PD - 0.48;
@@ -176,7 +176,7 @@ function paveGeometry(tile) {   // paving round the building, a stone plinth cou
 }
 function floorGeometry(tile) { return new Batch(false, tile).box(0, 0.03, 0, BW, 0.06, BD).geometry(); }
 function ringGeometry() { const b = new Batch(true); ringBoxes(b, BW, BD, 0, 0.55, 0.32, colours().band); return b.geometry(); }
-function parapetGeometry() { const c = colours(), b = new Batch(true); ringBoxes(b, BW, BD, 0.2, 1.1, 0.34, c.parapet); ringBoxes(b, BW, BD, 0.78, 0.06, 0.46, c.coping); return b.geometry(); }
+function parapetGeometry() { const c = colours(), b = new Batch(true); ringBoxes(b, BW, BD, 0.05, 0.75, 0.3, c.parapet); ringBoxes(b, BW, BD, 0.455, 0.05, 0.4, c.coping); return b.geometry(); }
 function roofGeometry() {   // open roof beams with a small plant deck at one end
   const c = colours(), b = new Batch(true);
   for (const x of [-3.25, 0, 3.25]) b.box(x, -0.15, 0, 0.2, 0.38, BD - 0.3, c.beam);
@@ -189,17 +189,31 @@ function canopyGeometry() {   // the entrance: a steel door portal in the glass 
   b.box(0, 2.75, 0, 2.62, 0.14, 0.2, c.door); b.box(0, 3.08, 0.9, 4.3, 0.18, 1.85, c.steel);
   return b.geometry();
 }
-function siteGeometry(storeys) {   // concrete frame under construction, scaffold on two faces, hoarding with a gate
+function siteGeometry(storeys) {   // a site with hoarding and a gate; 0: ground slab and starter bars, else a concrete frame with scaffold
   const c = colours(), b = new Batch(true), top = storeys * FH;
   b.box(0, 0.15, 0, BW, 0.3, BD, c.concrete);
   const cols = [-6.1, -2.05, 2.05, 6.1], rows = [-4.6, 0, 4.6];
+  const starters = (y0, len) => { for (const x of cols) for (const z of rows) for (const [dx, dz] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]]) b.box(x + dx, y0 + len / 2, z + dz, 0.035, len, 0.035, c.rebar); };
+  // hoarding round the plot, a gate on the +x side
+  const hw = PW / 2 - 0.3, hd = PD / 2 - 0.3;
+  for (const sz of [-1, 1]) { b.box(0, 1.1, sz * hd, 2 * hw, 2.2, 0.06, c.hoard); b.box(0, 2.22, sz * hd, 2 * hw, 0.06, 0.1, c.hoardTop); }
+  b.box(-hw, 1.1, 0, 0.06, 2.2, 2 * hd, c.hoard); b.box(-hw, 2.22, 0, 0.1, 0.06, 2 * hd, c.hoardTop);
+  for (const sz of [-1, 1]) { b.box(hw, 1.1, sz * (hd + 2.6) / 2, 0.06, 2.2, hd - 2.6, c.hoard); b.box(hw, 2.22, sz * (hd + 2.6) / 2, 0.1, 0.06, hd - 2.6, c.hoardTop); }
+  if (!storeys) {   // early days: starter bars, the first column forms, a site cabin, pallets and a spoil heap
+    starters(0.3, 1.6);
+    for (const [x, z] of [[-6.1, -4.6], [-2.05, -4.6], [-6.1, 0]]) b.box(x, 0.3 + 1.5, z, 0.55, 3.0, 0.55, c.form);
+    b.box(-3.6, 0.3 + 1.3, 3.2, 6.0, 2.6, 2.4, c.cab); b.box(-3.6, 0.3 + 2.66, 3.2, 6.1, 0.12, 2.5, c.steel); b.box(-1.6, 0.3 + 1.1, 1.98, 0.9, 2.0, 0.05, c.door);
+    for (const [x, z] of [[3.0, -2.6], [4.4, -2.6], [3.0, -1.2]]) { b.box(x, 0.38, z, 1.2, 0.16, 1.0, c.board); b.box(x, 0.76, z, 1.1, 0.6, 0.9, c.weight); }
+    b.push(new THREE.ConeGeometry(2.4, 1.5, 9), mat(4.6, 0.3 + 0.75, 2.3, 0.4, 1, 1, 0.8), c.spoil);
+    return b.geometry();
+  }
   for (let k = 1; k <= storeys; k++) {
     for (const x of cols) for (const z of rows) b.box(x, (k - 1) * FH + 0.3 + (FH - 0.3) / 2, z, 0.4, FH - 0.3, 0.4, c.concrete);
     b.box(0, k * FH + 0.15, 0, BW, 0.3, BD, c.concrete);
   }
-  for (const x of cols) for (const z of rows) if (x < 4) b.box(x, top + 0.3 + 0.55, z, 0.32, 1.1, 0.32, c.rebar);   // starter bars for the next floor
+  starters(top + 0.3, 1.1);                                                                                           // starter bars for the next floor
   b.box(4.4, (top + 2.6) / 2, -2.2, 3.0, top + 2.6, 3.6, c.core);                                                     // stair and lift core
-  b.box(-3.5, top + 0.42, 2.5, 5.5, 0.24, 4.2, c.form);                                                              // formwork for the next pour
+  b.box(-4.0, top + 0.42, 2.6, 4.0, 0.24, 3.0, c.form); b.box(-1.2, top + 0.5, -3.2, 2.4, 0.4, 1.2, c.weight);        // formwork and a pallet for the next pour
   // scaffold: two lines of standards, ledgers every lift, boarded decks, a brace; on the +z and +x faces
   const H = top + 1.2, t = c.tube;
   for (const [axis, len, off, o0, o1] of [["x", BW + 1.6, BD / 2, 0.35, 1.35], ["z", BD + 1.6, BW / 2, 0.3, 1.0]]) {
@@ -213,11 +227,6 @@ function siteGeometry(storeys) {   // concrete frame under construction, scaffol
     for (let k = 0; k < n; k += 2) { const s0 = -len / 2 + k * len / n, s1 = -len / 2 + Math.min(n, k + 2) * len / n;
       if (axis === "x") b.bar([s0, 0.1, off + o1], [s1, Math.min(H, 4.2), off + o1], 0.05, t); else b.bar([off + o1, 0.1, s0], [off + o1, Math.min(H, 4.2), s1], 0.05, t); }
   }
-  // hoarding round the plot, a gate on the +x side
-  const hw = PW / 2 - 0.3, hd = PD / 2 - 0.3;
-  for (const sz of [-1, 1]) { b.box(0, 1.1, sz * hd, 2 * hw, 2.2, 0.06, c.hoard); b.box(0, 2.22, sz * hd, 2 * hw, 0.06, 0.1, c.hoardTop); }
-  b.box(-hw, 1.1, 0, 0.06, 2.2, 2 * hd, c.hoard); b.box(-hw, 2.22, 0, 0.1, 0.06, 2 * hd, c.hoardTop);
-  for (const sz of [-1, 1]) { b.box(hw, 1.1, sz * (hd + 2.6) / 2, 0.06, 2.2, hd - 2.6, c.hoard); b.box(hw, 2.22, sz * (hd + 2.6) / 2, 0.1, 0.06, hd - 2.6, c.hoardTop); }
   return b.geometry();
 }
 function netGeometry() { const b = new Batch(false); b.quad(BW / 2 + 1.06, 0, 1, 0, BD + 1.6, 0, 1); return b.geometry(); }   // unit height, on the +x scaffold
@@ -255,6 +264,7 @@ function buildMeshes(HQ, D) {
   D.meshes = {
     kerb: make("kerb", kerbGeometry(), Mt.frame, n, false),
     dirt: make("dirt", dirtGeometry(Mt.tile.dirt), Mt.dirt, n, false),
+    site0: make("site0", siteGeometry(0), Mt.site, n, true),
     site1: make("site1", siteGeometry(1), Mt.site, n, true),
     site2: make("site2", siteGeometry(2), Mt.site, n, true),
     net: make("net", netGeometry(), Mt.net, n, false),
@@ -286,13 +296,13 @@ function layout(D) {   // recompute every instance from the districts' current s
     L.kerb.push([mat(x, 0, z)]);
     if (!open) {
       L.dirt.push([mat(x, 0, z)]);
-      L[d.storeys === 1 ? "site1" : "site2"].push([mat(x, 0, z, d.rot)]);
-      L.net.push([mat(x, 0, z, d.rot, 1, d.storeys * FH + 1.2, 1)]);
+      L["site" + d.stage].push([mat(x, 0, z, d.rot)]);
+      if (d.stage) L.net.push([mat(x, 0, z, d.rot, 1, d.stage * FH + 1.2, 1)]);
       if (d.crane) L.crane.push([mat(x + d.craneAt[0], 0, z + d.craneAt[1], d.yaw)]);
       continue;
     }
     L.pave.push([mat(x, 0, z)]);
-    tint.set(0xb9b6ae).convertSRGBToLinear().lerp(new THREE.Color(d.hex).convertSRGBToLinear(), 0.28);
+    tint.set(0xcdcac2).convertSRGBToLinear().lerp(new THREE.Color(d.hex).convertSRGBToLinear(), 0.25).multiplyScalar(1.15);
     L.floor.push([mat(x, 0, z), tint.clone()]);
     L.glass.push([mat(x, 0.06, z, 0, 1, Math.max(0.5, h - 0.06), 1)]);
     L.mull.push([mat(x, 0, z, 0, 1, h, 1)]);
@@ -334,7 +344,7 @@ towers.district = function (HQ, id, x, z) {
   HQ.towers = HQ.towers || {}; HQ.towers[id] = rec;
   const rot = (Math.abs(x) >= Math.abs(z) ? x : z) > 0 ? Math.PI : 0;   // site gate towards the camp
   const ca = [-1.0, -2.6], c = Math.cos(rot), s = Math.sin(rot);   // the mast stands in a slab opening, clear of columns and formwork
-  D.list.push({ id, rec, hex, rot, storeys: 1 + (seed >>> 3) % 2, crane: (seed >>> 7) % 5 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
+  D.list.push({ id, rec, hex, rot, stage: (seed >>> 3) % 3, crane: (seed >>> 3) % 3 > 0 && (seed >>> 7) % 4 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
     craneAt: [ca[0] * c + ca[1] * s, -ca[0] * s + ca[1] * c], now: null });
   D.dirty = true;
   if (!D.queued) { D.queued = true; queueMicrotask(() => { try { attach(HQ, D); } catch (e) { warn("districts", e); } }); }
