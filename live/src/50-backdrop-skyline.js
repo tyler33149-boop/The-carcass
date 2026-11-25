@@ -281,36 +281,42 @@ function planCity() {
   for (let tries = 0; tries < 40000 && P.towers < 420; tries++) {
     const b = R() * 360, C = cityAt(b);
     if (C.d < 0.16 || R() > C.d) continue;
-    const r = CITY.rIn + 8 + R() * (CITY.rOut - CITY.rIn - 16), [x, z] = polar(b, r);
-    const H = snapH(Math.max(25, C.h * radial(r) * (0.28 + 0.72 * Math.pow(R(), 1.7)))) + 1.2;
+    const r0 = CITY.rIn + R() * (CITY.rOut - CITY.rIn);
+    const H = snapH(Math.max(25, C.h * radial(r0) * (0.28 + 0.72 * Math.pow(R(), 1.7)))) + 1.2;
     const slab = H <= 55 && R() < 0.25;   // a long mid-rise block
-    let w = slab ? 36 + R() * 24 : H > 95 ? 20 + R() * 14 : H > 55 ? 16 + R() * 16 : 15 + R() * 22, d = slab ? 15 + R() * 7 : w * (0.7 + R() * 0.6);
+    let w = slab ? 36 + R() * 24 : H > 95 ? 19 + R() * 13 : H > 55 ? 16 + R() * 14 : 15 + R() * 17, d = slab ? 15 + R() * 6 : w * (0.72 + R() * 0.56);
     w = Math.min(60, Math.max(15, w)); d = Math.min(60, Math.max(15, d));
     const u = R(), kind = H > 100 ? (u < 0.65 ? "glass" : "office") : H > 60 ? (u < 0.42 ? "glass" : "office") : (u < 0.12 ? "glass" : u < 0.5 ? "office" : "resi");
-    let pieces, foot = [w, d];
-    const style = R();
-    if (H > 70 && style < 0.5) pieces = setbacks(w, d, H, 0.5 + R() * 0.18, 0.48 + R() * 0.2);
-    else if (H > 40 && H < 120 && style > 0.8 && w < 30) { const pw = w + 8 + R() * 10, pd = d + 8 + R() * 10, ph = snapH(9 + R() * 9); pieces = [[pw, pd, -3, ph], [w, d, ph, H]]; foot = [pw, pd]; }
-    else pieces = [[w, d, -3, H]];
-    const rot = (C.grid + (slab && R() < 0.4 ? 90 : 0) + (R() - 0.5) * 6) * -DEG, o = box(x, z, rot, foot[0] + 3, foot[1] + 3);   // +3: room to snap to whole bays
-    if (!fits(o, H > 90 ? 8 : 5.5)) continue;
-    keep(o);
-    tower(x, z, rot, kind, pieces, { near: r < 430 || H > 70, band: H > 50 && R() < 0.45, mast: H > 85 && R() < 0.22 ? 8 + R() * 16 : 0 });
+    const style = R(), podium = H > 40 && H < 120 && style > 0.8 && w < 28, pw = w + 8 + R() * 10, pd = d + 8 + R() * 10, ph = snapH(9 + R() * 9);
+    const rot = (C.grid + (slab && R() < 0.4 ? 90 : 0) + (R() - 0.5) * 6) * -DEG, k1 = 0.5 + R() * 0.18, k2 = 0.48 + R() * 0.2;
+    for (const k of [1, 0.8, 0.64]) {   // shrink to fit a gap before giving up on the spot
+      const tw = Math.max(15, w * k), td = Math.max(15, d * k), foot = podium ? [Math.max(tw + 8, pw * k), Math.max(td + 8, pd * k)] : [tw, td];
+      const rad = Math.hypot(foot[0] + 3, foot[1] + 3) / 2, r = Math.min(CITY.rOut - rad, Math.max(CITY.rIn + rad, r0)), [x, z] = polar(b, r);
+      const o = box(x, z, rot, foot[0] + 3, foot[1] + 3);   // +3: room to snap to whole bays
+      if (!fits(o, H > 90 ? 8 : 5.5)) continue;
+      keep(o);
+      const pieces = H > 70 && style < 0.5 ? setbacks(tw, td, H, k1, k2) : podium ? [[foot[0], foot[1], -3, ph], [tw, td, ph, H]] : [[tw, td, -3, H]];
+      tower(x, z, rot, kind, pieces, { near: r < 430 || H > 70, band: H > 50 && R() < 0.45, mast: H > 85 && R() < 0.22 ? 8 + R() * 16 : 0 });
+      break;
+    }
   }
 
   // the low-rise fabric between the towers: two to nine floors of offices and flats
   for (let tries = 0; tries < 40000 && P.low < 1600; tries++) {
     const b = R() * 360, C = cityAt(b);
     if (C.d < 0.09 || R() > C.d * 1.3) continue;
-    const r = CITY.rIn + 6 + R() * (CITY.rOut - CITY.rIn - 12), [x, z] = polar(b, r);
-    const H = snapH(6.4 + R() * R() * 24) + 1.0, w = 10 + R() * 20, d = 9 + R() * 13;
-    const rot = (C.grid + (R() < 0.85 ? 0 : 90) + (R() - 0.5) * 4) * -DEG, o = box(x, z, rot, w + 3, d + 3);
-    if (!fits(o, 3)) continue;
-    keep(o);
-    const kind = R() < 0.55 ? "resi" : "office";
-    P[kind].push({ x, z, rot, w: snapW(w), d: snapW(d), y0: -3, y1: H, col: pick(TINTS[kind]) });
-    if (R() < 0.5) P.plant.push({ x, z, rot, w: w * 0.3, d: d * 0.3, y0: H - 0.4, y1: H + 1.6 + R() * 1.4, col: pick([0x8c8c88, 0x9a968e]) });
-    P.low++;
+    const r0 = CITY.rIn + R() * (CITY.rOut - CITY.rIn), H = snapH(6.4 + R() * R() * 24) + 1.0, w = 10 + R() * 20, d = 9 + R() * 13;
+    const rot = (C.grid + (R() < 0.85 ? 0 : 90) + (R() - 0.5) * 4) * -DEG, kind = R() < 0.55 ? "resi" : "office";
+    for (const k of [1, 0.75]) {
+      const tw = Math.max(9, w * k), td = Math.max(9, d * k), rad = Math.hypot(tw + 3, td + 3) / 2;
+      const r = Math.min(CITY.rOut - rad, Math.max(CITY.rIn + rad, r0)), [x, z] = polar(b, r), o = box(x, z, rot, tw + 3, td + 3);
+      if (!fits(o, 3)) continue;
+      keep(o);
+      P[kind].push({ x, z, rot, w: snapW(tw), d: snapW(td), y0: -3, y1: H, col: pick(TINTS[kind]) });
+      if (R() < 0.5) P.plant.push({ x, z, rot, w: tw * 0.3, d: td * 0.3, y0: H - 0.4, y1: H + 1.6 + R() * 1.4, col: pick([0x8c8c88, 0x9a968e]) });
+      P.low++;
+      break;
+    }
   }
   return P;
 }

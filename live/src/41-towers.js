@@ -260,23 +260,24 @@ function craneGeometry() {   // a flat-top tower crane: lattice mast, jib along 
 function dstate(HQ) { let D = DS.get(HQ); if (!D) DS.set(HQ, D = { list: [], meshes: null, root: null, dirty: true, queued: false, cap: {} }); return D; }
 function buildMeshes(HQ, D) {
   const Mt = materials(), n = Math.max(1, D.list.length), root = new THREE.Group(); root.name = "cx-districts";
+  // districts sit at or beyond the edge of the sun's shadow box (fixed at the origin): they do not cast
   const make = (key, geo, mt, cap, cast) => { const m = own(new THREE.InstancedMesh(geo, mt, cap), cast); m.name = "cx-district-" + key; m.frustumCulled = false; m.count = 0; root.add(m); D.cap[key] = cap; return m; };
   D.meshes = {
     kerb: make("kerb", kerbGeometry(), Mt.frame, n, false),
     dirt: make("dirt", dirtGeometry(Mt.tile.dirt), Mt.dirt, n, false),
-    site0: make("site0", siteGeometry(0), Mt.site, n, true),
-    site1: make("site1", siteGeometry(1), Mt.site, n, true),
-    site2: make("site2", siteGeometry(2), Mt.site, n, true),
+    site0: make("site0", siteGeometry(0), Mt.site, n, false),
+    site1: make("site1", siteGeometry(1), Mt.site, n, false),
+    site2: make("site2", siteGeometry(2), Mt.site, n, false),
     net: make("net", netGeometry(), Mt.net, n, false),
-    crane: make("crane", craneGeometry(), Mt.crane, n, true),
+    crane: make("crane", craneGeometry(), Mt.crane, n, false),
     pave: make("pave", paveGeometry(Mt.tile.pave), Mt.pave, n, false),
     floor: make("floor", floorGeometry(Mt.tile.conc), Mt.floor, n, false),
     glass: make("glass", curtainGeometry(BW, BD), Mt.glass, n, false),
-    mull: make("mull", mullionGeometry(BW, BD, 1.625), Mt.mullion, n, true),
-    ring: make("ring", ringGeometry(), Mt.frame, n * 6, true),
-    parapet: make("parapet", parapetGeometry(), Mt.frame, n, true),
-    roof: make("roof", roofGeometry(), Mt.frame, n, true),
-    canopy: make("canopy", canopyGeometry(), Mt.frame, n, true),
+    mull: make("mull", mullionGeometry(BW, BD, 1.625), Mt.mullion, n, false),
+    ring: make("ring", ringGeometry(), Mt.frame, n * 6, false),
+    parapet: make("parapet", parapetGeometry(), Mt.frame, n, false),
+    roof: make("roof", roofGeometry(), Mt.frame, n, false),
+    canopy: make("canopy", canopyGeometry(), Mt.frame, n, false),
   };
   D.meshes.glass.renderOrder = 1; D.meshes.net.renderOrder = 1;
   D.meshes.kerb.onBeforeRender = () => { try { sync(HQ, false); } catch (e) { warn("sync", e); } };   // follow moves, heights and openings

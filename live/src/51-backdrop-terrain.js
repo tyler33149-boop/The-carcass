@@ -216,10 +216,12 @@ function tier(rad, h, y, k, under, seg) {   // one whorl of a conifer: a cone, o
   g.rotateY(k * 1.13); g.translate(0, y + (under ? -uh / 2 : h / 2), 0); g.computeVertexNormals();
   return g;
 }
-function lobe(sx, sy, sz, cx, cy, cz, seed) {   // a lumpy clump of leaves with soft (ellipsoid) normals
-  const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, nrm = new Float32Array(p.count * 3);
+function lobe(sx, sy, sz, cx, cy, cz, seed, det = 0) {   // a lumpy clump of leaves with soft (ellipsoid) normals
+  const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position, nrm = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.84 + 0.32 * hash(Math.round(x * 97), Math.round(y * 97), Math.round(z * 97) + seed);
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.15 * Math.sin(3.1 * x + seed) * Math.sin(2.7 * y + seed * 2.1) * Math.sin(3.3 * z + seed * 0.7)
+      + 0.3 * (hash(Math.round(x * 97), Math.round(y * 97), Math.round(z * 97) + seed) - 0.5);
     p.setXYZ(i, cx + x * sx * k, cy + y * sy * k, cz + z * sz * k);
     const a = x / sx, b = y / sy, c = z / sz, l = Math.hypot(a, b, c) || 1;
     nrm[i * 3] = a / l; nrm[i * 3 + 1] = b / l; nrm[i * 3 + 2] = c / l;
@@ -254,6 +256,11 @@ function treeGeometries() {   // unit trees, base at y 0 (trunks run 0.6 m into 
       [tier(2.4, 9.5, 1.4, 0, false, 7), (x, y) => mix(C.spruce, C.spruceTip, (y - 1.4) / 9.5)]]),
     mergeParts([[trunk(0.22, 0.32, -0.6, 3.6, 4), barkFn(C.barkLo, C.bark, 4)],   // 5 a far broadleaf: one clump
       [lobe(3.2, 2.7, 3.2, 0, 6.4, 0, 8), leaves(C.leafLo, C.leaf, C.leafHi, 3.8, 9.1)]]),
+    // 6 and 7: the oak and poplar again with smooth, lumpy crowns, for the trees by the walls that the camera gets close to
+    mergeParts([[trunk(0.2, 0.34, -0.6, 4.2, 5), barkFn(C.barkLo, C.bark, 5)],
+      [lobe(3.3, 2.7, 3.3, 0, 7.0, 0, 11, 1), oak], [lobe(2.2, 1.9, 2.2, 1.9, 5.8, 0.6, 12), oak], [lobe(2.1, 1.8, 2.1, -1.5, 5.9, -1.2, 13), oak]]),
+    mergeParts([[trunk(0.14, 0.22, -0.6, 4.4, 5), barkFn(C.greyBark, C.greyBark, 5)],
+      [lobe(1.9, 3.1, 1.9, 0, 7.4, 0, 14, 1), pop], [lobe(1.3, 1.9, 1.3, 0.4, 10.0, 0.2, 15), pop]]),
   ];
 }
 const CROWN = [2.5, 2.1, 4.0, 1.9, 2.4, 3.2];   // crown radius of each kind at scale 1
@@ -269,11 +276,11 @@ function forestPlan(dens, lite) {
     out.push(Object.assign({ x, z, v, c: CROWN[v] * lat, m: M.elements.slice(), col: [b * (1 + w), b * (1 + w * 0.3), b * (1 - w)] }, extra));
   };
   // the belt round the camp: woods with closed canopies, meadows with the odd tree, open fields along the gate roads
-  const STEP = 5;
+  const STEP = 5.4;
   for (let gx = -322; gx <= 322; gx += STEP) for (let gz = -322; gz <= 322; gz += STEP) {
     const x = gx + (R() - 0.5) * STEP * 0.9, z = gz + (R() - 0.5) * STEP * 0.9, r = Math.hypot(x, z);
     if (r < 100 || r > 322 || (Math.abs(x) < 100 && Math.abs(z) < 94)) continue;
-    const woods = ss(0.44, 0.58, fbm(x / 90, z / 90, 5)), radial = 0.45 + 0.55 * ss(120, 230, r);
+    const th = 0.45 - 0.08 * ss(160, 260, r), woods = ss(th, th + 0.14, fbm(x / 90, z / 90, 5)), radial = 0.45 + 0.55 * ss(120, 230, r);
     let p = (0.035 + 0.885 * woods * radial) * (1 - ss(300, 322, r));
     if (Math.abs(z) > 90) p *= ss(12, 30, Math.abs(x));
     if (Math.abs(x) > 96) p *= ss(10, 26, Math.abs(z));
@@ -367,7 +374,8 @@ function forest(HQ, grp) {
   const groups = [];   // belt trees: one mesh per kind, split into the ones near enough to cast a shadow and the rest
   for (const t of plan.belt) t.g = t.v * 2 + (t.shadow ? 0 : 1);
   for (let g = 0; g < 8; g++) {
-    const im = treeMesh(geos[g >> 1], mat, plan.belt.filter(t => t.g === g), g % 2 === 0);
+    const v = g >> 1, near = g % 2 === 0, geo = near && v === 2 ? geos[6] : near && v === 3 ? geos[7] : geos[v];
+    const im = treeMesh(geo, mat, plan.belt.filter(t => t.g === g), near);
     im.name = "cx-trees-" + g; grp.add(im); groups.push(im);
   }
   for (const v of [4, 5]) { const im = treeMesh(geos[v], mat, plan.far.filter(t => t.v === v), false); im.name = "cx-trees-far-" + v; grp.add(im); }
@@ -416,9 +424,10 @@ const CLOUD_VERT = [
   "gl_Position = projectionMatrix * mvPosition;",
   "vec3 cxTo = cxC.xyz - cameraPosition;",
   "float cxD = length( cxTo );",
-  // fade: at the edge of the drift area, before the far plane, close to the camera, and when seen from above
+  // fade: at the edge of the drift area, before the far plane, near the camera (a close quad would veil the whole
+  // view), and unless the cloud's flat base is above the camera's eye level (from high up they would hide the city)
   "vCxA = ( 1.0 - smoothstep( 600.0, 770.0, length( cxC.xz ) ) ) * ( 1.0 - smoothstep( 560.0, 840.0, cxDepth ) )",
-  "  * smoothstep( 80.0, 240.0, cxD ) * smoothstep( -0.22, 0.06, cxTo.y / max( cxD, 1.0 ) );"].join("\n");
+  "  * smoothstep( 200.0, 480.0, cxD ) * smoothstep( -0.02, 0.06, ( cxTo.y - 0.14 * length( instanceMatrix[ 1 ].xyz ) ) / max( cxD, 1.0 ) );"].join("\n");
 function cloudLayer() {
   const R = rng(5150), N = 38, tex = cloudTextures(), geo = new THREE.PlaneGeometry(1, 1);
   const cell = new Float32Array(N * 3), C = { n: N, L: [], a0: [], c0: [], speed: [], wx: 0.94, wz: -0.342 };   // the wind: from the west-south-west
@@ -437,7 +446,7 @@ function cloudLayer() {
   for (let i = 0; i < N; i++) {
     // each cloud drifts down a chord of a disc 860 m across and wraps where it is already faded out
     const c = (R() * 2 - 1) * 700, L = Math.sqrt(860 * 860 - c * c), a = (R() * 2 - 1) * L;
-    const w = 190 + R() * 220, y = 185 + (w - 190) / 220 * 70 + R() * 45;
+    const w = 170 + R() * 190, y = 185 + (w - 170) / 190 * 70 + R() * 45;
     C.a0.push(a); C.c0.push(c); C.L.push(L); C.speed.push(3.2 * (0.8 + R() * 0.4));
     M.makeScale(w, w, 1); M.setPosition(a * C.wx - c * C.wz, y, a * C.wz + c * C.wx); im.setMatrixAt(i, M);
     cell[i * 3] = (R() < 0.5 ? 0 : 0.5); cell[i * 3 + 1] = (R() < 0.5 ? 0 : 0.5); cell[i * 3 + 2] = R() < 0.5 ? 1 : -1;

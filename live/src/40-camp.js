@@ -341,7 +341,7 @@ function walkSegments(obs, X, Z, F) {   // sidewalk strips along both sides of b
       const oc0 = axis === "z" ? o.x - o.w / 2 : o.z - o.d / 2, oc1 = axis === "z" ? o.x + o.w / 2 : o.z + o.d / 2;
       if (oc1 <= cmin + 0.01 || oc0 >= cmax - 0.01) continue;
       const m = o.road ? 0 : 0.3, oa = (axis === "z" ? o.z - o.d / 2 : o.x - o.w / 2) - m, ob = (axis === "z" ? o.z + o.d / 2 : o.x + o.w / 2) + m;
-      segs = cutSegs(segs, oa, ob, o.road ? "road" : "solid");
+      segs = cutSegs(segs, oa, ob, o.road || o.key === "fountain" ? "road" : "solid");   // open ground ahead: finish with a kerb return
     }
     for (const sg of segs) if (sg.b - sg.a >= 2.5) out.push({ axis, sd, c0, cmin, cmax, mid: (cmin + cmax) / 2, ...sg });
   }
@@ -402,14 +402,17 @@ function buildStreets(HQ, X, Z, G) {
     for (let k = -4; k < 4; k++) { const p = k + 0.5; if (axis === "z") det.box(p, 0.045, at, 0.5, 0.02, 3, { color: c.paint }); else det.box(at, 0.045, EW_Z + p, 3, 0.02, 0.5, { color: c.paint }); }
   };
   const okCross = (axis, at) => [-1, 1].every(sd => segAt(segs, axis, sd, at, { road: 1.5, solid: 1.5 }));
-  for (const sd of [-1, 1]) { const zc = F.z + sd * (F.r + 3.6); if (okCross("z", zc)) zebra("z", zc); const xc = F.x + sd * (F.r + 3.6); if (okCross("x", xc)) zebra("x", xc); }
+  for (const sd of [-1, 1]) for (const axis of ["z", "x"]) {   // as close to the plaza as the sidewalks allow (clear of the HQ canopy posts)
+    const at = [1.9, 2.5, 3.1, 3.6].map(dd => (axis === "z" ? F.z : F.x) + sd * (F.r + dd)).find(v => okCross(axis, v));
+    if (at !== undefined) zebra(axis, at);
+  }
   if (walk.v) { const m = own(new THREE.Mesh(walk.geometry(), M.walk), false); m.name = "cx-sidewalks"; root.add(m); }
   if (det.v) { const m = own(new THREE.Mesh(det.geometry(), M.detail), false); m.name = "cx-kerbs"; root.add(m); }
 
   // parked cars along the inner edge of the ring roads, clear of the gates, the junctions and the corners
   const cars = [];
   for (const [axis, sgn] of [["z", -1], ["z", 1], ["x", -1], ["x", 1]]) {
-    const road = axis === "z" ? sgn * (X - 6) : sgn * (Z - 6), lane = road - sgn * (RING_HALF - 1.0), lim = (axis === "z" ? Z : X) - 13, junction = axis === "z" ? F.z / 2 : F.x;
+    const road = axis === "z" ? sgn * (X - 6) : sgn * (Z - 6), lane = road - sgn * (RING_HALF - 1.0), lim = (axis === "z" ? Z : X) - 13, junction = axis === "z" ? EW_Z / 2 : 0;   // between the gate and the main street
     for (let p = -lim; p <= lim; p += 6.3) {
       if (Math.abs(p - junction) < 13 || R() > 0.3) continue;
       const pos = axis === "z" ? { x: lane, z: p } : { x: p, z: lane }, fp = { ...pos, w: axis === "z" ? 2 : 4.6, d: axis === "z" ? 4.6 : 2 };
@@ -446,4 +449,7 @@ camp.streetscape = function (HQ, opts = {}) {
   try { buildStreets(HQ, X, Z, G); } catch (e) { warn("streets", e); }
 };
 
-camp.info = HQ => { const s = ST.get(HQ); return s ? { ...(s.counts || {}), built: s.hutsBuilt, streets: s.streetsBuilt } : null; };
+camp.info = HQ => {   // what was built, for checks and debugging
+  const s = ST.get(HQ); if (!s) return null;
+  return { ...(s.counts || {}), built: s.hutsBuilt, streets: s.streetsBuilt, plan: (s.plan || []).map(p => ({ x: p.x, z: p.z, w: HUT_L, d: HUT_D, storeys: p.n, i: p.i })) };
+};

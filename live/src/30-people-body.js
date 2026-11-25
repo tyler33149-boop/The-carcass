@@ -12,11 +12,11 @@ const MATS = Object.create(null);     // shared materials, one per kind and colo
 
 // Palettes (sRGB hex): muted fabrics, leathers and natural hair colours.
 const SKIN_FALLBACK = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
-const HAIR = [0x17130f, 0x2a1f17, 0x433022, 0x6b4a30, 0x7d3f22, 0xa9824f, 0xcdb084, 0x8e8984, 0xc4c0ba];
+const HAIR = [0x1e1915, 0x2e2219, 0x433022, 0x6b4a30, 0x7d3f22, 0xa9824f, 0xcdb084, 0x8e8984, 0xc4c0ba];
 const TROUSERS = [0x1e2431, 0x2a2b2f, 0x151517, 0x857659, 0x545860, 0x2c3c57, 0x463629, 0x4a503f];
 const SKIRTS = [0x1e2431, 0x2a2b2f, 0x55262e, 0x3b475a, 0x6a5847, 0x151517];
 const SHOES = [0x141210, 0x352215, 0x6e4a2c, 0xe6e4df, 0x8a8d93];
-const JACKETS = [0x2a2d33, 0x1d2535, 0x161618, 0x77603f, 0x3a3e45, 0x47392f];
+const JACKETS = [0x2c2f35, 0x1f2738, 0x1e1e21, 0x77603f, 0x3a3e45, 0x47392f];
 const TIES = [0x5a1e27, 0x1d2a44, 0x262626, 0x3a4836];
 const FRAMES = [0x111111, 0x4b2f1d, 0x9a9ea5];
 const TIGHTS = [0x2a2527, 0x3a3034];
@@ -109,19 +109,31 @@ function chestStrip(rings, p, y0, y1, w, off, rows) {
   return g;
 }
 
-function ball(sx, sy, sz, x, y, z, ws, hs) {
-  const g = new THREE.SphereGeometry(1, ws || 10, hs || 8); g.scale(sx, sy, sz); g.translate(x, y, z); return g;
+function sphereBand(p0, p1, top, bottom, nu, nv) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= nu; i++) {
+    const u = i / nu, ph = p0 + (p1 - p0) * u, t0 = top(u);
+    for (let k = 0; k <= nv; k++) { const th = t0 + (bottom - t0) * k / nv; pos.push(-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th)); }
+  }
+  for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) { const a = i * (nv + 1) + k, b = a + nv + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+function ball(sx, sy, sz, x, y, z, ws, hs, rx) {
+  const g = new THREE.SphereGeometry(1, ws || 10, hs || 8); g.scale(sx, sy, sz); if (rx) g.rotateX(rx); g.translate(x, y, z); return g;
 }
 
 // ---------- the shared shapes (all heights below are in av space: metres above the feet) ----------
 
 // Torso rings [y, half width, half depth, centre z]: A is broader in the shoulders, B has a waist, bust and hips.
 const TORSO_A = [[0.97, 0.146, 0.098, 0.002], [1.03, 0.146, 0.099, 0.006], [1.10, 0.150, 0.103, 0.011], [1.18, 0.158, 0.109, 0.015],
-  [1.26, 0.168, 0.115, 0.017], [1.33, 0.177, 0.117, 0.015], [1.385, 0.186, 0.112, 0.010], [1.425, 0.190, 0.101, 0.003],
-  [1.452, 0.180, 0.088, -0.003], [1.468, 0.160, 0.079, -0.006], [1.488, 0.117, 0.067, -0.010], [1.505, 0.072, 0.054, -0.012], [1.514, 0.050, 0.048, -0.012]];
+  [1.26, 0.168, 0.115, 0.017], [1.33, 0.178, 0.117, 0.015], [1.385, 0.190, 0.112, 0.010], [1.425, 0.199, 0.101, 0.003],
+  [1.452, 0.187, 0.088, -0.003], [1.468, 0.160, 0.079, -0.006], [1.488, 0.117, 0.067, -0.010], [1.505, 0.072, 0.054, -0.012], [1.514, 0.050, 0.048, -0.012]];
 const TORSO_B = [[0.97, 0.140, 0.094, 0.002], [1.03, 0.130, 0.089, 0.006], [1.10, 0.133, 0.092, 0.011], [1.17, 0.140, 0.100, 0.017],
-  [1.23, 0.150, 0.115, 0.027], [1.29, 0.156, 0.117, 0.025], [1.35, 0.162, 0.105, 0.012], [1.40, 0.172, 0.094, 0.004],
-  [1.438, 0.170, 0.085, -0.003], [1.456, 0.150, 0.076, -0.006], [1.478, 0.108, 0.064, -0.010], [1.496, 0.066, 0.051, -0.012], [1.503, 0.048, 0.045, -0.012]];
+  [1.23, 0.150, 0.115, 0.027], [1.29, 0.156, 0.117, 0.025], [1.35, 0.164, 0.105, 0.012], [1.40, 0.179, 0.094, 0.004],
+  [1.438, 0.181, 0.085, -0.003], [1.456, 0.150, 0.076, -0.006], [1.478, 0.108, 0.064, -0.010], [1.496, 0.066, 0.051, -0.012], [1.503, 0.048, 0.045, -0.012]];
 // untucked tops (tees, knitwear) hang over the waistband
 const HEM_A = [[0.905, 0.185, 0.126, -0.011], [0.95, 0.178, 0.120, -0.008], [1.0, 0.165, 0.110, -0.002]];
 const HEM_B = [[0.905, 0.197, 0.131, -0.016], [0.95, 0.185, 0.122, -0.010], [1.0, 0.165, 0.106, -0.002]];
@@ -141,7 +153,7 @@ function buildGeometry() {
   G.torsoA = tor(TORSO_A); G.torsoA2 = tor(TORSO_A, HEM_A); G.torsoB = tor(TORSO_B); G.torsoB2 = tor(TORSO_B, HEM_B);
   G.pelvisA = loft(shift(PELVIS_A, hipsY), 22, 2.3, 0.795 - hipsY, 1.03 - hipsY);
   G.pelvisB = loft(shift(PELVIS_B, hipsY), 22, 2.3, 0.795 - hipsY, 1.03 - hipsY);
-  G.belt = loft(shift([[0.979, 0.168, 0.113, -0.006], [0.99, 0.168, 0.113, -0.005], [1.006, 0.165, 0.111, -0.004], [1.016, 0.164, 0.110, -0.003]], hipsY), 22, 2.3, null, null);
+  G.belt = loft(shift([[0.976, 0.167, 0.113, -0.006], [0.99, 0.167, 0.112, -0.005], [1.006, 0.162, 0.109, -0.004], [1.017, 0.153, 0.103, -0.002], [1.02, 0.149, 0.1, 0.0]], hipsY), 22, 2.3, null, null);
   // a jacket's skirt over the hips, and the shirt and tie showing in its V (torso-local, on the jacket's front)
   G.jacketHem = loft(shift([[0.835, 0.184, 0.127, -0.010], [0.90, 0.183, 0.126, -0.012], [0.96, 0.176, 0.121, -0.008], [1.02, 0.164, 0.114, 0.0]], hipsY), 22, 2.3, null, null);
   for (const [k, rings] of [["A", TORSO_A], ["B", TORSO_B]]) {
@@ -153,11 +165,11 @@ function buildGeometry() {
   G.collar = loft(shift([[1.462, 0.078, 0.072, -0.006], [1.49, 0.073, 0.068, -0.006], [1.518, 0.066, 0.062, -0.007]], torsoY), 20, 2, null, 1.522 - torsoY);
   G.neck = loft(shift([[1.43, 0.058, 0.054, 0], [1.50, 0.054, 0.051, 0], [1.56, 0.050, 0.048, 0.002], [1.60, 0.047, 0.045, 0.004]], neckY), 16, 2, 1.425 - neckY, 1.605 - neckY);
   // head (head-local, origin at the top of the neck), with nose and ears; the face's dark details; hair
-  G.head = merge([loft(HEAD, 28, 2.15, -0.034, 0.199), ball(0.0135, 0.027, 0.02, 0, 0.064, 0.1),
+  G.head = merge([loft(HEAD, 28, 2.15, -0.034, 0.199), ball(0.0075, 0.022, 0.0105, 0, 0.074, 0.1, 8, 8, -0.32), ball(0.0105, 0.0085, 0.0105, 0, 0.055, 0.1075, 8, 6), ball(0.0155, 0.0072, 0.0085, 0, 0.051, 0.1, 10, 6),
     ball(0.011, 0.028, 0.019, 0.077, 0.073, -0.008), ball(0.011, 0.028, 0.019, -0.077, 0.073, -0.008)]);
   G.features = merge([ball(0.0105, 0.0085, 0.006, 0.031, 0.091, 0.0915, 8, 6), ball(0.0105, 0.0085, 0.006, -0.031, 0.091, 0.0915, 8, 6),
     ball(0.016, 0.0027, 0.004, 0, 0.025, 0.095, 8, 4)]);
-  const brows = () => [-1, 1].map(s => { const g = new THREE.BoxGeometry(0.031, 0.0055, 0.007); g.rotateZ(-s * 0.1); g.translate(s * 0.033, 0.113, 0.0905); return g; });
+  const brows = () => [-1, 1].map(s => { const g = new THREE.BoxGeometry(0.03, 0.005, 0.006); g.rotateZ(-s * 0.1); g.translate(s * 0.033, 0.113, 0.0885); return g; });
   const cap = (theta, tilt, rx, ry, rz, cy, cz) => { const g = new THREE.SphereGeometry(1, 28, 16, 0, TAU, 0, theta); g.rotateX(-tilt); g.scale(rx, ry, rz); g.translate(0, cy, cz); return g; };
   const capStd = () => cap(1.75, 0.73, 0.087, 0.106, 0.111, 0.104, -0.01);
   const curtain = (rings, open) => loft(rings, 22, 2, null, null, [HALF + open, HALF + TAU - open]);
@@ -168,9 +180,10 @@ function buildGeometry() {
     bob: merge([capStd(), curtain([[-0.026, 0.090, 0.104, -0.014], [0.0, 0.096, 0.113, -0.013], [0.05, 0.096, 0.116, -0.012], [0.10, 0.092, 0.115, -0.011], [0.13, 0.087, 0.111, -0.010]], 0.85), ...brows()]),
     long: merge([capStd(), curtain([[-0.165, 0.086, 0.07, -0.048], [-0.10, 0.092, 0.086, -0.036], [-0.04, 0.095, 0.104, -0.022], [0.02, 0.096, 0.114, -0.014], [0.08, 0.093, 0.116, -0.012], [0.13, 0.087, 0.111, -0.010]], 0.9), ...brows()]),
     bun: merge([capStd(), ball(0.038, 0.034, 0.036, 0, 0.168, -0.092, 14, 10), ...brows()]),
-    pony: merge([capStd(), (() => { const g = ball(0.03, 0.085, 0.032, 0, 0, 0, 12, 10); g.rotateX(0.32); g.translate(0, 0.045, -0.128); return g; })(), ...brows()]),
+    pony: merge([capStd(), ball(0.02, 0.016, 0.02, 0, 0.098, -0.112, 8, 6), (() => { const g = ball(0.021, 0.082, 0.023, 0, 0, 0, 12, 10); g.rotateX(0.2); g.translate(0, 0.03, -0.124); return g; })(), ...brows()]),
     // a horseshoe of hair round the back and over the ears, the crown and forehead bare
-    bald: merge([(() => { const g = new THREE.SphereGeometry(1, 32, 10, HALF + 1.1, TAU - 2.2, 1.0, 0.75); g.rotateX(-0.73); g.scale(0.0855, 0.104, 0.109); g.translate(0, 0.104, -0.01); return g; })(), ...brows()]),
+    bald: merge([(() => { const g = sphereBand(HALF + 1.05, HALF + TAU - 1.05, u => 1.02 + 0.5 * Math.pow(Math.abs(u - 0.5) * 2, 1.6), 1.75, 30, 6);
+      g.rotateX(-0.73); g.scale(0.0858, 0.1045, 0.1095); g.translate(0, 0.104, -0.01); return g; })(), ...brows()]),
   };
   G.beard = loft([[-0.036, 0.022, 0.02, 0.07], [-0.026, 0.039, 0.033, 0.062], [-0.010, 0.052, 0.054, 0.046], [0.010, 0.0625, 0.0755, 0.026],
     [0.030, 0.0695, 0.0905, 0.012], [0.040, 0.0712, 0.0935, 0.009]], 24, 2.15, -0.039, null, [HALF - 1.38, HALF + 1.38]);
@@ -191,9 +204,9 @@ function buildGeometry() {
   G.shin = limb(0.39, 0.06, 0.052, [[0.25, 0.06], [0.6, 0.056]], 14);
   G.calf = limb(0.39, 0.05, 0.032, [[0.2, 0.054, -0.008], [0.5, 0.045, -0.004], [0.85, 0.034]], 14);
   G.hand = [1, -1].map(side => { const m = -side;   // left (+x) then right; the palm faces the body, the thumb forward
-    return merge([loft([[-0.168, 0.008, 0.026, 0.0, m * 0.017], [-0.162, 0.0105, 0.034, 0.001, m * 0.015], [-0.148, 0.012, 0.039, 0.002, m * 0.011],
-      [-0.125, 0.0135, 0.042, 0.003, m * 0.006], [-0.098, 0.017, 0.045, 0.004, m * 0.001], [-0.065, 0.02, 0.046, 0.004, 0], [-0.03, 0.019, 0.04, 0.002, 0],
-      [0, 0.016, 0.03, 0, 0], [0.01, 0.013, 0.022, 0, 0]], 14, 2.6, -0.171, 0.016),
+    return merge([loft([[-0.164, 0.008, 0.03, 0.001, m * 0.036], [-0.159, 0.0105, 0.037, 0.002, m * 0.033], [-0.146, 0.012, 0.040, 0.003, m * 0.022],
+      [-0.124, 0.0135, 0.042, 0.003, m * 0.009], [-0.098, 0.017, 0.045, 0.004, m * 0.001], [-0.065, 0.02, 0.046, 0.004, 0], [-0.03, 0.019, 0.04, 0.002, 0],
+      [0, 0.016, 0.03, 0, 0], [0.01, 0.013, 0.022, 0, 0]], 14, 3, -0.167, 0.016),
       loft([[-0.088, 0.0085, 0.0085, 0.046, m * 0.021], [-0.08, 0.0105, 0.0105, 0.045, m * 0.019], [-0.06, 0.0115, 0.0115, 0.04, m * 0.014],
         [-0.04, 0.012, 0.012, 0.032, m * 0.008], [-0.02, 0.012, 0.012, 0.026, m * 0.004]], 10, 2, -0.093, -0.012)]); });
   // a shoe in ankle-local space: flat sole at y -0.08, heel at z -0.07, toe at z 0.2
@@ -228,7 +241,7 @@ function muted(hex, light, k) {
 // The page's skin palette is cartoon-bright; keep each tone but at a real skin's saturation and reflectance.
 function skinTone(hex) {
   const c = new THREE.Color(hex), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl);
-  c.setHSL(hsl.h, Math.min(0.62, hsl.s * 0.7), hsl.l * 0.86);
+  c.setHSL(hsl.h, Math.min(0.5, hsl.s * 0.62), hsl.l * 0.8);
   return c.getHex();
 }
 
@@ -268,7 +281,7 @@ P.build = function build(agent, hex, opts) {
   const frameHex = pick(r, FRAMES), tightsHex = r() < 0.5 ? pick(r, TIGHTS) : null, tieHex = pick(r, TIES);
 
   const M = {
-    skin: mat("skin", skinTone(skinHex), 0.62), hair: mat("hair", hairHex, 0.58, 0, THREE.DoubleSide), eyes: mat("eyes", 0x231815, 0.4),
+    skin: mat("skin", skinTone(skinHex), 0.62), hair: mat("hair", hairHex, 0.74, 0, THREE.DoubleSide), eyes: mat("eyes", 0x231815, 0.4),
     shirt: mat("cloth", shirtHex, 0.86), low: mat(skirt ? "skirt" : "trousers", lowHex, 0.9), shoe: mat("shoe", shoeHex, shoeHex === SHOES[3] || shoeHex === SHOES[4] ? 0.75 : 0.42),
     jacket: mat("jacket", jacketHex, 0.82), belt: mat("belt", 0x1c1612, 0.5), tie: mat("tie", tieHex, 0.6),
     frame: mat("frame", frameHex, frameHex === FRAMES[2] ? 0.3 : 0.4, frameHex === FRAMES[2] ? 0.7 : 0),

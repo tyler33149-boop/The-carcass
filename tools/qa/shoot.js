@@ -220,19 +220,25 @@ async function openPage(browser, label, ctxOpts, o, R) {
 }
 
 // The sign-in box appears once the page has parsed (DOMContentLoaded). On a busy machine (other software-rendered
-// browsers) that can take a while, so wait up to a minute and try a second load before giving up; a retry is reported.
+// browsers) that can take a while, so allow up to 2.5 minutes and try a second load before giving up; a retry is
+// reported, with whether the server itself was answering.
 async function login(page, o, label, R) {
-  let err = null;
+  const url = `http://127.0.0.1:${o.port}/station`;
+  let err = null, server = '';
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      await page.goto(`http://127.0.0.1:${o.port}/station`, { waitUntil: 'commit', timeout: 30000 });
-      await page.waitForSelector('#crcTok', { timeout: 60000 });
-      if (attempt > 1) R.warnings.push(`${label}: the page loaded only on the second try (first try: ${err.message.split('\n')[0]})`);
+      await page.goto(url, { waitUntil: 'commit', timeout: 60000 });
+      await page.waitForSelector('#crcTok', { timeout: 90000 });
+      if (attempt > 1) R.warnings.push(`${label}: the page loaded only on the second try (first try: ${err.message.split('\n')[0]}; ${server})`);
       err = null;
       break;
-    } catch (e) { err = e; }
+    } catch (e) {
+      err = e;
+      const st = await getStatus(url, 10000);
+      server = st ? `the server answered /station with HTTP ${st} from outside the browser` : 'the server did not answer /station either';
+    }
   }
-  if (err) throw new Fatal(`${label}: the sign-in box (#crcTok) never appeared, twice: ${err.message.split('\n')[0]}`);
+  if (err) throw new Fatal(`${label}: the sign-in box (#crcTok) never appeared, twice: ${err.message.split('\n')[0]}; ${server}`);
   await page.fill('#crcTok', TOKEN);
   await page.click('form button');
   try { await page.waitForFunction(() => typeof db !== 'undefined' && db, null, { timeout: 60000 }); }
@@ -251,10 +257,20 @@ async function settleOffices(page, maxMs) {   // wait until the number of desks 
   return n;
 }
 
+// A screenshot waits for a fresh frame; under software WebGL on a busy machine that can be slow. Allow 90 s, try once
+// more, and if it still fails note it and carry on: one missing picture shouldn't cost the whole run.
 async function shot(page, o, R, file, view, what) {
   await page.evaluate(() => (document.fonts ? document.fonts.ready.then(() => true) : true)).catch(() => {});
-  await page.screenshot({ path: path.join(o.out, file) });
-  R.screenshots.push({ file, view, what });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.screenshot({ path: path.join(o.out, file), timeout: 90000 });
+      R.screenshots.push({ file, view, what });
+      if (attempt > 1) R.warnings.push(`${file}: the screenshot needed a second try`);
+      return;
+    } catch (e) {
+      if (attempt > 1) R.warnings.push(`${file}: no screenshot (${e.message.split('\n')[0]})`);
+    }
+  }
 }
 
 const setCamera = (page, cam) => page.evaluate(c => {
@@ -383,8 +399,11 @@ async function run(o, R) {
   await startServer(o, R);
   lap('server_start');
   console.log(`shoot.js: server up on 127.0.0.1:${o.port} (pid ${SERVER.pid}); driving Chromium...`);
-  const browser = await chromium.launch({ args: BROWSER_ARGS });
-  R.env.chromium = browser.version();
+  // One browser per viewport: software WebGL runs in the browser's GPU process, and after a heavy desktop scene a new
+  // page in the same browser can stall for a long time. A fresh browser for the phone starts clean.
+  const launch = async () => { const b = await chromium.launch({ args: BROWSER_ARGS }); R.env.chromium = b.version(); return b; };
+  const close = b => Promise.race([b.close().catch(() => {}), wait(15000)]);
+  let browser = await launch();
   try {
     // ---- desktop
     const d = await openPage(browser, 'desktop', { viewport: DESKTOP }, o, R), p = d.page;
@@ -441,9 +460,13 @@ async function run(o, R) {
       await shot(p, o, R, file, 'desktop 1360x860', `tab ${t.tab} (${GROUPS[t.tab] || 'other'})`);
       R.tabs.push({ ...t, group: GROUPS[t.tab] || 'other', ...st, file });
     }
-    await d.ctx.close();
     lap('tabs');
+  } finally {
+    await close(browser);
+  }
 
+  browser = await launch();
+  try {
     // ---- phone
     const m = await openPage(browser, 'phone', { viewport: PHONE, isMobile: true, hasTouch: true }, o, R), q = m.page;
     await login(q, o, 'phone', R);
@@ -458,10 +481,9 @@ async function run(o, R) {
     const after = await q.evaluate(() => ({ selected: document.querySelector('#nav button[data-tab="inbox"]')?.getAttribute('aria-selected') === 'true',
       scroll_width: document.documentElement.scrollWidth }));
     R.phone = { hq: before.hq, width: before.width, city_scroll_width: before.scroll_width, inbox_scroll_width: after.scroll_width, inbox_selected: after.selected };
-    await m.ctx.close();
     lap('phone_shots');
   } finally {
-    await Promise.race([browser.close().catch(() => {}), wait(15000)]);
+    await close(browser);
   }
 }
 
@@ -488,7 +510,8 @@ function summary(R) {
   const f = v => (v == null ? '?' : Number(v).toLocaleString('en-US')), L = [];
   L.push(`shoot.js ${R.verdict} (exit ${R.exit_code})  page ${R.page}`);
   const s = R.server;
-  L.push(`  server    127.0.0.1:${s.port}${s.pid ? `, pid ${s.pid}` : ''}, ${s.kept ? 'LEFT RUNNING (--keep-server)' : s.stopped ? `stopped${s.port_closed ? ', port closed' : ', PORT STILL ANSWERS'}` : 'not stopped'}; log ${s.log || '-'}`);
+  if (!s.port) L.push('  server    not started');
+  else L.push(`  server    127.0.0.1:${s.port}${s.pid ? `, pid ${s.pid}` : ''}, ${s.kept ? 'LEFT RUNNING (--keep-server)' : s.stopped ? `stopped${s.port_closed ? ', port closed' : ', PORT STILL ANSWERS'}` : 'not stopped'}; log ${s.log || '-'}`);
   if (R.renderer) L.push(`  renderer  ${R.renderer.gl || '?'} | ${R.renderer.webgl2 ? 'WebGL2' : 'WebGL1'} | ${R.renderer.outputEncoding} | ${R.renderer.toneMapping} | shadows ${R.renderer.shadows} | fog ${R.renderer.fog}`);
   if (R.fps) L.push(`  frames    ${R.fps.fps} fps over ${R.fps.seconds} s (p50 ${R.fps.ms_p50} ms, p95 ${R.fps.ms_p95} ms) in software WebGL; machine load ${R.env.load_start[0]} on ${R.env.cpus} CPUs`);
   if (R.render.city) L.push(`  draws     city ${f(R.render.city.calls)} calls / ${f(R.render.city.triangles)} triangles${R.render.office ? `; office ${f(R.render.office.calls)} / ${f(R.render.office.triangles)}` : ''}`);
@@ -530,10 +553,10 @@ async function main() {
     fps: null, render: {}, renderer: null, scene: null, cx: null, people: null, phone: null,
     errors: { page: [], console: [], dropped: 0 }, external_requests: [] };
   const watchdog = setTimeout(() => {   // a hung browser must not keep the server alive: report what we have and stop
-    R.fatal = 'gave up after 8 minutes (the page or the browser hung)';
+    R.fatal = 'gave up after 15 minutes (the page or the browser hung)';
     try { finish(R); } catch {}
     process.exit(2);   // the exit hook stops the server
-  }, 8 * 60000);
+  }, 15 * 60000);
   try { await run(o, R); }
   catch (e) { R.fatal = e instanceof Fatal ? e.message : String(e && e.stack || e); }
   finally {
@@ -545,7 +568,7 @@ async function main() {
   }
   const code = finish(R);
   if (KEEP && SERVER && SERVER.pid) {
-    console.log(`  the server is still running: http://127.0.0.1:${o.port}/station (token ${TOKEN}), data ${SERVER.dataDir}; stop it with: kill -- -${SERVER.pid}`);
+    console.log(`  the server is still running: http://127.0.0.1:${o.port}/station (token ${TOKEN})\n  stop it with: kill -- -${SERVER.pid} && rm -rf ${SERVER.dataDir}`);
   }
   process.exit(code);
 }

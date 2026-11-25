@@ -170,7 +170,7 @@ R.setup = function setup(HQ) {
 function adaptResolution(renderer, now) {
   if (R.adaptive === false) return;   // switched off (tests, kiosks)
   const gap = S.last ? now - S.last : 0; S.last = now;
-  if (gap > 0 && gap < 500) S.ema = S.ema ? S.ema * 0.94 + gap * 0.06 : gap;
+  if (gap > 0 && gap < 2000) S.ema = S.ema ? S.ema * 0.94 + gap * 0.06 : gap;   // longer gaps are tab switches
   if (now - S.since < 5000 || now - S.prAt < 2500) return;
   S.prAt = now;
   S.slow = S.ema > 28 ? S.slow + 1 : 0;

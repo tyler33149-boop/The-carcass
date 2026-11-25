@@ -326,7 +326,10 @@ class Node:
         manifest = self._file(json.dumps([self._file(s, ".js") for s in sources]), ".json")
         try:
             r = subprocess.run([self.exe, "--input-type=commonjs", "-e", NODE_CLASSIC, manifest], capture_output=True, text=True, timeout=180, cwd=self.tmp.name)
-            return json.loads(r.stdout)
+            out = json.loads(r.stdout)
+            if not isinstance(out, list) or len(out) != len(sources):   # never let a check go missing silently
+                raise ValueError(f"unexpected answer: {r.stdout[:200]!r} {r.stderr[:200]!r}")
+            return out
         except subprocess.TimeoutExpired:
             return ["node timed out"] * len(sources)
         except (ValueError, OSError) as e:
@@ -500,6 +503,7 @@ def module_chunks(src: pathlib.Path) -> tuple[dict, dict]:
 def check_rebuild(T: Table, page: str, src: pathlib.Path):
     """Rebuild the page in memory with tools/build_live.py's build() and compare. Returns the rebuilt page or None."""
     try:
+        sys.dont_write_bytecode = True   # leave no __pycache__ behind in tools/
         spec = importlib.util.spec_from_file_location("build_live", ROOT / "tools" / "build_live.py")
         build_live = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build_live)
