@@ -1,0 +1,122 @@
+/* 60-ui-menu.css: the app layout for the grouped menu (60-ui-menu.js). Applies to every look and uses the theme
+   variables. One column: a header row (brand · the five groups · stats and icons), a sub-tab row under it for groups
+   with more than one section, then the content. Phones get a compact header, a sticky sub-tab row and a bottom tab
+   bar. Every rule waits on :root:not(.cx-menu-off), so if the menu ever fails to start, the old deck comes back. */
+:root { --cx-hdr-h: 60px; --cx-dock-h: 60px; --cx-max: 1280px; }
+
+/* the original section menu stays in the page (the new menu clicks its buttons) but is never shown */
+:root:not(.cx-menu-off) aside.deck { display: none !important; }
+:root:not(.cx-menu-off) .crumb { display: none; }
+:root:not(.cx-menu-off) .cx-subbar[hidden], :root:not(.cx-menu-off) .cx-subs[hidden], :root:not(.cx-menu-off) .cx-badge[hidden] { display: none !important; }
+
+/* ---------- shared pieces ---------- */
+:root:not(.cx-menu-off) :is(.cx-g, .cx-s, .cx-d) { appearance: none; -webkit-appearance: none; margin: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-family: var(--body); text-transform: none; -webkit-tap-highlight-color: transparent; }
+:root:not(.cx-menu-off) .cx-ic { display: block; flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:root:not(.cx-menu-off) .cx-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--line-2); color: var(--text); font: 600 10.5px/1 var(--body); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+:root:not(.cx-menu-off) .cx-badge.is-hot { background: var(--accent); color: var(--accent-ink); }
+
+/* group tabs live in the header on wide screens, the tab bar lives at the bottom on phones */
+:root:not(.cx-menu-off) .cx-groups, :root:not(.cx-menu-off) .cx-dock { display: none; }
+
+/* the sub-tab row: a quiet segmented control */
+:root:not(.cx-menu-off) .cx-subbar { display: flex; justify-content: center; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
+:root:not(.cx-menu-off) .cx-subs { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+:root:not(.cx-menu-off) .cx-s { display: inline-flex; align-items: center; padding: 0; border-radius: 999px; font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; }
+:root:not(.cx-menu-off) .cx-s-in { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 15px; border-radius: 999px; border: 1px solid transparent; transition: background .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease); }
+:root:not(.cx-menu-off) .cx-s:hover .cx-s-in { color: var(--text); }
+:root:not(.cx-menu-off) .cx-s[aria-selected="true"] .cx-s-in { color: var(--text); background: var(--raise); box-shadow: 0 1px 0 color-mix(in srgb, #fff 7%, transparent) inset, 0 1px 3px #0000005c; }
+:root:not(.cx-menu-off) .cx-s:focus-visible { outline: none; }
+:root:not(.cx-menu-off) .cx-s:focus-visible .cx-s-in { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- wide screens: one column, header row with the groups centred ---------- */
+@media (min-width: 900px) {
+  :root:not(.cx-menu-off) .shell { display: block; }
+  :root:not(.cx-menu-off) .shell > main { width: auto; max-width: var(--cx-max); margin-inline: auto; padding-inline: max(28px, env(safe-area-inset-left, 0px)) max(28px, env(safe-area-inset-right, 0px)); }
+  :root:not(.cx-menu-off) .shell > header > .wrap { max-width: none; padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)); }
+  :root:not(.cx-menu-off) .top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 20px; min-height: var(--cx-hdr-h); padding-block: 0; }
+  :root:not(.cx-menu-off) .top > .brand-wrap { justify-self: start; min-width: 0; }
+  :root:not(.cx-menu-off) .top > .hdr-right { justify-self: end; min-width: 0; flex-wrap: nowrap; width: auto; }
+  :root:not(.cx-menu-off) .cx-groups { display: flex; align-self: stretch; align-items: stretch; gap: 4px; }
+  :root:not(.cx-menu-off) .cx-g { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; transition: color .2s var(--ease); }
+  :root:not(.cx-menu-off) .cx-g:hover { color: var(--text); }
+  :root:not(.cx-menu-off) .cx-g[aria-selected="true"] { color: var(--text); }
+  :root:not(.cx-menu-off) .cx-g[aria-selected="true"] .cx-ic { color: var(--accent); }
+  :root:not(.cx-menu-off) .cx-g::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); transform: scaleX(0); transition: transform .25s var(--ease); }
+  :root:not(.cx-menu-off) .cx-g[aria-selected="true"]::after { transform: scaleX(1); }
+  :root:not(.cx-menu-off) .cx-g:focus-visible { outline: 2px solid var(--accent); outline-offset: -10px; border-radius: 14px; }
+  :root:not(.cx-menu-off) .cx-g .cx-badge { margin-left: -1px; }
+  :root:not(.cx-menu-off) .cx-subbar { padding: 7px max(24px, env(safe-area-inset-left, 0px)); }
+  /* the 3D city is the hero of the City group: it fills the first screen */
+  :root:not(.cx-menu-off) body:not(.display) #hq { height: clamp(440px, calc(100vh - 210px), 760px); }
+}
+@media (min-width: 900px) and (max-width: 1099.98px) {
+  :root:not(.cx-menu-off) .cx-g { padding: 0 10px; gap: 7px; }
+  :root:not(.cx-menu-off) .cx-g::after { left: 8px; right: 8px; }
+}
+/* the header stats: as many as fit beside the centred groups */
+@media (min-width: 900px) and (max-width: 1119.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+2) { display: none; } }
+@media (min-width: 1120px) and (max-width: 1299.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+3) { display: none; } }
+@media (min-width: 1300px) and (max-width: 1439.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+4) { display: none; } }
+@media (min-width: 1440px) and (max-width: 1639.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+5) { display: none; } }
+@media (min-width: 1640px) and (max-width: 1999.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+6) { display: none; } }
+
+/* ---------- phones: compact header, sticky sub-tab row, bottom tab bar ---------- */
+@media (max-width: 899.98px) {
+  :root:not(.cx-menu-off) .shell > header > .wrap { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+  :root:not(.cx-menu-off) .top { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 56px; padding-block: 8px; }
+  :root:not(.cx-menu-off) .top > .brand-wrap { flex: none; min-width: 0; }
+  :root:not(.cx-menu-off) .brand { font-size: 15px; letter-spacing: .14em; }
+  :root:not(.cx-menu-off) .brand::before { width: 24px; height: 24px; margin-right: 9px; border-radius: 7px; }
+  :root:not(.cx-menu-off) .top > .hdr-right { flex: 1 1 auto; width: auto; min-width: 0; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; }
+  /* two key stats, value over label */
+  :root:not(.cx-menu-off) .stats { flex: 0 1 auto; min-width: 0; gap: 0; margin-right: 2px; flex-wrap: nowrap; overflow: hidden; }
+  :root:not(.cx-menu-off) .stats > span { display: none; }
+  :root:not(.cx-menu-off) .stats > span:nth-child(-n+2) { display: inline-flex; flex-direction: column-reverse; justify-content: center; gap: 2px; padding: 0 10px; background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--muted); font-size: 11px; line-height: 1.1; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+  :root:not(.cx-menu-off) .stats > span:nth-child(2) { border-left: 1px solid var(--line); }
+  :root:not(.cx-menu-off) .stats > span:nth-child(-n+2) b { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.1; letter-spacing: 0; }
+  :root:not(.cx-menu-off) .stats > span:only-child { flex-direction: row; display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  :root:not(.cx-menu-off) body.font-station .stats > span:nth-child(-n+2) { font-size: 14px; letter-spacing: .04em; }
+  :root:not(.cx-menu-off) body.font-station .stats > span:nth-child(-n+2) b { font-size: 19px; }
+  :root:not(.cx-menu-off) .iconbtn { flex: none; width: 38px; height: 38px; }
+  :root:not(.cx-menu-off) .iconbtn::before { content: ""; position: absolute; inset: -3px; }
+
+  /* the sub-tabs: a sticky (it rides in the sticky header), sideways-scrolling row of pills */
+  :root:not(.cx-menu-off) .cx-subbar { display: block; padding: 0; }
+  :root:not(.cx-menu-off) .cx-subs { display: flex; gap: 8px; width: 100%; padding: 0 max(16px, env(safe-area-inset-left, 0px)); border: 0; border-radius: 0; background: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  :root:not(.cx-menu-off) .cx-subs::-webkit-scrollbar { display: none; }
+  :root:not(.cx-menu-off) .cx-subs::after { content: ""; flex: 0 0 max(8px, env(safe-area-inset-right, 0px)); }
+  :root:not(.cx-menu-off) .cx-s { flex: none; min-height: 48px; font-size: 13.5px; }
+  :root:not(.cx-menu-off) .cx-s-in { height: 34px; padding: 0 16px; border-color: var(--line); background: color-mix(in srgb, var(--text) 3%, transparent); }
+  :root:not(.cx-menu-off) .cx-s[aria-selected="true"] .cx-s-in { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: none; }
+
+  /* the bottom tab bar: the five groups, icon over label, all on screen */
+  :root:not(.cx-menu-off) .cx-dock { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; align-items: stretch;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+    border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+  :root:not(.cx-menu-off) .cx-d { flex: 1 1 0; min-width: 0; min-height: var(--cx-dock-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px 7px; font-size: 11px; font-weight: 500; line-height: 1.1; white-space: nowrap; }
+  :root:not(.cx-menu-off) .cx-d-ic { position: relative; display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background .2s var(--ease), color .2s var(--ease); }
+  :root:not(.cx-menu-off) .cx-d .cx-ic { width: 22px; height: 22px; }
+  :root:not(.cx-menu-off) .cx-d[aria-selected="true"] { color: var(--text); }
+  :root:not(.cx-menu-off) .cx-d[aria-selected="true"] .cx-d-ic { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  :root:not(.cx-menu-off) .cx-d:focus-visible { outline: none; }
+  :root:not(.cx-menu-off) .cx-d:focus-visible .cx-d-ic { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :root:not(.cx-menu-off) .cx-d .cx-badge { position: absolute; top: -4px; left: calc(50% + 5px); box-shadow: 0 0 0 2px var(--bg); }
+
+  /* room for the tab bar: the content, the footer line and the toast stay above it */
+  :root:not(.cx-menu-off) .shell > main { padding-bottom: 36px; }
+  :root:not(.cx-menu-off) .shell > .legal { padding-bottom: calc(var(--cx-dock-h) + 24px + env(safe-area-inset-bottom, 0px)) !important; }
+  :root:not(.cx-menu-off) .toast { bottom: calc(var(--cx-dock-h) + 14px + env(safe-area-inset-bottom, 0px)); }
+  /* the city hero: most of the first screen, with a peek of what is below */
+  :root:not(.cx-menu-off) body:not(.display) #hq { height: clamp(320px, 60vh, 540px); height: clamp(320px, 60svh, 540px); }
+}
+@media (max-width: 359.98px) {
+  :root:not(.cx-menu-off) .stats > span:nth-child(2) { display: none; }
+}
+
+/* TV display mode hides every menu */
+body.display .cx-groups, body.display .cx-subbar, body.display .cx-dock { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.cx-menu-off) :is(.cx-g, .cx-s-in, .cx-d-ic), :root:not(.cx-menu-off) .cx-g::after { transition: none; }
+}
