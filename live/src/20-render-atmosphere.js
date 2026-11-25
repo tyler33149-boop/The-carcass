@@ -11,6 +11,9 @@ const DAY = { zenith: 0x2a5fb4, mid: 0x7ba3d6, horizon: 0xd8d6cc, ground: 0xb3ab
   light: 0xfff0d8, sky: 0xbcd7ff, bounce: 0x5b4a36 };
 const DUSK = { zenith: 0x34417e, mid: 0xb07f86, horizon: 0xf2b88a, ground: 0x8f7a68, glow: 0xff9a55, sun: 0xffcf96,
   light: 0xffd2a0, sky: 0xead3b2, bounce: 0x5e4636 };
+// Night (v31): a deep blue sky, the moon where the sun was drawn, cool moonlight, and the windows and street glows on.
+const NIGHT = { zenith: 0x050a18, mid: 0x0d1530, horizon: 0x252c44, ground: 0x13151b, glow: 0x4f5f8f, sun: 0xdfe6ff,
+  light: 0x8ea4d8, sky: 0x26304c, bounce: 0x0f1115 };
 // Late afternoon: the sun stands in the west-south-west (x is east, z is south), 26 degrees up.
 const SUN_ELEV = 26 * Math.PI / 180, SUN_BEARING = 247.5 * Math.PI / 180;
 const SUN_DIST = 260, SHADOW_HALF = 140, DOME_R = 850;
@@ -66,10 +69,10 @@ function sunDirection() {
   return new THREE.Vector3(Math.sin(SUN_BEARING) * h, Math.sin(SUN_ELEV), -Math.cos(SUN_BEARING) * h).normalize();
 }
 
-// Blend the day and party palettes (k: 0 day .. 1 sunset) into the dome, fog, clear colour and lights.
-function applyPalette(k) {
+// Blend day, dusk (kd: 0..1, also the sales party) and night (kn: 0..1) into the dome, fog, clear colour and lights.
+function applyPalette(kd, kn = 0) {
   if (!S) return;
-  const mixS = key => S.tmp.setHex(DAY[key]).lerp(S.tmp2.setHex(DUSK[key]), k);   // display-space blend (sRGB)
+  const mixS = key => S.tmp.setHex(DAY[key]).lerp(S.tmp2.setHex(DUSK[key]), kd).lerp(S.tmp3.setHex(NIGHT[key]), kn);   // display-space blend (sRGB)
   const u = S.dome.material.uniforms;
   for (const [name, key] of [["uZenith", "zenith"], ["uMid", "mid"], ["uHorizon", "horizon"], ["uGround", "ground"], ["uGlow", "glow"], ["uSun", "sun"]])
     u[name].value.copy(mixS(key)).convertSRGBToLinear();
@@ -77,8 +80,74 @@ function applyPalette(k) {
   if (S.scene.fog) S.scene.fog.color.copy(horizon);
   if (S.scene.background && S.scene.background.isColor) S.scene.background.copy(horizon);
   const L = S.lights;
-  if (L.sun) { L.sun.color.copy(mixS("light")).convertSRGBToLinear(); L.sun.intensity = LIGHT.sun * (1 - 0.22 * k); }
-  if (L.hemi) { L.hemi.color.copy(mixS("sky")).convertSRGBToLinear(); if (L.hemi.groundColor) L.hemi.groundColor.copy(mixS("bounce")).convertSRGBToLinear(); }
+  if (L.sun) { L.sun.color.copy(mixS("light")).convertSRGBToLinear(); L.sun.intensity = LIGHT.sun * (1 - 0.22 * kd) * (1 - kn) + 0.3 * kn; }
+  if (L.hemi) { L.hemi.color.copy(mixS("sky")).convertSRGBToLinear(); if (L.hemi.groundColor) L.hemi.groundColor.copy(mixS("bounce")).convertSRGBToLinear();
+    L.hemi.intensity = LIGHT.hemi * (1 - 0.3 * kn); }
+}
+
+// ---- Day and night (v31): the viewer's clock moves the sun; "day" and "night" pin it (saved on this device). ----
+const SKY_KEY = "carcass.sky";
+function skyMode() { try { return localStorage.getItem(SKY_KEY) || R._sky || "live"; } catch { return R._sky || "live"; } }
+R.sky = skyMode;
+R.setSky = function setSky(mode) {
+  mode = ["live", "day", "night"].includes(mode) ? mode : "live"; R._sky = mode;
+  try { localStorage.setItem(SKY_KEY, mode); } catch {}
+  if (S) S.skyDirty = true;
+  return mode;
+};
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// A simple year-round day: sunrise 6:30, sunset 19:30, 52 degrees high at noon. After dark the moon stands opposite.
+function skyTarget() {
+  const mode = skyMode(), d = new Date();
+  const h = mode === "day" ? 17.25 : mode === "night" ? 23 : d.getHours() + d.getMinutes() / 60;
+  const p = (h - 6.5) / 13, eDeg = Math.sin(Math.PI * p) * 52, bearing = (90 + 180 * p) * Math.PI / 180;
+  const kn = smooth(-3, -12, eDeg), kd = Math.max(0, 1 - Math.abs(eDeg - 3) / 15) * (1 - kn);
+  const up = eDeg > -3, el = (up ? Math.max(eDeg, 5) : 40) * Math.PI / 180, br = up ? bearing : bearing + Math.PI, hz = Math.cos(el);
+  return { kd, kn, dir: new THREE.Vector3(Math.sin(br) * hz, Math.sin(el), -Math.cos(br) * hz).normalize() };
+}
+// Lit windows: facade materials whose day map is one of the shared facade textures get the matching night map.
+function nightWindows(kn) {
+  const T = CX.tex;
+  if (!T || typeof T.get !== "function") return;
+  if (!S.facades) {
+    S.facades = ["facadeOffice", "facadeResidential", "facadeGlass"].map(n => { const t = T.get(n); return t && t.image ? { n, img: t.image } : null; }).filter(Boolean);
+    S.litMats = new Set(); S.stdMats = new Set(); S.litTex = new Map(); S.scanAt = 0;
+  }
+  const now = performance.now();
+  if (kn > 0.02 && now - S.scanAt > 4000) {   // new buildings keep appearing, so look again every few seconds after dark
+    S.scanAt = now;
+    S.scene.traverse(o => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) {
+        if (!m || !m.isMeshStandardMaterial) continue;
+        S.stdMats.add(m);
+        if (S.litMats.has(m) || !m.map) continue;
+        const f = S.facades.find(x => x.img === m.map.image); if (!f) continue;
+        const base = T.get(f.n, { lit: true }); if (!base) continue;
+        const r = m.map.repeat, of = m.map.offset, key = [f.n, r.x, r.y, of.x, of.y].map(v => typeof v === "number" ? v.toFixed(3) : v).join(":");
+        let lit = S.litTex.get(key);
+        if (!lit) { lit = base.clone(); lit.repeat.copy(r); lit.offset.copy(of); lit.wrapS = m.map.wrapS; lit.wrapT = m.map.wrapT; lit.needsUpdate = true; S.litTex.set(key, lit); }
+        m.emissiveMap = lit; m.emissive.setRGB(1, 0.84, 0.6); m.emissiveIntensity = 0; m.needsUpdate = true; S.litMats.add(m);
+      }
+    });
+  }
+  if (S.litMats.size && Math.abs(kn - (S.winKn ?? -1)) > 0.01) {
+    S.winKn = kn;
+    for (const m of S.litMats) m.emissiveIntensity = kn * 1.6;
+    for (const m of S.stdMats) m.envMapIntensity = 1 - 0.85 * kn;   // the reflections are of the day sky: dim them at night
+  }
+}
+function placeSky(force) {
+  const party = S.k * S.k * (3 - 2 * S.k), kd = Math.max(S.kd, party), kn = S.kn * (1 - party);
+  if (!force && Math.abs(kd - (S.kdA ?? -1)) < 0.004 && Math.abs(kn - (S.knA ?? -1)) < 0.004 && S.dirA && S.dirA.distanceToSquared(S.dir) < 1e-7) return;
+  S.kdA = kd; S.knA = kn; (S.dirA = S.dirA || new THREE.Vector3()).copy(S.dir);
+  applyPalette(kd, kn);
+  if (S.lights.sun) S.lights.sun.position.copy(S.dir).multiplyScalar(SUN_DIST);
+  const u = S.dome && S.dome.material.uniforms;
+  if (u) { u.uSunDir.value.copy(S.dir); u.uSunI.value = 1.0 - 0.2 * kn; }
+  S.renderer.toneMappingExposure = LIGHT.exposure * (1 + 0.45 * kn);
+  for (const g of S.glows || []) g.visible = kn > 0.35;   // the coloured zone and fountain lights are night lighting
+  nightWindows(kn);
 }
 
 function buildEnvironment(renderer, sunDir) {
@@ -99,7 +168,7 @@ R.setup = function setup(HQ) {
   if (!window.THREE || !HQ || !HQ.renderer || !HQ.scene || !HQ.camera) return;
   const renderer = HQ.renderer, scene = HQ.scene, camera = HQ.camera;
   const lights = HQ.lights || (HQ.lights = {});
-  S = { HQ, scene, renderer, lights, k: 0, lastRealize: performance.now(), tmp: new THREE.Color(), tmp2: new THREE.Color() };
+  S = { HQ, scene, renderer, lights, k: 0, lastRealize: performance.now(), tmp: new THREE.Color(), tmp2: new THREE.Color(), tmp3: new THREE.Color(), kd: 0, kn: 0 };
 
   // Renderer: linear lighting shown through a filmic curve on an sRGB screen, with soft shadows.
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -154,6 +223,7 @@ R.setup = function setup(HQ) {
   else scene.fog = new THREE.Fog(DAY.horizon, 160, 860);
   if (!(scene.background && scene.background.isColor)) scene.background = new THREE.Color(DAY.horizon);
   applyPalette(0);
+  S.target = skyTarget(); S.kd = S.target.kd; S.kn = S.target.kn; S.dir = S.target.dir.clone(); S.clockAt = performance.now();
 
   // Reflections: an environment map rendered from the sky, so glass, water and metal pick it up.
   try { const rt = buildEnvironment(renderer, dir); if (rt) { S.envRT = rt; scene.environment = rt.texture; } }
@@ -162,6 +232,7 @@ R.setup = function setup(HQ) {
   if (typeof CX.realize === "function") {
     try { CX.realize(scene, renderer); } catch (e) { S.realizeOff = true; console.warn("CX realize", e); }
   }
+  try { placeSky(true); } catch (e) { console.warn("CX sky", e); }   // the clock's sun, dusk or night, from the first frame
 };
 
 // Frame pacing: an average of the real gap between frames (the page clamps dt, so measure it here). Two slow checks in
@@ -199,13 +270,14 @@ R.tick = function tick(HQ, t, dt) {
       }
     }
     adaptResolution(HQ.renderer, now);
-    // The sales party: warm toward a sunset while it lasts, then ease back to the afternoon.
-    const want = now < (HQ.partyUntil || 0) ? 1 : 0;
-    if (S.k !== want) {
-      const step = Math.max(0.001, dt || 1 / 60) * 1.4;
-      S.k = want > S.k ? Math.min(want, S.k + step) : Math.max(want, S.k - step);
-      applyPalette(S.k * S.k * (3 - 2 * S.k));
-    }
+    // The sales party warms the sky toward a sunset while it lasts; the clock (or a pinned day or night) sets the rest.
+    const want = now < (HQ.partyUntil || 0) ? 1 : 0, step = Math.max(0.001, dt || 1 / 60);
+    if (S.k !== want) S.k = want > S.k ? Math.min(want, S.k + step * 1.4) : Math.max(want, S.k - step * 1.4);
+    if (S.skyDirty || now - (S.clockAt || 0) > 15000) { if (S.skyDirty) S.fast = 2; S.skyDirty = false; S.clockAt = now; S.target = skyTarget(); }
+    const Tg = S.target, a = Math.min(1, step * (S.fast > 0 ? 2.5 : 0.4));
+    if (S.fast > 0) S.fast -= step;
+    S.kd += (Tg.kd - S.kd) * a; S.kn += (Tg.kn - S.kn) * a; S.dir.lerp(Tg.dir, a).normalize();
+    placeSky(false);
   } catch (e) {
     HQ.renderer.shadowMap.autoUpdate = true;   // keep shadows live even if this tick is broken
     if (!S.tickWarned) { S.tickWarned = true; console.warn("CX render tick", e); }

@@ -128,3 +128,9 @@ about r 250. Camera: fov 42-55, far plane 900, starts at (0, 120, 170) looking a
 - The default look is the desk preset "metro": `body.panel-slate.font-metro` and `:root[data-desk-vibe="metro"]`
   (graphite #0b0d10, amber #f0a14a, Sora headings, Inter body). Under metro the skin switches off the v29 Station
   effects (the `.shell::before` starfield, the `.hq-stage::after` scanlines, pixel and terminal fonts).
+
+## CX.features: owner features (70-features.js, 70-features.css)
+The briefing ("while you were away"), recipes (the `recipes` collection), schedules (the `schedules` collection), the
+search palette (Ctrl/Cmd+K, "/", or the magnifier added before `#bellBtn`), follow cam (rides on `CX.render.tick`),
+backup and restore (secret-looking fields removed), and the welcome tour. Day and night live in 20-render-atmosphere.js:
+`CX.render.setSky("live" | "day" | "night")`, `CX.render.sky()`; "live" follows the viewer's clock.
