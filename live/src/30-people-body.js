@@ -12,7 +12,7 @@ const MATS = Object.create(null);     // shared materials, one per kind and colo
 
 // Palettes (sRGB hex): muted fabrics, leathers and natural hair colours.
 const SKIN_FALLBACK = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
-const HAIR = [0x1e1915, 0x2e2219, 0x433022, 0x6b4a30, 0x7d3f22, 0xa9824f, 0xcdb084, 0x8e8984, 0xc4c0ba];
+const HAIR = [0x1e1915, 0x2e2219, 0x433022, 0x6b4a30, 0x7d3f22, 0x9a7444, 0xb3925c, 0x8e8984, 0xc4c0ba];
 const TROUSERS = [0x1e2431, 0x2a2b2f, 0x151517, 0x857659, 0x545860, 0x2c3c57, 0x463629, 0x4a503f];
 const SKIRTS = [0x1e2431, 0x2a2b2f, 0x55262e, 0x3b475a, 0x6a5847, 0x151517];
 const SHOES = [0x141210, 0x352215, 0x6e4a2c, 0xe6e4df, 0x8a8d93];
@@ -137,9 +137,9 @@ const TORSO_B = [[0.97, 0.140, 0.094, 0.002], [1.03, 0.130, 0.089, 0.006], [1.10
 // untucked tops (tees, knitwear) hang over the waistband
 const HEM_A = [[0.905, 0.185, 0.126, -0.011], [0.95, 0.178, 0.120, -0.008], [1.0, 0.165, 0.110, -0.002]];
 const HEM_B = [[0.905, 0.197, 0.131, -0.016], [0.95, 0.185, 0.122, -0.010], [1.0, 0.165, 0.106, -0.002]];
-const PELVIS_A = [[0.80, 0.06, 0.05, 0.0], [0.815, 0.115, 0.085, 0.0], [0.84, 0.152, 0.102, -0.004], [0.88, 0.168, 0.110, -0.010],
+const PELVIS_A = [[0.825, 0.05, 0.05, 0.0], [0.84, 0.105, 0.085, -0.003], [0.86, 0.148, 0.102, -0.007], [0.89, 0.168, 0.110, -0.011],
   [0.93, 0.171, 0.112, -0.012], [0.98, 0.160, 0.106, -0.006], [1.0, 0.156, 0.103, -0.003], [1.022, 0.134, 0.090, 0.0]];
-const PELVIS_B = [[0.80, 0.06, 0.05, 0.0], [0.815, 0.12, 0.088, 0.0], [0.84, 0.162, 0.106, -0.006], [0.88, 0.180, 0.116, -0.014],
+const PELVIS_B = [[0.825, 0.05, 0.05, 0.0], [0.84, 0.11, 0.088, -0.004], [0.86, 0.158, 0.106, -0.008], [0.89, 0.180, 0.116, -0.014],
   [0.93, 0.183, 0.117, -0.016], [0.98, 0.165, 0.105, -0.008], [1.0, 0.152, 0.099, -0.004], [1.022, 0.128, 0.086, 0.0]];
 const HEAD = [[-0.030, 0.018, 0.016, 0.066], [-0.022, 0.034, 0.028, 0.060], [-0.008, 0.048, 0.050, 0.044], [0.010, 0.060, 0.072, 0.024],
   [0.032, 0.068, 0.088, 0.010], [0.058, 0.073, 0.097, 0.003], [0.088, 0.077, 0.101, 0.0], [0.118, 0.079, 0.102, -0.004],
@@ -147,12 +147,12 @@ const HEAD = [[-0.030, 0.018, 0.016, 0.066], [-0.022, 0.034, 0.028, 0.060], [-0.
 
 function buildGeometry() {
   const G = {};
-  const hipsY = 0.92, torsoY = 1.02, neckY = 1.47, headY = 1.555;
+  const hipsY = 0.92, torsoY = 1.02, neckY = 1.47;
   // torso (torso-local), tucked and untucked, both builds; pelvis (hips-local)
   const tor = (rings, hem) => loft(shift(hem ? hem.concat(rings.slice(2)) : rings, torsoY), 24, 2.4, (hem ? 0.90 : 0.965) - torsoY, (rings === TORSO_A ? 1.518 : 1.507) - torsoY);
   G.torsoA = tor(TORSO_A); G.torsoA2 = tor(TORSO_A, HEM_A); G.torsoB = tor(TORSO_B); G.torsoB2 = tor(TORSO_B, HEM_B);
-  G.pelvisA = loft(shift(PELVIS_A, hipsY), 22, 2.3, 0.795 - hipsY, 1.03 - hipsY);
-  G.pelvisB = loft(shift(PELVIS_B, hipsY), 22, 2.3, 0.795 - hipsY, 1.03 - hipsY);
+  G.pelvisA = loft(shift(PELVIS_A, hipsY), 22, 2.3, 0.818 - hipsY, 1.03 - hipsY);
+  G.pelvisB = loft(shift(PELVIS_B, hipsY), 22, 2.3, 0.818 - hipsY, 1.03 - hipsY);
   G.belt = loft(shift([[0.976, 0.167, 0.113, -0.006], [0.99, 0.167, 0.112, -0.005], [1.006, 0.162, 0.109, -0.004], [1.017, 0.153, 0.103, -0.002], [1.02, 0.149, 0.1, 0.0]], hipsY), 22, 2.3, null, null);
   // a jacket's skirt over the hips, and the shirt and tie showing in its V (torso-local, on the jacket's front)
   G.jacketHem = loft(shift([[0.835, 0.184, 0.127, -0.010], [0.90, 0.183, 0.126, -0.012], [0.96, 0.176, 0.121, -0.008], [1.02, 0.164, 0.114, 0.0]], hipsY), 22, 2.3, null, null);
@@ -193,7 +193,7 @@ function buildGeometry() {
     const arm = new THREE.BoxGeometry(0.0032, 0.0035, 0.104); arm.translate(s * 0.08, 0.095, 0.052);
     return [rim, hinge, arm]; }).concat([(() => { const b = new THREE.BoxGeometry(0.018, 0.003, 0.003); b.translate(0, 0.095, 0.108); return b; })()]));
   // limbs: upper arm (0.29), forearm to the wrist (0.25), thigh (0.45), shin to the ankle (0.39)
-  G.upperArm = limb(0.29, 0.047, 0.039, [[0.12, 0.048], [0.4, 0.045], [0.75, 0.041]], 14, 0.55);
+  G.upperArm = limb(0.29, 0.047, 0.039, [[0.12, 0.048], [0.4, 0.045], [0.75, 0.041]], 14, 0.38);
   G.forearm = limb(0.25, 0.04, 0.029, [[0.2, 0.042], [0.5, 0.037], [0.85, 0.030]], 14);
   G.sleeve = loft([[-0.135, 0.055, 0.055], [-0.10, 0.056, 0.056], [-0.03, 0.057, 0.057], [0.012, 0.054, 0.054], [0.034, 0.043, 0.043], [0.048, 0.026, 0.026]], 14, 2, -0.135, 0.053);
   G.thigh = limb(0.45, 0.088, 0.063, [[0.15, 0.087], [0.45, 0.079], [0.75, 0.069]], 16);
@@ -275,7 +275,7 @@ P.build = function build(agent, hex, opts) {
   const skirt = fem && r() < 0.5;
   const lowHex = skirt ? pick(r, SKIRTS) : pick(r, TROUSERS);
   const shoeHex = lead ? pick(r, [SHOES[0], SHOES[1], SHOES[0]]) : pick(r, SHOES);
-  const shirtHex = muted(hex || 0x7f8794, top === "jacket" ? 0.58 : top === "tee" ? 0.36 : 0.44, r());
+  const shirtHex = muted(hex || 0x7f8794, top === "jacket" ? 0.58 : top === "tee" ? 0.36 : 0.44, Math.floor(r() * 4) / 3);   // 4 shades a department
   const jacketHex = agent.tier === "apex" ? pick(r, [JACKETS[1], JACKETS[0]]) : pick(r, JACKETS);
   const tie = lead && !fem && (agent.tier === "apex" || r() < 0.55);
   const frameHex = pick(r, FRAMES), tightsHex = r() < 0.5 ? pick(r, TIGHTS) : null, tieHex = pick(r, TIES);
@@ -292,9 +292,9 @@ P.build = function build(agent, hex, opts) {
   const av = new THREE.Group(); av.name = "person:" + name;
   const sc = opts && opts.scale > 0 ? opts.scale : 1; av.scale.setScalar(sc);
   const joint = (parent, x, y, z, nm) => { const g = new THREE.Group(); g.name = nm; g.position.set(x, y, z); parent.add(g); return g; };
-  const meshes = [];
-  const part = (geo, m, parent, sx, sy, sz) => { const me = new THREE.Mesh(geo, m); if (sx) me.scale.set(sx, sy || sx, sz || sx);
-    me.castShadow = true; me.receiveShadow = true; parent.add(me); meshes.push(me); return me; };
+  const meshes = [], lod1 = [], lod2 = [];   // details dropped beyond ~25 m (face) and ~70 m (small parts)
+  const part = (geo, m, parent, sx, sy, sz, lod) => { const me = new THREE.Mesh(geo, m); if (sx) me.scale.set(sx, sy || sx, sz || sx);
+    me.castShadow = true; me.receiveShadow = true; parent.add(me); meshes.push(me); if (lod) (lod === 1 ? lod1 : lod2).push(me); return me; };
 
   // the skeleton (CONTRACT.md: hips 0.92, hips x +-0.1, knees 0.45 below, shoulders x +-0.2 at 1.45, elbows 0.29 below)
   const j = {};
@@ -312,23 +312,23 @@ P.build = function build(agent, hex, opts) {
   const wz = 0.5 + 0.5 * width, k = fem ? "B" : "A";
   if (skirt) part(G.skirtTop, M.low, j.hips, width, 1, wz);
   else part(fem ? G.pelvisB : G.pelvisA, M.low, j.hips, width, 1, wz);
-  if (!skirt && top !== "tee") part(G.belt, M.belt, j.hips, width, 1, wz);
+  if (!skirt && top !== "tee") part(G.belt, M.belt, j.hips, width, 1, wz, 2);
   const untucked = top === "tee";
   const torso = part(untucked ? (fem ? G.torsoB2 : G.torsoA2) : (fem ? G.torsoB : G.torsoA), topMat, j.torso,
     top === "jacket" ? width * 1.035 : width, 1, top === "jacket" ? wz * 1.05 : wz);
   if (top === "jacket") {
     part(G.jacketHem, M.jacket, j.hips, width * (fem ? 1.04 : 1), 1, wz);
-    part(G["shirtV" + k], M.shirt, j.torso, width * 1.035, 1, wz * 1.05);
-    if (tie) part(G["tie" + k], M.tie, j.torso, width * 1.035, 1, wz * 1.05);
+    part(G["shirtV" + k], M.shirt, j.torso, width * 1.035, 1, wz * 1.05, 2);
+    if (tie) part(G["tie" + k], M.tie, j.torso, width * 1.035, 1, wz * 1.05, 2);
   }
-  if (top !== "tee") part(G.collar, M.shirt, j.torso, fem ? 0.93 : 1, 1, fem ? 0.93 : 1);
+  if (top !== "tee") part(G.collar, M.shirt, j.torso, fem ? 0.93 : 1, 1, fem ? 0.93 : 1, 2);
   part(G.neck, M.skin, j.neck, fem ? 0.9 : 1, 1, fem ? 0.92 : 1);
   const headGrp = new THREE.Group(); j.head.add(headGrp); if (fem) headGrp.scale.setScalar(0.965);
   const head = part(G.head, M.skin, headGrp);
-  part(G.features, M.eyes, headGrp);
+  part(G.features, M.eyes, headGrp, 0, 0, 0, 1);
   part(G.hair[style], M.hair, headGrp);
-  if (beard) part(G.beard, M.hair, headGrp);
-  if (glasses) part(G.glasses, M.frame, headGrp);
+  if (beard) part(G.beard, M.hair, headGrp, 0, 0, 0, 2);
+  if (glasses) part(G.glasses, M.frame, headGrp, 0, 0, 0, 1);
   // arms: sleeves in the top's colour (jacket sleeves a little fuller), bare forearms under a tee
   // (narrower shoulders hang the arm meshes a little inside the contract's shoulder pivots)
   const armW = fem ? 0.9 : 1, sleeveW = top === "jacket" ? 1.1 : 1.03, hands = [], inset = fem ? 0.015 : 0.004;
@@ -337,7 +337,7 @@ P.build = function build(agent, hex, opts) {
     part(G.upperArm, untucked ? M.skin : topMat, sh, w, 1, w).position.x = ix;
     if (untucked) part(G.sleeve, M.shirt, sh, armW, 1, armW).position.x = ix;
     part(G.forearm, untucked ? M.skin : topMat, el, w, 1, w).position.x = ix;
-    const hand = part(G.hand[i], M.skin, el, fem ? 0.92 : 1); hand.position.set(ix, -0.25, 0); hand.name = i ? "handR" : "handL"; hands.push(hand);
+    const hand = part(G.hand[i], M.skin, el, fem ? 0.92 : 1, 0, 0, 2); hand.position.set(ix, -0.25, 0); hand.name = i ? "handR" : "handL"; hands.push(hand);
   }
   // legs: trousers, or a skirt over bare legs or tights; shoes
   const legW = fem ? 0.95 : 1;
@@ -345,8 +345,21 @@ P.build = function build(agent, hex, opts) {
     if (skirt) part(G.skirtPanel, M.low, hp, width, 1, wz);
     else part(G.thigh, M.low, hp, legW, 1, legW);
     part(skirt ? G.calf : G.shin, M.legs, kn, legW, 1, legW);
-    part(G.shoe, M.shoe, an, fem ? 0.93 : 1);
+    part(G.shoe, M.shoe, an, fem ? 0.93 : 1, 0, 0, 2);
   }
-  av.userData.person = { fem, style, top, skirt, lead, meshes: meshes.length };
+  // Level of detail, decided from the torso's own draw (so nothing runs while the person is off screen), one frame late
+  // and with a little hysteresis: a far-off person draws ~14 meshes instead of ~22. Hidden parts still raycast.
+  torso.userData.lod = 0;
+  torso.onBeforeRender = function (renderer, scene, camera) {
+    const e = this.matrixWorld.elements, c = camera.matrixWorld.elements;
+    const d2 = (e[12] - c[12]) * (e[12] - c[12]) + (e[13] - c[13]) * (e[13] - c[13]) + (e[14] - c[14]) * (e[14] - c[14]);
+    const was = this.userData.lod, h = was ? 0.92 : 1.08;   // hysteresis around 25 m and 70 m
+    const lvl = d2 > 4900 * (was === 2 ? 0.85 : 1.15) ? 2 : d2 > 625 * h * h ? 1 : 0;
+    if (lvl === was) return;
+    this.userData.lod = lvl;
+    for (let i = 0; i < lod1.length; i++) lod1[i].visible = lvl < 1;
+    for (let i = 0; i < lod2.length; i++) lod2[i].visible = lvl < 2;
+  };
+  av.userData.person = { fem, style, top, skirt, lead, meshes: meshes.length, far: meshes.length - lod1.length - lod2.length };
   return { av, j, torso, hands, head };
 };
