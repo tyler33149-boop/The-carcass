@@ -1,0 +1,96 @@
+---
+title: "CheckoutPage monthly plans"
+sidebarTitle: "Subscriptions"
+description: "Sell Base, Mid-tier, and Lux monthly plans through CheckoutPage, with master and per-plan shut-off switches, grace periods, and subscriber workspace provisioning."
+keywords:
+  - "subscriptions"
+  - "CheckoutPage"
+  - "monthly plans"
+  - "shut-off"
+  - "grace period"
+---
+
+Sell monthly Carcass plans through CheckoutPage. Each subscriber gets a private workspace, and access follows their subscription automatically. You control whether subscribers are active through a master switch, per-plan switches, and individual holds.
+
+## How it works
+
+When a customer subscribes through CheckoutPage, Carcass creates a workspace for them and grants monthly credits based on their plan. If payment fails or the subscription ends, access is cut automatically. Nothing is deleted, so the workspace returns to full function once payment resumes.
+
+CheckoutPage is read, never trusted. Webhooks only trigger a fresh read from the CheckoutPage API, so a forged webhook cannot open access.
+
+## Monthly plans
+
+| Plan | Price | Highest model | Monthly credits | Trial credits |
+| --- | --- | --- | --- | --- |
+| Base | \$27.88 | Haiku (quick) | 1,400 | 350 (once) |
+| Mid-tier | \$48.33 | Sonnet (default) | 2,400 | 600 (once) |
+| Lux | \$99.67 | Opus (complex) | 5,000 | 1,250 (once) |
+
+A free trial gets the trial credits once, calculated as `monthly credits * CARCASS_SUB_TRIAL_SHARE` (default 0.25).
+
+## Setup
+
+<Steps>
+  <Step title="Set your CheckoutPage API key">
+    Add `CARCASS_CHECKOUTPAGE_KEY` to your environment variables. This turns on subscriptions and the shut-off system.
+  </Step>
+  <Step title="Configure sync interval">
+    `CARCASS_CHECKOUTPAGE_SYNC_MINUTES` (default 15) controls how often the server re-reads subscriptions from CheckoutPage.
+  </Step>
+  <Step title="Add the webhook">
+    In CheckoutPage, add a store webhook pointing to:
+
+    ```text
+    https://YOUR-URL/api/checkoutpage/webhook
+    ```
+
+    For extra security, set `CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET` so unsigned webhook deliveries are refused.
+  </Step>
+  <Step title="Pin price IDs (optional)">
+    If you rename plans in CheckoutPage, pin exact price IDs with:
+
+    ```bash
+    CARCASS_SUB_PRICE_TIERS="price_id=base,price_id=mid,price_id=lux"
+    ```
+  </Step>
+</Steps>
+
+## Master and per-plan switches
+
+The Sales page (`/sales`) gives you three levels of control:
+
+| Switch | Effect |
+| --- | --- |
+| **Master switch** | Cuts every subscriber at once, whatever CheckoutPage says. |
+| **Per-plan switch** | Cuts every subscriber on that plan, without affecting others. |
+| **Hold** | Pauses one individual subscription. |
+
+These switches take priority over the subscription status returned by CheckoutPage. If the master switch is off, no subscriber has access, even if their payment is current.
+
+## Grace period
+
+Set `CARCASS_SUB_GRACE_HOURS` to give subscribers continued access after a failed payment. Default is `0`, which cuts access immediately. During the grace period, the workspace continues to work and the scheduler processes its tasks.
+
+## Price tier pinning
+
+Plans are matched to CheckoutPage prices by label ("Base", "Mid-tier", "Lux") or amount. If you rename plans or change currency, use `CARCASS_SUB_PRICE_TIERS` to map exact CheckoutPage price IDs to Carcass tiers.
+
+## Issuing sign-in keys
+
+When a new subscriber appears, the server posts a notice to the owner's board. Open the Sales page and press **Issue sign-in key** to generate a fresh token. Send the customer their link. If they lose it, issue a new key at any time. The old key stops working immediately.
+
+## Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_CHECKOUTPAGE_KEY` | _(unset)_ | CheckoutPage API key. Required for subscriptions. |
+| `CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET` | _(unset)_ | If set, unsigned webhooks are refused. |
+| `CARCASS_CHECKOUTPAGE_SYNC_MINUTES` | `15` | Minutes between full subscription re-reads. |
+| `CARCASS_SUB_GRACE_HOURS` | `0` | Hours of access after a failed payment. |
+| `CARCASS_SUB_CREDITS` | `base=1400,mid=2400,lux=5000` | Monthly credits per plan. |
+| `CARCASS_SUB_TRIAL_SHARE` | `0.25` | Share of monthly credits given once during a free trial. |
+| `CARCASS_SUB_PRICE_TIERS` | _(unset)_ | Exact CheckoutPage price IDs for each plan. |
+
+<Note>
+  Plan ceilings are enforced at the model level. A Base subscriber who requests Opus receives Haiku instead.
+</Note>

@@ -1,0 +1,91 @@
+---
+title: "Interac e-Transfer shop"
+sidebarTitle: "e-Transfer shop"
+description: "Sell digital products through the Interac e-Transfer /buy shop with order codes, download gates, and manual order management."
+keywords:
+  - "e-Transfer"
+  - "Interac"
+  - "shop"
+  - "digital products"
+  - "manual sales"
+---
+
+Sell digital products by Interac e-Transfer through the built-in `/buy` shop. Buyers place orders, send you an e-Transfer with an order code, and download the file once you mark it paid. No Stripe account is needed.
+
+## How the shop works
+
+The shop is closed until you set `CARCASS_ETRANSFER_EMAIL` to the address where buyers send e-Transfers. Then you add products on the Sales page (`/sales`) and share the shop link.
+
+<Steps>
+  <Step title="Set your e-Transfer email">
+    ```bash
+    CARCASS_ETRANSFER_EMAIL=your-email@example.com
+    ```
+  </Step>
+  <Step title="Add a product">
+    On the Sales page, press **Add product**. Give it a SKU, name, description, and price in cents. Upload the file.
+  </Step>
+  <Step title="Share the shop link">
+    Send buyers to `https://YOUR-URL/buy`.
+  </Step>
+  <Step title="The buyer places an order">
+    They pick a product, give a name and email, and receive a private status page with:
+
+    - the amount to send
+    - your e-Transfer address
+    - an order code (like `CK-7KQ2MX`) to include in the message
+  </Step>
+  <Step title="Mark paid">
+    When the e-Transfer with that code arrives in your bank, press **Mark paid** on the Sales page.
+  </Step>
+  <Step title="Download">
+    The buyer's status page now shows a **Download** button. They get `CARCASS_DOWNLOAD_LIMIT` downloads (default 5) for `CARCASS_DOWNLOAD_DAYS` days (default 14).
+  </Step>
+</Steps>
+
+## Order codes
+
+Every order gets a short, human-readable code like `CK-7KQ2MX`. The code uses an alphabet without 0/O or 1/I to prevent misreads in banking apps. Buyers must include this code in the e-Transfer message so you can match the payment to the order.
+
+## Managing orders
+
+On the Sales page you can:
+
+| Action | Effect |
+| --- | --- |
+| **Mark paid** | Confirms payment and opens the download gate. |
+| **Cancel** | Cancels an unpaid order. The buyer must place a new one. |
+| **Renew downloads** | Resets the download count and extends the expiry by `CARCASS_DOWNLOAD_DAYS`. Use this for lost files. |
+| **New buyer link** | Reissues the status link. The old link stops working. Use this for lost links. |
+
+## Download limits
+
+Download links are rate-limited and time-limited:
+
+| Limit | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_DOWNLOAD_LIMIT` | `5` | Downloads per paid order. |
+| `CARCASS_DOWNLOAD_DAYS` | `14` | Days the download link stays active. |
+
+<Note>
+  Status links are random 32-byte tokens and only their hashes are stored. Pages are never cached and never send a referrer. The download is a POST button, so email link scanners cannot use downloads up.
+</Note>
+
+## Security notes
+
+- Product files are copied to the R2 backup bucket when one is configured, so they survive disk wipes on hosts like Cloudflare Containers.
+- Files must match an allowed extension: `.zip`, `.pdf`, `.md`, `.txt`, `.epub`, `.csv`, `.json`, `.docx`, `.xlsx`, `.pptx`, `.mp4`, or `.mp3`.
+- The maximum upload size is `CARCASS_MAX_PRODUCT_MB` (default 500 MB).
+- Orders are rate-limited: `CARCASS_ORDERS_PER_IP_HOUR` (default 5) and `CARCASS_ORDERS_PER_DAY` (default 200).
+
+## Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_ETRANSFER_EMAIL` | _(unset)_ | Where buyers send e-Transfers. Shop is closed until set. |
+| `CARCASS_SHOP_NAME` | `Carcass` | Shop name on the buy pages. |
+| `CARCASS_DOWNLOAD_LIMIT` | `5` | Downloads per paid order. |
+| `CARCASS_DOWNLOAD_DAYS` | `14` | Days a paid order's link works. |
+| `CARCASS_MAX_PRODUCT_MB` | `500` | Largest product file you can upload. |
+| `CARCASS_ORDERS_PER_IP_HOUR` | `5` | Orders allowed per IP per hour. |
+| `CARCASS_ORDERS_PER_DAY` | `200` | Orders allowed per day across the platform. |

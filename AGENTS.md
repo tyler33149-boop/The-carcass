@@ -16,7 +16,7 @@ message board, an approvals queue (the human's gate), credits and a money ledger
 
 ```bash
 uv sync
-uv run pytest                      # must stay green (57 tests)
+uv run pytest                      # must stay green (94 tests)
 CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 ```
 

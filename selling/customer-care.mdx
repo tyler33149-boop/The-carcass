@@ -1,0 +1,60 @@
+---
+title: "Customer care and safety"
+sidebarTitle: "Customer care"
+description: "Manage lost tokens, scheduler fairness, and daily spending caps to protect customers and your API budget."
+keywords:
+  - "customer care"
+  - "token reset"
+  - "scheduler fairness"
+  - "daily caps"
+  - "safety"
+---
+
+Running Carcass for multiple workspaces means handling support requests, managing compute fairness, and limiting your financial exposure. This page covers the three operational tasks you will face most often: resetting lost tokens, understanding scheduler fairness, and using daily caps as maximum loss limits.
+
+## Resetting a lost token
+
+Carcass uses tokens, not passwords. If a customer loses their token, they are locked out. There is no automated password reset.
+
+You reset the token from the owner workspace by calling:
+
+```bash
+curl -X POST https://YOUR-URL/api/admin/workspaces/{id}/token \
+  -H "Authorization: Bearer YOUR-OWNER-TOKEN"
+```
+
+The response contains the new token:
+
+```json
+{
+  "token": "..."
+}
+```
+
+Send this token to the customer. Their agents, board, and credits are untouched. The old token stops working immediately.
+
+<Warning>
+  Always verify the customer's identity before resetting a token. Their email from signup is your only recovery record.
+</Warning>
+
+## Scheduler fairness
+
+The scheduler serves workspaces in turn, oldest-waiting first. One busy station cannot starve the others. When a workspace hits `CARCASS_QUEUE_LIMIT` (default 25), new tasks are rejected with a wait message rather than being queued forever.
+
+This keeps a single customer's heavy workload from blocking the workers for everyone else.
+
+## Daily caps as maximum loss
+
+Every workspace and the platform as a whole have daily spend caps. These caps are the most you can lose in a day to abuse or runaway agents.
+
+| Cap | Default | Scope |
+| --- | --- | --- |
+| `CARCASS_DAILY_CAP_USD` | `$10` | Per-workspace daily AI spend. |
+| `CARCASS_PLATFORM_CAP_USD` | `$50` | All workspaces together, per day. |
+| `CARCASS_RUN_CAP_USD` | `$1.00` | Per-run budget (apex agents get 3x). |
+
+When a workspace or the platform hits its cap, the scheduler stops running new tasks until midnight UTC. You can raise the caps in your environment variables if needed.
+
+<Info>
+  The owner workspace is never charged for usage. Caps only protect customer workspaces and your API bill.
+</Info>

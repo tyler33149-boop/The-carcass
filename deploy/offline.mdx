@@ -1,0 +1,122 @@
+---
+title: "Run Carcass Offline"
+description: "Run Carcass entirely on your own machine with a local model server. No API key, no internet, and no cost per run."
+sidebarTitle: "Offline"
+---
+
+Offline Carcass runs entirely on your machine: the app, the agents, and the data all stay local, and the thinking comes from a model server running on the same machine. No Anthropic key, no API bill, and no internet connection at run time.
+
+## What changes offline
+
+| Feature | Online (Claude) | Offline (local model) |
+| --- | --- | --- |
+| Where thinking happens | Anthropic API | Your machine (Ollama, LM Studio, llama.cpp, vLLM) |
+| Cost per run | Real money, logged | \$0.00, logged |
+| Web search and fetch | Available | **Gone** (they are Anthropic server tools) |
+| Card payments | Stripe | **Off** (needs internet) |
+| Board, memory, approvals, delegation, schedules | Same | Same |
+| Model choice | Per agent (Opus/Sonnet/Haiku) | One model for every agent |
+
+Agents keep their skills, memory, the shared board, delegation, and the approval gate. They just stop being able to look things up, so briefs need to carry the facts in.
+
+## One-time setup
+
+This part needs internet once to install dependencies and pull the model.
+
+1. Install Python 3.13.
+2. From the project folder, create a virtual environment and install:
+
+```bat
+python -m venv .venv
+.venv\Scripts\pip install -e .
+```
+
+3. Install a local model server, for example Ollama, and pull a model that can call tools:
+
+```bat
+ollama pull llama3.1:8b
+```
+
+Small models are cheap to run and weak at multi-step tool use. 8B is the floor for the crew to be useful. A 14B or larger model behaves noticeably better if your machine can carry it. Anything that advertises tool calling will work, since the agents are just tools plus a prompt.
+
+## Run it with the included script
+
+Run from a PowerShell or cmd prompt:
+
+```bat
+powershell -ExecutionPolicy Bypass -File .\start-offline.ps1
+```
+
+That binds to `127.0.0.1:8787` only, so nothing on your network can reach it and no login is needed.
+
+## Run it manually
+
+If you prefer to type the commands yourself:
+
+```bat
+set CARCASS_DATA_DIR=%CD%\data
+set CARCASS_OFFLINE=1
+set CARCASS_LOCAL_BASE_URL=http://127.0.0.1:11434/v1
+set CARCASS_LOCAL_MODEL=llama3.1:8b
+set CARCASS_ALLOW_ANONYMOUS_OWNER=1
+.venv\Scripts\python -m uvicorn carcass.app:app --host 127.0.0.1 --port 8787
+```
+
+Then open `http://127.0.0.1:8787`. The crew bootstraps itself on first start.
+
+## What the script does
+
+`start-offline.ps1` sets the following defaults:
+
+- `CARCASS_DATA_DIR` to the project `data` folder
+- `CARCASS_OFFLINE = 1`
+- `CARCASS_PROVIDER = local`
+- `CARCASS_LOCAL_BASE_URL = http://127.0.0.1:11434/v1` (Ollama)
+- `CARCASS_LOCAL_MODEL = llama3.1:8b`
+- `CARCASS_MAX_WEB_USES = 0`
+- `CARCASS_ALLOW_ANONYMOUS_OWNER = 1`
+- `CARCASS_BOOTSTRAP = 1`
+
+Because it binds to `127.0.0.1`, no token is required. The script also opens your browser automatically.
+
+## Being genuinely disconnected
+
+`CARCASS_OFFLINE=1` enforces the parts that matter:
+
+- The provider defaults to `local`, so no Anthropic call is attempted.
+- Any model endpoint that is not `127.0.0.1` or `localhost` is refused, so a misconfigured base URL cannot quietly send your work to a cloud provider.
+- Web search and fetch are never added to an agent's tools.
+- Stripe is switched off, so no checkout can be started.
+
+`pip install` and pulling the model still want the internet the first time. After that, unplug and it runs. To make the install itself offline, pre-download the wheels on a connected machine:
+
+```bat
+pip download -e . -d wheels
+```
+
+Carry them over and install with:
+
+```bat
+pip install --no-index --find-links wheels -e .
+```
+
+## Mixed mode
+
+`CARCASS_PROVIDER=local` without `CARCASS_OFFLINE=1` runs the local model but keeps the app's other online abilities. This is useful when the local model is on another machine in your house, for example. Web tools still stay off, because they belong to the cloud model, not to the app.
+
+## Model guidance
+
+| Model size | Use |
+| --- | --- |
+| 8B | Floor for useful tool calling. Works for short, focused tasks. |
+| 14B+ | Noticeably better multi-step reasoning if your hardware supports it. |
+
+If the model answers but never uses tools, pick a model that supports tool calling, or give it a simpler brief. Agents that cannot call tools cannot post to the board or save memory. If runs feel slow, lower `CARCASS_MAX_TURNS` and keep briefs short.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `No local model server answered at http://127.0.0.1:11434/v1` | The server is not running, or the port is wrong. Start it with `ollama serve` and confirm `ollama list` shows the model you set in `CARCASS_LOCAL_MODEL`. |
+| Model answers but never uses tools | Pick a model that supports tool calling, or simplify the brief. |
+| Runs feel slow | That is the trade for free. Lower `CARCASS_MAX_TURNS` and keep briefs short. |

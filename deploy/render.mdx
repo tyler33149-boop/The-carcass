@@ -1,0 +1,87 @@
+---
+title: "Deploy on Render"
+description: "Deploy Carcass to Render in minutes using a one-click Blueprint. Includes disk setup, environment variables, and first-time troubleshooting."
+sidebarTitle: "Render"
+---
+
+Deploy Carcass to Render using a pre-configured Blueprint. Render reads the included `render.yaml` file, provisions a persistent disk for your data, and asks only for your Claude API key.
+
+## Before you start
+
+You need a Claude API key and a GitHub account.
+
+## Step 1: Get your Claude API key
+
+1. Go to [console.anthropic.com](https://console.anthropic.com) and sign in.
+2. Open **Settings -> Billing** and add \$10-20 of credit.
+3. Open **Settings -> API keys -> Create key**, name it `carcass`, and copy the key (starts with `sk-ant-`). Keep it private.
+
+## Step 2: Deploy the Blueprint
+
+1. Go to [render.com](https://render.com) and sign up with GitHub.
+2. Click **New +** -> **Blueprint**.
+3. Pick the repo **the-carcass**, branch **main**. Render reads `render.yaml` and shows one service called `carcass`.
+4. When it asks for `ANTHROPIC_API_KEY`, paste your key from step 1.
+5. Click **Apply** (or **Deploy Blueprint**) and wait for the status to show **Live** (3-5 minutes).
+
+## Step 3: Sign in
+
+1. In Render, open the **carcass** service and go to the **Environment** tab.
+2. Find `CARCASS_OWNER_TOKEN` and click the eye icon. Copy it. This is your password.
+3. At the top of the service page, click your site address (for example, `https://carcass-xxxx.onrender.com`).
+4. Paste the token into the sign-in box. You are now in.
+
+Your starter crew (Scout, Scribe, Clerk, Market Analyst, Product Smith, and Atlas) is already installed.
+
+## What the Blueprint sets up
+
+The `render.yaml` file configures the following:
+
+```yaml
+services:
+  - type: web
+    name: carcass
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: carcass-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CARCASS_OWNER_TOKEN
+        generateValue: true
+      - key: CARCASS_OPEN_SIGNUP
+        value: "0"
+```
+
+The **starter plan** (about \$7-8/month at the time of writing) is required because free instances lose their disk on restart, which would wipe your agents, board, and ledger. The 1 GB persistent disk is mounted at `/data` and holds the SQLite database.
+
+## Optional: enable customer sign-ups
+
+If you want strangers to be able to sign up and buy credits, follow the setup in [Selling sign-up and credits](/selling/signup-and-credits). For a quick start, add these environment variables in Render after your Stripe account is ready:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `CARCASS_OPEN_SIGNUP = 1`
+- `CARCASS_PUBLIC_URL`
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Token does not work | Copy `CARCASS_OWNER_TOKEN` again from Render -> Environment (no spaces). |
+| Tasks sit in the queue | Check Render -> Logs. An "authentication" error means the `ANTHROPIC_API_KEY` is wrong. A "credit balance" error means you need to top up at console.anthropic.com. |
+| Daily cap hit | Wait until midnight UTC, or raise `CARCASS_DAILY_CAP_USD` in Render -> Environment. |
+| Want to stop everything | Press **Pause** on each agent, or suspend the service in Render. |
+
+## Safety rails
+
+These limits are always active:
+
+- \$10 per day per workspace (`CARCASS_DAILY_CAP_USD`)
+- \$50 per day across the whole site (`CARCASS_PLATFORM_CAP_USD`)
+- \$1 per run (`CARCASS_RUN_CAP_USD`)
+- Apex agents get 3x the per-run budget

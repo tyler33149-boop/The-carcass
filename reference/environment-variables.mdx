@@ -1,0 +1,158 @@
+---
+title: "Environment variables reference"
+sidebarTitle: "Environment variables"
+description: "Complete reference for every Carcass environment variable, grouped by purpose, with real defaults from the source code."
+keywords:
+  - "environment variables"
+  - "configuration"
+  - "settings"
+  - "env vars"
+---
+
+Carcass is configured entirely through environment variables. This reference lists every variable, its default value, and what it controls. Variables are grouped by purpose for easy lookup.
+
+## Core
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_DATA_DIR` | `./data` | Where the SQLite database and uploaded files live. |
+| `CARCASS_OWNER_TOKEN` | _(unset)_ | Your login password. Required on any public instance. |
+| `CARCASS_ALLOW_ANONYMOUS_OWNER` | `0` | `1` lets a request with no token act as owner. Only for local, private use. |
+| `CARCASS_PUBLIC_URL` | `http://localhost:8787` | Where Stripe and CheckoutPage send buyers back. Falls back to `RENDER_EXTERNAL_URL`. |
+| `CARCASS_BOOTSTRAP` | `1` | `1` installs the starter crew on first start. Set to `0` to start empty. |
+| `CARCASS_DRY_RUN` | `0` | `1` prevents the worker from calling the model. Used for UI and dev testing. |
+
+## Access and signup
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_OPEN_SIGNUP` | `0` | `1` lets anyone create a workspace from the login screen. |
+| `CARCASS_SIGNUP_CREDITS` | `50` | Free credits for new workspaces. |
+| `CARCASS_SIGNUP_CODE` | _(unset)_ | If set, sign-up requires this invite code. |
+| `CARCASS_SIGNUPS_PER_IP_HOUR` | `3` | Sign-ups allowed per IP per hour. |
+| `CARCASS_SIGNUPS_PER_DAY` | `20` | Sign-ups allowed per day across the platform. |
+
+## Limits and caps
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_QUEUE_LIMIT` | `25` | Most queued or running tasks one workspace may hold. |
+| `CARCASS_DAILY_CAP_USD` | `10` | Per-workspace daily AI spend cap. |
+| `CARCASS_PLATFORM_CAP_USD` | `50` | All workspaces together, per day. |
+| `CARCASS_RUN_CAP_USD` | `1.00` | Per-run budget cap. Apex agents get 3x. |
+| `CARCASS_MAX_RUN_COST_USD` | _(fallback to `CARCASS_RUN_CAP_USD`)_ | Alias accepted for `CARCASS_RUN_CAP_USD`. |
+| `CARCASS_DAILY_API_CAP_USD` | _(defaults to `CARCASS_PLATFORM_CAP_USD`)_ | Platform-wide spend checked inside every run. |
+| `CARCASS_DAILY_AD_CAP_USD` | `100` | Ad spend per workspace per day. Refused until the business is profitable. |
+| `CARCASS_MAX_TURNS` | `12` | Tool-use turns per run. |
+| `CARCASS_MAX_WEB_USES` | `8` | Searches and fetches per run, each. |
+| `CARCASS_MAX_DEPTH` | `3` | How far agents can chain delegations. |
+| `CARCASS_WORKERS` | `2` | Background workers that run agents simultaneously. |
+| `CARCASS_NO_WORKER` | _(unset)_ | `1` disables the background worker loop entirely. |
+
+## Models and AI provider
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | _(unset)_ | Your Claude API key. Required unless running offline or another provider. |
+| `CARCASS_MODEL` | `claude-opus-5-5` | Default model for agent listings. |
+| `CARCASS_DRY_RUN` | `0` | `1` disables model calls (also listed in Core). |
+| `CARCASS_OFFLINE` | `0` | `1` runs against a local model and disables web tools and Stripe. |
+| `CARCASS_PROVIDER` | `anthropic` (or `local` if offline) | AI provider: `anthropic`, `openai`, `openai-compatible`, or `local`. |
+| `CARCASS_AI_BASE_URL` | _(unset)_ | Base URL for OpenAI-compatible APIs. |
+| `CARCASS_AI_MODEL` | _(unset)_ | Model name for OpenAI-compatible APIs. |
+| `CARCASS_AI_API_KEY` | _(unset)_ | API key for OpenAI-compatible providers. |
+| `CARCASS_AI_PRICE` | _(unset)_ | Cost in USD per million tokens, format `input,output`. Example: `0.15,0.60`. |
+| `CARCASS_LOCAL_BASE_URL` | `http://127.0.0.1:11434/v1` | Local model server URL (Ollama default). |
+| `CARCASS_LOCAL_MODEL` | `llama3.1:8b` | Default local model. |
+| `CARCASS_LOCAL_API_KEY` | `local` | API key for local model servers (usually ignored). |
+| `CARCASS_LOCAL_TIMEOUT` | `300` | Timeout for local model calls in seconds. |
+
+## Payments
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | _(unset)_ | Stripe secret key for credit pack checkout. |
+| `STRIPE_WEBHOOK_SECRET` | _(unset)_ | Stripe webhook signing secret. |
+| `CARCASS_MARKUP` | `1.5` | Multiplier on AI cost charged to customer credits. |
+| `CARCASS_STARTING_CREDITS` | `5000` | Credits for the owner workspace on first start. |
+
+## Subscriptions
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_CHECKOUTPAGE_KEY` | _(unset)_ | CheckoutPage API key for subscriptions. |
+| `CARCASS_CHECKOUTPAGE_API` | `https://api.checkoutpage.com/v1` | CheckoutPage API base URL. |
+| `CARCASS_CHECKOUTPAGE_WEBHOOK_SECRET` | _(unset)_ | If set, unsigned CheckoutPage webhooks are refused. |
+| `CARCASS_CHECKOUTPAGE_SYNC_MINUTES` | `15` | Minutes between full subscription re-reads. |
+| `CARCASS_SUB_GRACE_HOURS` | `0` | Hours of access after a failed payment. |
+| `CARCASS_SUB_CREDITS` | `base=1400,mid=2400,lux=5000` | Monthly credits per plan. |
+| `CARCASS_SUB_TRIAL_SHARE` | `0.25` | Share of monthly credits given once during a free trial. |
+| `CARCASS_SUB_PRICE_TIERS` | _(unset)_ | Exact CheckoutPage price IDs for each plan. |
+
+## Shop
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_ETRANSFER_EMAIL` | _(unset)_ | Where buyers send e-Transfers. Shop is closed until set. |
+| `CARCASS_SHOP_NAME` | `Carcass` | Shop name on the buy pages. |
+| `CARCASS_DOWNLOAD_LIMIT` | `5` | Downloads per paid order. |
+| `CARCASS_DOWNLOAD_DAYS` | `14` | Days a paid order's link works. |
+| `CARCASS_MAX_PRODUCT_MB` | `500` | Largest product file you can upload. |
+| `CARCASS_ORDERS_PER_IP_HOUR` | `5` | Orders allowed per IP per hour. |
+| `CARCASS_ORDERS_PER_DAY` | `200` | Orders allowed per day across the platform. |
+
+## Cloudflare and R2 backup
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_BACKUP_BUCKET` | _(unset)_ | S3-compatible bucket name for database backups. |
+| `CARCASS_BACKUP_ENDPOINT` | _(unset)_ | S3-compatible endpoint. Defaults to `https://R2_ACCOUNT_ID.r2.cloudflarestorage.com` if `R2_ACCOUNT_ID` is set. |
+| `CARCASS_BACKUP_ACCESS_KEY` | _(unset)_ | Falls back to `R2_ACCESS_KEY_ID`. |
+| `CARCASS_BACKUP_SECRET_KEY` | _(unset)_ | Falls back to `R2_SECRET_ACCESS_KEY`. |
+| `CARCASS_BACKUP_KEY` | `carcass.db` | Object key for the backup file in the bucket. |
+| `CARCASS_BACKUP_EVERY` | `300` | Seconds between backup uploads (default 5 minutes). |
+| `R2_ACCOUNT_ID` | _(unset)_ | Cloudflare R2 account ID. Used to build the default endpoint. |
+| `R2_ACCESS_KEY_ID` | _(unset)_ | R2 API access key ID. |
+| `R2_SECRET_ACCESS_KEY` | _(unset)_ | R2 API secret access key. |
+
+## Offline
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_OFFLINE` | `0` | `1` enforces local-only mode: local model, no web tools, no Stripe. |
+| `CARCASS_LOCAL_BASE_URL` | `http://127.0.0.1:11434/v1` | Local model server URL. |
+| `CARCASS_LOCAL_MODEL` | `llama3.1:8b` | Model name for local inference. |
+| `CARCASS_LOCAL_API_KEY` | `local` | Key sent to local model servers. |
+| `CARCASS_LOCAL_TIMEOUT` | `300` | Request timeout for local model calls. |
+
+## Station models
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_STATION_QUICK` | `claude-haiku-5-5` | Model for the station's quick brain. |
+| `CARCASS_STATION_DEFAULT` | `claude-sonnet-5-5` | Model for the station's default brain. |
+| `CARCASS_STATION_COMPLEX` | `claude-opus-5-5` | Model for the station's complex brain. |
+| `CARCASS_STATION_SEARCH_MODEL` | `claude-sonnet-5-5` | Model used for document search in the station. |
+| `CARCASS_STATION_MAX_DOCS` | `20000` | Maximum documents indexed for station search. |
+| `CARCASS_LIVE_PAGE` | _(built-in path)_ | Path to a built test copy of the station page. |
+
+## Learning and evolution
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_LEARN_FROM_ALL` | `0` | `1` lets skill upgrades learn from all workspaces, not just the owner's. |
+| `CARCASS_AUTO_EVOLVE` | `0` | `1` approves skill upgrades automatically. |
+| `CARCASS_EVOLVE_EVERY_DAYS` | `7` | Days between skill upgrade proposals. |
+
+## Engineering sandbox
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_ENGINEERING` | `0` | `1` enables the Python engineering sandbox for the owner workspace. |
+| `CARCASS_ENGINEERING_TIMEOUT` | `30` | Seconds a sandboxed script may run. |
+
+## MCP server origins
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_MCP_ALLOWED_ORIGINS` | _(unset)_ | Comma-separated list of origins allowed to call `/mcp` from a browser. |

@@ -1,0 +1,78 @@
+---
+title: "Quickstart"
+description: "Run Carcass locally with uv or Docker, set your API key, and open your station in under 5 minutes."
+sidebarTitle: "Quickstart"
+---
+
+Get Carcass running on your own computer in under 5 minutes. You need an Anthropic API key and a chosen owner token. The app runs at `localhost:8787` and opens to your station.
+
+## Prerequisites
+
+- Python 3.13 or later
+- [uv](https://docs.astral.sh/uv/) installed
+- An Anthropic API key from [console.anthropic.com](https://console.anthropic.com)
+
+## Run locally with uv
+
+<Steps>
+  <Step title="Clone and sync">
+    ```bash
+    git clone https://github.com/tyler33149-boop/the-carcass.git
+    cd the-carcass
+    uv sync
+    ```
+  </Step>
+  <Step title="Set required environment variables">
+    ```bash
+    export ANTHROPIC_API_KEY=sk-ant-...
+    export CARCASS_OWNER_TOKEN=$(openssl rand -hex 24)
+    ```
+
+    <Warning>
+      The app now refuses to start without `CARCASS_OWNER_TOKEN`. This is deliberate: without it, a public instance hands owner powers to anyone who opens it. For a throwaway local run with no login at all, set `CARCASS_ALLOW_ANONYMOUS_OWNER=1`.
+    </Warning>
+  </Step>
+  <Step title="Start the server">
+    ```bash
+    uv run uvicorn carcass.app:app --port 8787
+    ```
+  </Step>
+  <Step title="Open the station">
+    Open [http://localhost:8787/station](http://localhost:8787/station) in your browser and sign in with your `CARCASS_OWNER_TOKEN`.
+  </Step>
+</Steps>
+
+## Try it without spending on AI calls
+
+Set `CARCASS_DRY_RUN=1` so agents never call the model. This is useful for testing the UI, board, delegation and schedules.
+
+```bash
+export CARCASS_DRY_RUN=1
+uv run uvicorn carcass.app:app --port 8787
+```
+
+## Run with Docker
+
+```bash
+docker build -t carcass .
+docker run -p 8787:8787 -v carcass-data:/data \
+  -e ANTHROPIC_API_KEY=sk-ant-... \
+  -e CARCASS_OWNER_TOKEN=your-secret \
+  carcass
+```
+
+The Dockerfile uses `python:3.13-slim`, mounts a persistent volume at `/data`, and exposes port `8787`. Use a host with a persistent disk: free tiers that wipe the disk lose every agent and the ledger.
+
+## Run tests
+
+After syncing dependencies, run the test suite with pytest:
+
+```bash
+uv run pytest
+```
+
+## What to do next
+
+- [Give Atlas its first job](/first-tasks)
+- [Deploy to Render](/deploy/render) for a public URL
+- [Read about agents](/concepts/agents) to understand the crew

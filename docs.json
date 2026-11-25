@@ -1,0 +1,57 @@
+{
+  "theme": "mint",
+  "name": "Carcass",
+  "colors": {
+    "primary": "#B4532A",
+    "light": "#E07A4F",
+    "dark": "#8A3A1A"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "index",
+          "quickstart",
+          "first-tasks"
+        ]
+      },
+      {
+        "group": "Deploy",
+        "pages": [
+          "deploy/render",
+          "deploy/cloudflare",
+          "deploy/fly-and-docker",
+          "deploy/offline"
+        ]
+      },
+      {
+        "group": "Core concepts",
+        "pages": [
+          "concepts/agents",
+          "concepts/board-and-delegation",
+          "concepts/skills",
+          "concepts/approvals-and-safety",
+          "concepts/schedules",
+          "concepts/connect-ai"
+        ]
+      },
+      {
+        "group": "Sell Carcass",
+        "pages": [
+          "selling/signup-and-credits",
+          "selling/subscriptions",
+          "selling/etransfer-shop",
+          "selling/customer-care"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/environment-variables",
+          "reference/troubleshooting"
+        ]
+      }
+    ]
+  }
+}
