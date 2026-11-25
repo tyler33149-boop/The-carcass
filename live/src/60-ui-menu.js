@@ -9,7 +9,7 @@ const GROUPS = [
   { id: "city", label: "City", tabs: [["city", "City"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
-  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"]] },
+  { id: "money", label: "Money", tabs: [["money", "Money"], ["economy", "Economy"], ["insights", "Insights"]] },
   { id: "launch", label: "Launch", tabs: [["files", "Downloads"], ["golive", "Go live"]] },
 ];
 // the page's own badge for each section (only these four sections carry one)

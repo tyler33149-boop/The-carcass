@@ -140,3 +140,9 @@ backup and restore (secret-looking fields removed), and the welcome tour. Day an
 day from the owner's page; `CX.life.freeTime(force)`), `CX.life.statue(p, g, put, w, d, h)` (statue figures: cat, bird,
 dog, person, abstract, obelisk), the gallery wall of the newest SVG drawings near the fountain, and the org chart.
 Search actions come in through `CX.features.extraActions`.
+
+## CX.econ: the economy, made visible (80-economy.js, 80-economy.css)
+The Economy tab (`section#economy`, in the Money group): credits in circulation, earned / spent / traded today, an hourly
+chart, where credits go, net worth, department output, the exchange ticker and a live feed of the `market` collection
+(every payment the page logs). In the city: a gold coin flies for each new payment (the Treasury stands in for the
+company) with a "+N CR" / "-N CR" pop, and an exchange board stands by the Stock Exchange. Credits are points, not money.
