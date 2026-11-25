@@ -1,0 +1,274 @@
+---
+title: "Skills"
+description: "Customize what every Carcass agent knows: 34 role skills, a 70-method skill library, Armory logic packs, and skills you write yourself."
+sidebarTitle: "Skills"
+keywords: "skills, SKILL.md, skill library, logic packs, Armory, custom skills, Customize, Workshop, agent prompts"
+---
+
+Skills are plain-text know-how that gets loaded into an agent's prompt. They tell the agent how to approach a kind of work, what format to deliver, and which rules to follow. Every agent starts with skills that fit its job, and you can switch any skill on or off for any agent.
+
+The live station gives you four layers of skills to mix and match:
+
+| Layer | How many | Where you manage it |
+| --- | --- | --- |
+| Role skills | 34 | Customize panel on each agent |
+| Skill library | 70 methods in 9 categories | Customize panel, under **Skill library** |
+| Logic packs | 10 ready-made packs | Armory tab |
+| Your own skills | Unlimited | Workshop on the Agents tab |
+
+Skills never override safety. The platform rules that require your approval for spending, publishing, and contacting people always win.
+
+## How skills reach an agent
+
+- **Equipped skills** are written into the agent's instructions on every run, under `YOUR SKILLS`.
+- **Library skills** that are not equipped are still one step away. During a run, any agent can browse the library with its `skills` tool (filter by a word or a category) and load the method that fits the job.
+- **Defaults:** each AI type ships with its role skills plus a few library skills that match its job. For example, a Software Engineer starts with Make a Plan, Test-Driven Development, and Systematic Debugging, and a Sales Rep starts with Lead Scouting and Negotiation Case.
+
+## Customize an agent's skills
+
+<Steps>
+  <Step title="Open the agent">
+    Go to the **Agents** tab and open **Customize** on the agent you want to change.
+  </Step>
+  <Step title="Pick role skills">
+    Tick or untick the skill chips. Your own skills from the Workshop appear here too.
+  </Step>
+  <Step title="Add library methods">
+    Expand **Skill library**. Methods are grouped by category, and the header shows how many are equipped. Hover a chip to read what it does.
+  </Step>
+  <Step title="Save">
+    Save the agent. It shows a **customized** chip, and the next run uses the new skill set.
+  </Step>
+</Steps>
+
+<Tip>
+  To equip one skill across many agents at once, use the **Armory** tab. Each skill or pack shows a row of agent buttons; click a name to equip or unequip it for that agent.
+</Tip>
+
+## Role skills
+
+These 34 skills define what each type of agent does. They are short, strict rule sets.
+
+| Area | Skills |
+| --- | --- |
+| Business and coordination | `business-building`, `coordination`, `market-analysis`, `product-creation`, `quality-check`, `research`, `knowledge`, `operations`, `product-management` |
+| Writing and marketing | `copywriting`, `seo`, `social`, `ads`, `video`, `localisation` |
+| Sales and customers | `sales`, `support` |
+| Engineering | `coding`, `devops`, `ai-engineering`, `security`, `qa-testing`, `automation`, `data-analysis`, `ux` |
+| Game studio and creative | `game-design`, `game-dev`, `game-art`, `audio`, `visual-design` |
+| Money and legal | `finance`, `finance-books`, `legal`, `mql5-ea` |
+
+A few examples of what they enforce:
+
+- `coding`: complete, runnable code with no placeholders, tested with `run_code` before handover, and no keys or passwords in code.
+- `finance`: legal investments only, no leverage or options, every price sourced from a page read during the run, and losses reported honestly.
+- `ads`: draft campaigns only. Spending money and launching ads always go through your approval.
+- `legal`: plain-language drafts clearly marked for a lawyer to check, never a final legal opinion.
+
+## Skill library
+
+The library holds 70 proven methods, adapted from the MIT-licensed StarNet skill library. Each one is a step-by-step method with rules and an expected output.
+
+<AccordionGroup>
+  <Accordion title="Engineering (14)">
+    | Skill | What it does |
+    | --- | --- |
+    | Accessibility Audit | Checks a live page for keyboard, contrast, label, and focus barriers, each with a fix. |
+    | Adversarial Review Pass | Tries to break the work, then tries to refute its own findings before reporting. |
+    | Adversarial UX Test | Roleplays the most tech-resistant user to find friction, then filters for real problems. |
+    | Code Review | Reviews a diff for correctness bugs first, then clarity, with file and line for each finding. |
+    | Codebase Inspection | Measures a repo: lines of code, language breakdown, and comment ratios. |
+    | Deploy Checklist | Walks an app through the steps to get it live. |
+    | Exposed Secrets Audit | Hunts for keys shipped to the browser, open database rules, and unprotected routes. |
+    | Pre-Commit Verification | Runs a security scan, quality gates, and an independent review before committing. |
+    | Schema and Access | Designs a data model and the access rules that keep users' data separate. |
+    | Security Sweep | Sweeps code for secrets, injection, and missing permission checks, ranked by severity. |
+    | Simplify Code | Makes code smaller and clearer without changing behavior. |
+    | Spike | Runs throwaway experiments to validate an idea before a real build. |
+    | Systematic Debugging | Finds the root cause with a tight failing-then-passing loop before any fix. |
+    | Test-Driven Development | Writes the failing test before any production code. |
+  </Accordion>
+
+  <Accordion title="Research (15)">
+    | Skill | What it does |
+    | --- | --- |
+    | arXiv Research | Searches and reads academic papers from arXiv. |
+    | Contract Review | Reads a contract, terms, or lease and surfaces risky clauses, quoted exactly. |
+    | Cost Audit | Sweeps real spend line by line and verifies cheaper alternatives against live prices. |
+    | Dataset Harvest | Turns scattered web pages into one structured dataset with every row traceable. |
+    | Digest Composer | Builds a recurring digest that distills the period's items and cites every claim. |
+    | Domain Intelligence | Passive domain checks: subdomains, SSL, WHOIS, DNS, and availability. |
+    | Exposure Reduction | Finds what is publicly exposed about you and gives exact removal steps. |
+    | Feed Watch | Watches a source against a baseline and alerts only on meaningful change. |
+    | Lead Scouting | Finds where ideal customers gather and builds evidence-backed lead lists. |
+    | Opportunity Scan | Hunts money-making openings that fit your skills, sized with live demand evidence. |
+    | OSINT Public Records | Cross-references filings, courts, and archives into an evidence chain. |
+    | Price Watch | Compares live like-for-like prices and says buy or wait. |
+    | Research Paper Writing | Runs a full paper pipeline from literature review to revision. |
+    | Source Triangulation | Confirms an important claim against multiple independent sources. |
+    | Web Research | Researches across sources, cross-checks claims, and saves a cited brief. |
+  </Accordion>
+
+  <Accordion title="Creative (9)">
+    | Skill | What it does |
+    | --- | --- |
+    | Architecture Diagram | Dark-themed SVG architecture and infrastructure diagrams as a standalone HTML file. |
+    | ASCII Art | Text banners and ASCII art. |
+    | Concept Diagrams | Flat, minimal educational diagrams that work in light and dark mode. |
+    | Creative Ideation | Generates non-obvious ideas by following a named creative method. |
+    | Excalidraw Diagrams | Hand-drawn-style diagrams that open at excalidraw.com. |
+    | p5.js Creative Coding | Generative art, data visuals, and interactive sketches in one HTML file. |
+    | Popular Web Designs | Styles a page after a known brand's visual language with concrete values. |
+    | UGC Brief | Packages an idea into a ready-to-shoot creator video brief. |
+    | UI Sketch | Explores a design as 2 to 3 disposable HTML mockups side by side. |
+  </Accordion>
+
+  <Accordion title="Planning (8)">
+    | Skill | What it does |
+    | --- | --- |
+    | Hiring Screen | Writes the role honestly and screens against criteria set in advance. |
+    | Itinerary Planning | Builds a verified day-by-day itinerary with real prices and times. |
+    | Ledger Upkeep | Logs entries and reconciles a ledger with computed totals. |
+    | Make a Plan | Writes a short plan before writing any code. |
+    | Meal Planning | Plans a week of meals around what you have and will actually cook. |
+    | Pitch Deck | Builds the deck narrative with every number sourced and the weak slide named. |
+    | Spec Drafting | Turns a fuzzy idea into the smallest useful build with acceptance criteria. |
+    | Study Plan | Builds a milestone study plan from your real level to a goal. |
+  </Accordion>
+
+  <Accordion title="Productivity (7)">
+    | Skill | What it does |
+    | --- | --- |
+    | Commitment Tracking | Tracks what you said you would do, reports slippage, and names one next action. |
+    | File Curation | Sorts, renames, and de-duplicates files without destroying data. |
+    | Health Record Prep | Organizes records and appointment questions, never a diagnosis or dose. |
+    | Learn a Website Lookup | Turns a repeated website lookup into a saved skill that fetches the answer directly. |
+    | PDF & Document Extraction | Pulls clean text and tables out of PDFs and scans. |
+    | Relationship Log | Keeps a record of the people you deal with and what is owed next. |
+    | SOP Writing | Turns how you do something into a procedure anyone can follow. |
+  </Accordion>
+
+  <Accordion title="Writing (6)">
+    | Skill | What it does |
+    | --- | --- |
+    | Announcement Kit | Turns a launch into channel-shaped copy with verified facts. |
+    | Application Tailoring | Maps your real history onto a job posting's own language. |
+    | Humanizer | Strips AI-isms and gives writing a human voice. |
+    | Short-Form Script | Timed, beat-marked scripts built for retention. |
+    | Translation Pass | Translates for meaning and register with consistent terminology. |
+    | Voice Match | Studies your writing, names your voice, then drafts in it. |
+  </Accordion>
+
+  <Accordion title="Marketing (5)">
+    | Skill | What it does |
+    | --- | --- |
+    | Ad Copy Testing | Writes ad variants that test one lever at a time. |
+    | Content Calendar | Keeps a living publish calendar adapted per platform. |
+    | Email Sequence | Writes emails with one job per send and subject lines worth testing. |
+    | Landing Copy | Writes a converting page: one audience, one promise, objections in order. |
+    | Marketing Plan | Builds a channel plan from live audience research with a goal per play. |
+  </Accordion>
+
+  <Accordion title="Communication (5)">
+    | Skill | What it does |
+    | --- | --- |
+    | 1-3-1 Decision Framework | Frames a hard choice as one problem, three options, and one recommendation. |
+    | Hard Conversation | Drafts the boundary, apology, or bad-news message you are avoiding. |
+    | Inbox Triage | Sorts every inbox from urgent to noise, with held draft replies. |
+    | Negotiation Case | Builds an evidence case for a better price or refund, plus the walk-away. |
+    | Support Replies | Answers customers in your voice and turns repeat questions into help docs. |
+  </Accordion>
+
+  <Accordion title="Station (1)">
+    | Skill | What it does |
+    | --- | --- |
+    | Work Splitting | Cuts a big job into parallel pieces, dispatches each to the right agent, and merges the results. |
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  The skill library is adapted from StarNet under the MIT License. If you redistribute Carcass, include `NOTICE-STARNET.md` so upstream authors stay credited.
+</Note>
+
+## Logic packs
+
+The **Armory** tab offers 10 ready-made logic packs. Install one with a click, then equip it to any agent from the same screen.
+
+| Pack | What it teaches |
+| --- | --- |
+| Deck storyteller | One idea per slide, takeaway titles, problem to ask structure. |
+| Short-video editor's cut | Hook in 1.5 seconds, a beat every 2 to 3 seconds, captions throughout. |
+| YouTube SEO | Keyword-first titles, chapters, and 8 to 12 specific tags. |
+| Spreadsheet modeler | Labelled inputs, no hard-coded numbers, every assumption marked. |
+| Sales page builder | Result-first headline, deliverables, guarantee, FAQ, one repeated call to action. |
+| Email sequence | A 5-email sequence from welcome to offer. |
+| Competitor teardown | Offer, price, promise, proof, and weak point for 3 to 5 competitors, with cited URLs. |
+| Customer support macros | Reply templates for the 10 most likely customer questions. |
+| Offer and pricing | Anchored launch and regular prices with an entry tier and a higher tier. |
+| Research brief | Sub-questions, sourced findings, confidence levels, and a recommendation. |
+
+Installed packs are saved as your own skills, so you can edit or delete them like any other.
+
+## Write your own skills
+
+Use the **Skill library** card in the Workshop on the **Agents** tab.
+
+1. Enter a skill name, for example `youtube-seo`.
+2. Write the method, checklist, or house style in a few sentences or more.
+3. Click **Add skill**.
+4. Switch it on for any agent under **Customize**, or equip it from the Armory.
+
+Limits: names up to 40 characters, skill text up to 2,500 characters. Keep instructions concrete: what to do, what format to deliver, and what never to do.
+
+### Share skills with blueprints
+
+A blueprint exports your whole factory in one file: crew, job descriptions, abilities, standing orders, and skills. Each agent keeps up to 20 equipped skills, and up to 50 custom skills travel with the file. A buyer imports the blueprint into their own copy and gets your skills along with your agents.
+
+## Skills on the self-hosted server
+
+The Python server in `carcass/` uses `SKILL.md` files instead of the live station's library. It ships with 11 built-in skills under `carcass/skills/`:
+
+| Skill | Description |
+| --- | --- |
+| `business-building` | Design, launch and operate a small self-sustaining online business with a human partner. |
+| `cad-physics` | Compute physics and geometry in the engineering sandbox before stating any number or drawing. |
+| `coordination` | Work with other agents through the shared board and delegation. |
+| `copywriting` | Write persuasive, honest copy for posts, short videos, emails and sales pages. |
+| `evolution` | Weekly audit that rewrites a skill from its field lessons, shorter and sharper. |
+| `lead-generation` | Find and qualify potential customers and draft outreach for human review. |
+| `market-analysis` | Evaluate niches, competitors and pricing with evidence. |
+| `product-creation` | Design and write complete digital products: guides, templates, kits. |
+| `quality-check` | Review drafts for accuracy and clarity before they ship. |
+| `shop-logistics` | Run the shop floor: reserve parts, route pick lists, track builds. |
+| `web-research` | Find, verify and cite information from the web. |
+
+### SKILL.md format
+
+```markdown copywriting/SKILL.md
+---
+name: copywriting
+description: Write persuasive, honest copy for posts, short videos, emails and sales pages.
+---
+
+- Lead with the reader's problem or desire in the first line (the hook).
+- One idea per piece. Concrete beats clever: numbers, specifics, examples.
+- Short-form video script: hook (0-3s), payoff promise, 3 beats, call to action. Under 150 words.
+- Sales page: headline, who it's for, what they get (bullets), proof, price, guarantee, FAQ, CTA.
+- Never make income claims or promises you cannot back up. No fake reviews or testimonials.
+- Deliver the finished text, ready to paste, followed by 2 alternative hooks.
+```
+
+Custom server skills live in the workspace's data directory and override built-in skills of the same name. Names use lowercase letters, digits, and dashes, 2 to 41 characters, starting with a letter or digit.
+
+### Skill evolution
+
+The server can upgrade skills from lessons learned in the field. When a run ends with a `LESSON:` line, the platform records it. Once a week, the evolution skill audits the strongest lessons and produces a shorter, sharper version of the skill.
+
+- Upgrades wait for your approval unless `CARCASS_AUTO_EVOLVE=1` is set.
+- By default, upgrades learn from the owner's runs only, so one customer's work never shapes another's prompts.
+- Upgraded skills are stored in `data/skills_evolved/` and override the built-in versions.
+
+## Related
+
+- [Agents](/concepts/agents): AI types, departments, and how agents are hired.
+- [Approvals and safety](/concepts/approvals-and-safety): the rules no skill can override.

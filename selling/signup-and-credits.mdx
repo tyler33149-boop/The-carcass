@@ -1,0 +1,93 @@
+---
+title: "Open signup and credit packs"
+sidebarTitle: "Signup and credits"
+description: "Configure open signup, invite codes, rate limits, and Stripe credit pack payments so customers can buy Carcass credits."
+keywords:
+  - "signup"
+  - "credits"
+  - "Stripe"
+  - "rate limits"
+  - "invite code"
+---
+
+Carcass earns revenue when customers create their own workspace and buy credits. You control who can sign up, how many free credits they receive, and which card payments you accept. This page covers open signup settings, invite codes, rate limits, and Stripe credit pack setup.
+
+## Open signup
+
+`CARCASS_OPEN_SIGNUP` controls whether strangers can create a workspace from the sign-in screen. Set it to `1` to allow signups, or leave it at `0` (default) to keep the instance private.
+
+When open signup is on, every new workspace receives `CARCASS_SIGNUP_CREDITS` free credits to try the platform. Signup asks for an email, which becomes the recovery path if a customer loses their token.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_OPEN_SIGNUP` | `0` | `1` allows anyone to create a workspace from the login screen. |
+| `CARCASS_SIGNUP_CREDITS` | `50` | Free credits for new workspaces (about \$0.33 of AI at cost). |
+| `CARCASS_SIGNUP_CODE` | _(unset)_ | If set, sign-up requires this invite code. |
+
+## Invite codes and rate limits
+
+Every free workspace costs real API money, so Carcass limits signups at the IP and platform level. You can also add an invite code so only people you share it with can join.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CARCASS_SIGNUPS_PER_IP_HOUR` | `3` | Sign-ups allowed per IP per hour. |
+| `CARCASS_SIGNUPS_PER_DAY` | `20` | Sign-ups allowed per day across the whole platform. |
+
+<Warning>
+  Watch `CARCASS_SIGNUPS_PER_DAY` before you advertise the sign-up link publicly. Every free workspace costs real API money.
+</Warning>
+
+## Stripe setup for credit packs
+
+Customers buy credit packs inside the platform using Stripe Checkout. One credit equals one cent. AI usage is charged to customers at cost multiplied by `CARCASS_MARKUP` (default 1.5). The difference is your margin, and every sale shows as revenue in your Money tab.
+
+<Steps>
+  <Step title="Create a Stripe account">
+    Go to [stripe.com](https://stripe.com), create an account, and finish activation.
+  </Step>
+  <Step title="Enable webhook events">
+    In Stripe, go to **Developers -> Webhooks -> Add endpoint**:
+
+    - Endpoint URL: `https://YOUR-SITE/api/stripe/webhook`
+    - Events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`
+    - Copy the **Signing secret** (`whsec_...`).
+  </Step>
+  <Step title="Add environment variables">
+    Set these variables on your host and restart the service:
+
+    ```bash
+    STRIPE_SECRET_KEY=sk_live_...
+    STRIPE_WEBHOOK_SECRET=whsec_...
+    ```
+  </Step>
+  <Step title="(Optional) Enable signups">
+    Add the signup variables when you are ready:
+
+    ```bash
+    CARCASS_OPEN_SIGNUP=1
+    CARCASS_SIGNUP_CODE=your-invite-code
+    ```
+  </Step>
+</Steps>
+
+## Credit packs
+
+Three credit packs are available by default. Bigger packs carry a bonus.
+
+| Pack | Price | Credits |
+| --- | --- | --- |
+| Starter | \$5 | 500 |
+| Builder | \$20 | 2,200 |
+| Operator | \$50 | 6,000 |
+
+The server trusts its own price table, not the metadata returned by Stripe. Each completed checkout credits the workspace once, and duplicate session IDs are ignored.
+
+## Owner billing
+
+The owner workspace (workspace 1) is never charged for usage. You pay the API bill directly through your AI provider. All other workspaces consume credits for every model call.
+
+## Security notes
+
+- Webhook signatures are verified using `STRIPE_WEBHOOK_SECRET`. Without it, the server refuses to process payment events.
+- Double crediting is prevented by checking the `stripe_session_id` against the payments table before granting credits.
+- Both `checkout.session.completed` and `checkout.session.async_payment_succeeded` are handled so delayed payments still credit the workspace.

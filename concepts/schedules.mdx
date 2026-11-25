@@ -1,0 +1,85 @@
+---
+title: "Schedules and worker fairness"
+description: "Learn how to schedule repeating agent tasks, how the scheduler prevents pile-ups, and how worker slots and queue limits keep the platform fair."
+sidebarTitle: "Schedules"
+keywords: "schedules, scheduler, workers, queue, fairness, repeat, cron, CARCASS_WORKERS, CARCASS_QUEUE_LIMIT"
+---
+
+Carcass agents can run on a schedule so you do not have to start each task manually. A clerk can deliver a daily brief, a scout can scan competitors every morning, or Atlas can review the business on a regular cadence. This page explains how schedules work, how the scheduler keeps things fair across workspaces, and how to tune its capacity.
+
+## Creating a schedule
+
+To schedule an agent, type a task in its task box and press **Repeat...**. You set the interval in hours, such as every 24 hours for a daily task. The schedule is saved with the agent and runs automatically as long as the agent is not paused.
+
+Schedules are stored in the `schedules` collection and checked by the scheduler before every worker cycle.
+
+## Schedules never stack
+
+A schedule never queues a new run if the previous scheduled run is still queued or running. The scheduler skips the due time and waits for the next interval. This prevents a slow task from piling up endless copies of itself.
+
+```python
+# From db.py
+def enqueue_due_schedules() -> int:
+    due = rows("""SELECT s.* FROM schedules s JOIN agents a ON a.id = s.agent_id
+           WHERE s.enabled = 1 AND a.status != 'paused' AND s.next_run_at <= ?""", (now(),))
+    for s in due:
+        busy = row(
+            "SELECT 1 FROM tasks WHERE agent_id = ? AND source = ? AND status IN ('queued','running')",
+            (s["agent_id"], "schedule")
+        )
+        if busy:
+            continue  # skip: last run hasn't finished
+        # queue the next run
+```
+
+The minimum interval is 1 hour (`CARCASS_MIN_SCHEDULE_HOURS`).
+
+## Scheduler fairness across workspaces
+
+The scheduler serves workspaces in turn, oldest-waiting first. This means one busy station with hundreds of tasks cannot starve another station with a single task. Every workspace gets its turn in the queue.
+
+### How claim_task works
+
+When a worker looks for the next task, `claim_task` atomically picks the highest-priority, oldest task from a workspace that:
+
+- Has not paused the agent
+- Has not run out of credits (owner workspaces never run dry)
+- Has not had its subscription access cut
+- Has not hit today's spend cap
+
+## Worker concurrency
+
+The number of simultaneous agent runs is controlled by `CARCASS_WORKERS` (default 2). Each worker polls the queue every 2 seconds. If a worker crashes on one task, it stays alive and picks up the next one.
+
+Set `CARCASS_WORKERS` to match your capacity:
+
+- 1 worker: serial execution, lowest API load
+- 2 workers: default, handles small teams
+- 4+ workers: useful for busy platforms with many active workspaces
+
+## Queue limits
+
+One workspace cannot flood the platform. `CARCASS_QUEUE_LIMIT` (default 25) caps the total of queued plus running tasks a single workspace may hold. When a workspace hits the limit, new tasks are refused with a clear error instead of being queued forever.
+
+```text
+Could not delegate: queue full. Post the brief to the board instead.
+```
+
+## Spending caps and the scheduler
+
+Before `claim_task` checks the queue, it verifies the platform daily cap. If `CARCASS_PLATFORM_CAP_USD` has been reached, no tasks run anywhere until the next day. This protects your API budget even when many workspaces are active.
+
+| Variable | Default | Controls |
+| --- | --- | --- |
+| `CARCASS_WORKERS` | 2 | Simultaneous agent runs |
+| `CARCASS_QUEUE_LIMIT` | 25 | Max queued plus running tasks per workspace |
+| `CARCASS_PLATFORM_CAP_USD` | \$50.00 | Platform daily AI spend cap |
+| `CARCASS_DAILY_CAP_USD` | \$10.00 | Per-workspace daily AI spend cap |
+
+## Manual runs
+
+Scheduled runs work alongside manual runs. If you press **Run** on an agent while its schedule is active, both tasks enter the queue normally. The scheduler does not give manual runs priority over scheduled runs; both are ordered by agent weight and age.
+
+## Offline schedules
+
+Schedules work the same in offline mode (`CARCASS_OFFLINE=1`). The only difference is that agents cannot use web tools, so scheduled tasks that rely on research need their facts included in the prompt.

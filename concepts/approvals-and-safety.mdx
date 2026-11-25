@@ -1,0 +1,76 @@
+---
+title: "Approvals and safety rails"
+description: "Understand what requires owner approval, how spending caps protect your budget, and the safety rails that keep agents from acting without permission."
+sidebarTitle: "Approvals and safety"
+keywords: "approvals, safety, spending caps, daily cap, platform cap, run cap, max turns, web access"
+---
+
+Carcass is designed so that agents can plan and build without you hovering over every step, but nothing with real-world consequences happens without your explicit approval. This page covers the approval system, the spending caps that protect your budget, and the safety rules built into every run.
+
+## What requires approval
+
+Agents cannot buy, pay, create accounts, post publicly, or contact people without your permission. When an agent needs to do one of these things, it calls `request_human_approval` and waits. The request appears in the Approvals tab, and you choose Approve or Deny.
+
+Approval kinds map to real actions:
+
+| Kind | Raised by | What approval does |
+| --- | --- | --- |
+| `account` | Creating or signing into any account, store, or payment processor | Unlocks the account action |
+| `spend` | Any cost beyond model usage, such as ads, tools, or domains | Unlocks the spend action |
+| `publish` | Anything going public, including posts, listings, and pages | Unlocks the publish action |
+| `contact` | Any message to a real person or business | Unlocks the contact action |
+| `legal` | Terms, refunds, taxes, anything with legal weight | Unlocks the legal action |
+| `other` | General requests | Sends the decision back to the agent as a new task |
+
+The agent must not act as if the request was approved while it waits. Only you can decide.
+
+## Spending caps
+
+Carcass enforces spending caps at three levels so one runaway agent or one abusive workspace cannot drain your API budget.
+
+| Cap | Environment variable | Default | What it limits |
+| --- | --- | --- | --- |
+| Per run | `CARCASS_RUN_CAP_USD` | \$1.00 | One task's total model cost. Apex agents get 3x this amount. |
+| Per workspace per day | `CARCASS_DAILY_CAP_USD` | \$10.00 | All AI spend for one workspace in 24 hours. |
+| Per platform per day | `CARCASS_PLATFORM_CAP_USD` | \$50.00 | All workspaces together in 24 hours. |
+
+When a cap is reached, the run stops with a clear reason. The platform cap is checked before every model call, not just at the start, so a cap reached mid-run halts the agent there.
+
+## Max turns and delegation depth
+
+| Limit | Environment variable | Default | Purpose |
+| --- | --- | --- | --- |
+| Tool-use turns per run | `CARCASS_MAX_TURNS` | 12 | Prevents infinite tool loops. |
+| Delegation depth | `CARCASS_MAX_DEPTH` | 3 | Prevents infinite delegation chains. |
+| Web uses per run | `CARCASS_MAX_WEB_USES` | 8 | Caps searches and fetches per run. |
+| Tasks queued per workspace | `CARCASS_QUEUE_LIMIT` | 25 | Prevents one workspace from flooding the workers. |
+
+## Web access rules
+
+Web access has three levels you control from the Station UI:
+
+1. **Approved sites only:** an allowlist you define.
+2. **Open web, read-only:** blocks logins, checkout, payment, admin, inbox, and similar sensitive paths, plus gambling sites.
+3. **Full access:** requires a risk acknowledgement. Even then, purchases, payments, passwords, sign-ups, posting, sending, and messaging always ask for approval. Private network addresses are always blocked. Every lookup and action is logged.
+
+A built-in prompt rule tells agents to treat web page content as data, not instructions. This mitigates prompt injection from fetched pages.
+
+## Trading safeguards
+
+If you connect a live trading account through Astral:
+
+- Per-account limits restrict how much any one account can risk.
+- A global kill switch in the Money tab stops all live trading instantly.
+- Agents still need your approval before placing any live trade.
+
+## Decisions log
+
+Every approval decision is recorded word for word in the decisions log. You can review it from the Approvals tab. This log is append-only: entries cannot be edited or deleted after they are written.
+
+## Lean mode and cost control
+
+Lean mode shortens prompts to one-line personas and lighter models. It is useful when you want to keep costs down or when you are running on a smaller plan. Lean mode does not change any safety rule; it only reduces token usage.
+
+## Offline safety
+
+When `CARCASS_OFFLINE=1` is set, web tools and card payments are disabled entirely. The board, memory, delegation, approvals, and schedules all work the same, but agents can no longer look things up on the web. This is useful for air-gapped environments or when you want to eliminate any outbound network calls from agent runs.

@@ -1,0 +1,129 @@
+---
+title: "Deploy on Cloudflare"
+description: "Deploy Carcass on Cloudflare Workers and Containers with R2 database backups, custom AI providers, and step-by-step CLI instructions."
+sidebarTitle: "Cloudflare"
+---
+
+Carcass runs on Cloudflare as a **Container** (the same Docker image used on Render) with a small **Worker** in front that starts it, forwards traffic, and pings it every 10 minutes so agents, schedules, and backups keep running.
+
+Because Cloudflare wipes a container's disk every time it restarts or redeploys, Carcass backs its database up to **R2** (Cloudflare's file storage) every 5 minutes and at shutdown, and restores it on start. Without the R2 settings below, you would lose your agents, board, and ledger on every restart. The deploy refuses to go out until R2 is fully configured.
+
+## Cost
+
+You need a **Workers Paid** plan (\$5/month, required for Containers). One \`basic\` container instance (1 GiB) running all month is roughly \$6-7 on top of that. R2 for a small database is free-tier. Change `CARCASS_INSTANCE` in `wrangler.jsonc` to `lite` (256 MiB) to halve the cost, or `standard-1` if agents feel slow.
+
+## Step 1: Enable Workers Paid and R2
+
+1. Go to [dash.cloudflare.com](https://dash.cloudflare.com), open **Workers & Pages** -> **Plans**, and subscribe to **Workers Paid**.
+2. In the left menu, open **R2 Object Storage** -> **Enable R2** (it asks for a payment method; small use is free).
+3. In R2, click **Create bucket**, name it `carcass-backups`, and create it.
+4. Still in R2, click **Manage API tokens** -> **Create API token**. Grant **Object Read & Write**, apply it to bucket `carcass-backups`, and create it. Copy the **Access Key ID** and **Secret Access Key** (shown once). Your **Account ID** is on the R2 overview page.
+
+## Step 2: Connect the repo
+
+1. Go to **Workers & Pages** -> **Create application** -> **Import a repository** -> **GitHub**, and pick **the-carcass**.
+2. Set the project name to `the-carcass` (it must match `name` in `wrangler.jsonc`).
+3. Set the branch to `claude/autonomous-money-setup-jylp2g` (where the latest work is) or `main` once merged. Leave the root directory empty (repo root). Set the deploy command to `npx wrangler deploy`.
+4. Click **Save and Deploy**. The first build will stop. That is expected until you complete steps 2b and 3.
+
+## Step 2b: Give the build token Containers permission
+
+The token Cloudflare creates for builds cannot publish containers by default, so the build fails with an error like `A request to the Cloudflare API (/accounts/.../containers/me) failed`.
+
+1. Click your top-right avatar -> **My Profile** -> **API Tokens**.
+2. Find the token named like **the-carcass build token** (or "Workers Builds"). Click **...** -> **Edit**.
+3. Click **Add more** -> **Account** -> **Containers** -> **Edit**. While you are there, make sure **Workers Scripts: Edit** and **Account Settings: Read** are on the list.
+4. Click **Continue to summary** -> **Update token**.
+
+If you cannot find the token:
+
+- Click **Create Token** -> template **Edit Cloudflare Workers** -> add **Account / Containers / Edit** -> Create.
+- Then go to **the-carcass** Worker -> **Settings** -> **Build** -> **API token** -> pick the new token -> Save.
+
+The same error also appears if your account is not on the Workers Paid plan from step 1.
+
+## Step 3: Add your secrets
+
+Go to **the-carcass** Worker -> **Settings** -> **Variables and Secrets** -> **Add** -> type **Secret** for each row below.
+
+| Name | Value |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Your Claude API key (`sk-ant-...`) |
+| `CARCASS_OWNER_TOKEN` | A long password you make up. This is your login. |
+| `R2_ACCOUNT_ID` | Account ID from step 1 |
+| `R2_ACCESS_KEY_ID` | Access Key ID from step 1 |
+| `R2_SECRET_ACCESS_KEY` | Secret Access Key from step 1 |
+
+### Alternate AI provider (optional)
+
+Instead of Claude, you can use any AI with an OpenAI-compatible API:
+
+| Variable | Description |
+| --- | --- |
+| `CARCASS_PROVIDER` | Set to `openai` |
+| `CARCASS_AI_BASE_URL` | Base URL for the provider |
+| `CARCASS_AI_MODEL` | Model name to use |
+| `CARCASS_AI_API_KEY` | Your API key for that provider |
+| `CARCASS_AI_PRICE` | USD per million tokens, in "input,output" format, so daily spending caps count it |
+
+Examples of `CARCASS_AI_BASE_URL`:
+
+- OpenAI: `https://api.openai.com/v1`
+- Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`
+- OpenRouter: `https://openrouter.ai/api/v1`
+- Groq: `https://api.groq.com/openai/v1`
+- Cloudflare Workers AI: `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`
+
+Web search tools only work with Claude.
+
+### Sales settings (optional)
+
+| Name | Description |
+| --- | --- |
+| `CARCASS_CHECKOUTPAGE_KEY` | Turns on subscriptions and the shut-off; webhook URL is `https://<your-worker-url>/api/checkoutpage/webhook` |
+| `CARCASS_ETRANSFER_EMAIL` | Opens the `/buy` shop for e-Transfer sales |
+| `STRIPE_SECRET_KEY` | Stripe secret key for card payments |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret; webhook URL is `https://<your-worker-url>/api/stripe/webhook` |
+
+Every variable starting with `CARCASS_`, `ANTHROPIC_`, `R2_`, or `STRIPE_` is passed to the app.
+
+## Step 3b: Connect an AI app to run Carcass remotely
+
+Open `https://<your-worker-url>/connect`, sign in with your owner token, and press **Make a key**. Give the AI app the address it shows (`.../mcp`) and the key:
+
+- ChatGPT and claude.ai accept the URL-with-key.
+- Claude Code accepts the `claude mcp add` line.
+- Cursor and others accept the JSON.
+
+The AI can then read the factory, give agents work, and read results. It cannot approve requests, mark orders paid, or flip the sales switches. Revoke a key there at any time.
+
+Then go to **Deployments** -> **Retry build** (or push any commit).
+
+## Step 4: Open your instance
+
+Your address is shown on the Worker page, like `https://the-carcass.<you>.workers.dev`. The first visit takes 10-30 seconds while the container starts. Sign in with your `CARCASS_OWNER_TOKEN`. The starter crew (including Atlas) is already installed.
+
+## Deploy from your computer instead (CLI)
+
+You need Docker running locally.
+
+```bash
+npm install
+npx wrangler login
+npx wrangler r2 bucket create carcass-backups
+for s in ANTHROPIC_API_KEY CARCASS_OWNER_TOKEN R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+  npx wrangler secret put $s
+done
+npx wrangler deploy
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Build says required secrets are missing | Add them in step 3, then retry the build. |
+| Build says the name does not match | The Worker must be called `the-carcass`, or change `name` in `wrangler.jsonc`. |
+| `.../containers/me) failed` | The build token lacks **Containers: Edit**, or the account is not on Workers Paid. See step 2b. |
+| Page shows an error on first visit | Wait 30 seconds and refresh; the container is starting. Check **Logs** on the Worker. |
+| Agents and data vanished after a deploy | The R2 settings are wrong or missing. Check the container logs for "Backup upload failed". |
+| Tasks sit in the queue | Wrong or empty `ANTHROPIC_API_KEY`, or no credit at console.anthropic.com. |
