@@ -139,7 +139,7 @@ function setBadge(node, n, hot) {
   if (!node) return;
   const text = n > 0 ? (n > 99 ? "99+" : String(n)) : "";
   if (node.textContent !== text) node.textContent = text;
-  node.hidden = !text;
+  if (node.hidden !== !text) node.hidden = !text;
   node.classList.toggle("is-hot", !!(text && hot));
 }
 function syncBadges() {
@@ -166,25 +166,21 @@ function sync() {
     M.tab = tab;
     if (M.mem[g.id] !== tab) { M.mem[g.id] = tab; writeMem(); }
   }
-  for (const b of M.groupBtns) {
-    const on = b.dataset.cxGroup === g.id;
+  const mark = (b, on) => {   // only touch what changed: sync runs on every badge update too
     if (b.getAttribute("aria-selected") !== String(on)) b.setAttribute("aria-selected", String(on));
-    b.tabIndex = on ? 0 : -1;
-  }
+    if (b.tabIndex !== (on ? 0 : -1)) b.tabIndex = on ? 0 : -1;
+  };
+  for (const b of M.groupBtns) mark(b, b.dataset.cxGroup === g.id);
   let shown = null;
   for (const [id, list] of Object.entries(M.subLists)) {
     const show = id === g.id;
-    list.hidden = !show;
+    if (list.hidden === show) list.hidden = !show;
     if (!show) continue;
     shown = list;
-    for (const b of list.querySelectorAll('[role="tab"]')) {
-      const on = b.dataset.cxTab === tab;
-      if (b.getAttribute("aria-selected") !== String(on)) b.setAttribute("aria-selected", String(on));
-      b.tabIndex = on ? 0 : -1;
-    }
+    for (const b of list.querySelectorAll('[role="tab"]')) mark(b, b.dataset.cxTab === tab);
   }
-  M.subbar.hidden = !shown;
-  document.documentElement.dataset.cxGroup = g.id;
+  if (M.subbar.hidden === !!shown) M.subbar.hidden = !shown;
+  if (document.documentElement.dataset.cxGroup !== g.id) document.documentElement.dataset.cxGroup = g.id;
   syncBadges();
   if (shown && moved) requestAnimationFrame(() => reveal(shown));
 }

@@ -10,7 +10,7 @@ const R = CX.render = CX.render || {};
 const DAY = { zenith: 0x2a5fb4, mid: 0x7ba3d6, horizon: 0xd8d6cc, ground: 0xb3ab9a, glow: 0xffd7a0, sun: 0xfff3dc,
   light: 0xfff0d8, sky: 0xbcd7ff, bounce: 0x5b4a36 };
 const DUSK = { zenith: 0x34417e, mid: 0xb07f86, horizon: 0xf2b88a, ground: 0x8f7a68, glow: 0xff9a55, sun: 0xffcf96,
-  light: 0xffd2a0, sky: 0xe3c9bc, bounce: 0x5e4636 };
+  light: 0xffd2a0, sky: 0xead3b2, bounce: 0x5e4636 };
 // Late afternoon: the sun stands in the west-south-west (x is east, z is south), 26 degrees up.
 const SUN_ELEV = 26 * Math.PI / 180, SUN_BEARING = 247.5 * Math.PI / 180;
 const SUN_DIST = 260, SHADOW_HALF = 140, DOME_R = 850;
@@ -134,6 +134,10 @@ R.setup = function setup(HQ) {
   // The city is static and people walk slowly: refresh the shadow map every other frame (every third on phones).
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   S.shadowEvery = narrow ? 3 : 2; S.frame = 0;
+  // A guard for slow phones: physically based shading costs more per pixel than the old flat look. If frames stay slow,
+  // render fewer pixels (never below 60% of the page's own pixel ratio, and never below 0.75).
+  S.pr0 = renderer.getPixelRatio(); S.pr = S.pr0; S.prMin = Math.min(S.pr0, Math.max(0.75, S.pr0 * 0.6));
+  S.since = performance.now(); S.prAt = S.since; S.slow = 0; S.ema = 0; S.last = 0;
 
   // The sky dome: drawn first, never written to depth, always centred on the camera, inside the 900 m far plane.
   const dome = S.dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 48, 24), skyMaterial(1.0, 1.0));
@@ -158,6 +162,21 @@ R.setup = function setup(HQ) {
   }
 };
 
+// Frame pacing: an average of the real gap between frames (the page clamps dt, so measure it here). Two slow checks in
+// a row (under about 36 fps for 5 s) step the pixel ratio down by 15%. It only ever steps down, so a device that
+// keeps up with its display is never touched.
+function adaptResolution(renderer, now) {
+  const gap = S.last ? now - S.last : 0; S.last = now;
+  if (gap > 0 && gap < 500) S.ema = S.ema ? S.ema * 0.94 + gap * 0.06 : gap;
+  if (now - S.since < 5000 || now - S.prAt < 2500) return;
+  S.prAt = now;
+  S.slow = S.ema > 28 ? S.slow + 1 : 0;
+  if (S.slow >= 2 && S.pr > S.prMin + 1e-3) {
+    S.pr = Math.max(S.prMin, S.pr * 0.85); S.slow = 0;
+    renderer.setPixelRatio(S.pr);
+  }
+}
+
 R.tick = function tick(HQ, t, dt) {
   if (!S || S.HQ !== HQ) return;
   // Never throw: the page switches CX.render.tick off for good after one exception.
@@ -175,6 +194,7 @@ R.tick = function tick(HQ, t, dt) {
         try { CX.realize(HQ.scene, HQ.renderer); } catch (e) { S.realizeOff = true; console.warn("CX realize", e); }
       }
     }
+    adaptResolution(HQ.renderer, now);
     // The sales party: warm toward a sunset while it lasts, then ease back to the afternoon.
     const want = now < (HQ.partyUntil || 0) ? 1 : 0;
     if (S.k !== want) {

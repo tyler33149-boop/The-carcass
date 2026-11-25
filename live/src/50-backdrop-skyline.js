@@ -186,11 +186,13 @@ function planCity() {
   const keep = o => cellsOf(o.x, o.z, o.rad, k => { const l = grid.get(k); if (l) l.push(o); else grid.set(k, [o]); });
   const pick = a => a[(R() * a.length) | 0];
   const snapH = h => Math.max(2, Math.round(h / FLOOR)) * FLOOR;
+  const BAY = 3, snapW = w => Math.max(2, Math.round(w / BAY)) * BAY;   // whole 3 m bays on every face
   const local = (x, z, rot, lx, lz) => [x + lx * Math.cos(rot) + lz * Math.sin(rot), z - lx * Math.sin(rot) + lz * Math.cos(rot)];
 
   // a tower: its pieces (setbacks or a podium), then roof plant, crown band and maybe a mast on top
   const tower = (x, z, rot, kind, pieces, opt = {}) => {
     const col = opt.col != null ? opt.col : pick(TINTS[kind]);
+    if (!opt.exact) pieces = pieces.map(([w, d, y0, y1]) => [snapW(w), snapW(d), y0, y1]);
     for (const [w, d, y0, y1] of pieces) P[opt.round ? "drum" : kind].push({ x, z, rot, w, d, y0, y1, col });
     const [tw, td, , top] = pieces[pieces.length - 1];
     if (opt.band && !opt.round) P.plant.push({ x, z, rot, w: tw + 0.9, d: td + 0.9, y0: top - 1.4, y1: top + 0.5, col: 0x6b6d70 });
@@ -225,7 +227,7 @@ function planCity() {
       P.spire.push({ x, z, r: 0.75, y0: t.top, y1: t.top + 32 });
       keep(box(x, z, rot, 36, 32));
     } else if (L.kind === "drum") {   // a round glass tower, 33 m across
-      tower(x, z, rot, "glass", [[33, 33, -3, 131.2]], { round: true, col: 0xb7cad6, near, mast: 18 });
+      tower(x, z, rot, "glass", [[33, 33, -3, 131.2]], { round: true, exact: true, col: 0xb7cad6, near, mast: 18 });
       keep(box(x, z, rot, 35, 35));
     } else if (L.kind === "pyramid") {
       const t = tower(x, z, rot, "glass", [[34, 34, -3, 128]], { col: 0xd9cdb6, near, band: true, plant: false });
@@ -279,7 +281,7 @@ function planCity() {
     if (!fits(o, 4.5)) continue;
     keep(o);
     const kind = R() < 0.55 ? "resi" : "office";
-    P[kind].push({ x, z, rot, w, d, y0: -3, y1: H, col: pick(TINTS[kind]) });
+    P[kind].push({ x, z, rot, w: snapW(w), d: snapW(d), y0: -3, y1: H, col: pick(TINTS[kind]) });
     if (R() < 0.5) P.plant.push({ x, z, rot, w: w * 0.3, d: d * 0.3, y0: H - 0.4, y1: H + 1.6 + R() * 1.4, col: pick([0x8c8c88, 0x9a968e]) });
     P.low++;
   }
@@ -365,6 +367,7 @@ BD.skyline = function skyline(HQ) {
   if (st.skyline) HQ.scene.remove(st.skyline);
   const P = planCity(), grp = new THREE.Group();
   grp.name = "cx-skyline"; grp.userData.backdrop = "skyline";
+  grp.userData.noRealize = true;   // every material here is already linear and marked, and no tower is near enough to shade the camp
   const unit = new THREE.BoxGeometry(1, 1, 1);
   for (const kind of ["glass", "office", "resi"]) grp.add(instanced(unit, facadeMaterial(kind, false), P[kind], asBox));
   const drum = new THREE.CylinderGeometry(0.5, 0.5, 1, 28, 1, false);

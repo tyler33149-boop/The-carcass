@@ -69,7 +69,8 @@ class Batch {
 // ---------- textures and materials ----------
 function texGet(name) {
   try { const t = window.CX?.tex?.get?.(name); if (!t || !t.isTexture) return null;
-    if (t.repeat.x !== 1 || t.repeat.y !== 1 || t.offset.x || t.offset.y) { const c = t.clone(); c.repeat.set(1, 1); c.offset.set(0, 0); c.needsUpdate = true; return c; }
+    if (t.repeat.x !== 1 || t.repeat.y !== 1 || t.offset.x || t.offset.y) {   // our UVs carry the tiling: use a 1:1 copy (r128 clone() drops userData)
+      const c = t.clone(); c.userData = { ...(t.userData || {}) }; c.repeat.set(1, 1); c.offset.set(0, 0); c.needsUpdate = true; return c; }
     return t; } catch (e) { return null; }
 }
 const tileOf = (t, fb) => { const u = t?.userData?.tile; return Array.isArray(u) && u[0] > 0 && u[1] > 0 ? u : fb; };
@@ -102,7 +103,7 @@ function canvasTex(kind) {   // plain stand-ins used only when CX.tex is missing
     tile = [2, 2]; g.fillStyle = "#b4afa5"; g.fillRect(0, 0, 256, 256); grain(5000, 0.1);
     g.fillStyle = "rgba(60,55,48,.35)"; for (let k = 0; k <= 4; k++) { g.fillRect(k * 64 - 1, 0, 2, 256); g.fillRect(0, k * 64 - 1, 256, 2); }
   }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.userData.tile = tile; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.userData = { tile }; return t;
 }
 
 let C = null;
@@ -114,6 +115,7 @@ function colours() {
     tyre: lin(0x151617), hub: lin(0x9a9ea2), glass: lin(0x1c242b), head: lin(0xd9dee1), tail: lin(0x5e1717),
     tints: [0xffffff, 0xf4efe7, 0xebe6dd, 0xf6eadb, 0xe9ddcd, 0xe4e4e0, 0xf0e4d7].map(lin),
     greens: [0x5b7a3c, 0x4f6d35, 0x667f41, 0x58733f, 0x4b6a3a].map(lin),
+    leafTints: [[1.35, 1.42, 1.2], [1.22, 1.45, 1.08], [1.48, 1.4, 1.12], [1.2, 1.32, 1.22], [1.42, 1.36, 1.0]].map(a => new THREE.Color(a[0], a[1], a[2])),   // the leaves texture carries the green
     cars: [0xd8d8d4, 0xa6a8ab, 0x4b4e53, 0x1f2124, 0x2a364b, 0x6b2023, 0x4f6a84, 0xb7aa91, 0xd6d6d1, 0x5c6066].map(lin) };
   return C;
 }
@@ -244,7 +246,7 @@ function buildHuts(HQ) {
   const B = { res: new Batch(true), off: new Batch(true), shop: new Batch(true), trim: new Batch(true), roof: new Batch(false), metal: new Batch(true) };
   for (const h of plan) try { hutGeometry(B, M, h); } catch (e) { warn("hut " + h.i, e); }
   const root = new THREE.Group(); root.name = "cx-camp-blocks";
-  for (const [k, b] of Object.entries(B)) if (b.v) { const m = new THREE.Mesh(b.geometry(), M[k]); m.castShadow = k !== "roof"; m.receiveShadow = true; m.name = "cx-blocks-" + k; root.add(m); }
+  for (const [k, b] of Object.entries(B)) if (b.v) { const m = own(new THREE.Mesh(b.geometry(), M[k]), k !== "roof"); m.name = "cx-blocks-" + k; root.add(m); }
   HQ.scene.add(root); s.hutRoot = root; s.plan = plan;
 }
 
@@ -265,14 +267,14 @@ function trunkGeometry() {
   b.push(new THREE.CylinderGeometry(0.05, 0.08, 1.5, 6), mat(-0.3, 3.6, -0.15, 0, 1, 1, 1, -0.25, 0.5));
   return b.geometry();
 }
-function crownGeometry() {   // lumpy lobes with baked ambient occlusion (darker underneath)
-  const b = new Batch(true), tmp = new THREE.Color();
-  const lobes = [[0, 5.0, 0, 2.0], [1.05, 4.6, 0.35, 1.45], [-0.95, 4.7, -0.45, 1.5], [0.25, 5.8, -0.55, 1.35], [-0.45, 4.2, 0.95, 1.3], [0.7, 4.3, -1.0, 1.25], [-0.2, 4.0, -0.1, 1.5]];
+function crownGeometry() {   // a ring of small lumpy lobes round a core: an irregular, airy crown, darker underneath
+  const b = new Batch(true), tmp = new THREE.Color(), lobes = [[0, 5.0, 0, 1.6], [0.15, 6.2, -0.1, 1.1], [-0.45, 5.9, 0.45, 0.95]];
+  for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2 + (k % 2) * 0.35, r = 1.3 + (k % 3) * 0.22; lobes.push([Math.cos(a) * r, 4.3 + ((k * 7) % 5) * 0.32, Math.sin(a) * r, 0.92 + ((k * 5) % 4) * 0.12]); }
   for (const [lx, ly, lz, lr] of lobes) {
-    const g = new THREE.SphereGeometry(lr, 12, 9), P = g.attributes.position;
-    for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), d = 1 + 0.16 * nz3(x * 1.6 + lx * 3, y * 1.6 + ly, z * 1.6 + lz * 3); P.setXYZ(k, x * d, y * d * 0.9, z * d); }
+    const g = new THREE.SphereGeometry(lr, 11, 8), P = g.attributes.position;
+    for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), d = 1 + 0.2 * nz3(x * 2.2 + lx * 3, y * 2.2 + ly, z * 2.2 + lz * 3); P.setXYZ(k, x * d, y * d * 0.86, z * d); }
     g.computeVertexNormals();
-    b.push(g, mat(lx, ly, lz), { uv: [3, 2], colorFn: (v, n) => { const a = 0.48 + 0.36 * clamp((v.y - 3.0) / 3.8, 0, 1) + 0.16 * (0.5 + 0.5 * n.y); return tmp.setRGB(a, a, a); } });
+    b.push(g, mat(lx, ly, lz), { uv: [2, 1.5], colorFn: (v, n) => { const a = 0.62 + 0.3 * clamp((v.y - 3.4) / 3.4, 0, 1) + 0.16 * (0.5 + 0.5 * n.y); return tmp.setRGB(a, a, a); } });
   }
   return b.geometry();
 }
@@ -309,8 +311,9 @@ function instanced(geo, material, list, { shadow = true, colorOf = null } = {}) 
   const m = new THREE.InstancedMesh(geo, material, Math.max(1, list.length));
   list.forEach((t, k) => { m.setMatrixAt(k, mat(t.x, t.y ?? TOP, t.z, t.ry || 0, t.s || 1, t.s || 1, t.s || 1)); if (colorOf) m.setColorAt(k, colorOf(t, k)); });
   m.count = list.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; return m;
+  m.frustumCulled = false; return own(m, shadow);
 }
+const own = (m, cast, receive = true) => { m.castShadow = cast; m.receiveShadow = receive; m.userData.cxShadow = true; return m; };   // our shadow choice stands (CX.realize)
 
 // ---------- the streets ----------
 function cutSegs(segs, a, b, why) {
@@ -393,8 +396,8 @@ function buildStreets(HQ, X, Z, G) {
   };
   const okCross = (axis, at) => [-1, 1].every(sd => segAt(segs, axis, sd, at, { road: 1.5, solid: 1.5 }));
   for (const sd of [-1, 1]) { const zc = F.z + sd * (F.r + 3.6); if (okCross("z", zc)) zebra("z", zc); const xc = F.x + sd * (F.r + 3.6); if (okCross("x", xc)) zebra("x", xc); }
-  if (walk.v) { const m = new THREE.Mesh(walk.geometry(), M.walk); m.receiveShadow = true; m.name = "cx-sidewalks"; root.add(m); }
-  if (det.v) { const m = new THREE.Mesh(det.geometry(), M.detail); m.receiveShadow = true; m.castShadow = true; m.name = "cx-kerbs"; root.add(m); }
+  if (walk.v) { const m = own(new THREE.Mesh(walk.geometry(), M.walk), false); m.name = "cx-sidewalks"; root.add(m); }
+  if (det.v) { const m = own(new THREE.Mesh(det.geometry(), M.detail), false); m.name = "cx-kerbs"; root.add(m); }
 
   // parked cars along the inner edge of the ring roads, clear of the gates, the junctions and the corners
   const cars = [];
@@ -412,7 +415,7 @@ function buildStreets(HQ, X, Z, G) {
   if (lit.length) { add(instanced(lightGeometry(), M.pole, lit), "cx-street-lights"); add(instanced(lensGeometry(), M.lens, lit, { shadow: false }), "cx-street-lenses"); }
   if (trees.length) {
     add(instanced(trunkGeometry(), M.bark, trees), "cx-tree-trunks");
-    add(instanced(crownGeometry(), M.crown, trees, { colorOf: t => c.greens[t.g] }), "cx-tree-crowns");
+    add(instanced(crownGeometry(), M.crown, trees, { colorOf: t => (M.crown.map ? c.leafTints : c.greens)[t.g] }), "cx-tree-crowns");
   }
   if (benches.length) add(instanced(benchGeometry(), M.bench, benches), "cx-benches");
   if (cars.length) { const g = carGeometries(); add(instanced(g.paint, M.paint, cars, { colorOf: t => c.cars[t.col] }), "cx-cars"); add(instanced(g.glass, M.glass, cars), "cx-car-glass"); }

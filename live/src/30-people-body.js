@@ -117,11 +117,11 @@ function ball(sx, sy, sz, x, y, z, ws, hs) {
 
 // Torso rings [y, half width, half depth, centre z]: A is broader in the shoulders, B has a waist, bust and hips.
 const TORSO_A = [[0.97, 0.146, 0.098, 0.002], [1.03, 0.146, 0.099, 0.006], [1.10, 0.150, 0.103, 0.011], [1.18, 0.158, 0.109, 0.015],
-  [1.26, 0.168, 0.115, 0.017], [1.33, 0.176, 0.117, 0.015], [1.39, 0.181, 0.110, 0.009], [1.435, 0.177, 0.096, 0.001],
-  [1.47, 0.150, 0.080, -0.006], [1.495, 0.100, 0.064, -0.010], [1.512, 0.055, 0.050, -0.012]];
+  [1.26, 0.168, 0.115, 0.017], [1.33, 0.177, 0.117, 0.015], [1.385, 0.186, 0.112, 0.010], [1.425, 0.190, 0.101, 0.003],
+  [1.455, 0.178, 0.087, -0.003], [1.48, 0.148, 0.073, -0.008], [1.50, 0.100, 0.062, -0.011], [1.514, 0.055, 0.050, -0.012]];
 const TORSO_B = [[0.97, 0.140, 0.094, 0.002], [1.03, 0.130, 0.089, 0.006], [1.10, 0.133, 0.092, 0.011], [1.17, 0.140, 0.100, 0.017],
-  [1.23, 0.150, 0.115, 0.027], [1.29, 0.155, 0.117, 0.025], [1.35, 0.157, 0.104, 0.012], [1.41, 0.160, 0.091, 0.003],
-  [1.455, 0.142, 0.077, -0.006], [1.485, 0.093, 0.060, -0.010], [1.502, 0.052, 0.047, -0.012]];
+  [1.23, 0.150, 0.115, 0.027], [1.29, 0.156, 0.117, 0.025], [1.35, 0.162, 0.105, 0.012], [1.40, 0.172, 0.094, 0.004],
+  [1.44, 0.168, 0.084, -0.003], [1.47, 0.140, 0.071, -0.008], [1.49, 0.092, 0.059, -0.011], [1.503, 0.052, 0.047, -0.012]];
 // untucked tops (tees, knitwear) hang over the waistband
 const HEM_A = [[0.905, 0.176, 0.118, -0.010], [0.95, 0.170, 0.113, -0.007], [1.0, 0.158, 0.105, 0.0]];
 const HEM_B = [[0.905, 0.186, 0.121, -0.014], [0.95, 0.172, 0.112, -0.009], [1.0, 0.146, 0.097, 0.002]];
@@ -137,7 +137,7 @@ function buildGeometry() {
   const G = {};
   const hipsY = 0.92, torsoY = 1.02, neckY = 1.47, headY = 1.555;
   // torso (torso-local), tucked and untucked, both builds; pelvis (hips-local)
-  const tor = (rings, hem) => loft(shift(hem ? hem.concat(rings.slice(2)) : rings, torsoY), 24, 2.4, (hem ? 0.90 : 0.965) - torsoY, (rings === TORSO_A ? 1.516 : 1.506) - torsoY);
+  const tor = (rings, hem) => loft(shift(hem ? hem.concat(rings.slice(2)) : rings, torsoY), 24, 2.4, (hem ? 0.90 : 0.965) - torsoY, (rings === TORSO_A ? 1.518 : 1.507) - torsoY);
   G.torsoA = tor(TORSO_A); G.torsoA2 = tor(TORSO_A, HEM_A); G.torsoB = tor(TORSO_B); G.torsoB2 = tor(TORSO_B, HEM_B);
   G.pelvisA = loft(shift(PELVIS_A, hipsY), 22, 2.3, 0.795 - hipsY, 1.045 - hipsY);
   G.pelvisB = loft(shift(PELVIS_B, hipsY), 22, 2.3, 0.795 - hipsY, 1.045 - hipsY);
@@ -169,7 +169,8 @@ function buildGeometry() {
     long: merge([capStd(), curtain([[-0.165, 0.086, 0.07, -0.048], [-0.10, 0.092, 0.086, -0.036], [-0.04, 0.095, 0.104, -0.022], [0.02, 0.096, 0.114, -0.014], [0.08, 0.093, 0.116, -0.012], [0.13, 0.087, 0.111, -0.010]], 0.9), ...brows()]),
     bun: merge([capStd(), ball(0.038, 0.034, 0.036, 0, 0.168, -0.092, 14, 10), ...brows()]),
     pony: merge([capStd(), (() => { const g = ball(0.03, 0.085, 0.032, 0, 0, 0, 12, 10); g.rotateX(0.32); g.translate(0, 0.045, -0.128); return g; })(), ...brows()]),
-    bald: merge([loft([[0.03, 0.081, 0.104, -0.006], [0.07, 0.0845, 0.107, -0.008], [0.105, 0.0835, 0.106, -0.009]], 20, 2.15, null, null, [HALF + 1.2, HALF + TAU - 1.2]), ...brows()]),
+    // a horseshoe of hair round the back and over the ears, the crown and forehead bare
+    bald: merge([(() => { const g = new THREE.SphereGeometry(1, 24, 8, HALF + 1.1, TAU - 2.2, 1.0, 0.75); g.rotateX(-0.73); g.scale(0.0855, 0.104, 0.109); g.translate(0, 0.104, -0.01); return g; })(), ...brows()]),
   };
   G.beard = loft([[-0.036, 0.022, 0.02, 0.07], [-0.026, 0.040, 0.034, 0.062], [-0.010, 0.054, 0.056, 0.046], [0.012, 0.065, 0.078, 0.026],
     [0.036, 0.071, 0.093, 0.012], [0.052, 0.0738, 0.0985, 0.0055]], 20, 2.15, -0.039, null, [HALF - 1.5, HALF + 1.5]);
@@ -179,12 +180,15 @@ function buildGeometry() {
     const arm = new THREE.BoxGeometry(0.0032, 0.0035, 0.104); arm.translate(s * 0.08, 0.095, 0.052);
     return [rim, hinge, arm]; }).concat([(() => { const b = new THREE.BoxGeometry(0.018, 0.003, 0.003); b.translate(0, 0.095, 0.108); return b; })()]));
   // limbs: upper arm (0.29), forearm to the wrist (0.25), thigh (0.45), shin to the ankle (0.39)
-  G.upperArm = limb(0.29, 0.052, 0.04, [[0.15, 0.05], [0.45, 0.046], [0.8, 0.042]], 14);
-  G.forearm = limb(0.25, 0.041, 0.03, [[0.2, 0.043], [0.5, 0.038], [0.85, 0.031]], 14);
-  G.sleeve = loft([[-0.135, 0.059, 0.059], [-0.10, 0.060, 0.060], [-0.03, 0.061, 0.061], [0.012, 0.058, 0.058], [0.036, 0.045, 0.045], [0.05, 0.028, 0.028]], 14, 2, -0.135, 0.056);
-  G.thigh = limb(0.45, 0.088, 0.058, [[0.15, 0.087], [0.45, 0.078], [0.75, 0.066]], 16);
-  G.skirtPanel = loft([[-0.43, 0.131, 0.124], [-0.36, 0.128, 0.121], [-0.2, 0.12, 0.114], [-0.04, 0.112, 0.106], [0.02, 0.1, 0.096], [0.06, 0.06, 0.058]], 18, 2, -0.43, 0.075);
-  G.shin = limb(0.39, 0.062, 0.052, [[0.25, 0.062], [0.6, 0.056]], 14);
+  G.upperArm = limb(0.29, 0.047, 0.039, [[0.12, 0.048], [0.4, 0.045], [0.75, 0.041]], 14);
+  G.forearm = limb(0.25, 0.04, 0.029, [[0.2, 0.042], [0.5, 0.037], [0.85, 0.030]], 14);
+  G.sleeve = loft([[-0.135, 0.055, 0.055], [-0.10, 0.056, 0.056], [-0.03, 0.057, 0.057], [0.012, 0.054, 0.054], [0.034, 0.043, 0.043], [0.048, 0.026, 0.026]], 14, 2, -0.135, 0.053);
+  G.thigh = limb(0.45, 0.088, 0.063, [[0.15, 0.087], [0.45, 0.079], [0.75, 0.069]], 16);
+  // a skirt: an A-line from the waist to mid-thigh on the hips, finished by a panel on each thigh that moves with it
+  G.skirtTop = loft(shift([[0.68, 0.212, 0.140, -0.004], [0.74, 0.206, 0.136, -0.006], [0.82, 0.198, 0.130, -0.010], [0.90, 0.188, 0.122, -0.012],
+    [0.95, 0.172, 0.112, -0.008], [1.0, 0.150, 0.100, 0.0], [1.03, 0.143, 0.096, 0.0]], hipsY), 24, 2.2, 0.68 - hipsY, 1.035 - hipsY);
+  G.skirtPanel = loft([[-0.40, 0.124, 0.118], [-0.33, 0.121, 0.115], [-0.2, 0.114, 0.108], [-0.06, 0.1, 0.095]], 18, 2, -0.40, -0.03);
+  G.shin = limb(0.39, 0.06, 0.052, [[0.25, 0.06], [0.6, 0.056]], 14);
   G.calf = limb(0.39, 0.05, 0.032, [[0.2, 0.054, -0.008], [0.5, 0.045, -0.004], [0.85, 0.034]], 14);
   G.hand = [1, -1].map(side => { const m = -side;   // left (+x) then right; the palm faces the body, the thumb forward
     return merge([loft([[-0.178, 0.010, 0.030, 0.0, m * 0.016], [-0.16, 0.0125, 0.038, 0.002, m * 0.011], [-0.13, 0.014, 0.041, 0.003, m * 0.005],
@@ -217,7 +221,13 @@ function mat(kind, hex, rough, metal, side) {
 // The department colour as a believable dyed fabric: far less saturated, at a wearable lightness.
 function muted(hex, light, k) {
   const c = new THREE.Color(hex), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl);
-  c.setHSL(hsl.h, Math.min(0.42, hsl.s * 0.38 + 0.05), light + 0.12 * k);
+  c.setHSL(hsl.h, Math.min(0.34, hsl.s * 0.3 + 0.05), light + 0.12 * k);
+  return c.getHex();
+}
+// The page's skin palette is cartoon-bright; keep each tone but at a real skin's saturation and reflectance.
+function skinTone(hex) {
+  const c = new THREE.Color(hex), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl);
+  c.setHSL(hsl.h, Math.min(0.62, hsl.s * 0.7), hsl.l * 0.86);
   return c.getHex();
 }
 
@@ -257,7 +267,7 @@ P.build = function build(agent, hex, opts) {
   const frameHex = pick(r, FRAMES), tightsHex = r() < 0.5 ? pick(r, TIGHTS) : null, tieHex = pick(r, TIES);
 
   const M = {
-    skin: mat("skin", skinHex, 0.62), hair: mat("hair", hairHex, 0.58, 0, THREE.DoubleSide), eyes: mat("eyes", 0x231815, 0.4),
+    skin: mat("skin", skinTone(skinHex), 0.62), hair: mat("hair", hairHex, 0.58, 0, THREE.DoubleSide), eyes: mat("eyes", 0x231815, 0.4),
     shirt: mat("cloth", shirtHex, 0.86), low: mat(skirt ? "skirt" : "trousers", lowHex, 0.9), shoe: mat("shoe", shoeHex, shoeHex === SHOES[3] || shoeHex === SHOES[4] ? 0.75 : 0.42),
     jacket: mat("jacket", jacketHex, 0.82), belt: mat("belt", 0x1c1612, 0.5), tie: mat("tie", tieHex, 0.6),
     frame: mat("frame", frameHex, frameHex === FRAMES[2] ? 0.3 : 0.4, frameHex === FRAMES[2] ? 0.7 : 0),
@@ -286,7 +296,8 @@ P.build = function build(agent, hex, opts) {
 
   // body and clothes
   const wz = 0.5 + 0.5 * width, k = fem ? "B" : "A";
-  part(fem ? G.pelvisB : G.pelvisA, skirt ? M.low : M.low, j.hips, width, 1, wz);
+  if (skirt) part(G.skirtTop, M.low, j.hips, width, 1, wz);
+  else part(fem ? G.pelvisB : G.pelvisA, M.low, j.hips, width, 1, wz);
   if (!skirt && top !== "tee") part(G.belt, M.belt, j.hips, width, 1, wz);
   const untucked = top === "tee";
   const torso = part(untucked ? (fem ? G.torsoB2 : G.torsoA2) : (fem ? G.torsoB : G.torsoA), topMat, j.torso,
@@ -305,12 +316,14 @@ P.build = function build(agent, hex, opts) {
   if (beard) part(G.beard, M.hair, headGrp);
   if (glasses) part(G.glasses, M.frame, headGrp);
   // arms: sleeves in the top's colour (jacket sleeves a little fuller), bare forearms under a tee
-  const armW = fem ? 0.9 : 1, sleeveW = top === "jacket" ? 1.1 : 1.03, hands = [];
+  // (narrower shoulders hang the arm meshes a little inside the contract's shoulder pivots)
+  const armW = fem ? 0.9 : 1, sleeveW = top === "jacket" ? 1.1 : 1.03, hands = [], inset = fem ? 0.015 : 0.004;
   for (const [sh, el, i] of [[j.shL, j.elL, 0], [j.shR, j.elR, 1]]) {
-    part(G.upperArm, untucked ? M.skin : topMat, sh, armW * (untucked ? 1 : sleeveW), 1, armW * (untucked ? 1 : sleeveW));
-    if (untucked) part(G.sleeve, M.shirt, sh, armW, 1, armW);
-    part(G.forearm, untucked ? M.skin : topMat, el, armW * (untucked ? 1 : sleeveW), 1, armW * (untucked ? 1 : sleeveW));
-    const hand = part(G.hand[i], M.skin, el, fem ? 0.92 : 1); hand.position.set(0, -0.25, 0); hand.name = i ? "handR" : "handL"; hands.push(hand);
+    const ix = (i ? 1 : -1) * inset, w = armW * (untucked ? 1 : sleeveW);
+    part(G.upperArm, untucked ? M.skin : topMat, sh, w, 1, w).position.x = ix;
+    if (untucked) part(G.sleeve, M.shirt, sh, armW, 1, armW).position.x = ix;
+    part(G.forearm, untucked ? M.skin : topMat, el, w, 1, w).position.x = ix;
+    const hand = part(G.hand[i], M.skin, el, fem ? 0.92 : 1); hand.position.set(ix, -0.25, 0); hand.name = i ? "handR" : "handL"; hands.push(hand);
   }
   // legs: trousers, or a skirt over bare legs or tights; shoes
   const legW = fem ? 0.95 : 1;

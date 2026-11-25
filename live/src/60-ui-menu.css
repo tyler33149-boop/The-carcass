@@ -47,7 +47,7 @@
   :root:not(.cx-menu-off) .cx-g .cx-badge { margin-left: -1px; }
   :root:not(.cx-menu-off) .cx-subbar { padding: 7px max(24px, env(safe-area-inset-left, 0px)); }
   /* the 3D city is the hero of the City group: it fills the first screen */
-  :root:not(.cx-menu-off) body:not(.display) #hq { height: clamp(440px, calc(100vh - 210px), 760px); }
+  :root:not(.cx-menu-off) body:not(.display) :is(#hq, #cityCanvas:not([hidden])) { height: clamp(440px, calc(100vh - 210px), 760px); }
 }
 @media (min-width: 900px) and (max-width: 1099.98px) {
   :root:not(.cx-menu-off) .cx-g { padding: 0 10px; gap: 7px; }
@@ -76,6 +76,7 @@
   :root:not(.cx-menu-off) .stats > span:nth-child(2) { border-left: 1px solid var(--line); }
   :root:not(.cx-menu-off) .stats > span:nth-child(-n+2) b { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.1; letter-spacing: 0; }
   :root:not(.cx-menu-off) .stats > span:only-child { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 32px; }
+  :root:not(.cx-menu-off) body.font-station .brand { font-size: 22px; letter-spacing: .14em; }
   :root:not(.cx-menu-off) body.font-station .stats > span:nth-child(-n+2) { font-size: 14px; letter-spacing: .04em; line-height: 1; }
   :root:not(.cx-menu-off) body.font-station .stats > span:nth-child(-n+2) b { font-size: 18px; line-height: 1; }
   :root:not(.cx-menu-off) .iconbtn { flex: none; width: 36px; height: 36px; }
@@ -109,7 +110,7 @@
   :root:not(.cx-menu-off) .shell > .legal { padding-bottom: calc(var(--cx-dock-h) + 24px + env(safe-area-inset-bottom, 0px)) !important; }
   :root:not(.cx-menu-off) .toast { bottom: calc(var(--cx-dock-h) + 14px + env(safe-area-inset-bottom, 0px)); }
   /* the city hero: most of the first screen, with a peek of what is below */
-  :root:not(.cx-menu-off) body:not(.display) #hq { height: clamp(320px, 60vh, 540px); height: clamp(320px, 60svh, 540px); }
+  :root:not(.cx-menu-off) body:not(.display) :is(#hq, #cityCanvas:not([hidden])) { height: clamp(320px, 60vh, 540px); height: clamp(320px, 60svh, 540px); }
 }
 @media (max-width: 374.98px) {
   :root:not(.cx-menu-off) .brand { font-size: 13px; letter-spacing: .1em; }

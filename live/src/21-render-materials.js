@@ -133,7 +133,7 @@ CX.mat = function mat(key, w, d) {
 // -------------------------------------------------------------------------------------------------------- CX.realize
 const swapped = new WeakMap();   // original Lambert / Phong material -> its MeshStandardMaterial
 let tmp = null;
-const T3 = () => tmp || (tmp = { v: new THREE.Vector3(), box: new THREE.Box3(), m: new THREE.Matrix4() });
+const T3 = () => tmp || (tmp = { v: new THREE.Vector3(), box: new THREE.Box3(), m: new THREE.Matrix4(), c: new THREE.Color() });
 
 function toStandard(m) {
   const s = new THREE.MeshStandardMaterial();
@@ -160,6 +160,50 @@ function toStandard(m) {
   return s;
 }
 
+// Unlit paint on big surfaces (roof slabs, trims, gilding) looks like flat cut-outs in daylight. Without replacing the
+// material, its shader gets a Lambert term from the scene's own sun and sky light, so roofs, faces in the sun and faces
+// away from it read as solid. Colour and opacity stay plain uniforms the page can keep changing.
+const SHADE_U = { cxSunDir: { value: null }, cxSun: { value: null }, cxSky: { value: null }, cxGround: { value: null } };
+const SHADE_VERT_DECL = "#include <common>\nvarying vec3 vCxN;";
+const SHADE_VERT = ["#include <begin_vertex>", "{", "  vec3 cxN = normal;",
+  "  #ifdef USE_INSTANCING", "    cxN = mat3( instanceMatrix ) * cxN;", "  #endif", "  vCxN = mat3( modelMatrix ) * cxN;", "}"].join("\n");
+const SHADE_FRAG_DECL = "#include <common>\nvarying vec3 vCxN;\nuniform vec3 cxSunDir;\nuniform vec3 cxSun;\nuniform vec3 cxSky;\nuniform vec3 cxGround;";
+const SHADE_FRAG = ["#include <color_fragment>", "{",
+  "  vec3 cxN = normalize( vCxN ) * ( gl_FrontFacing ? 1.0 : -1.0 );",
+  "  vec3 cxL = mix( cxGround, cxSky, 0.5 + 0.5 * cxN.y ) + cxSun * max( dot( cxN, cxSunDir ), 0.0 );",
+  "  diffuseColor.rgb *= cxL;", "}"].join("\n");
+function basicShade(shader) {
+  for (const k in SHADE_U) shader.uniforms[k] = SHADE_U[k];
+  shader.vertexShader = shader.vertexShader.replace("#include <common>", SHADE_VERT_DECL).replace("#include <begin_vertex>", SHADE_VERT);
+  shader.fragmentShader = shader.fragmentShader.replace("#include <common>", SHADE_FRAG_DECL).replace("#include <color_fragment>", SHADE_FRAG);
+}
+const shadeKey = () => "cx-basic-shade";
+
+// Read the sun and sky from the scene's lights (whoever set them up), plus a share for the sky's own diffuse light,
+// which lit materials get from the environment map.
+function updateShadeLight(root) {
+  if (!SHADE_U.cxSunDir.value) {
+    SHADE_U.cxSunDir.value = new THREE.Vector3(-0.75, 0.44, 0.31).normalize();
+    SHADE_U.cxSun.value = new THREE.Color(1.6, 1.45, 1.25);
+    SHADE_U.cxSky.value = new THREE.Color(0.55, 0.62, 0.75);
+    SHADE_U.cxGround.value = new THREE.Color(0.3, 0.28, 0.25);
+  }
+  let sun = null, hemi = null;
+  for (const o of root.children || []) {
+    if (o.isDirectionalLight && o.visible && (!sun || o.castShadow)) sun = o;
+    else if (o.isHemisphereLight && o.visible && !hemi) hemi = o;
+  }
+  const env = root.environment ? 0.3 : 0;
+  if (sun) {
+    SHADE_U.cxSunDir.value.copy(sun.position).sub(sun.target.position).normalize();
+    SHADE_U.cxSun.value.copy(sun.color).multiplyScalar(sun.intensity);
+  }
+  if (hemi) {
+    SHADE_U.cxSky.value.copy(hemi.color).multiplyScalar(hemi.intensity).add(T3().c.setRGB(0.75 * env, 0.85 * env, 1.05 * env));
+    SHADE_U.cxGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity).add(T3().c.setRGB(0.6 * env, 0.57 * env, 0.5 * env));
+  }
+}
+
 // Basic, Line, Points and Sprite materials stay the same objects: colour to linear once (and on every later set),
 // canvas maps to sRGB, and lights, screens and signs out of tone mapping so they keep their colour.
 function inPlace(m, o) {
@@ -173,9 +217,21 @@ function inPlace(m, o) {
     glow = r !== undefined && r <= 0.5 && Math.max(was.r, was.g, was.b) > 0.85 && lum(was) > 0.5;
   }
   if (glow) m.toneMapped = false;
+  else if (m.isMeshBasicMaterial && !m.map && !m.wireframe && !m.envMap && (!m.transparent || m.opacity >= 0.85) &&
+    m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && meshRadius(o) > 0.6) {
+    m.onBeforeCompile = basicShade; m.customProgramCacheKey = shadeKey;   // painted architecture, not a light
+  }
   if (m.isSpriteMaterial && canvas) m.fog = false;   // signs stay legible through the haze
   m.needsUpdate = true;
   m.userData.cx = true;
+}
+function meshRadius(o) {
+  const g = o && o.isMesh && o.geometry;
+  if (!g) return 0;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (!g.boundingSphere) return 0;
+  o.updateWorldMatrix(true, false);
+  return g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
 }
 
 // A module's own PBR material that is not marked yet: same colour rule, once.
@@ -266,6 +322,7 @@ function walk(o) {
 
 CX.realize = function realize(root, renderer) {
   if (!root || !window.THREE) return;
+  updateShadeLight(root);
   walk(root);
 };
 

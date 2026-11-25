@@ -209,10 +209,12 @@ async function openPage(browser, label, ctxOpts, o, R) {
     where: whereText(e && e.stack), stack: String(e && e.stack || '').split('\n').slice(0, 6).join('\n') }, R));
   page.on('crash', () => push(R.errors.page, { ctx: label, message: 'the page crashed', where: null }, R));
   page.on('console', m => {
-    const type = m.type(), text = m.text();
+    const type = m.type(), text = m.text(), loc = m.location();
     if (type !== 'error' && !text.startsWith('CX')) return;
-    const kind = CX_CATCH.some(p => text.startsWith(p)) ? 'cx-exception' : text.startsWith('CX') ? 'cx' : 'error';
-    push(R.errors.console, { ctx: label, type, kind, text: text.slice(0, 2000), where: whereText(text) || whereLoc(m.location()) }, R);
+    // the runtime asks /api/station/info before anyone has signed in; that 401 is expected
+    const signInProbe = /status of 401/.test(text) && /\/api\/station\/info/.test(loc && loc.url || '');
+    const kind = CX_CATCH.some(p => text.startsWith(p)) ? 'cx-exception' : text.startsWith('CX') ? 'cx' : signInProbe ? 'expected' : 'error';
+    push(R.errors.console, { ctx: label, type, kind, text: text.slice(0, 2000), where: whereText(text) || whereLoc(loc) }, R);
   });
   return { ctx, page };
 }
@@ -466,7 +468,10 @@ async function run(o, R) {
 function judge(R) {
   for (const e of R.errors.page) R.failures.push(`page error (${e.ctx}): ${e.message.split('\n')[0]}${e.where ? ` [${e.where}]` : ''}`);
   for (const e of R.errors.console.filter(x => x.kind === 'cx-exception')) R.failures.push(`a CX module threw and the page fell back (${e.ctx}): ${e.text.split('\n')[0]}${e.where ? ` [${e.where}]` : ''}`);
-  if (R.people && R.people.verdict === 'FAIL') R.failures.push(`people float or sink while walking: ${R.people.floating.join('; ')}`);
+  if (R.people && R.people.verdict === 'FAIL') {
+    const n = R.people.floating.length;
+    R.failures.push(`${n} of ${R.people.checked} people float or sink while walking: ${R.people.floating.slice(0, 4).join('; ')}${n > 4 ? `; and ${n - 4} more (people.agents in report.json)` : ''}`);
+  }
   if (R.people && R.people.verdict === 'NOT VERIFIED') R.warnings.push(R.people.with_j ? 'feet check not verified: nobody with CX.people joints walked far enough from home' : 'feet check not verified: no desk has CX.people joints (o.j)');
   if (R.cx && R.cx.missing_api.length) R.warnings.push(`CX API missing (${R.cx.missing_api.length} of ${Object.keys(CX_API).length}): ${R.cx.missing_api.join(', ')}`);
   const plainErrors = R.errors.console.filter(x => x.kind === 'error').length;

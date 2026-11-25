@@ -6,7 +6,8 @@
    - Every texture: RepeatWrapping, sRGBEncoding, anisotropy 4, a canvas of at most 512 px, drawn from a seeded PRNG
      (identical on every load), and userData.tile = [metresX, metresY], the real size one repeat covers.
    - opts.seed (an integer) gives a different, equally seamless variant. Ground textures have no night map, so
-     get(name, { lit: true }) returns null for them.
+     get(name, { lit: true }) returns null for them. "leaves" is opaque (shadowed depth in its gaps) so it works as a
+     plain map; get("leaves", { alpha: true }) has transparent black gaps instead, for alphaTest 0.5.
    Makers here: grass, asphalt, paving, sidewalk, stone, stoneLight, stoneDark, gravel, dirt, concrete, bark, leaves.
    11-tex-facade.js adds the facade makers. Nothing is built until get() is called. */
 const CX = window.CX = window.CX || {};
@@ -216,7 +217,7 @@ TX.makers.grass = (o = {}) => {
   const lit = relief(hgt, W, W, 0.9, 0.55), sp = white(N, S + 6), s = surface(W, W), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const c = clump[i], m = macro[i];
-    let t = 0.5 + 0.035 * patch[i] + 0.15 * c + 0.1 * fine[i] + 0.015 * m + (sp[i] - 0.5) * 0.2;   // 0 deep shade .. 1 sunlit tips
+    let t = 0.5 + 0.022 * patch[i] + 0.15 * c + 0.1 * fine[i] + 0.012 * m + (sp[i] - 0.5) * 0.2;   // 0 deep shade .. 1 sunlit tips
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     let r, g, b;
     if (t < 0.5) { const k = t * 2; r = 37 + 36 * k; g = 51 + 38 * k; b = 29 + 19 * k; }
@@ -259,7 +260,7 @@ TX.makers.asphalt = (o = {}) => {
   for (let y = 0, i = 0, p = 0; y < W; y++) for (let x = 0; x < W; x++, i++, p += 4) {
     const pm = ss(0.9, 1.25, blob[i] + 0.12 * mott[i]);
     let v = 86 * (1 + 0.02 * macro[i] + 0.04 * mott[i] + 0.035 * grain[i] + 0.03 * wear[i]);
-    v *= (1 - 0.05 * pm) * (1 - ss(1.4, 2.6, stain[i]) * 0.1);
+    v *= (1 - 0.04 * pm) * (1 - ss(1.4, 2.6, stain[i]) * 0.1);
     const q = wn[i]; if (q < 0.05) v *= 0.8; else if (q > 0.96) v += 9;
     let r = v * 0.995, g = v, b = v * 1.025;
     const k = st.id[i], rr = rad[k] * (1 - 0.35 * pm);
@@ -480,8 +481,8 @@ TX.makers.bark = (o = {}) => {
     const sx = x + wx[i] * 5, sy = y + wy[i] * 9, e = sample(edge, W, H, sx, sy);
     const xi = ((Math.round(sx) % W) + W) % W, yi = ((Math.round(sy) % H) + H) % H;
     pid[i] = pc.id[yi * W + xi];
-    fis[i] = 1 - ss(0.8, 4.2 + fine[i] * 0.8, e);
-    hv[i] = (1 - fis[i]) * (0.55 + 0.45 * ss(0, 16, e)) + stri[i] * 0.06 + fine[i] * 0.04;
+    fis[i] = 1 - ss(1.2, 6.5 + fine[i] * 1.2, e);
+    hv[i] = (1 - fis[i]) * (0.35 + 0.65 * ss(0, 14, e)) + stri[i] * 0.07 + fine[i] * 0.04;
   }
   const lit = relief(hv, W, H, 4, 0.4), s = surface(W, H), d = s.d;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
@@ -498,18 +499,32 @@ TX.makers.bark = (o = {}) => {
   return finish(s.c, [0.8, 1.6], "bark");
 };
 
-// ---------- leaves: foliage clumps with transparent (black) gaps, for crowns and hedges, 2 x 2 m ----------
+// ---------- leaves: foliage clumps for crowns and hedges, 2 x 2 m ----------
+// Opaque by default: the gaps between clumps show leaves deep inside the crown, in shadow, so it works as a plain map.
+// get("leaves", { alpha: true }) is the cut-out version: the same clumps with transparent black gaps, for alphaTest.
 TX.makers.leaves = (o = {}) => {
   if (o.lit) return null;
   const W = 512, S = seedOf("leaves", o), R = rng(S + 9), dens = noise(64, 64, S + 1, 8, 8, 0.55, 64), s = surface(W, W), g = s.g;
   const pal = [[52, 70, 32], [64, 84, 38], [78, 98, 44], [90, 108, 52], [60, 80, 44], [102, 112, 58], [70, 90, 50]];
-  const layers = [[4400, 0.58, -1.05], [3400, 0.8, -0.35], [2400, 1.0, 0.35]];   // leaves per layer, brightness, density needed: about 80% cover
+  if (o.alpha !== true) {
+    const Rd = rng(S + 31);
+    g.fillStyle = "rgb(19,27,14)"; g.fillRect(0, 0, W, W);
+    for (let c = 0; c < 3; c++) {
+      const [pr, pg, pb] = pal[c * 2]; g.fillStyle = rgb(pr * 0.4, pg * 0.4, pb * 0.4); g.beginPath();
+      for (let k = 0; k < 680; k++) {
+        const x = Rd() * W, y = Rd() * W, rx = 5.2 + Rd() * 5.2, ry = 2.3 + Rd() * 2.5, rot = Rd() * Math.PI;
+        wrapAt(W, W, x, y, rx, (ox, oy) => { g.moveTo(x + ox + rx * Math.cos(rot), y + oy + rx * Math.sin(rot)); g.ellipse(x + ox, y + oy, rx, ry, rot, 0, Math.PI * 2); });
+      }
+      g.fill();
+    }
+  }
+  const layers = [[3300, 0.58, -1.05], [2550, 0.8, -0.35], [1800, 1.0, 0.35]];   // leaves per layer, brightness, density needed: about 80% cover
   for (const [n, lum, need] of layers) {
     const shade = [], leafs = [];
     for (let k = 0; k < n * 3 && leafs.length < n; k++) {
       const x = R() * W, y = R() * W, dv = dens[((y >> 3) & 63) * 64 + ((x >> 3) & 63)];
       if (dv + (R() - 0.5) * 0.8 < need) continue;
-      leafs.push([x, y, 4.5 + R() * 4.5, 2 + R() * 2.2, R() * Math.PI, (R() * pal.length) | 0, 0.85 + R() * 0.3]);
+      leafs.push([x, y, 5.2 + R() * 5.2, 2.3 + R() * 2.5, R() * Math.PI, (R() * pal.length) | 0, 0.85 + R() * 0.3]);
     }
     g.fillStyle = "rgb(12,18,8)"; g.globalAlpha = 0.5; g.beginPath();   // soft shadow the layer casts on the one below
     for (const [x, y, rx, ry, rot] of leafs) wrapAt(W, W, x + 1.5, y + 2.5, rx, (ox, oy) => { const cx = x + ox + 1.5, cy = y + oy + 2.5; g.moveTo(cx + rx * Math.cos(rot), cy + rx * Math.sin(rot)); g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); });
@@ -528,5 +543,5 @@ TX.makers.leaves = (o = {}) => {
       }
     }
   }
-  return finish(s.c, [2, 2], "leaves");
+  return finish(s.c, [2, 2], o.alpha === true ? "leaves:alpha" : "leaves");
 };
