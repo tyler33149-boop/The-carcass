@@ -310,6 +310,7 @@ function ACTIONS() {
     { kind: "Action", label: "Follow the selected agent", sub: "tap someone in the city first", run: () => toggleFollow(true) },
     { kind: "Action", label: "Back up the station", sub: "one file, secrets removed", run: backup },
     { kind: "Action", label: "Restore from a backup", run: restorePick },
+    { kind: "Action", label: "Start over: wipe the station", sub: "deletes the crew, work and money; saves a backup first", run: startOverPick },
     { kind: "Action", label: "Welcome tour", run: () => tour(0) },
     { kind: "Action", label: "Customize the look", run: () => document.getElementById("deskBtn")?.click() },
     { kind: "Action", label: "Alerts", run: () => document.getElementById("bellBtn")?.click() },
@@ -415,7 +416,7 @@ async function backup() {
   }
   const n = Object.values(out.collections).reduce((s, r) => s + r.length, 0), file = `carcass-backup-${new Date().toISOString().slice(0, 10)}.json`;
   try { await downloads.save({ filename: file, data: JSON.stringify(out) }); say(`Backup saved: ${file} (${n} items).`); }
-  catch (e) { say("Couldn't save the backup: " + (e?.message || e)); }
+  catch (e) { say("Couldn't save the backup: " + (e?.message || e)); return null; }
   return n;
 }
 function restorePick() {
@@ -452,6 +453,49 @@ async function restoreData(data) {
     }
   }
   return { done, failed };
+}
+
+/* ---------- 7b Start over: wipe every collection, then a fresh crew ---------- */
+const ALL_DATA = [...new Set([...BACKUP, "accounts", "deadends", "webcache", "weblog"])];
+function startOverPick() {
+  const { can } = P(); if (!can) { say("Only the owner can wipe the station."); return; }
+  const body = modal("Start over", `<p>This deletes <b>everything</b> in this station: the crew, jobs, reports, files, board, money, stocks, playbooks and settings. Everyone who opens this link sees the fresh station. The app, the city and your look stay.</p>
+    <label class="small inline"><input type="checkbox" data-bk checked> Save a backup file first (you can restore it later)</label>
+    <label class="small">Type <b>START OVER</b> to confirm <input data-confirm autocomplete="off" autocapitalize="characters" style="width:100%;margin-top:4px"></label>
+    <div class="row cxf-actions"><button class="ghost" type="button" data-no>Cancel</button><button class="act danger" type="button" data-yes disabled>Wipe and start fresh</button></div>`);
+  const inp = body.querySelector("[data-confirm]"), yes = body.querySelector("[data-yes]");
+  inp.addEventListener("input", () => { yes.disabled = inp.value.trim().toUpperCase() !== "START OVER"; });
+  body.addEventListener("click", async e => {
+    if (e.target.closest("[data-no]")) { closeModal(); return; }
+    if (!e.target.closest("[data-yes]") || yes.disabled) return;
+    const keep = body.querySelector("[data-bk]").checked; closeModal();
+    if (keep && (await backup()) == null) { say("The backup didn't save, so nothing was deleted."); return; }
+    try { AUTO.on = false; RUN.paused = "Starting over"; localStorage.setItem("carcass.auto", "0"); } catch {}   // no new runs while it wipes
+    try { document.querySelectorAll("[data-stop]").forEach(b => b.click()); } catch {}
+    const n = await wipeAll(m => say(m));
+    say(`Wiped ${n} items. Installing a fresh crew…`);
+    try { await installCrew(); } catch (err) { console.warn("fresh crew", err); }
+    try { localStorage.removeItem("carcass.tour"); } catch {}
+    setTimeout(() => { try { location.reload(); } catch {} }, 1200);
+  });
+  setTimeout(() => inp.focus(), 30);
+}
+async function wipeAll(progress) {
+  const { db, can } = P(); let n = 0;
+  if (!db || !can) return 0;
+  for (const name of ALL_DATA) {
+    for (let guard = 0; guard < 400; guard++) {
+      let docs = [];
+      try { docs = (await db.collection(name).limit(50).get()).docs; } catch { break; }
+      if (!docs.length) break;
+      for (let i = 0; i < docs.length; i += 10) {
+        await Promise.all(docs.slice(i, i + 10).map(d => db.collection(name).doc(d.id).delete().then(() => n++).catch(() => {})));
+        await sleep(60);
+      }
+      progress?.(`Wiping… ${n} items so far`);
+    }
+  }
+  return n;
 }
 
 /* ---------- 8 Welcome tour ---------- */
@@ -504,6 +548,6 @@ F.init = function init() {
   setInterval(() => { addHeaderButton(); syncFollowPill(); }, 600);
 };
 Object.assign(F, { modal, openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
-  scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, tour });
+  scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, wipeAll, tour });
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => F.init());
 else setTimeout(() => F.init(), 0);
