@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import secrets
 import sqlite3
 import threading
@@ -12,6 +13,10 @@ from pathlib import Path
 from . import config
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspaces (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -162,6 +167,7 @@ def init(path: Path | None = None) -> None:
                       "task_id INTEGER NOT NULL, created_by TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)")
         _conn.commit()
     ensure_owner()
+    load_saved_keys()
 
 
 def _migrate(c: sqlite3.Connection) -> None:
@@ -228,6 +234,9 @@ def ensure_owner() -> None:
     start, instead of quietly handing owner powers to anyone who opens the site.
     """
     token = config.OWNER_TOKEN
+    if not token and config.SETUP_MODE:
+        _ensure_claimable_owner()
+        return
     if not token:
         if not config.ALLOW_ANONYMOUS_OWNER:
             raise RuntimeError(
@@ -244,6 +253,55 @@ def ensure_owner() -> None:
                 "INSERT INTO workspaces (name, token_hash, credits, is_owner, created_at) VALUES (?,?,?,1,?)",
                 ("owner", hash_token(token), config.STARTING_CREDITS, now()),
             )
+        if config.OWNER_TOKEN:   # remembered, so a later start without the env var keeps this password
+            c.execute("INSERT OR REPLACE INTO settings (k, v) VALUES ('owner_token_hash', ?)", (hash_token(token),))
+            c.execute("DELETE FROM settings WHERE k = 'setup_pending'")
+
+
+def _ensure_claimable_owner() -> None:
+    """Setup mode. A brand-new database gets an owner nobody can sign in to yet, which the first
+    visitor claims at /setup. A database that already has an owner keeps it: never claimable again."""
+    with tx() as c:
+        existing = c.execute("SELECT id FROM workspaces WHERE is_owner = 1").fetchone()
+        if existing:
+            return
+        c.execute("INSERT INTO workspaces (name, token_hash, credits, is_owner, created_at) VALUES (?,?,?,1,?)",
+                  ("owner", hash_token("unclaimed-" + secrets.token_urlsafe(32)), config.STARTING_CREDITS, now()))
+        c.execute("INSERT OR REPLACE INTO settings (k, v) VALUES ('setup_pending', '1')")
+
+
+def get_setting(k: str, default: str = "") -> str:
+    r = row("SELECT v FROM settings WHERE k = ?", (k,))
+    return r["v"] if r else default
+
+
+def set_setting(k: str, v: str | None) -> None:
+    if v is None:
+        execute("DELETE FROM settings WHERE k = ?", (k,))
+    else:
+        execute("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)", (k, v))
+
+
+def setup_pending() -> bool:
+    return get_setting("setup_pending") == "1"
+
+
+def claim_owner(token: str) -> bool:
+    """Set the owner's password once. False if the instance was already claimed."""
+    with tx() as c:
+        if not c.execute("SELECT 1 FROM settings WHERE k = 'setup_pending' AND v = '1'").fetchone():
+            return False
+        c.execute("UPDATE workspaces SET token_hash = ? WHERE is_owner = 1", (hash_token(token),))
+        c.execute("INSERT OR REPLACE INTO settings (k, v) VALUES ('owner_token_hash', ?)", (hash_token(token),))
+        c.execute("DELETE FROM settings WHERE k = 'setup_pending'")
+    return True
+
+
+def load_saved_keys() -> None:
+    """An AI key pasted at /setup lives in the database (and its backup). The env var wins."""
+    k = get_setting("anthropic_api_key")
+    if k and not os.environ.get("ANTHROPIC_API_KEY"):
+        os.environ["ANTHROPIC_API_KEY"] = k
 
 
 def owner_workspace() -> dict:

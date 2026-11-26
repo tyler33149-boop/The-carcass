@@ -34,16 +34,11 @@
 		"CARCASS_INSTANCE": "basic"
 	},
 
-	// Deploy refuses to go out until these are set (dashboard -> Settings -> Variables and Secrets,
-	// or `npx wrangler secret put NAME`). Also add the AI brain's key: ANTHROPIC_API_KEY for Claude,
-	// or CARCASS_PROVIDER=openai + CARCASS_AI_BASE_URL + CARCASS_AI_MODEL + CARCASS_AI_API_KEY for any
-	// other AI. Optional: CARCASS_CHECKOUTPAGE_KEY, CARCASS_ETRANSFER_EMAIL, STRIPE_*. See CLOUDFLARE.md.
-	"secrets": {
-		"required": [
-			"CARCASS_OWNER_TOKEN",
-			"R2_ACCOUNT_ID",
-			"R2_ACCESS_KEY_ID",
-			"R2_SECRET_ACCESS_KEY"
-		]
-	}
+	// No secrets are required. With no CARCASS_OWNER_TOKEN secret, the first visit opens /setup to pick
+	// the owner's password and paste the Anthropic key. Optional secrets (Settings -> Variables and
+	// Secrets): CARCASS_OWNER_TOKEN (replaces the password), ANTHROPIC_API_KEY, CARCASS_CHECKOUTPAGE_KEY,
+	// CARCASS_ETRANSFER_EMAIL, STRIPE_*. See CLOUDFLARE.md.
+
+	// Backups: the Worker keeps the app's database in this bucket (no R2 keys needed).
+	"r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "carcass-backups" }]
 }

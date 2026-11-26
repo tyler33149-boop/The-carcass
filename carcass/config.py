@@ -21,6 +21,10 @@ BACKUP_ENDPOINT = _env("CARCASS_BACKUP_ENDPOINT", "") or (
 BACKUP_ACCESS_KEY = _env("CARCASS_BACKUP_ACCESS_KEY", "") or _env("R2_ACCESS_KEY_ID", "")
 BACKUP_SECRET_KEY = _env("CARCASS_BACKUP_SECRET_KEY", "") or _env("R2_SECRET_ACCESS_KEY", "")
 BACKUP_KEY = _env("CARCASS_BACKUP_KEY", "carcass.db")
+# Or no keys at all: on Cloudflare the Worker in front stores the backup in R2 through its own
+# bucket binding. The app sends it to this address with this token (the Worker sets both).
+BACKUP_URL = _env("CARCASS_BACKUP_URL", "")
+BACKUP_TOKEN = _env("CARCASS_BACKUP_TOKEN", "")
 BACKUP_EVERY_SECONDS = int(_env("CARCASS_BACKUP_EVERY", "300"))
 
 # The owner's password for workspace 1. Required on any instance others can reach.
@@ -28,6 +32,10 @@ OWNER_TOKEN = _env("CARCASS_OWNER_TOKEN", "")
 # Local-only escape hatch: with no OWNER_TOKEN, a request that carries no token acts as the
 # owner. Only set this on a machine nobody else can reach; the app refuses to start otherwise.
 ALLOW_ANONYMOUS_OWNER = _env("CARCASS_ALLOW_ANONYMOUS_OWNER", "0") == "1"
+# With no OWNER_TOKEN, a brand-new instance can instead let its first visitor pick the owner's
+# password (and paste the AI key) at /setup. The Cloudflare Worker turns this on when no owner
+# token secret is set. Setting CARCASS_OWNER_TOKEN later always wins, so it doubles as a reset.
+SETUP_MODE = _env("CARCASS_SETUP", "0") == "1"
 # Let anyone create their own workspace from the login screen.
 OPEN_SIGNUP = _env("CARCASS_OPEN_SIGNUP", "0") == "1"
 

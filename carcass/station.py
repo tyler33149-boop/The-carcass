@@ -27,7 +27,7 @@ from urllib.parse import urljoin, urlsplit
 import anthropic
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from . import config, db, runtime
 
@@ -98,6 +98,8 @@ SHELL_HEAD = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
 
 @router.get("/station", response_class=HTMLResponse)
 def station_page():
+    if db.setup_pending():
+        return RedirectResponse("/setup")
     if not LIVE_PAGE.exists():
         raise HTTPException(404, "The station page (live/carcass-live.html) isn't on this server.")
     page = LIVE_PAGE.read_text("utf-8")

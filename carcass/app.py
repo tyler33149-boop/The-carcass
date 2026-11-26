@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, shop_web, station
+from . import backup, catalog, checkoutpage, config, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, setup_web, shop_web, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Carcass", lifespan=lifespan)
 app.include_router(station.router)
+app.include_router(setup_web.router)  # first-visit setup (password + AI key) when no owner token is set
 app.include_router(sales_web.router)
 app.include_router(mcp_server.router)  # any AI can connect over MCP at /mcp
 app.include_router(seats_web.router)  # employee seats, the audit log and read-only share links

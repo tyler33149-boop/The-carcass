@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 
 import anthropic
 
@@ -104,7 +105,20 @@ def make_client():
         from .local_llm import LocalClient
 
         return LocalClient()
-    return anthropic.AsyncAnthropic()
+    return _LiveClient()
+
+
+class _LiveClient:
+    """The Claude client, rebuilt when ANTHROPIC_API_KEY changes (a key pasted at /setup works at once)."""
+
+    def __init__(self):
+        self._client, self._key = None, None
+
+    def __getattr__(self, name):
+        key = os.environ.get("ANTHROPIC_API_KEY", "")
+        if self._client is None or key != self._key:
+            self._client, self._key = anthropic.AsyncAnthropic(), key
+        return getattr(self._client, name)
 
 
 def start(concurrency: int = 2) -> list[asyncio.Task]:
