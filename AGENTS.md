@@ -53,8 +53,11 @@ CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
    working; any new paid AI needs `CARCASS_AI_PRICE` so its spend counts.
 5. Add tests with every change (`tests/`), keep `uv run pytest` green, and keep the existing style:
    plain-English user messages, small modules, no new dependencies without a reason.
-6. Work on branch `claude/autonomous-money-setup-jylp2g` unless the owner says otherwise. Don't
-   rewrite history.
+6. **Branches:** `main` is the only long-lived branch and always holds the latest working code.
+   For a change, make one short branch named `claude/<what-it-does>`, keep `uv run pytest` green,
+   merge it into `main` the same day the owner approves, then delete the branch. Never leave work
+   sitting on a side branch, never start a new branch from anything but `main`, and don't rewrite
+   history.
 
 ## State (2026-11-23) and what's next
 
