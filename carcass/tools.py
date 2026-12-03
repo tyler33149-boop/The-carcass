@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import config, db, eng_sandbox, learning_db, rbac, shop_floor
+from . import config, db, eng_sandbox, learning_db, rbac, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -72,6 +72,22 @@ TOOL_DEFS = [
             "summary": {"type": "string", "description": "One line: what you want to do."},
             "details": {"type": "string", "description": "Exactly what will happen, step by step."},
             "est_cost_usd": {"type": "number", "description": "0 if free."},
+        },
+    ),
+    _tool(
+        "roof_takeoff",
+        "Material takeoff for a ribbed steel roof (gable or shed): panels cut to length, strapping, "
+        "trim, closures, screws and underlayment, each with its formula. Quantities only, no prices. "
+        "Use this instead of counting by hand.",
+        {
+            "length_ft": {"type": "number", "description": "Building length along the ridge (gable) or eaves (shed)."},
+            "width_ft": {"type": "number", "description": "Building width the roof spans, wall to wall."},
+            "pitch_rise": {"type": "number", "description": "Rise per 12, e.g. 4 for 4/12."},
+            "style": {"type": "string", "enum": ["gable", "shed"]},
+            "eave_overhang_in": {"type": "number", "description": "Overhang at each eave, inches (12 if not given)."},
+            "rake_overhang_in": {"type": "number", "description": "Overhang at each gable end, inches (12 if not given)."},
+            "panel_coverage_in": {"type": "number", "description": "Net coverage of one panel, inches (36 if not given)."},
+            "purlin_spacing_in": {"type": "number", "description": "Strapping spacing up the slope, inches (24 if not given)."},
         },
     ),
 ]
@@ -258,6 +274,12 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 f"Approval #{aid} is pending with the owner. Carry on with other work; "
                 "you'll get the decision as a new task."
             ), False
+
+        if name == "roof_takeoff":
+            spec = takeoff.RoofSpec(**{k: args[k] for k in (
+                "length_ft", "width_ft", "pitch_rise", "style", "eave_overhang_in",
+                "rake_overhang_in", "panel_coverage_in", "purlin_spacing_in")})
+            return takeoff.to_text(takeoff.steel_roof(spec)), False
 
         if name == "engineering_calc":
             return _engineering(agent, task, args)

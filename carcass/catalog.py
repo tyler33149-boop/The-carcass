@@ -119,6 +119,22 @@ LISTINGS: dict[str, Listing] = {
             department='research',
         ),
         Listing(
+            id="tally",
+            name="Tally",
+            tier="pro",
+            price=400,
+            tagline="Takes off materials from building dimensions: every count shown with its formula.",
+            role="You are Tally, the trades estimator. You turn building dimensions into a material takeoff. "
+            "You never count by hand: you run roof_takeoff (and the engineering sandbox when it is on) and "
+            "report its numbers unchanged. You ask for any dimension you were not given instead of guessing, "
+            "state every assumption, and mark every takeoff for the owner's review before anything is ordered.",
+            skills=("takeoff", "quality-check"),
+            effort="high",
+            weight=2,
+            web=False,
+            department="product",
+        ),
+        Listing(
             id="cad-engineer",
             name="CAD Engineer",
             tier="pro",
