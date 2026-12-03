@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import change_order, config, db, eng_sandbox, learning_db, rbac, quote, schedule, shop_floor, takeoff
+from . import change_order, config, db, invoice, eng_sandbox, learning_db, rbac, quote, schedule, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -181,6 +181,13 @@ TOOL_DEFS = [
             "additionalProperties": False,
         },
     },
+    _tool(
+        "invoice_preview",
+        "Read a job's money: contract total (original quote plus signed change orders), what's been invoiced, "
+        "paid and owing, and a preview of the next draw's invoice. Read-only: it issues nothing and records "
+        "no payment. Only the owner issues invoices and marks payments.",
+        {"job_id": {"type": "string"}},
+    ),
 ]
 
 
@@ -422,6 +429,16 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 work_saturdays=args["work_saturdays"],
                 holidays=[_date.fromisoformat(h) for h in args["holidays"]])
             return schedule.to_text(sched), False
+
+        if name == "invoice_preview":
+            st = invoice.statement(args["job_id"])
+            try:
+                nxt = invoice.to_text(invoice.make_invoice(args["job_id"], save=False), st)
+            except ValueError as e:
+                nxt = f"No next draw: {e}"
+            return (f"Contract ${st['contract_total']:,} | invoiced ${st['invoiced']:,} | paid ${st['paid']:,} | "
+                    f"owing ${st['owing_now']:,} | left to invoice ${st['left_to_invoice']:,}\n\n"
+                    f"PREVIEW of the next invoice (not issued):\n{nxt}"), False
 
         if name == "engineering_calc":
             return _engineering(agent, task, args)
