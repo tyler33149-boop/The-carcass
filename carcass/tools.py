@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import config, db, eng_sandbox, learning_db, rbac, quote, shop_floor, takeoff
+from . import change_order, config, db, eng_sandbox, learning_db, rbac, quote, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -114,6 +114,44 @@ TOOL_DEFS = [
             "extras": {"type": "string", "description": "Flat costs as 'Dumpster=450; Delivery=80', or ''."},
         },
     ),
+    {
+        "name": "change_order",
+        "description": "Price a change order against a job: added work priced from the owner's price list and "
+        "rates with overhead, contingency and markup; removed work credited at cost. Flags missing prices, "
+        "material already bought, and work done before signing. If the job exists it logs the CO as a draft. "
+        "Never marks a change order approved or signed: only the owner does.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "description": {"type": "string", "description": "What changed and why, in plain words."},
+                "items": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "enum": ["add", "remove"]},
+                        "item": {"type": "string"},
+                        "qty": {"type": "number"},
+                        "unit_price": {"type": "number", "description": "0 to use the owner's price list."},
+                        "labour_hours": {"type": "number", "description": "Person-hours added or saved."},
+                        "already_bought": {"type": "boolean"},
+                    },
+                    "required": ["action", "item", "qty", "unit_price", "labour_hours", "already_bought"],
+                    "additionalProperties": False}},
+                "labour_rate_per_hour": {"type": "number"},
+                "crew_size": {"type": "integer"},
+                "overhead_pct": {"type": "number"},
+                "contingency_pct": {"type": "number"},
+                "markup_pct": {"type": "number"},
+                "admin_fee": {"type": "number"},
+                "credit_markup": {"type": "boolean"},
+                "work_already_done": {"type": "boolean"},
+            },
+            "required": ["job_id", "description", "items", "labour_rate_per_hour", "crew_size", "overhead_pct",
+                         "contingency_pct", "markup_pct", "admin_fee", "credit_markup", "work_already_done"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -325,6 +363,24 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
             if not prices:
                 text += ("\n\nThere is no price list yet. Ask the owner to fill in this one and save it as "
                          f"{quote.price_list_path()}:\n" + quote.price_list_template(roof))
+            return text, False
+
+        if name == "change_order":
+            items = [change_order.ChangeItem(
+                i["action"], i["item"], i["qty"],
+                unit_price=(i["unit_price"] or None), labour_hours=i["labour_hours"],
+                already_bought=i["already_bought"]) for i in args["items"]]
+            rates = quote.Rates(
+                labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
+                overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
+                markup_pct=args["markup_pct"])
+            c = change_order.price_change(items, quote.load_price_list(), rates,
+                                          admin_fee=args["admin_fee"], credit_markup=args["credit_markup"],
+                                          work_already_done=args["work_already_done"])
+            text = change_order.to_internal_text(c)
+            if c["complete"] and change_order.load_job(args["job_id"]):
+                logged = change_order.add_change_order(args["job_id"], args["description"], c)
+                text += f"\nLogged as {logged['number']} (draft) on job {args['job_id']}."
             return text, False
 
         if name == "engineering_calc":

@@ -24,3 +24,9 @@ Every dollar comes from the owner's numbers, never from you.
    old roof is off). Unknowns become exclusions or allowances, not guesses.
 7. Send nothing to a customer. Post both documents to #products for the owner and request
    approval with `request_human_approval` (kind "contact") before anything goes out.
+8. **Change orders.** For any change to a signed job, run `change_order`. Added work is priced like the
+   quote; removed work is credited at cost. Write the customer's one-page CO in the owner's voice:
+   CO number, what changed and why, the price of the change (or the credit), HST, the new contract
+   total, days added, and signature lines. Say plainly that the work starts once it's signed. If the
+   owner says the work is already done, tell them to get it signed today. Never mark a CO approved
+   or signed yourself.
