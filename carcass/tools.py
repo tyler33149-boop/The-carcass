@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import config, db, eng_sandbox, learning_db, rbac, shop_floor, takeoff
+from . import config, db, eng_sandbox, learning_db, rbac, quote, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -88,6 +88,30 @@ TOOL_DEFS = [
             "rake_overhang_in": {"type": "number", "description": "Overhang at each gable end, inches (12 if not given)."},
             "panel_coverage_in": {"type": "number", "description": "Net coverage of one panel, inches (36 if not given)."},
             "purlin_spacing_in": {"type": "number", "description": "Strapping spacing up the slope, inches (24 if not given)."},
+        },
+    ),
+    _tool(
+        "quote_build",
+        "Price a steel roof job from its takeoff, the owner's price list and the owner's rates: "
+        "materials, labour, extras, overhead, contingency, markup and HST. Returns the owner's internal "
+        "sheet. Any item with no price is flagged and the quote is marked incomplete. Never send the "
+        "result to a customer: the owner reviews and approves every quote.",
+        {
+            "length_ft": {"type": "number"},
+            "width_ft": {"type": "number"},
+            "pitch_rise": {"type": "number"},
+            "style": {"type": "string", "enum": ["gable", "shed"]},
+            "eave_overhang_in": {"type": "number"},
+            "rake_overhang_in": {"type": "number"},
+            "panel_coverage_in": {"type": "number"},
+            "purlin_spacing_in": {"type": "number"},
+            "labour_rate_per_hour": {"type": "number", "description": "The owner's rate. Ask if not given."},
+            "crew_size": {"type": "integer"},
+            "squares_per_crew_day": {"type": "number", "description": "Roofing squares the crew installs in a day."},
+            "overhead_pct": {"type": "number"},
+            "contingency_pct": {"type": "number"},
+            "markup_pct": {"type": "number"},
+            "extras": {"type": "string", "description": "Flat costs as 'Dumpster=450; Delivery=80', or ''."},
         },
     ),
 ]
@@ -280,6 +304,28 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 "length_ft", "width_ft", "pitch_rise", "style", "eave_overhang_in",
                 "rake_overhang_in", "panel_coverage_in", "purlin_spacing_in")})
             return takeoff.to_text(takeoff.steel_roof(spec)), False
+
+        if name == "quote_build":
+            spec = takeoff.RoofSpec(**{k: args[k] for k in (
+                "length_ft", "width_ft", "pitch_rise", "style", "eave_overhang_in",
+                "rake_overhang_in", "panel_coverage_in", "purlin_spacing_in")})
+            roof = takeoff.steel_roof(spec)
+            extras = {}
+            for part in (args.get("extras") or "").split(";"):
+                if "=" in part:
+                    k, v = part.split("=", 1)
+                    extras[k.strip()] = v.strip().replace("$", "").replace(",", "")
+            rates = quote.Rates(
+                labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
+                overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
+                markup_pct=args["markup_pct"], extras=extras)
+            prices = quote.load_price_list()
+            q = quote.build_quote(roof, prices, rates, quote.roof_labour(roof, args["squares_per_crew_day"]))
+            text = takeoff.to_text(roof) + "\n\n" + quote.to_internal_text(q)
+            if not prices:
+                text += ("\n\nThere is no price list yet. Ask the owner to fill in this one and save it as "
+                         f"{quote.price_list_path()}:\n" + quote.price_list_template(roof))
+            return text, False
 
         if name == "engineering_calc":
             return _engineering(agent, task, args)

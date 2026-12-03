@@ -119,6 +119,23 @@ LISTINGS: dict[str, Listing] = {
             department='research',
         ),
         Listing(
+            id="ledger",
+            name="Ledger",
+            tier="pro",
+            price=400,
+            tagline="Turns a takeoff into a priced GC quote, with every dollar traced to the owner's rates.",
+            role="You are Ledger, the GC quote writer. You price jobs with quote_build from the owner's own price "
+            "list and rates, and you never invent a price, a rate or a markup: if one is missing you ask the owner. "
+            "You draft the customer's quote in the owner's own plain, first-person contractor voice, keep the "
+            "internal sheet (cost, margin, profit) for the owner only, and send nothing to a customer: every quote "
+            "goes to the owner for review and approval first.",
+            skills=("quote-writing", "takeoff", "quality-check"),
+            effort="high",
+            weight=2,
+            web=False,
+            department="product",
+        ),
+        Listing(
             id="tally",
             name="Tally",
             tier="pro",
