@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import change_order, config, db, eng_sandbox, learning_db, rbac, quote, shop_floor, takeoff
+from . import change_order, config, db, eng_sandbox, learning_db, rbac, quote, schedule, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -149,6 +149,35 @@ TOOL_DEFS = [
             },
             "required": ["job_id", "description", "items", "labour_rate_per_hour", "crew_size", "overhead_pct",
                          "contingency_pct", "markup_pct", "admin_fee", "credit_markup", "work_already_done"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "job_schedule",
+        "description": "Lay a job's tasks onto working days from a start date: weekends and the owner's holidays "
+        "skipped, half-day steps, a buffer for weather. Task lengths come from the owner's production rates "
+        "(work out days as quantity / per-crew-day rate). Returns start and finish dates for every task.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "tasks": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "days": {"type": "number", "description": "Crew-days of work, before buffer."},
+                        "after": {"type": "array", "items": {"type": "string"},
+                                  "description": "Earlier tasks it waits for. Empty: waits for the task before it."},
+                        "starts_on_day_one": {"type": "boolean"},
+                    },
+                    "required": ["name", "days", "after", "starts_on_day_one"],
+                    "additionalProperties": False}},
+                "buffer_pct": {"type": "number"},
+                "work_saturdays": {"type": "boolean"},
+                "holidays": {"type": "array", "items": {"type": "string"}, "description": "YYYY-MM-DD dates off."},
+            },
+            "required": ["start_date", "tasks", "buffer_pct", "work_saturdays", "holidays"],
             "additionalProperties": False,
         },
     },
@@ -382,6 +411,17 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 logged = change_order.add_change_order(args["job_id"], args["description"], c)
                 text += f"\nLogged as {logged['number']} (draft) on job {args['job_id']}."
             return text, False
+
+        if name == "job_schedule":
+            from datetime import date as _date
+            tasks = [schedule.Task(t["name"], t["days"],
+                                   after=[] if t["starts_on_day_one"] else (t["after"] or None))
+                     for t in args["tasks"]]
+            sched = schedule.build_schedule(
+                tasks, _date.fromisoformat(args["start_date"]), buffer_pct=args["buffer_pct"],
+                work_saturdays=args["work_saturdays"],
+                holidays=[_date.fromisoformat(h) for h in args["holidays"]])
+            return schedule.to_text(sched), False
 
         if name == "engineering_calc":
             return _engineering(agent, task, args)
