@@ -157,3 +157,10 @@ Search > "City detail" switches it per device.
 S.approvals, S.reports (owner questions via qOpen/forOwner), S.orders, S.sales, S.files and ORG; the only write is Retry, which calls
 the page's addTask with a copy of a failed job. Sections: pulse, Needs you, Money (real dollars vs crew points, pipeline from
 sales-pipeline.md), Job board, Teams by division, Failures by cause, Agents this week, Activity log with filters.
+
+## 76-explore (v39): wandering, explorer gear, more builds, Discoveries
+Adds 9 gear items to STORE (points only; window.buyItem is wrapped so gear is kept in the agent's perks), 8 BUILD_KINDS
+(observatory, museum, park, cafe, studio, greenhouse, amphitheater, lighthouse), and "wander" breaks (source "wander", default
+6 a day, localStorage carcass.wander) whose prompt is shaped by the gear the agent owns. `CX.explore.render()` draws the
+Discoveries tab (`#discover`, menu City > Discoveries): feed, gallery (SVGs drawn as <img> data URLs, so scripts never run),
+curious minds, bought and built, gear catalogue, build catalogue. `CX.explore.wander(force)` sends one agent out.

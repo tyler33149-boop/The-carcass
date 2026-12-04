@@ -6,7 +6,7 @@
 const CX = window.CX = window.CX || {};
 
 const GROUPS = [
-  { id: "city", label: "City", tabs: [["city", "City"]] },
+  { id: "city", label: "City", tabs: [["city", "City"], ["discover", "Discoveries"]] },
   { id: "command", label: "Command", tabs: [["command", "Command center"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
