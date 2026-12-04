@@ -984,6 +984,62 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .ce-tx b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ce-ago { font-size: 11.5px; color: var(--muted, #97a1ad); text-align: right; }
 @media (max-width: 600px) { .ce-row { grid-template-columns: auto minmax(0, 110px) 1fr 52px; } .ce-row:not(:has(.ce-rank)) { grid-template-columns: minmax(0, 110px) 1fr 52px; } .ce-kpi b { font-size: 20px; } }
+/* 85-command.css */
+/* 85-command.css: the Command center. Uses the theme variables. */
+#command[hidden]{display:none}
+.cmd{display:grid;gap:16px}
+.cmd-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.cmd-head h2{margin:0;font:700 24px/1.2 var(--display,inherit)}.cmd-head p{margin:4px 0 0;color:var(--muted,#97a1ad);font-size:14px}
+.cmd-live{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ok,#3ecf8e)}
+.cmd-live i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 25%,transparent);animation:cmdp 2s infinite}
+@keyframes cmdp{50%{box-shadow:0 0 0 7px color-mix(in srgb,currentColor 8%,transparent)}}@media (prefers-reduced-motion:reduce){.cmd-live i{animation:none}}
+.cmd-pulse{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;align-items:stretch}
+.cmd-kpi{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--panel,#14181d);border:1px solid var(--line,#252c35)}
+.cmd-kpi b{font:700 24px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}.cmd-kpi span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.cmd-kpi.run b{color:var(--accent,#f0a14a)}.cmd-kpi.ok b{color:var(--ok,#3ecf8e)}.cmd-kpi.bad b{color:#ff8a7a}.cmd-kpi.warn{border-color:color-mix(in srgb,var(--accent,#f0a14a) 55%,var(--line,#252c35))}.cmd-kpi.warn b{color:var(--accent,#f0a14a)}
+.cmd-auto{grid-column:1/-1;font-size:12.5px;color:var(--muted,#97a1ad)}
+.cmd-card{background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:14px;padding:16px;min-width:0}
+.cmd-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.cmd-ch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.cmd-ch h3{margin:0;font:700 16px var(--display,inherit)}
+.cmd-sub{font-size:12.5px;color:var(--muted,#97a1ad)}.cmd-empty{margin:0;color:var(--muted,#97a1ad);font-size:13.5px}.cmd-more{margin:6px 0 0;font-size:12.5px;color:var(--muted,#97a1ad)}
+.cmd-needs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cmd-needs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border-radius:10px;background:var(--bg-2,#0f1216)}
+.cmd-needs b{display:block;font-size:13.5px;font-weight:600}.cmd-needs small{color:var(--muted,#97a1ad);font-size:12px}
+.cmd-tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,var(--accent,#f0a14a) 18%,transparent);color:var(--accent,#f0a14a)}
+.cmd-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cmd-money>div{display:grid;gap:2px;padding:10px 12px;border-radius:10px;background:var(--bg-2,#0f1216)}.cmd-money span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.cmd-money b{font:700 20px var(--display,inherit);font-variant-numeric:tabular-nums}.cmd-money small{font-size:11.5px;color:var(--muted,#97a1ad)}.cmd-money .pts b{color:var(--muted,#97a1ad)}
+.cmd-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.cmd-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cmd-col{background:var(--bg-2,#0f1216);border-radius:12px;padding:10px;display:grid;gap:8px;align-content:start;min-width:0}
+.cmd-colh{display:flex;justify-content:space-between;align-items:center;font-size:13px}.cmd-colh span{font-variant-numeric:tabular-nums;color:var(--muted,#97a1ad)}
+.cmd-col.r .cmd-colh b{color:var(--accent,#f0a14a)}.cmd-col.d .cmd-colh b{color:var(--ok,#3ecf8e)}.cmd-col.f .cmd-colh b{color:#ff8a7a}
+.cmd-job{background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-left:3px solid var(--line,#252c35);border-radius:9px;padding:9px 10px;display:grid;gap:5px;min-width:0}
+.cmd-job.st-running{border-left-color:var(--accent,#f0a14a)}.cmd-job.st-done{border-left-color:var(--ok,#3ecf8e)}.cmd-job.st-error{border-left-color:#ff8a7a}
+.cmd-job-top{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted,#97a1ad)}.cmd-job-txt{font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
+.cmd-who{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--text,#eef1f4);cursor:pointer;text-align:left}.cmd-who:hover{text-decoration:underline}
+.cmd-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.cmd-div{grid-column:1/-1;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#97a1ad);margin-top:4px}
+.cmd-team{background:var(--bg-2,#0f1216);border-radius:12px;padding:12px;display:grid;gap:9px;min-width:0}
+.cmd-team-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cmd-team-h b{display:block;font-size:14px}.cmd-team-h small{font-size:12px;color:var(--muted,#97a1ad)}
+.cmd-mini{display:flex;gap:4px}.cmd-mini span{min-width:24px;text-align:center;font-size:12px;font-weight:700;padding:2px 5px;border-radius:6px;background:var(--panel,#14181d);font-variant-numeric:tabular-nums}
+.cmd-mini .r{color:var(--accent,#f0a14a)}.cmd-mini .ok{color:var(--ok,#3ecf8e)}.cmd-mini .bad{color:#ff8a7a}
+.cmd-people{display:flex;flex-wrap:wrap;gap:6px}
+.cmd-p{display:inline-flex;align-items:center;gap:6px;font:600 12.5px var(--body,inherit);padding:5px 9px;border-radius:999px;border:1px solid var(--line,#252c35);background:var(--panel,#14181d);color:var(--text,#eef1f4);cursor:pointer}
+.cmd-p i{width:7px;height:7px;border-radius:50%;background:var(--line-2,#3a4350)}.cmd-p.run i{background:var(--accent,#f0a14a)}.cmd-p.q i{background:#7aa7ff}
+.cmd-now{font-size:12.5px;line-height:1.4;color:var(--text,#eef1f4)}.cmd-now.idle{color:var(--muted,#97a1ad)}.cmd-file{font-size:12px;color:var(--muted,#97a1ad);overflow-wrap:anywhere}
+.cmd-causes{list-style:none;margin:0;padding:0;display:grid;gap:8px}.cmd-causes li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;font-size:13px}
+.cmd-causes b{color:#ff8a7a;font-variant-numeric:tabular-nums}.cmd-causes small{display:block;color:var(--muted,#97a1ad);font-size:12px}
+.cmd-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.cmd-tbl th{text-align:left;color:var(--muted,#97a1ad);font-weight:600;font-size:12px;padding:4px 6px}
+.cmd-tbl td{padding:6px;border-top:1px solid var(--line,#252c35)}.cmd-tbl td.bad{color:#ff8a7a}
+.cmd-filters{display:flex;gap:8px;flex-wrap:wrap}.cmd-filters select,.cmd-filters input{font:inherit;font-size:13.5px;padding:7px 9px;border-radius:8px;border:1px solid var(--line,#252c35);background:var(--bg-2,#0f1216);color:var(--text,#eef1f4);min-width:0}
+.cmd-log{display:grid;max-height:520px;overflow:auto}
+.cmd-ev{display:grid;grid-template-columns:68px 10px auto auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#252c35);font-size:13px}
+.cmd-ev time{color:var(--muted,#97a1ad);font-variant-numeric:tabular-nums;white-space:nowrap}.cmd-ev em{font-style:normal;font-size:12px;color:var(--muted,#97a1ad)}.cmd-ev small{font-size:11.5px;color:var(--muted,#97a1ad)}
+.cmd-evt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cmd-dot{width:8px;height:8px;border-radius:50%;background:#7aa7ff}
+.cmd-ev.started .cmd-dot{background:var(--accent,#f0a14a)}.cmd-ev.done .cmd-dot{background:var(--ok,#3ecf8e)}.cmd-ev.error .cmd-dot{background:#ff8a7a}.cmd-ev.error em{color:#ff8a7a}
+@media (max-width:900px){.cmd-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.cmd-board,.cmd-money{grid-template-columns:1fr}.cmd-ev{grid-template-columns:44px 8px auto minmax(0,1fr)}.cmd-ev em,.cmd-ev small{display:none}}
 </style>
 
 <div class="shell">
@@ -1000,6 +1056,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 <aside class="deck" aria-label="Sections">
   <nav role="tablist" id="nav">
     <button role="tab" data-tab="city" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13.5 10h2.5M13.5 14h2.5M7 12h1M7 16h1"/></svg><span class="lbl">City</span></button>
+    <button role="tab" data-tab="command" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H4zM8 19h8M12 15v4M7 12l3-3 2 2 4-4"/></svg><span class="lbl">Command</span></button>
     <button role="tab" data-tab="inbox" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5 6 5h12l3 8.5V19H3zM3 13.5h5l1.5 2.5h5l1.5-2.5h5"/></svg><span class="lbl">Inbox</span> <span id="inBadge" class="badge" hidden></span></button>
     <button role="tab" data-tab="station" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.3M18.2 14.8c1.8.8 2.9 2.4 3.3 5.2"/></svg><span class="lbl">Agents</span></button>
     <button role="tab" data-tab="money" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.8 9c-.5-.9-1.5-1.4-2.8-1.4-1.7 0-2.8.9-2.8 2.1 0 2.9 5.6 1.5 5.6 4.4 0 1.2-1.1 2.1-2.8 2.1-1.3 0-2.4-.5-3-1.4M12 6v12"/></svg><span class="lbl">Money</span> <span id="moneyBadge" class="badge q" hidden></span></button>
@@ -1026,6 +1083,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
   <section id="armory" hidden></section>
   <section id="insights" hidden></section>
   <section id="economy" hidden></section>
+  <section id="command" hidden></section>
   <section id="golive" hidden></section>
 </main>
 <div class="legal" style="text-align:center;font-size:11px;color:var(--muted,#8f98a6);opacity:.75;padding:18px 16px 28px">Carcass &copy; 2026. All rights reserved. Proprietary software: copying or redistribution without permission is prohibited.</div>
@@ -5183,6 +5241,7 @@ const CX = window.CX = window.CX || {};
 
 const GROUPS = [
   { id: "city", label: "City", tabs: [["city", "City"]] },
+  { id: "command", label: "Command", tabs: [["command", "Command center"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
   { id: "money", label: "Money", tabs: [["money", "Money"], ["economy", "Economy"], ["insights", "Insights"]] },
@@ -5194,6 +5253,7 @@ const STORE_KEY = "carcass.menu.v1";
 
 // simple stroked icons on a 24 x 24 grid (stroke, caps and joins come from the CSS)
 const ICONS = {
+  command: "M3.5 5h17v10.5h-17zM8 19.5h8M12 15.5v4M7 12.5l3-3 2.25 2.25L16.5 7.5",
   city: "M3.5 20.5h17M6 20.5V11h4.5M10.5 20.5V5.5H18v15M13 9h2.5M13 12.5h2.5M13 16h2.5M7.75 14h1.25M7.75 17h1.25",
   crew: "M9.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5zM3.5 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5M15.5 4.8a3.25 3.25 0 0 1 0 6M17.6 14.7c1.6.7 2.6 2.2 2.9 4.8",
   work: "M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1zM8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16M9 13.5l2 2 4-4.5",
@@ -6409,6 +6469,182 @@ E.init = function init() {
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => E.init());
 else setTimeout(() => E.init(), 0);
 } catch (e) { console.warn("CX module 80-economy.js failed to load", e); } })();
+/* 85-command.js */
+;(function () { try {
+// 85-command.js: the Command center (v38). One page that shows what the whole operation is doing.
+// Modelled on the operator views of the leading agent platforms (Mission Control-style boards, LangSmith,
+// AgentOps, Langfuse): a live pulse, a "needs you" queue (human in the loop), a status board
+// (queued, running, done, failed), failures grouped by cause with one-tap retry, every team at a glance,
+// per-agent stats, an append-only activity log with filters, and a finance panel that keeps real
+// dollars apart from the crew's points. Reads the page's own state (S, ORG); writes only when the
+// owner presses Retry (a fresh copy of the failed job, via the page's addTask).
+const CX = window.CX = window.CX || {};
+const C = CX.cmd = CX.cmd || {};
+const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NOW = () => Date.now(), DAY = 864e5;
+const ago = t => { if (!t) return ""; const s = Math.max(0, (NOW() - t) / 1000); return s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d"; };
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-CA", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const g = () => { try { return { S, db }; } catch { return { S: null, db: null }; } };
+const STATE = { team: "", status: "", q: "", pipe: null, pipeAt: 0, built: false };
+
+/* ---------- who is on which team: walk each agent's boss chain up to a manager ---------- */
+function teams(S) {
+  const by = new Map(), byName = new Map(S.agents.map(a => [a.name, a]));
+  const managerOf = a => { let x = a, guard = 0; while (x && guard++ < 8) { if (x.rank === "manager") return x; if (x.rank === "overseer" || x.tier === "apex") return null; x = byName.get(x.boss); } return null; };
+  for (const a of S.agents) {
+    if (a.retired) continue;
+    const m = a.rank === "manager" ? a : managerOf(a);
+    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex") ? "Command" : "Unassigned";
+    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas and the overseers" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
+    by.get(key).agents.push(a);
+  }
+  const divName = id => { try { return (ORG.find(d => d.id === id) || {}).name || (id === "command" ? "Command" : "Other"); } catch { return id || "Other"; } };
+  const list = [...by.values()].sort((x, y) => (x.key === "Command" ? -1 : y.key === "Command" ? 1 : 0) || String(x.division).localeCompare(String(y.division)) || x.key.localeCompare(y.key));
+  for (const t of list) t.divisionName = divName(t.division);
+  return list;
+}
+const teamOfAgent = (list, name) => (list.find(t => t.agents.some(a => a.name === name)) || {}).key || "";
+
+/* ---------- what needs the owner (human in the loop) ---------- */
+function needsYou(S) {
+  const out = [];
+  try { for (const a of S.approvals.filter(a => a.status === "pending")) out.push({ kind: "Approval", who: a.agent || "", text: a.title || a.what || a.summary || a.action || "Approval needed", at: a.createdAt, go: "approvals" }); } catch {}
+  try { for (const r of S.reports) for (const q of r.questions || []) if (qOpen(q) && forOwner(q) && !(q.heldUntil > NOW())) out.push({ kind: "Question", who: r.agent || "", text: q.q || q.text || q.question || String(q), at: r.createdAt, go: "inbox" }); } catch {}
+  try { for (const o of S.orders.filter(o => o.status === "awaiting_owner")) out.push({ kind: "Trade order", who: o.agent || "", text: `${o.side || ""} ${o.symbol || ""}`.trim() || "Order waiting", at: o.createdAt, go: "money" }); } catch {}
+  return out.sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+
+/* ---------- failures grouped by cause ---------- */
+const cause = t => clip(String(t.result || t.error || "Unknown").replace(/^\[?Something went wrong\. Try again\.\s*\(?/i, "").replace(/tools\[\d+\]/g, "tools[n]").replace(/\d{3,}/g, "#").replace(/[\])]+$/, ""), 110);
+
+/* ---------- the sales pipeline file, if Sterling or the crew keeps one ---------- */
+async function loadPipe(S) {
+  if (NOW() - STATE.pipeAt < 60000) return; STATE.pipeAt = NOW();
+  try {
+    const f = (S.files || []).find(x => /^sales-pipeline\.md$/i.test(x.name || "")); if (!f) { STATE.pipe = null; return; }
+    const body = await fileBody(f), text = typeof body === "string" ? body : (body?.content || "");
+    const rows = text.split("\n").filter(l => /^\s*\|/.test(l) && !/^\s*\|\s*[-:| ]+\|\s*$/.test(l)).slice(1);
+    let total = 0, deals = 0, won = 0;
+    for (const r of rows) { const m = r.match(/\$\s?([\d,]+(?:\.\d+)?)|([\d,]{3,})\s?CAD/i); if (m) { total += Number((m[1] || m[2]).replace(/,/g, "")) || 0; deals++; } if (/deposit paid|signed|won/i.test(r)) won++; }
+    STATE.pipe = { deals: deals || rows.length, total, won, at: f.createdAt, by: f.agent };
+  } catch { STATE.pipe = null; }
+}
+
+/* ---------- the page ---------- */
+function shell(root) {
+  root.innerHTML = `<div class="cmd">
+  <div class="cmd-head"><div><h2>Command center</h2><p>Everything the crew is doing, live. Tap any agent or job to open it.</p></div><div class="cmd-live"><i></i>Live</div></div>
+  <div class="cmd-pulse" id="cmdPulse"></div>
+  <div class="cmd-grid2"><div class="cmd-card" id="cmdNeeds"></div><div class="cmd-card" id="cmdMoney"></div></div>
+  <div class="cmd-card"><div class="cmd-ch"><h3>Job board</h3><span class="cmd-sub">Queued and running now, plus the last 24 hours</span></div><div class="cmd-board" id="cmdBoard"></div></div>
+  <div class="cmd-card"><div class="cmd-ch"><h3>Teams</h3><span class="cmd-sub">Who is on what, by division</span></div><div class="cmd-teams" id="cmdTeams"></div></div>
+  <div class="cmd-grid2"><div class="cmd-card" id="cmdFails"></div><div class="cmd-card" id="cmdAgents"></div></div>
+  <div class="cmd-card"><div class="cmd-ch"><h3>Activity log</h3><div class="cmd-filters">
+    <select id="cmdFTeam" aria-label="Team"><option value="">All teams</option></select>
+    <select id="cmdFStatus" aria-label="Status"><option value="">All events</option><option value="queued">Queued</option><option value="started">Started</option><option value="done">Finished</option><option value="error">Failed</option></select>
+    <input id="cmdFQ" type="search" placeholder="Search jobs and agents" aria-label="Search"></div></div><div class="cmd-log" id="cmdLog"></div></div>
+</div>`;
+  root.querySelector("#cmdFTeam").addEventListener("change", e => { STATE.team = e.target.value; C.render(true); });
+  root.querySelector("#cmdFStatus").addEventListener("change", e => { STATE.status = e.target.value; C.render(true); });
+  root.querySelector("#cmdFQ").addEventListener("input", e => { STATE.q = e.target.value.trim().toLowerCase(); C.render(true); });
+  root.addEventListener("click", async e => {
+    const ag = e.target.closest("[data-cagent]"); if (ag) { try { selectAgent(ag.dataset.cagent, true); document.querySelector('#nav button[data-tab="city"]')?.click(); } catch {} return; }
+    const go = e.target.closest("[data-cgo]"); if (go) { document.querySelector(`#nav button[data-tab="${go.dataset.cgo}"]`)?.click(); return; }
+    const rt = e.target.closest("[data-cretry]"); if (rt) {
+      const { S } = g(); const t = S.tasks.find(x => x.id === rt.dataset.cretry), a = t && S.agents.find(x => x.id === t.agentId || x.name === t.agent);
+      if (!t || !a) return; rt.disabled = true; rt.textContent = "Queued";
+      try { await addTask(a, t.prompt, "owner", 0); try { toast(`Re-queued for ${a.name}.`); } catch {} } catch (err) { rt.disabled = false; rt.textContent = "Retry"; try { toast("Couldn't re-queue: " + (err?.message || err)); } catch {} }
+    }
+  });
+  STATE.built = true;
+}
+
+const card = (t, S, extra = "") => `<div class="cmd-job st-${H(t.status)}"><div class="cmd-job-top"><button class="cmd-who" data-cagent="${H(t.agentId || "")}">${H(t.agent || "?")}</button><span>${ago(t.finishedAt || t.startedAt || t.createdAt)}</span></div>
+  <div class="cmd-job-txt">${H(clip(t.status === "error" ? cause(t) : t.status === "done" ? (t.result || t.prompt) : t.prompt, 140))}</div>${extra}</div>`;
+
+C.render = function render(force) {
+  const root = document.getElementById("command"); if (!root || root.hidden) return;
+  const { S } = g(); if (!S || !S.agents) { root.innerHTML = `<p class="muted">Loading the crew…</p>`; return; }
+  if (!STATE.built || !root.querySelector(".cmd")) shell(root);
+  const T = S.tasks || [], since = NOW() - DAY, list = teams(S);
+  const running = T.filter(t => t.status === "running"), queued = T.filter(t => t.status === "queued");
+  const done24 = T.filter(t => t.status === "done" && (t.finishedAt || t.createdAt) > since), fail24 = T.filter(t => t.status === "error" && (t.finishedAt || t.createdAt) > since);
+  const durs = done24.filter(t => t.startedAt && t.finishedAt).map(t => (t.finishedAt - t.startedAt) / 1000);
+  const avg = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0, rate = done24.length + fail24.length ? Math.round(100 * done24.length / (done24.length + fail24.length)) : null;
+  const needs = needsYou(S);
+  const files24 = (S.files || []).filter(f => (f.createdAt || 0) > since).length;
+  let auto = ""; try { auto = AUTO.on ? `Autopilot on · ${AUTO.left} runs left` : "Autopilot off"; } catch {}
+  const pulse = [["Running now", running.length, "run"], ["Queued", queued.length, ""], ["Needs you", needs.length, needs.length ? "warn" : ""], ["Done (24h)", done24.length, "ok"],
+    ["Failed (24h)", fail24.length, fail24.length ? "bad" : ""], ["Success rate", rate == null ? "–" : rate + "%", rate != null && rate < 80 ? "bad" : "ok"], ["Avg run", avg ? (avg < 90 ? avg + "s" : Math.round(avg / 60) + "m") : "–", ""], ["Files (24h)", files24, ""]];
+  document.getElementById("cmdPulse").innerHTML = pulse.map(([l, v, c]) => `<div class="cmd-kpi ${c}"><b>${H(v)}</b><span>${H(l)}</span></div>`).join("") + `<div class="cmd-auto">${H(auto)}</div>`;
+  // needs you
+  document.getElementById("cmdNeeds").innerHTML = `<div class="cmd-ch"><h3>Needs you</h3><span class="cmd-sub">${needs.length ? needs.length + " waiting" : "Nothing waiting"}</span></div>` +
+    (needs.length ? `<ul class="cmd-needs">${needs.slice(0, 8).map(n => `<li><span class="cmd-tag">${H(n.kind)}</span><div><b>${H(clip(n.text, 110))}</b><small>${H(n.who)} · ${ago(n.at)} ago</small></div><button class="ghost tiny" data-cgo="${n.go}">Open</button></li>`).join("")}</ul>` : `<p class="cmd-empty">The crew isn't waiting on you. Approvals, questions and trade orders land here first.</p>`);
+  // money: real dollars kept apart from points
+  if (STATE.built) loadPipe(S);
+  const sales = S.sales || [], monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const allIn = sales.reduce((n, x) => n + (Number(x.amount) || 0), 0), monthIn = sales.filter(x => x.createdAt >= monthStart).reduce((n, x) => n + (Number(x.amount) || 0), 0);
+  const points = S.agents.reduce((n, a) => n + (Number(a.wallet) || 0), 0), P = STATE.pipe;
+  document.getElementById("cmdMoney").innerHTML = `<div class="cmd-ch"><h3>Money</h3><span class="cmd-sub">Real dollars only, unless marked</span></div>
+  <div class="cmd-money"><div><span>Collected this month</span><b>${money(monthIn)}</b></div><div><span>Collected all time</span><b>${money(allIn)}</b><small>${sales.length} sale${sales.length === 1 ? "" : "s"} logged</small></div>
+  <div><span>Sales pipeline</span><b>${P ? money(P.total) : "–"}</b><small>${P ? `${P.deals} deals${P.won ? `, ${P.won} won` : ""} · sales-pipeline.md, ${ago(P.at)} ago` : "No sales-pipeline.md yet (Sterling builds it)"}</small></div>
+  <div class="pts"><span>Crew points (not money)</span><b>${points.toLocaleString("en-CA")}</b><small>The crew's internal economy</small></div></div>
+  <div class="cmd-row"><button class="ghost tiny" data-cgo="money">Log a sale</button><button class="ghost tiny" data-cgo="economy">Crew economy</button></div>`;
+  // job board
+  const col = (name, items, cls, extraFn) => `<div class="cmd-col ${cls}"><div class="cmd-colh"><b>${name}</b><span>${items.length}</span></div>${items.slice(0, 10).map(t => card(t, S, extraFn ? extraFn(t) : "")).join("") || `<p class="cmd-empty">None</p>`}${items.length > 10 ? `<p class="cmd-more">+${items.length - 10} more</p>` : ""}</div>`;
+  document.getElementById("cmdBoard").innerHTML = col("Queued", queued, "q") + col("Running", running, "r") + col("Done", done24.sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)), "d") +
+    col("Failed", fail24.sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)), "f", t => `<button class="ghost tiny" data-cretry="${H(t.id)}">Retry</button>`);
+  // teams
+  const busy = a => S.running?.[a.id] ? "run" : queued.some(t => t.agentId === a.id) ? "q" : "";
+  let lastDiv = "";
+  document.getElementById("cmdTeams").innerHTML = list.map(t => {
+    const ids = new Set(t.agents.map(a => a.id)), tt = T.filter(x => ids.has(x.agentId));
+    const r = tt.filter(x => x.status === "running").length, q = tt.filter(x => x.status === "queued").length, d = tt.filter(x => x.status === "done" && (x.finishedAt || 0) > since).length, f = tt.filter(x => x.status === "error" && (x.finishedAt || 0) > since).length;
+    const now = tt.filter(x => x.status === "running").map(x => `<div class="cmd-now"><b>${H(x.agent)}</b> ${H(clip(x.prompt, 90))}</div>`).join("");
+    const lastF = (S.files || []).filter(fl => t.agents.some(a => a.name === fl.agent)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+    const div = t.divisionName !== lastDiv ? `<div class="cmd-div">${H(t.divisionName)}</div>` : ""; lastDiv = t.divisionName;
+    return div + `<div class="cmd-team"><div class="cmd-team-h"><div><b>${H(t.key === "Command" ? "Command" : t.area)}</b><small>${t.manager ? "Manager: " + H(t.manager.name) : H(t.area)}</small></div>
+      <div class="cmd-mini"><span class="r" title="running">${r}</span><span title="queued">${q}</span><span class="ok" title="done 24h">${d}</span><span class="${f ? "bad" : ""}" title="failed 24h">${f}</span></div></div>
+      <div class="cmd-people">${t.agents.map(a => `<button class="cmd-p ${busy(a)}" data-cagent="${H(a.id)}" title="${H(a.listing || "")}"><i></i>${H(a.name)}</button>`).join("")}</div>
+      ${now || `<div class="cmd-now idle">${q ? q + " job" + (q === 1 ? "" : "s") + " waiting" : "Idle"}</div>`}
+      ${lastF ? `<div class="cmd-file">Latest file: <b>${H(lastF.name)}</b> · ${H(lastF.agent)} · ${ago(lastF.createdAt)} ago</div>` : ""}</div>`;
+  }).join("");
+  // failures grouped by cause
+  const groups = new Map(); for (const t of fail24) { const k = cause(t); groups.set(k, (groups.get(k) || []).concat(t)); }
+  document.getElementById("cmdFails").innerHTML = `<div class="cmd-ch"><h3>Failures by cause</h3><span class="cmd-sub">Last 24 hours</span></div>` +
+    (groups.size ? `<ul class="cmd-causes">${[...groups.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([k, v]) => `<li><b>${v.length}×</b><div>${H(k)}<small>${H([...new Set(v.map(x => x.agent))].slice(0, 5).join(", "))}</small></div></li>`).join("")}</ul>` : `<p class="cmd-empty">No failures in the last 24 hours.</p>`);
+  // per-agent stats (7 days)
+  const wk = NOW() - 7 * DAY, stats = new Map();
+  for (const t of T) { if ((t.createdAt || 0) < wk || !["done", "error"].includes(t.status)) continue; const s = stats.get(t.agent) || { runs: 0, fail: 0, secs: 0, n: 0, last: 0, id: t.agentId }; s.runs++; if (t.status === "error") s.fail++; if (t.startedAt && t.finishedAt) { s.secs += (t.finishedAt - t.startedAt) / 1000; s.n++; } s.last = Math.max(s.last, t.finishedAt || 0); stats.set(t.agent, s); }
+  const rows = [...stats.entries()].sort((a, b) => b[1].runs - a[1].runs).slice(0, 12);
+  document.getElementById("cmdAgents").innerHTML = `<div class="cmd-ch"><h3>Agents this week</h3><span class="cmd-sub">Runs, failures, speed</span></div>` + (rows.length ? `<table class="cmd-tbl"><thead><tr><th>Agent</th><th>Runs</th><th>Failed</th><th>Avg</th><th>Last</th></tr></thead><tbody>${rows.map(([n, s]) => `<tr><td><button class="cmd-who" data-cagent="${H(s.id)}">${H(n)}</button></td><td>${s.runs}</td><td class="${s.fail ? "bad" : ""}">${s.fail}</td><td>${s.n ? Math.round(s.secs / s.n) + "s" : "–"}</td><td>${ago(s.last)}</td></tr>`).join("")}</tbody></table>` : `<p class="cmd-empty">No finished runs this week.</p>`);
+  // activity log: events from the jobs, newest first
+  const sel = document.getElementById("cmdFTeam"), opts = ["", ...list.map(t => t.key)];
+  if (sel.options.length !== opts.length) sel.innerHTML = opts.map(k => `<option value="${H(k)}">${k ? H(k === "Command" ? "Command" : (list.find(t => t.key === k)?.area || k)) : "All teams"}</option>`).join(""), sel.value = STATE.team;
+  const ev = [];
+  for (const t of T) {
+    if ((t.createdAt || 0) < NOW() - 3 * DAY) continue;
+    ev.push({ at: t.createdAt, kind: "queued", t }); if (t.startedAt) ev.push({ at: t.startedAt, kind: "started", t });
+    if (t.finishedAt && ["done", "error"].includes(t.status)) ev.push({ at: t.finishedAt, kind: t.status, t });
+  }
+  const want = ev.filter(e => (!STATE.status || e.kind === STATE.status) && (!STATE.team || teamOfAgent(list, e.t.agent) === STATE.team) &&
+    (!STATE.q || (e.t.agent + " " + e.t.prompt + " " + (e.t.result || "")).toLowerCase().includes(STATE.q))).sort((a, b) => b.at - a.at).slice(0, 80);
+  const label = { queued: "queued", started: "started", done: "finished", error: "failed" };
+  document.getElementById("cmdLog").innerHTML = want.length ? want.map(e => `<div class="cmd-ev ${e.kind}"><time>${new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><span class="cmd-dot"></span>
+    <button class="cmd-who" data-cagent="${H(e.t.agentId || "")}">${H(e.t.agent)}</button><em>${label[e.kind]}</em><span class="cmd-evt">${H(clip(e.kind === "error" ? cause(e.t) : e.kind === "done" ? (e.t.result || e.t.prompt) : e.t.prompt, 150))}</span><small>${H(e.t.source || "")}</small></div>`).join("") : `<p class="cmd-empty">No events match.</p>`;
+};
+
+C.init = function init() {
+  if (C._inited) return; C._inited = true;
+  setInterval(() => C.render(), 3000);
+  document.getElementById("nav")?.addEventListener("click", e => { if (e.target.closest('button[data-tab="command"]')) setTimeout(() => C.render(true), 0); });
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => C.init()); else C.init();
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: "Command center: everything the crew is doing", run: () => document.querySelector('#nav button[data-tab="command"]')?.click() }),
+]);
+} catch (e) { console.warn("CX module 85-command.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -6987,7 +7223,7 @@ function render() {
   const nq = openQuestions().length, nr = S.reports.filter(r => r.status === "new").length;
   const nt = S.orders.filter(o => o.status === "awaiting_owner").length; $("#moneyBadge").textContent = nt; $("#moneyBadge").hidden = !nt;
   $("#inBadge").textContent = nq || nr; $("#inBadge").hidden = !(nq || nr); $("#inBadge").classList.toggle("q", !!nq);
-  ({ city: renderCity, inbox: renderInbox, money: renderMoney, armory: renderArmory, insights: renderInsights, station: renderStation, board: renderBoard, approvals: renderApprovals, files: renderFiles, golive: renderGoLive, economy: () => { try { window.CX?.econ?.render?.(); } catch (e) { console.warn("CX economy", e); } } })[tab]?.();
+  ({ city: renderCity, inbox: renderInbox, money: renderMoney, armory: renderArmory, insights: renderInsights, station: renderStation, board: renderBoard, approvals: renderApprovals, files: renderFiles, golive: renderGoLive, command: () => { try { window.CX?.cmd?.render?.(true); } catch (e) { console.warn("CX command", e); } }, economy: () => { try { window.CX?.econ?.render?.(); } catch (e) { console.warn("CX economy", e); } } })[tab]?.();
 }
 
 // Claude refuses a whole run if any tool description is over 1 KB (v37). With 30+ agents the full

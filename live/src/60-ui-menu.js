@@ -7,6 +7,7 @@ const CX = window.CX = window.CX || {};
 
 const GROUPS = [
   { id: "city", label: "City", tabs: [["city", "City"]] },
+  { id: "command", label: "Command", tabs: [["command", "Command center"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
   { id: "money", label: "Money", tabs: [["money", "Money"], ["economy", "Economy"], ["insights", "Insights"]] },
@@ -18,6 +19,7 @@ const STORE_KEY = "carcass.menu.v1";
 
 // simple stroked icons on a 24 x 24 grid (stroke, caps and joins come from the CSS)
 const ICONS = {
+  command: "M3.5 5h17v10.5h-17zM8 19.5h8M12 15.5v4M7 12.5l3-3 2.25 2.25L16.5 7.5",
   city: "M3.5 20.5h17M6 20.5V11h4.5M10.5 20.5V5.5H18v15M13 9h2.5M13 12.5h2.5M13 16h2.5M7.75 14h1.25M7.75 17h1.25",
   crew: "M9.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5zM3.5 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5M15.5 4.8a3.25 3.25 0 0 1 0 6M17.6 14.7c1.6.7 2.6 2.2 2.9 4.8",
   work: "M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1zM8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16M9 13.5l2 2 4-4.5",

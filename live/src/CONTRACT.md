@@ -151,3 +151,9 @@ company) with a "+N CR" / "-N CR" pop, and an exchange board stands by the Stock
 `CX.cityMode()` is "full", "lite" (the default on phones and tablets: half-size textures and signs, two-mesh people beyond
 45 m, no people shadows, pixel ratio at most 1.25) or "off" (the page's 2D view). `CX.lite` is true in lite mode.
 Search > "City detail" switches it per device.
+
+## 85-command (v38): Command center
+`CX.cmd.render(force)` draws the Command tab (`#command`, nav `data-tab="command"`, menu group "Command"). Reads S.agents, S.tasks,
+S.approvals, S.reports (owner questions via qOpen/forOwner), S.orders, S.sales, S.files and ORG; the only write is Retry, which calls
+the page's addTask with a copy of a failed job. Sections: pulse, Needs you, Money (real dollars vs crew points, pipeline from
+sales-pipeline.md), Job board, Teams by division, Failures by cause, Agents this week, Activity log with filters.
