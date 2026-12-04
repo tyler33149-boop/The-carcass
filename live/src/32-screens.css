@@ -1,0 +1,6 @@
+/* 32-screens.css: the over-the-shoulder bar on the 3D view. */
+.cx-pov{position:absolute;left:12px;right:12px;bottom:12px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;
+  background:color-mix(in srgb,var(--bg,#0b0e13) 82%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line,#252c35);font-size:14px;color:var(--text,#eef1f4)}
+.cx-pov[hidden]{display:none}.cx-pov span{flex:1;min-width:0}
+.cx-pov button{font:600 13.5px var(--body,inherit);padding:8px 12px;border-radius:9px;border:1px solid var(--line,#252c35);background:var(--panel,#14181d);color:var(--text,#eef1f4);cursor:pointer}
+.cx-pov button[data-povx]{background:var(--accent,#f0a14a);color:#111;border-color:transparent}

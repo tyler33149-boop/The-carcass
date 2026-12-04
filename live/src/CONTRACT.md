@@ -164,3 +164,13 @@ Adds 9 gear items to STORE (points only; window.buyItem is wrapped so gear is ke
 6 a day, localStorage carcass.wander) whose prompt is shaped by the gear the agent owns. `CX.explore.render()` draws the
 Discoveries tab (`#discover`, menu City > Discoveries): feed, gallery (SVGs drawn as <img> data URLs, so scripts never run),
 curious minds, bought and built, gear catalogue, build catalogue. `CX.explore.wander(force)` sends one agent out.
+
+## 32-screens (v40): workstation screens and first-person view
+Replaces HQ.drawScreen (after DOMContentLoaded, since the page's script loads after the modules): a 1024x600 desktop (768x450 in lite)
+with an app dock from the agent's abilities, the app for its current tool (HQ.visit is wrapped to record it) and a steps/queue panel.
+The agent-facing monitor shows the same texture. HQ.select(id, true) moves the camera to the agent's eyes (time-based 0.8 s), hides
+their body, lets labels hide behind the monitor and lowers controls.minDistance; CX.screens.exitPov() restores all of it.
+
+## 42-architecture (v40): styles on the towers and civic buildings
+Five styles (deco, gothic, modern, beaux, classical) with full facades; pieces merged per material (a few draw calls per building).
+Department towers use STYLE_OF, districts a stable hash, civic buildings SYS_STYLE. Rebuilt when position, height or lite mode change.

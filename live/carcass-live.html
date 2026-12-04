@@ -500,6 +500,13 @@
   @media (prefers-reduced-motion: reduce) { .shell::before, .door-btn, main > section:not([hidden]) { animation: none !important; } }
 </style>
 <style id="cx-css">
+/* 32-screens.css */
+/* 32-screens.css: the over-the-shoulder bar on the 3D view. */
+.cx-pov{position:absolute;left:12px;right:12px;bottom:12px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;
+  background:color-mix(in srgb,var(--bg,#0b0e13) 82%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line,#252c35);font-size:14px;color:var(--text,#eef1f4)}
+.cx-pov[hidden]{display:none}.cx-pov span{flex:1;min-width:0}
+.cx-pov button{font:600 13.5px var(--body,inherit);padding:8px 12px;border-radius:9px;border:1px solid var(--line,#252c35);background:var(--panel,#14181d);color:var(--text,#eef1f4);cursor:pointer}
+.cx-pov button[data-povx]{background:var(--accent,#f0a14a);color:#111;border-color:transparent}
 /* 60-ui-menu.css */
 /* 60-ui-menu.css: the app layout for the grouped menu (60-ui-menu.js). Applies to every look and uses the theme
    variables. One column: a header row (brand · the five groups · stats and icons), a sub-tab row under it for groups
@@ -3494,6 +3501,188 @@ P.pose = function pose(o, t, dt, st) {
   }
 };
 } catch (e) { console.warn("CX module 31-people-motion.js failed to load", e); } })();
+/* 32-screens.js */
+;(function () { try {
+// 32-screens.js: real workstation screens and the over-the-shoulder view (v40).
+// 1. Every desk monitor shows a desktop: a dock of the apps (tools) this agent can use, the app it is
+//    using right now open in a window (editor, browser, terminal, office, board, mail, library, trading,
+//    team chat), its live work inside, and a side panel with its steps and queue. The same picture is on
+//    the side the agent faces, so you can read it from behind their chair.
+// 2. Selecting an agent flies the camera over their shoulder to their screen, with a small bar to open
+//    the full screen or go back to the city. "Over the shoulder" can be switched off in Search.
+// The page's main script loads after this one, so everything hooks in on DOMContentLoaded.
+const CX = window.CX = window.CX || {};
+const SC = CX.screens = CX.screens || {};
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const POVKEY = "carcass.pov";
+SC.povOn = () => ls.get(POVKEY, true) !== false;
+const TOOL = {};   // agent id -> the last tool it used
+const APPS = {   // app: [label, colour, glyph]
+  editor: ["Editor", "#4aa8ff", "{ }"], browser: ["Browser", "#22c3a6", "www"], terminal: ["Code lab", "#3ecf8e", ">_"], office: ["Office", "#f5a524", "▤"],
+  board: ["Board", "#c084fc", "#"], mail: ["Reports", "#ff7a59", "✉"], library: ["Library", "#e4c16f", "📚"], trading: ["Trading", "#f5c542", "$"],
+  team: ["Team chat", "#7aa7ff", "@"], memory: ["Notes", "#a3e635", "✎"], city: ["City planner", "#fb7185", "⌂"], console: ["Console", "#94a3b8", "AI"],
+};
+const ABILITY_APP = { board: "board", files: "editor", memory: "memory", team: "team", web: "browser", trading: "trading", slides: "office", sheets: "office", docs: "office", charts: "office",
+  code: "terminal", pages: "editor", drive: "office", browser: "browser", city: "city", voice: "office", captions: "office", calc: "office" };
+function appFor(tool, step) {
+  const t = String(tool || ""), s = String(step || "").toLowerCase();
+  if (/web_search|web_fetch|deep_research|web_automation/.test(t) || /search|web|fetch|browse|looked up/.test(s)) return "browser";
+  if (/run_code|lint_file/.test(t) || /code|lint|script|test/.test(s)) return "terminal";
+  if (/save_file|read_file|edit_file|list_files|deliver/.test(t) || /saved|file|draft|wrote|edit/.test(s)) return "editor";
+  if (/make_(deck|sheet|doc|chart|captions|voiceover|landing_page)/.test(t) || /deck|sheet|doc|chart/.test(s)) return "office";
+  if (/post_to_board|read_board/.test(t) || /board|posted/.test(s)) return "board";
+  if (/report_to_owner|request_human_approval/.test(t) || /report|approval/.test(s)) return "mail";
+  if (/ask_knowledge|save_knowledge|skills/.test(t) || /library|knowledge|skill/.test(s)) return "library";
+  if (/trade|portfolio|market/.test(t) || /trade|bought|sold/.test(s)) return "trading";
+  if (/delegate_task|team_status|steer/.test(t) || /delegat|brief|steer|team/.test(s)) return "team";
+  if (/save_memory/.test(t) || /memory|note/.test(s)) return "memory";
+  if (/city_planner/.test(t) || /built|build|city/.test(s)) return "city";
+  return "console";
+}
+const clipS = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+function wrap(g, text, w) { const words = String(text || "").replace(/\s+/g, " ").trim().split(" "), out = []; let line = ""; for (const x of words) { if (line && g.measureText(line + " " + x).width > w) { out.push(line); line = x; } else line = line ? line + " " + x : x; } if (line) out.push(line); return out; }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+function drawDesktop(o) {
+  const a = S.agents.find(x => x.id === o.agent.id) || o.agent, { c, g, tex } = o.scr;
+  const big = !(window.CX?.lite), W0 = big ? 1024 : 768, H0 = big ? 600 : 450;
+  if (c.width !== W0) { c.width = W0; c.height = H0; tex.dispose(); o.scr.key = ""; }
+  const W = c.width, H = c.height, k = W / 1024;
+  const working = !!S.running[a.id], queued = S.tasks.filter(x => x.agentId === a.id && x.status === "queued");
+  const t = S.tasks.find(x => x.agentId === a.id && x.status === "running") || queued[0] || S.tasks.find(x => x.agentId === a.id);
+  const text = working ? (S.live[a.id] || "Thinking…") : (t?.result || "");
+  const steps = (S.logs[a.id] || []).slice(-5), app = working ? appFor(TOOL[a.id], steps.at(-1)) : (t ? appFor("", t.result) : "console");
+  const blink = working && Math.floor(performance.now() / 500) % 2;
+  const key = [W, working, text.length, text.slice(-50), steps.join("|"), t?.id, t?.status, app, queued.length, blink, new Date().getMinutes()].join("~");
+  if (key === o.scr.key) return; o.scr.key = key;
+  g.save(); g.scale(k, k);
+  const w = 1024, h = 600;
+  // wallpaper in the department colour
+  const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, "#0b1020"); bg.addColorStop(1, "#141a2e"); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = o.hex; g.globalAlpha = 0.18; g.beginPath(); g.arc(w * 0.85, h * 0.1, 260, 0, 7); g.fill(); g.globalAlpha = 1;
+  // menu bar
+  g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(0, 0, w, 34); g.textBaseline = "middle";
+  g.fillStyle = "#e8ecf3"; g.font = "700 17px system-ui, sans-serif"; g.fillText(a.name, 14, 17);
+  g.fillStyle = "#9aa4b2"; g.font = "500 15px system-ui, sans-serif"; g.fillText(APPS[app][0] + "   File   Edit   View   Tools", 14 + g.measureText(a.name).width + 34, 17);
+  const pill = working ? ["● WORKING", "#3ecf8e"] : queued.length ? ["IN LINE", "#7aa7ff"] : ["IDLE", "#9aa4b2"];
+  g.textAlign = "right"; g.fillStyle = pill[1]; g.font = "700 14px system-ui, sans-serif"; g.fillText(pill[0], w - 92, 17);
+  g.fillStyle = "#e8ecf3"; g.font = "600 15px system-ui, sans-serif"; g.fillText(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), w - 14, 17); g.textAlign = "left";
+  // dock: the apps this agent can use
+  const have = new Set(["console", "mail"]);
+  try { for (const k2 of Object.keys(ABILITIES)) if (abilityOn(a, k2) && ABILITY_APP[k2]) have.add(ABILITY_APP[k2]); } catch {}
+  have.add(app);
+  const dock = Object.keys(APPS).filter(x => have.has(x)).slice(0, 10);
+  g.fillStyle = "rgba(255,255,255,.06)"; rr(g, 10, 46, 62, 542, 14); g.fill();
+  dock.forEach((id, i) => { const y = 58 + i * 52, on = id === app; g.fillStyle = on ? APPS[id][1] : "rgba(255,255,255,.08)"; rr(g, 19, y, 44, 44, 11); g.fill();
+    g.fillStyle = on ? "#0b1020" : APPS[id][1]; g.font = "700 15px ui-monospace, Menlo, monospace"; g.textAlign = "center"; g.fillText(APPS[id][2], 41, y + 23); g.textAlign = "left";
+    if (on) { g.fillStyle = "#fff"; g.fillRect(12, y + 18, 4, 8); } });
+  // main window
+  const X0 = 84, Y0 = 46, WW = 660, WH = 542;
+  g.fillStyle = "#0f1424"; rr(g, X0, Y0, WW, WH, 12); g.fill(); g.strokeStyle = "rgba(255,255,255,.1)"; g.lineWidth = 1; g.stroke();
+  g.fillStyle = "rgba(255,255,255,.06)"; rr(g, X0, Y0, WW, 34, 12); g.fill(); g.fillRect(X0, Y0 + 20, WW, 14);
+  ["#ff5f57", "#febc2e", "#28c840"].forEach((col, i) => { g.fillStyle = col; g.beginPath(); g.arc(X0 + 18 + i * 18, Y0 + 17, 6, 0, 7); g.fill(); });
+  const task = t ? clipS(t.prompt.replace(/^Brief from [^:]+:\s*/, "").replace(/^FREE TIME[^\n]*\n?/i, "Free time: "), 70) : "No job yet";
+  g.fillStyle = "#cdd5e1"; g.font = "600 14px system-ui, sans-serif"; g.fillText(APPS[app][0] + " — " + task, X0 + 76, Y0 + 17);
+  const bx = X0 + 16, by = Y0 + 48, bw = WW - 32;
+  const body = (font, colour, lh, top, txt, left = bx, width = bw) => { g.font = font; g.fillStyle = colour; const lines = wrap(g, txt, width), max = Math.floor((Y0 + WH - 14 - top) / lh); const vis = lines.slice(-max); vis.forEach((l, i) => g.fillText(l, left, top + i * lh + lh / 2)); return vis; };
+  if (app === "browser") {
+    g.fillStyle = "rgba(255,255,255,.08)"; rr(g, bx, by, bw, 32, 16); g.fill(); g.fillStyle = "#9fd8cc"; g.font = "15px system-ui, sans-serif"; g.fillText("🔒 " + clipS(steps.at(-1) || "search", 70), bx + 14, by + 16);
+    for (let i = 0; i < 3; i++) { g.fillStyle = "rgba(255,255,255,.04)"; rr(g, bx, by + 46 + i * 64, bw, 54, 8); g.fill(); g.fillStyle = "#7cc4ff"; g.fillRect(bx + 14, by + 60 + i * 64, 180 + (i * 71) % 160, 9); g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(bx + 14, by + 78 + i * 64, 420 - i * 40, 7); }
+    body("17px system-ui, sans-serif", "#e6ebf2", 24, by + 250, text);
+  } else if (app === "terminal") {
+    g.fillStyle = "#050807"; g.fillRect(bx - 6, by - 6, bw + 12, WH - 54);
+    const lines = body("16px ui-monospace, Menlo, monospace", "#7ee2a8", 22, by + 4, "$ " + (steps.at(-1) || "run") + " … " + text);
+    if (blink) { g.fillStyle = "#7ee2a8"; g.fillRect(bx + g.measureText(lines.at(-1) || "").width + 4, by + 4 + (lines.length - 1) * 22 + 3, 9, 17); }
+  } else if (app === "editor" || app === "memory" || app === "mail" || app === "console" || app === "library") {
+    const lines = wrap((g.font = "16px ui-monospace, Menlo, monospace", g), text || (working ? "…" : "Waiting for the next job."), bw - 50), max = Math.floor((WH - 70) / 22), vis = lines.slice(-max), first = Math.max(1, lines.length - max + 1);
+    vis.forEach((l, i) => { g.fillStyle = "#4b5568"; g.textAlign = "right"; g.fillText(String(first + i), bx + 30, by + i * 22 + 11); g.textAlign = "left"; g.fillStyle = i === vis.length - 1 && working ? "#ffffff" : app === "editor" ? "#d6deeb" : "#c7d2e3"; g.fillText(l, bx + 44, by + i * 22 + 11); });
+    if (blink) { g.fillStyle = "#e6ebf2"; g.fillRect(bx + 44 + g.measureText(vis.at(-1) || "").width + 3, by + (vis.length - 1) * 22 + 2, 9, 18); }
+  } else if (app === "office") {
+    g.fillStyle = "#f8fafc"; rr(g, bx, by, bw, WH - 64, 6); g.fill();
+    g.fillStyle = "#1f2937"; g.font = "700 20px system-ui, sans-serif"; g.fillText(clipS(task, 48), bx + 22, by + 28);
+    for (let i = 0; i < 5; i++) { g.fillStyle = ["#93c5fd", "#fcd34d", "#86efac", "#fca5a5", "#c4b5fd"][i]; const bh = 40 + ((i * 53 + text.length) % 110); g.fillRect(bx + 30 + i * 60, by + 220 - bh, 40, bh); }
+    body("15px system-ui, sans-serif", "#334155", 21, by + 250, text, bx + 22, bw - 44);
+  } else if (app === "board" || app === "team") {
+    const msgs = [...steps.slice(-3).map(s2 => [a.name, s2]), ["", text.slice(-260)]];
+    let y = by; for (const [who, m] of msgs) { if (!m) continue; g.font = "15px system-ui, sans-serif"; const ls2 = wrap(g, m, bw - 70).slice(-5), bh = 26 + ls2.length * 20;
+      g.fillStyle = who ? "rgba(122,167,255,.14)" : "rgba(255,255,255,.07)"; rr(g, bx + (who ? 0 : 50), y, bw - 50, bh, 10); g.fill();
+      g.fillStyle = APPS[app][1]; g.font = "700 13px system-ui, sans-serif"; g.fillText(who || "#status", bx + 12 + (who ? 0 : 50), y + 13);
+      g.fillStyle = "#e6ebf2"; g.font = "15px system-ui, sans-serif"; ls2.forEach((l, i) => g.fillText(l, bx + 12 + (who ? 0 : 50), y + 33 + i * 20)); y += bh + 10; if (y > Y0 + WH - 60) break; }
+  } else {   // trading, city: a chart and the notes
+    g.strokeStyle = APPS[app][1]; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 30; i++) { const x = bx + i * (bw / 30), y = by + 140 - Math.sin(i * 0.5 + text.length) * 40 - i * 2; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    body("16px system-ui, sans-serif", "#e6ebf2", 22, by + 200, text);
+  }
+  // side panel: steps and queue
+  const PX = 756, PW = 258;
+  g.fillStyle = "rgba(255,255,255,.06)"; rr(g, PX, 46, PW, 542, 12); g.fill();
+  g.fillStyle = "#e8ecf3"; g.font = "700 15px system-ui, sans-serif"; g.fillText("Steps", PX + 14, 66);
+  steps.forEach((s2, i) => { const y = 92 + i * 46; g.fillStyle = i === steps.length - 1 && working ? "#f5a524" : "#3ecf8e"; g.beginPath(); g.arc(PX + 22, y, 6, 0, 7); g.fill();
+    g.fillStyle = "#cdd5e1"; g.font = "13px system-ui, sans-serif"; wrap(g, s2, PW - 50).slice(0, 2).forEach((l, j) => g.fillText(l, PX + 36, y + j * 16)); });
+  if (!steps.length) { g.fillStyle = "#7c8798"; g.font = "13px system-ui, sans-serif"; g.fillText(working ? "Starting…" : "No steps yet", PX + 14, 92); }
+  const qy = 340; g.fillStyle = "#e8ecf3"; g.font = "700 15px system-ui, sans-serif"; g.fillText(`Queue (${queued.length})`, PX + 14, qy);
+  queued.slice(0, 3).forEach((q, i) => { g.fillStyle = "rgba(255,255,255,.07)"; rr(g, PX + 12, qy + 16 + i * 44, PW - 24, 38, 8); g.fill(); g.fillStyle = "#cdd5e1"; g.font = "13px system-ui, sans-serif"; g.fillText(clipS(q.prompt.replace(/^Brief from [^:]+:\s*/, ""), 30), PX + 22, qy + 35 + i * 44); });
+  let wallet = ""; try { wallet = walletOf(a) + " CR"; } catch {}
+  g.fillStyle = "#7c8798"; g.font = "13px system-ui, sans-serif"; g.fillText(`${(DEPTS[deptOf(a)] || [""])[0]}${wallet ? " · " + wallet : ""}`, PX + 14, 574);
+  g.restore(); tex.needsUpdate = true;
+}
+
+/* the side of the monitor the agent faces shows the same desktop, sized like the front */
+function faceAgent(o) {
+  if (o._faced || !o.monitor || !o.scr?.tex) return; o._faced = true;
+  o.monitor.material = new THREE.MeshBasicMaterial({ map: o.scr.tex, toneMapped: false });
+  o.monitor.scale.set(1.64, 1.67, 1); o.monitor.position.set(0, 1.32, 0.52);
+}
+
+/* first person: the camera sits where their eyes are, and their own body is hidden while you look */
+let hidden = null, hideIv = 0;
+const DT = new Map();   // sprites whose labels normally draw over everything: in first person they hide behind the monitor
+function depthOn(on) { try { if (on) HQ.scene.traverse(x => { if (x.isSprite && x.material && x.material.depthTest === false) { DT.set(x.material, false); x.material.depthTest = true; } });
+  else { for (const m of DT.keys()) m.depthTest = false; DT.clear(); } } catch {} }
+function showSelf() { depthOn(false); if (hidden) { try { hidden.av.visible = true; hidden.tag.visible = true; } catch {} } hidden = null; clearInterval(hideIv); hideIv = 0; }
+function hideSelf(o) { showSelf(); depthOn(true); hidden = o; const f = () => { try { if (hidden) { hidden.av.visible = false; if (hidden.tag) hidden.tag.visible = false; } } catch {} }; f(); hideIv = setInterval(f, 150); }
+/* over the shoulder */
+let bar = null;
+function showBar(id) {
+  const host = document.getElementById("hq"); if (!host) return;
+  if (!bar) { bar = document.createElement("div"); bar.className = "cx-pov"; host.style.position ||= "relative"; host.appendChild(bar);
+    bar.addEventListener("click", e => { if (e.target.closest("[data-povx]")) SC.exitPov(); if (e.target.closest("[data-povfull]")) { try { openWall(bar.dataset.id); } catch {} } }); }
+  const a = S.agents.find(x => x.id === id); bar.dataset.id = id; bar.hidden = false;
+  bar.innerHTML = `<span><b>${String(a?.name || "").replace(/[<>&]/g, "")}'s screen</b> · live</span><button type="button" data-povfull>Full screen</button><button type="button" data-povx>Back to city</button>`;
+}
+SC.exitPov = function () { if (bar) bar.hidden = true; showSelf(); try { if (HQ._minD != null) HQ.controls.minDistance = HQ._minD; const p = HQ.controls.target.clone(); HQ.flyTo = p; HQ.flyOff = new THREE.Vector3(0, 9, 13); } catch {} SC.pov = null; };
+SC.pov = null; SC._tween = 0;
+function hook() {
+  if (typeof HQ === "undefined" || !HQ || HQ._screens) return !!(typeof HQ !== "undefined" && HQ && HQ._screens);
+  HQ._screens = true;
+  const baseDraw = HQ.drawScreen;
+  HQ.drawScreen = function (o) { try { faceAgent(o); drawDesktop(o); } catch (e) { if (!SC._warned) { SC._warned = true; console.warn("CX screens", e); } try { baseDraw.call(this, o); } catch {} } };
+  const baseVisit = HQ.visit; HQ.visit = function (agentId, tool) { TOOL[agentId] = tool; return baseVisit.call(this, agentId, tool); };
+  const baseSelect = HQ.select;
+  HQ.select = function (id, fly) {
+    baseSelect.call(this, id, fly);
+    const o = this.offices?.[id];
+    if (fly && o && SC.povOn()) {
+      const grp = o.grp; grp.updateMatrixWorld(true);
+      const target = grp.localToWorld(new THREE.Vector3(0, 1.3, 0.55)), eye = grp.localToWorld(new THREE.Vector3(0, 1.52, -1.08));   // their eyes, at the chair
+      if (this._minD == null) this._minD = this.controls.minDistance;
+      this.controls.minDistance = 0.3;   // the city view keeps people from zooming into walls; over the shoulder needs to be close
+      this.flyTo = null; SC.pov = id; showBar(id); hideSelf(o);
+      // a time-based move (0.8 s), so it arrives on any device, however slow its frame rate
+      const cam = this.camera, ctl = this.controls, p0 = cam.position.clone(), t0 = ctl.target.clone(), start = performance.now(), me = ++SC._tween;
+      const step = () => { if (me !== SC._tween) return; const k = Math.min(1, (performance.now() - start) / 800), e = k * k * (3 - 2 * k);
+        cam.position.lerpVectors(p0, eye, e); ctl.target.lerpVectors(t0, target, e); ctl.update(); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    } else { if (bar) bar.hidden = true; showSelf(); if (this._minD != null) this.controls.minDistance = this._minD; }
+  };
+  return true;
+}
+function start() { if (!hook()) { let n = 0; const iv = setInterval(() => { if (hook() || ++n > 120) clearInterval(iv); }, 500); } }
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: `Over the shoulder: ${SC.povOn() ? "on" : "off"}`, sub: "tapping someone shows their screen from behind their chair (tap to switch)",
+    run: () => { ls.set(POVKEY, !SC.povOn()); try { toast(`Over the shoulder is ${SC.povOn() ? "on" : "off"}.`); } catch {} } }),
+]);
+} catch (e) { console.warn("CX module 32-screens.js failed to load", e); } })();
 /* 40-camp.js */
 ;(function () { try {
 // 40-camp.js · CX.camp: the camp's mid-rise blocks and its streets (see CONTRACT.md, CX.camp).
@@ -4314,6 +4503,179 @@ towers.refresh = function (HQ) {   // safe to call every frame: rebuilds only wh
   sync(HQ, false);
 };
 } catch (e) { console.warn("CX module 41-towers.js failed to load", e); } })();
+/* 42-architecture.js */
+;(function () { try {
+// 42-architecture.js: architectural styles on top of the glass towers (v40).
+// Five styles, chosen per department (outer districts get a stable mix):
+//  deco         stepped setbacks, corner fins and a gold spire (the HQ)
+//  gothic       corner pinnacles, buttress ribs and a tall ribbed spire
+//  modern       a cantilevered roof slab, a roof garden with trees, sun fins and a lit crown band
+//  beaux        a slate mansard roof, a heavy cornice and copper-domed corner turrets
+//  classical    a columned portico with a pediment, grand steps, and a copper dome with a lantern
+// Pieces sit on top of and in front of the page's towers (CX.towers) and follow their height as teams level up.
+// Lite mode (phones) keeps the crowns and roofs and skips columns, fins and trees.
+const CX = window.CX = window.CX || {};
+const AR = CX.arch = CX.arch || {};
+const BW = 13, BD = 10;   // district building footprint (41-towers.js)
+const STYLE_OF = { command: "deco", research: "gothic", product: "modern", marketing: "beaux", finance: "classical" };
+const STYLES = ["deco", "classical", "beaux", "gothic", "modern"];
+const hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+let M = null;
+function mats() {
+  if (M) return M;
+  const std = (c, r = 0.8, m = 0, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...extra });
+  return M = { stone: std(0xe6ddca, 0.85), marble: std(0xf2efe8, 0.45), copper: std(0x5fa391, 0.5, 0.35), gold: std(0xd6aa45, 0.28, 1), slate: std(0x353d4a, 0.7),
+    dark: std(0x262c36, 0.6, 0.2), leaf: std(0x3f8150, 0.9), trunk: std(0x5a4030, 0.9), soil: std(0x4a3a2c, 1), glow: new THREE.MeshBasicMaterial({ color: 0xffe7b0, toneMapped: false }) };
+}
+const G = {}; const geo = (k, f) => G[k] ||= f();
+// pieces are collected per material and merged into one mesh each, so a whole building costs a handful of draw calls
+const _o = new THREE.Object3D();
+function piece(grp, g, m, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, rz = 0) {
+  _o.position.set(x, y, z); _o.scale.set(sx, sy, sz); _o.rotation.set(0, ry, rz); _o.updateMatrix();
+  const B = grp.userData.parts ||= new Map(); if (!B.has(m)) B.set(m, []); B.get(m).push([g, _o.matrix.clone()]);
+}
+function merge(list) {
+  const parts = list.map(([g, mx]) => { const q = g.index ? g.toNonIndexed() : g.clone(); q.applyMatrix4(mx); return q; });
+  const n = parts.reduce((t, q) => t + q.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const q of parts) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); o += q.attributes.position.count; q.dispose(); }
+  const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(pos, 3)); out.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); out.computeBoundingSphere(); return out;
+}
+function finish(grp) {
+  const lite = !!window.CX?.lite;
+  for (const [m, list] of grp.userData.parts || []) { const mesh = new THREE.Mesh(merge(list), m); mesh.castShadow = !lite; mesh.receiveShadow = !lite; grp.add(mesh); }
+  delete grp.userData.parts; return grp;
+}
+// the facade on all four sides: a stone base, a band at every floor, pilasters (or buttresses) and a cornice
+function facade(grp, style, w, d, H) {
+  if (style === "modern") return;
+  const m = mats(), lite = !!window.CX?.lite, mat = style === "classical" ? m.marble : m.stone;
+  piece(grp, box(), mat, 0, 0.5, 0, w + 0.7, 1.0, d + 0.7);   // base
+  piece(grp, box(), mat, 0, H - 0.2, 0, w + 0.9, 0.45, d + 0.9);   // cornice
+  if (lite) return;
+  for (let y = 3.2; y < H - 1; y += 3.2) for (const [x, z, sx, sz] of [[0, d / 2 + 0.06, w + 0.2, 0.14], [0, -d / 2 - 0.06, w + 0.2, 0.14], [w / 2 + 0.06, 0, 0.14, d + 0.2], [-w / 2 - 0.06, 0, 0.14, d + 0.2]])
+    piece(grp, box(), mat, x, y, z, sx, 0.22, sz);
+  const deep = style === "gothic" ? 0.6 : style === "deco" ? 0.35 : 0.22, wide = style === "gothic" ? 0.45 : style === "deco" ? 0.28 : 0.55;
+  for (const [len, axis, off] of [[w, "x", d / 2], [w, "x", -d / 2], [d, "z", w / 2], [d, "z", -w / 2]]) {
+    const n = Math.max(2, Math.round(len / 2.6));
+    for (let i = 0; i <= n; i++) { const t = -len / 2 + i * len / n, sgn = Math.sign(off), pz = off + sgn * deep / 2;
+      if (axis === "x") piece(grp, box(), mat, t, H / 2, pz, wide, H, deep); else piece(grp, box(), mat, pz, H / 2, t, deep, H, wide); }
+  }
+}
+const box = () => geo("box", () => new THREE.BoxGeometry(1, 1, 1));
+const cyl = (n = 16) => geo("cyl" + n, () => new THREE.CylinderGeometry(1, 1, 1, n));
+const cone = (n = 12) => geo("cone" + n, () => new THREE.ConeGeometry(1, 1, n));
+const dome = () => geo("dome", () => new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2));
+const ball = () => geo("ball", () => new THREE.SphereGeometry(1, 10, 8));
+const prism = () => geo("prism", () => { const sh = new THREE.Shape(); sh.moveTo(-0.5, 0); sh.lineTo(0.5, 0); sh.lineTo(0, 1); sh.lineTo(-0.5, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; });   // a gable: base 1 wide on y = 0, apex at y = 1, 1 deep
+const mansard = () => geo("mansard", () => { const g = new THREE.CylinderGeometry(0.62, 0.72, 1, 4, 1); g.rotateY(Math.PI / 4); return g; });
+
+// fx, fz: unit vector pointing out of the front (entrance) face
+function build(style, w, d, H, fx, fz, hex) {
+  const m = mats(), grp = new THREE.Group(), lite = !!window.CX?.lite, top = H;
+  facade(grp, style, w, d, H);
+  const front = (off, along) => [fx * off + (fz ? along : 0), fz * off + (fx ? along : 0)];   // a point off the front face, slid along it
+  const fw = fx ? d : w, ry = fx ? Math.PI / 2 : 0;   // the front face's width and the rotation that lines a piece up with it
+  if (style === "deco") {
+    piece(grp, box(), m.stone, 0, top + 0.6, 0, w * 0.82, 1.2, d * 0.82);
+    piece(grp, box(), m.stone, 0, top + 1.9, 0, w * 0.6, 1.4, d * 0.6);
+    piece(grp, box(), m.stone, 0, top + 3.2, 0, w * 0.38, 1.2, d * 0.38);
+    piece(grp, box(), m.gold, 0, top + 3.85, 0, w * 0.4, 0.1, d * 0.4);
+    piece(grp, cone(8), m.gold, 0, top + 3.8 + Math.max(3, H * 0.22) / 2, 0, 0.55, Math.max(3, H * 0.22), 0.55);
+    if (!lite) for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { piece(grp, box(), m.stone, sx * (w / 2 + 0.05), H / 2 + 0.6, sz * (d / 2 + 0.05), 0.42, H + 1.2, 0.42); piece(grp, cone(4), m.gold, sx * (w / 2 + 0.05), H + 1.55, sz * (d / 2 + 0.05), 0.32, 0.7, 0.32, Math.PI / 4); }
+    if (!lite) for (let i = -2; i <= 2; i++) { const [x, z] = front(0.08 + (fz ? d : w) / 2, i * fw * 0.17); piece(grp, box(), m.stone, x, H / 2, z, fx ? 0.2 : 0.22, H, fz ? 0.2 : 0.22); }
+  } else if (style === "gothic") {
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      piece(grp, box(), m.stone, sx * w / 2, top + 0.9, sz * d / 2, 0.9, 1.8, 0.9);
+      piece(grp, cone(8), m.slate, sx * w / 2, top + 1.8 + 1.6, sz * d / 2, 0.55, 3.2, 0.55);
+      piece(grp, ball(), m.gold, sx * w / 2, top + 5.1, sz * d / 2, 0.14, 0.14, 0.14);
+    }
+    piece(grp, box(), m.stone, 0, top + 0.5, 0, w * 0.55, 1, d * 0.55);
+    piece(grp, cone(8), m.slate, 0, top + 1 + Math.max(4, H * 0.32) / 2, 0, w * 0.2, Math.max(4, H * 0.32), w * 0.2);
+    piece(grp, ball(), m.gold, 0, top + 1.1 + Math.max(4, H * 0.32), 0, 0.2, 0.2, 0.2);
+    if (!lite) for (let i = -2; i <= 2; i++) for (const s of [1, -1]) { const along = i * fw * 0.2, [x, z] = [fx ? s * (w / 2 + 0.25) : along, fz ? s * (d / 2 + 0.25) : along]; piece(grp, box(), m.stone, fx ? along * 0 + x : x, H / 2, fz ? z : z, fx ? 0.5 : 0.3, H, fz ? 0.5 : 0.3); }
+  } else if (style === "modern") {
+    piece(grp, box(), m.dark, 0, top + 0.45, 0, w + 3, 0.35, d + 3);
+    piece(grp, box(), m.glow, 0, top + 0.2, 0, w + 0.3, 0.12, d + 0.3);
+    piece(grp, box(), m.soil, 0, top + 0.7, 0, w * 0.75, 0.2, d * 0.6);
+    piece(grp, box(), m.leaf, 0, top + 0.82, 0, w * 0.72, 0.06, d * 0.57);
+    if (!lite) for (const [x, z] of [[-w * 0.25, -d * 0.15], [w * 0.22, d * 0.12], [0, -d * 0.2], [-w * 0.1, d * 0.18]]) { piece(grp, cyl(6), m.trunk, x, top + 1.25, z, 0.08, 0.9, 0.08); piece(grp, ball(), m.leaf, x, top + 1.9, z, 0.7, 0.7, 0.7); }
+    if (!lite) for (let i = -4; i <= 4; i++) { const [x, z] = front(0.35 + (fz ? d : w) / 2, i * fw * 0.105); piece(grp, box(), m.dark, x, H / 2, z, fx ? 0.5 : 0.08, H, fz ? 0.5 : 0.08); }
+  } else if (style === "beaux") {
+    piece(grp, box(), m.stone, 0, top + 0.25, 0, w + 0.8, 0.5, d + 0.8);
+    piece(grp, box(), m.stone, 0, top + 0.6, 0, w + 0.4, 0.2, d + 0.4);
+    piece(grp, mansard(), m.slate, 0, top + 0.7 + 1.4, 0, w * 1.05, 2.8, d * 1.05);
+    piece(grp, box(), m.copper, 0, top + 3.55, 0, w * 0.62, 0.15, d * 0.62);
+    if (!lite) for (let i = -2; i <= 2; i++) { const [x, z] = front(0.1 + (fz ? d : w) / 2 + 0.1, i * fw * 0.17); piece(grp, box(), m.slate, x, top + 2, z, fx ? 0.5 : 0.9, 0.9, fz ? 0.5 : 0.9); }
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { piece(grp, cyl(12), m.stone, sx * (w / 2 + 0.2), top + 1.5, sz * (d / 2 + 0.2), 0.9, 3, 0.9); piece(grp, dome(), m.copper, sx * (w / 2 + 0.2), top + 3, sz * (d / 2 + 0.2), 0.95, 1.1, 0.95); piece(grp, cone(8), m.gold, sx * (w / 2 + 0.2), top + 4.3, sz * (d / 2 + 0.2), 0.1, 0.5, 0.1); }
+  } else {   // classical
+    const r = Math.min(w, d) * 0.3;
+    piece(grp, box(), m.stone, 0, top + 0.3, 0, w + 0.5, 0.6, d + 0.5);
+    piece(grp, cyl(20), m.marble, 0, top + 0.6 + 0.9, 0, r * 1.05, 1.8, r * 1.05);
+    if (!lite) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; piece(grp, cyl(8), m.marble, Math.cos(a) * r * 1.12, top + 1.5, Math.sin(a) * r * 1.12, 0.12, 1.8, 0.12); }
+    piece(grp, dome(), m.copper, 0, top + 2.4, 0, r * 1.05, r * 0.95, r * 1.05);
+    piece(grp, cyl(10), m.marble, 0, top + 2.4 + r * 0.95 + 0.4, 0, 0.45, 0.8, 0.45);
+    piece(grp, cone(10), m.gold, 0, top + 2.4 + r * 0.95 + 1.1, 0, 0.18, 0.7, 0.18);
+    // the portico on the entrance side
+    const off = (fz ? d : w) / 2 + 1.7, pw = fw * 0.78, ch = Math.min(7.5, Math.max(4.5, H * 0.45)), n = lite ? 0 : 6;
+    for (let i = 0; i < n; i++) { const along = -pw / 2 + i * pw / (n - 1), [x, z] = front(off, along); piece(grp, cyl(12), m.marble, x, ch / 2 + 0.6, z, 0.32, ch, 0.32); }
+    { const [x, z] = front(off, 0); piece(grp, box(), m.marble, x, ch + 0.95, z, fx ? 1.4 : pw + 1, 0.7, fz ? 1.4 : pw + 1); piece(grp, prism(), m.marble, x, ch + 1.3, z, pw + 1, 1.8, 1.3, ry); }
+    for (let s = 0; s < 3; s++) { const [x, z] = front(off + 0.4 + s * 0.45, 0); const sh = (3 - s) * 0.2; piece(grp, box(), m.stone, x, sh / 2, z, fx ? 0.9 : pw + 1.6 - s * 0.2, sh, fz ? 0.9 : pw + 1.6 - s * 0.2); }
+  }
+  return finish(grp);
+}
+
+const DONE = new Map();   // tower id -> { key, grp }
+function frontOf(id, rec) {
+  if (rec.district) { const x = rec.x, z = rec.z, ex = Math.abs(x) >= Math.abs(z); return ex ? [-Math.sign(x) || 1, 0] : [0, -Math.sign(z) || 1]; }
+  return [0, rec.z < 4 ? 1 : -1];
+}
+function tick() {
+  if (typeof HQ === "undefined" || !HQ?.ok || !HQ.towers || !HQ.scene) return;
+  const box3 = new THREE.Box3(), size = new THREE.Vector3();
+  for (const [id, rec] of Object.entries(HQ.towers)) {
+    const isDistrict = !rec.grp?.children?.length;   // districts are empty groups drawn by shared instanced meshes
+    rec.district = isDistrict;
+    if (isDistrict && !rec.open) { const old = DONE.get(id); if (old) { HQ.scene.remove(old.grp); DONE.delete(id); } continue; }
+    let w = BW, d = BD, H = Math.max(3.4, +rec.grp.scale.y || 4);
+    if (!isDistrict) { box3.setFromObject(rec.grp); box3.getSize(size); w = size.x; d = size.z; H = size.y; }
+    const x = rec.grp.position.x, z = rec.grp.position.z, style = STYLE_OF[id] || STYLES[hash(id) % STYLES.length], lite = !!window.CX?.lite;
+    const key = [x.toFixed(1), z.toFixed(1), H.toFixed(1), w.toFixed(1), d.toFixed(1), style, lite].join("|"), old = DONE.get(id);
+    if (old && old.key === key) continue;
+    if (old) HQ.scene.remove(old.grp);
+    const [fx, fz] = frontOf(id, { x, z, district: isDistrict });
+    const grp = build(style, w, d, H, fx, fz, rec.hex); grp.position.set(x, 0, z); grp.name = "cx-arch-" + id; HQ.scene.add(grp);
+    DONE.set(id, { key, grp });
+  }
+}
+/* the civic buildings (Treasury, Town Hall, Stock Exchange, Library...) get the same treatment */
+const SYS_STYLE = { exchange: "classical", treasury: "classical", library: "classical", townhall: "beaux", post: "beaux", academy: "gothic", canteen: "deco", forum: "deco", workshop: "modern", quantum: "modern" };
+const SYS_H = {};
+function sysHeight(k, x, z, w, d) {   // the tallest thing standing on the building's footprint (the page draws them; this only measures)
+  if (SYS_H[k] && SYS_H[k].x === x && SYS_H[k].z === z) return SYS_H[k].h;
+  const b = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3(); let h = 0;
+  for (const o of HQ.scene.children) {
+    if (!o.isMesh && !o.isGroup) continue; if (/^cx-(arch|tower|district)/.test(o.name || "")) continue;
+    b.setFromObject(o); if (b.isEmpty()) continue; b.getCenter(c); b.getSize(sz);
+    if (Math.abs(c.x - x) < w / 2 && Math.abs(c.z - z) < d / 2 && sz.x < w * 1.6 && sz.z < d * 1.6 && b.max.y < 30) h = Math.max(h, b.max.y);
+  }
+  SYS_H[k] = { x, z, h: h || 6 }; return SYS_H[k].h;
+}
+function civic() {
+  if (typeof SYSTEMS === "undefined" || typeof SYS_SIZE === "undefined") return;
+  for (const [k, st] of Object.entries(SYS_STYLE)) {
+    const s = SYSTEMS[k], size = SYS_SIZE[k]; if (!s || !size) continue;
+    const [x, z] = s.at, [w, d] = size, H = sysHeight(k, x, z, w, d), lite = !!window.CX?.lite, id = "sys-" + k;
+    const key = [x, z, H.toFixed(1), w, d, st, lite].join("|"), old = DONE.get(id); if (old && old.key === key) continue; if (old) HQ.scene.remove(old.grp);
+    const ex = Math.abs(x) >= Math.abs(z), fx = ex ? -Math.sign(x) || 1 : 0, fz = ex ? 0 : -Math.sign(z) || 1;
+    const grp = build(st, w, d, H, fx, fz, s.col); grp.position.set(x, 0, z); grp.name = "cx-arch-" + id; HQ.scene.add(grp); DONE.set(id, { key, grp });
+  }
+}
+AR.styleOf = id => STYLE_OF[id] || STYLES[hash(id) % STYLES.length];
+AR.refresh = () => { for (const v of DONE.values()) try { HQ.scene.remove(v.grp); } catch {} DONE.clear(); tick(); };
+function start() { setInterval(() => { try { tick(); civic(); } catch (e) { if (!AR._warned) { AR._warned = true; console.warn("CX arch", e); } } }, 1200); }
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+} catch (e) { console.warn("CX module 42-architecture.js failed to load", e); } })();
 /* 50-backdrop-skyline.js */
 ;(function () { try {
 // 50-backdrop-skyline.js: CX.backdrop.skyline(HQ), the city beyond the walls (see CONTRACT.md, "CX.backdrop").
