@@ -88,7 +88,7 @@ const inRectPt = (x, z, r, m = 0) => Math.abs(x - r.x) * 2 < r.w + 2 * m && Math
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296); }
 
 const SZ = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7],
-  academy: [14, 10], canteen: [9, 9], quantum: [13, 13], studio: [14, 12] };
+  academy: [14, 10], canteen: [9, 9], quantum: [13, 13], studio: [14, 12], webstudio: [14, 12] };
 const coreSize = id => id === "command" ? [17, 15] : [19, 16];
 const F = { x: 0, z: 4, r: 6.5 };   // the fountain: every world keeps it where the main streets used to cross
 
@@ -100,7 +100,7 @@ const PRESETS = {};
 PRESETS.garden = () => {
   const core = { command: [0, -26], research: [-42, -34], product: [42, -34], marketing: [-42, 40], finance: [42, 40] };
   const sys = { exchange: [-16, 34], forum: [16, 34], treasury: [-34, -6], townhall: [34, -6], library: [-75, -30], workshop: [75, -30],
-    post: [22, 74], academy: [27, -70], canteen: [-22, 74], quantum: [-27, -70], gate: [0, 92], studio: [75, 22] };
+    post: [22, 74], academy: [27, -70], canteen: [-22, 74], quantum: [-27, -70], gate: [0, 92], studio: [75, 22], webstudio: [-38, 15] };
   const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
   // the avenues out of the plaza to the four old gates and on to the parkway
   P(line([0, -38], [0, -150]), 7, "avenue"); P(line([0, 20], [0, 158]), 7, "avenue");
@@ -128,7 +128,7 @@ PRESETS.ring = () => {
   // angles: 0 = east, 90 = south (+z), -90 = north
   const core = { command: at(41, -90), research: at(76, -135), product: at(76, -45), marketing: at(76, 135), finance: at(76, 45) };
   const sys = { exchange: at(41, 135), forum: at(41, 45), treasury: at(41, -135), townhall: at(41, -45), canteen: at(41, 90), post: at(41, 0),
-    quantum: at(41, 180), library: at(76, 180), workshop: at(76, 0), academy: at(76, -90), studio: at(76, 90), gate: at(97, 90) };
+    quantum: at(41, 180), library: at(76, 180), workshop: at(76, 0), academy: at(76, -90), studio: at(76, 90), gate: at(97, 90), webstudio: [80, 22] };
   const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
   P(circle(C[0], C[1], 25), 5, "walk", true);
   P(circle(C[0], C[1], 58), 8, "avenue", true);
@@ -160,7 +160,7 @@ PRESETS.isles = () => {
   const deptIs = [[-71, -69], [71, -69], [-71, 73], [71, 73]], rel = (i, dx, dz) => [deptIs[i][0] + dx, deptIs[i][1] + dz];
   const core = { command: [0, -20], research: rel(0, 6, 6), product: rel(1, -6, 6), marketing: rel(2, 6, -6), finance: rel(3, -6, -6) };
   const sys = { exchange: [-20, 22], forum: [20, 22], treasury: [-28, -11], townhall: [28, -11], canteen: [0, 33],
-    quantum: rel(0, -14, 6), academy: rel(0, 6, -14), workshop: rel(1, 14, 4), library: rel(2, -15, -4), post: rel(2, 6, 15), studio: rel(3, 14, -4), gate: [0, 60] };
+    quantum: rel(0, -14, 6), academy: rel(0, 6, -14), workshop: rel(1, 14, 4), library: rel(2, -15, -4), post: rel(2, 6, 15), studio: rel(3, 14, -4), gate: [0, 60], webstudio: rel(1, -12, -12) };
   for (const [x, z] of deptIs) islands.push({ x, z, r: 36 });
   const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
   const edge = (a, b, ra, rb) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = hyp(dx, dz); return [[a[0] + dx * ra / L, a[1] + dz * ra / L], [b[0] - dx * rb / L, b[1] - dz * rb / L]]; };
@@ -328,6 +328,7 @@ W.freeLots = function freeLots() {   // lots nobody stands on yet, nearest the m
     .sort((a, b) => hyp(a.x, a.z) - hyp(b.x, b.z)).map(l => [l.x, l.z]);
 };
 W.studioAt = () => (W.on() && W.L.sys.studio ? W.L.sys.studio.slice() : null);
+W.webAt = () => (W.on() && W.L.sys.webstudio ? W.L.sys.webstudio.slice() : null);   // the Web Studio (78-web.js)
 W.survey = function survey() {
   if (!W.on()) return "";
   const L = W.L;

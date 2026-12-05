@@ -21,7 +21,7 @@ const ABILITY_APP = { board: "board", files: "editor", memory: "memory", team: "
   code: "terminal", pages: "editor", drive: "office", browser: "browser", city: "city", voice: "office", captions: "office", calc: "office" };
 function appFor(tool, step) {
   const t = String(tool || ""), s = String(step || "").toLowerCase();
-  if (/web_search|web_fetch|deep_research|web_automation/.test(t) || /search|web|fetch|browse|looked up/.test(s)) return "browser";
+  if (/web_search|web_fetch|deep_research|web_automation|check_site/.test(t) || /search|web|fetch|browse|looked up|checked site/.test(s)) return "browser";
   if (/run_code|lint_file/.test(t) || /code|lint|script|test/.test(s)) return "terminal";
   if (/save_file|read_file|edit_file|list_files|deliver/.test(t) || /saved|file|draft|wrote|edit/.test(s)) return "editor";
   if (/make_(deck|sheet|doc|chart|captions|voiceover|landing_page)/.test(t) || /deck|sheet|doc|chart/.test(s)) return "office";
