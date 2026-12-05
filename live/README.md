@@ -64,6 +64,16 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   the agent stops for the day and its queued jobs wait. The owner gets one approval a day per agent ("allow N more?");
   approving allows that many more jobs today only. Recipes start Atlas at 20, leads at 15 and workers at 10. Stations
   set up before this have no limits until you set one.
+- **The work log: no job twice without you.** A job an agent already finished isn't run again on its own. When a
+  lead hands out work that agent already did in the last 7 days, the lead gets the earlier result back and is told to
+  brief the next step instead; a real redo needs a reason and goes to you in Approvals ("run a job again?"). Any job
+  an agent already finished twice in the last day is held the third time and waits for your yes. Your own jobs,
+  schedules, autopilot rounds and approved redos always run. Jobs that name a different number or file ("script 1"
+  vs "script 2") count as different jobs.
+- **Autopilot check-ins.** Autopilot stops every 3 rounds it runs without you (no job, answer or decision from you
+  in between) and asks in Approvals: what the crew finished, the new files, Atlas's plan and what's still queued.
+  Approve to carry on (your note steers Atlas); deny to switch autopilot off. Set how often under Check-ins on the
+  Crew tab: every round, every 3, every 6, or never.
 - **Wallets never go below zero** when agents pay each other: a payer pays at most what it has.
 
 ## Updating
