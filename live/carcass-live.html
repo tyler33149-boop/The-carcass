@@ -985,6 +985,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .art-fig figcaption{display:grid;gap:1px;margin-top:8px;padding:6px 8px;background:#f6f1e6;color:#2b2218;border-radius:3px;font-size:12.5px}
 .art-fig figcaption b{font:600 13.5px Georgia,serif}.art-fig figcaption span{color:#6b5d4a}
 .art-etsy{color:#9a3d12!important;font-weight:700}.art-tags{color:#7a6a55;font-size:11px;line-height:1.4}.art-fig button{margin-top:6px;justify-self:start;color:#2b2218!important;background:#fff!important;border:1px solid #b8a98f!important}
+.art-shop{color:#1f6b3a!important;font-weight:700;font-size:12px}
 /* 80-economy.css */
 /* 80-economy.css: the Economy tab. Uses the theme variables. */
 #economy { display: grid; gap: 14px; }
@@ -7039,7 +7040,8 @@ async function studioTick() {
 const KEY = "carcass.studio", DAYKEY = KEY + ".day";
 A.on = () => ls.get(KEY, { on: true }).on !== false;
 A.cap = () => Number(ls.get(KEY, { cap: 4 }).cap ?? 4);
-A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), ...patch });
+A.shop = () => ls.get(KEY, {}).shop !== false;   // may the crew propose paintings for the owner's Shopify store
+A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), shop: A.shop(), ...patch });
 const today = () => new Date().toDateString(), used = () => { const v = ls.get(DAYKEY, {}); return v.d === today() ? v.n || 0 : 0; }, bump = () => ls.set(DAYKEY, { d: today(), n: used() + 1 });
 const SPEC = `PAINTING RECIPE (save_file a JSON file named like "harbour-at-dusk.paint.json"; coordinates are 0-100 across and down the canvas; colours are #rrggbb):
 {"title":"…","medium":"MEDIUM","seed":123,"background":["#sky top","#sky bottom"],"layers":[
@@ -7064,7 +7066,7 @@ WHAT SELLS: before you choose, ask_knowledge "Etsy trends" (and read etsy-trends
 Never copy another artist's work or use brand names, characters or logos.
 1. Decide the subject and a palette of 4-6 colours. 2. save_file the recipe (one file, valid JSON). 3. save_memory one line about what you painted and why.
 4. Optional, crew points only (you have ${wallet} CR): buy ONE art supply (easel, oilpaints, watercolors, gouache, palettknife, canvases) with market action buy_item.
-5. report_to_owner in two lines starting "Painting:": the title and what it shows.`;
+${A.shop() ? `5. Only if this is one of your best and it fits a niche that sells: propose_listing it for the owner's shop (file = your .paint.json, a title with keywords first, price_cad from etsy-trends.md, a description of what it shows and that it is a digital download, up to 13 tags). This only ASKS; the owner approves the price. Never propose the same painting twice.\n6.` : "5."} report_to_owner in two lines starting "Painting:": the title and what it shows${A.shop() ? ", and whether you proposed it for the shop" : ""}.`;
 }
 async function session(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
@@ -7110,19 +7112,30 @@ A.download = async function (fileId) {
   try { await downloads.save({ filename: name, data: blob, mimeType: "image/png" }); say(`Saved ${name}. 3000 x 2250 px, good for prints up to about 10 x 7.5 inches at 300 dpi.`); } catch (e) { say("Couldn't save the print: " + (e?.message || e)); }
 };
 
+/* ---------- shop status (listings are approvals of kind "listing"; see shop:start in the page) ---------- */
+function shopState(f) {
+  let ap = []; try { ap = (S.approvals || []).filter(p => p.kind === "listing" && p.fileName === f.name).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); } catch { return ""; }
+  const p = ap[0]; if (!p) return "";
+  const $ = v => "$" + Number(v || 0).toFixed(2) + " CAD";
+  if (p.status === "pending") return `Shop: waiting for your OK at ${$(p.price)}`;
+  if (p.status === "denied") return "Shop: you said no";
+  return p.shopStatus === "draft" ? `Shop: draft at ${$(p.soldAt || p.price)}, publish it in Shopify` : p.shopStatus === "failed" ? "Shop: Shopify wasn't reached" : "Shop: approved, setting up";
+}
+
 /* ---------- see the paintings ---------- */
 A.open = async function openStudio() {
   const list = A.list().slice(0, 12);
-  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null;
+  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null, sh = shopState(f);
     return `<figure class="art-fig"><img src="${t.url}" alt="${H(t.recipe.title || f.name)}"><figcaption><b>${H(t.recipe.title || f.name.replace(/\.paint\.json$/i, ""))}</b><span>${H(f.agent || "")} · ${H(t.recipe.medium || "oil")}</span>
       ${e ? `<span class="art-etsy">Etsy: ${H(e.niche || "")}${e.price ? " · " + H(e.price) : ""}</span><small>${H(e.listingTitle || "")}</small><small class="art-tags">${(Array.isArray(e.keywords) ? e.keywords : []).slice(0, 13).map(k => "#" + H(k)).join(" ")}</small>` : ""}
-      <button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
+      ${sh ? `<span class="art-shop">${H(sh)}</span>` : ""}<button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
   const html = `<div class="art-ctl"><span>${used()}/${A.cap()} studio sessions today</span><label class="small inline"><input type="checkbox" id="artOn" ${A.on() ? "checked" : ""}> Studio sessions</label>
+    <label class="small inline"><input type="checkbox" id="artShop" ${A.shop() ? "checked" : ""}> Crew may propose shop listings</label>
     <label class="small">A day <select id="artCap">${[0, 2, 4, 6, 8].map(n => `<option ${n === A.cap() ? "selected" : ""}>${n}</option>`).join("")}</select></label><button class="act tiny" id="artGo">Send someone to paint</button><button class="ghost tiny" id="artTrends">Research Etsy trends</button></div>
     ${items.length ? `<div class="art-wall">${items.join("")}</div>` : `<p class="muted">No paintings yet. Send someone to the studio.</p>`}
     <p class="muted small">Supplies (crew points): ${Object.values(SUPPLIES).map(v => `${H(v.name)} ${v.price} CR`).join(" · ")}</p>`;
   if (CX.features?.modal) { const body = CX.features.modal("Art Studio", html, { wide: true });
-    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); });
+    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); if (e.target.id === "artShop") A.set({ shop: e.target.checked }); });
     body.addEventListener("click", async e => { const dl = e.target.closest("[data-artdl]"); if (dl) { dl.disabled = true; dl.textContent = "Painting the print…"; await A.download(dl.dataset.artdl); dl.disabled = false; dl.textContent = "Download print"; return; }
       if (e.target.closest("#artTrends")) { const r = await A.trends(true).catch(() => null); say(r ? `${r.agent} is researching Etsy trends.` : "A trend scout is already on it."); return; }
       if (e.target.closest("#artGo")) { const r = await session(true).catch(() => null); say(r ? `${r.agent} is heading to the Art Studio.` : "Everyone is busy right now."); } }); }
@@ -9072,7 +9085,7 @@ function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
   const card = (p, live) => `<div class="card">
-    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
+    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in", listing: "shop listing" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
     <div><b>${esc(p.summary)}</b></div>
     <div class="body muted small">${esc(p.details)}</div>
     ${live ? `<textarea data-note="${esc(p.id)}" placeholder="Note back to the agent, e.g. a link or what you did (optional)"></textarea>
@@ -10349,6 +10362,89 @@ async function runVoiceover(p, agent) {
     toast(ok ? "Voiceover ready. The link is in Downloads." : "Voiceover started. The link is in Downloads.");
   } catch (err) { toast("Voiceover didn't run: " + err.message); if (agent) await addTask(agent, `Your voiceover request couldn't run: ${err.message}. Carry on without it.`, "owner:approval").catch(() => {}); }
 }
+/* shop:start: the crew's paintings for sale in the owner's Shopify store. An agent only PROPOSES a listing (title,
+   price, description, tags); it lands in Approvals. Approving creates a DRAFT digital product at that price (or at a
+   price the owner writes in the note) and saves the print file to Downloads. Nothing goes on sale until the owner
+   attaches the print and publishes it in Shopify. Pure helpers first (tested in tests/test_live_shop.py). */
+const SHOP = { collection: "Art prints", minPrice: 1, maxPrice: 500, maxPending: 3, vendor: "Carcass Art Studio" };
+function shopPrice(v) {   // "$12", "12.50 CAD", 12 -> 12.5; anything else -> null
+  const m = String(v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d{1,2})?)/); if (!m) return null;
+  const n = Math.round(Number(m[1]) * 100) / 100; return n >= SHOP.minPrice && n <= SHOP.maxPrice ? n : null;
+}
+function shopNotePrice(note) {   // the owner can approve at another price by starting the note with it: "$18", "18 CAD, nice"
+  const t = String(note || "").trim(), m = t.match(/^(?:CA)?\$\s*(\d+(?:\.\d{1,2})?)(?=$|[\s,;!]|\.(?!\d))/i) || t.match(/^(\d+(?:\.\d{1,2})?)\s*(?:CAD|dollars?)(?=$|[\s,.;!])/i);
+  return m ? shopPrice(m[1]) : null;   // a bare number ("2 more like this") is not a price
+}
+function shopCheck(x) {   // what's wrong with a proposed listing, in plain words (empty = fine)
+  const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [];
+  if (!/\.paint\.json$/i.test(String(x.file || ""))) out.push("file must be one of your paintings (a .paint.json file)");
+  if (title.length < 3 || title.length > 140) out.push("title must be 3 to 140 characters");
+  if (shopPrice(x.price_cad) == null) out.push(`price_cad must be a number from ${SHOP.minPrice} to ${SHOP.maxPrice} (Canadian dollars)`);
+  if (desc.length < 40) out.push("description must be at least 40 characters: what the painting shows and what the buyer downloads");
+  if (desc.length > 2000) out.push("keep the description under 2,000 characters");
+  if (tags.length > 13) out.push("at most 13 tags");
+  if (/\b(disney|pixar|marvel|pok[eé]mon|nintendo|star wars|harry potter|ghibli|barbie|nike|coca[- ]?cola|lego)\b/i.test(title + " " + desc + " " + tags.join(" "))) out.push("no brand names or characters");
+  return out;
+}
+function shopDup(approvals, fileName) {   // a painting is proposed once; after a "no" it can be asked again
+  return (approvals || []).find(p => p.kind === "listing" && p.fileName === fileName && ["pending", "approved"].includes(p.status)) || null;
+}
+function shopHtml(desc, recipe) {
+  const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const paras = String(desc || "").split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => `<p>${e(t).replace(/\n/g, "<br>")}</p>`).join("");
+  const med = recipe && recipe.medium ? e(recipe.medium) + " painting" : "painting";
+  return `${paras}<p><strong>Digital download.</strong> One high-resolution PNG of this ${med} (3000 x 2250 px, 4:3), good for prints up to about 10 x 7.5 in at 300 dpi. Nothing is shipped.</p>`;
+}
+const shopOn = () => { try { return (JSON.parse(localStorage.getItem("carcass.studio") || "{}") || {}).shop !== false; } catch { return true; } };
+const shopIds = r => { const s = JSON.stringify(r ?? ""); return { productId: (s.match(/gid:\/\/shopify\/Product\/\d+/) || [])[0] || null, variantId: (s.match(/gid:\/\/shopify\/ProductVariant\/\d+/) || [])[0] || null }; };
+/* shop:end */
+async function shopGql(query, variables) {
+  const r = await connCall("Shopify", "graphql_mutation", { query, variables });
+  const errs = JSON.stringify(r || "").match(/"userErrors":\[\{.*?\}\]/); if (errs) throw new Error("Shopify said: " + errs[0].slice(0, 240));
+  return r;
+}
+async function shopCollection() {   // the "Art prints" collection, made once
+  const q = await connCall("Shopify", "graphql_query", { query: `query($q:String){ collections(first:5, query:$q){ nodes { id title } } }`, variables: { q: `title:'${SHOP.collection}'` } });
+  const hit = (JSON.stringify(q).match(new RegExp(`"id":"(gid://shopify/Collection/\\d+)","title":"${SHOP.collection}"`)) || [])[1];
+  if (hit) return hit;
+  const c = await shopGql(`mutation($i:CollectionInput!){ collectionCreate(input:$i){ collection { id } userErrors { field message } } }`, { i: { title: SHOP.collection, descriptionHtml: "<p>Original paintings by the Carcass crew, as high-resolution digital downloads.</p>" } });
+  return (JSON.stringify(c).match(/gid:\/\/shopify\/Collection\/\d+/) || [])[0] || null;
+}
+async function runListing(p, agent, note) {
+  const price = shopNotePrice(note) ?? shopPrice(p.price), who = agent?.name || "owner";
+  if (price == null) { toast("That listing has no valid price. Ask again with a price."); return; }
+  toast(`Setting up "${p.title}" in Shopify at $${price.toFixed(2)} CAD…`);
+  const f = (S.files || []).filter(x => x.name === p.fileName).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  let recipe = {}; try { const b = await fileBody(f); recipe = JSON.parse(typeof b === "string" ? b : b?.content || "{}"); } catch {}
+  const base = p.fileName.replace(/\.paint\.json$/i, ""), printName = base + "-print-3000x2250.png";
+  try {   // the file buyers download; the owner attaches it in Shopify
+    const c = CX.art.paint(recipe, 3000, 2250, f?.agent), blob = await new Promise(res => c.toBlob(res, "image/png"));
+    await downloads.save({ filename: printName, data: blob, mimeType: "image/png" });
+  } catch (e) { if (e?.code !== "declined") toast("Couldn't save the print file: " + (e?.message || e)); }
+  let productId = null, adminUrl = "", problem = "";
+  try {
+    const made = await connCall("Shopify", "create-digital-product", { title: p.title });
+    const ids = shopIds(made); productId = ids.productId;
+    if (!productId) throw new Error("Shopify didn't return the new product. If Digital Products isn't installed in your store, add it from the Shopify App Store first.");
+    let col = null; try { col = await shopCollection(); } catch {}
+    await shopGql(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ product { id } userErrors { field message } } }`,
+      { p: { id: productId, descriptionHtml: shopHtml(p.description, recipe), tags: (p.tags || []).slice(0, 13), productType: "Digital art print", vendor: SHOP.vendor, ...(col ? { collectionsToJoin: [col] } : {}) } });
+    if (ids.variantId) await shopGql(`mutation($id:ID!,$v:[ProductVariantsBulkInput!]!){ productVariantsBulkUpdate(productId:$id, variants:$v){ productVariants { id price } userErrors { field message } } }`,
+      { id: productId, v: [{ id: ids.variantId, price: price.toFixed(2) }] });
+    const shop = await connCall("Shopify", "graphql_query", { query: "{ shop { myshopifyDomain } }" });
+    const handle = (JSON.stringify(shop).match(/"myshopifyDomain":"([^".]+)\.myshopify\.com"/) || [])[1] || "";
+    adminUrl = handle ? `https://admin.shopify.com/store/${handle}/products/${productId.split("/").pop()}` : "";
+  } catch (e) { problem = e?.message || String(e); }
+  const steps = productId
+    ? `A DRAFT product is in your Shopify store at $${price.toFixed(2)} CAD${adminUrl ? ": " + adminUrl : ""}.${problem ? "\nSome details didn't save (" + problem + "); check the price and description in Shopify." : ""}\n\nTo put it on sale:\n1. Open it in Shopify and attach ${printName} (in your Downloads) as the digital file.\n2. Add a preview image if you like (a screenshot or a smaller copy of the print).\n3. Publish it. Your store must be on a paid Shopify plan to take real orders.`
+    : `Shopify wasn't reached: ${problem}\n\nNothing was created. Everything you need to list it yourself is below, and ${printName} is in your Downloads.`;
+  const md = `# Shop listing: ${p.title}\n\nPainting: ${p.fileName} by ${f?.agent || who}\nPrice: $${price.toFixed(2)} CAD${shopNotePrice(note) != null ? " (your price)" : ""}\nStatus: ${productId ? "draft in Shopify" : "not created"}\n\n${steps}\n\n## Description\n\n${p.description}\n\n## Tags\n\n${(p.tags || []).join(", ")}`;
+  await addFile({ name: base + "-shop-listing.md", content: md, agent: who, createdAt: now() }).catch(() => {});
+  await db.doc("approvals/" + p.id).update({ shopStatus: productId ? "draft" : "failed", productId: productId || "", adminUrl, soldAt: price, shopError: problem.slice(0, 300) }).catch(() => {});
+  await post(who, productId ? `Shop draft ready: "${p.title}" at $${price.toFixed(2)} CAD. Attach the print and publish it in Shopify.` : `Shop listing for "${p.title}" couldn't be created: ${clip(problem, 160)}`, "results").catch(() => {});
+  if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the print and publishes it. Don't propose this painting again.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
+  toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
+}
 const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
   if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return a.tier === "apex" ? "complex" : "default"; };
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
@@ -10358,18 +10454,19 @@ const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge",
   "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
-  marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
+  marketing: ["propose_listing", "make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
   command: ["make_doc", "make_sheet", "make_deck", "make_chart", "deep_research"],
   // the newer departments take their group's tools
-  eng: ["run_code", "make_doc", "make_chart", "make_sheet"], game: ["run_code", "make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
-  growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["make_landing_page", "make_doc", "make_sheet", "make_deck"],
+  eng: ["run_code", "make_doc", "make_chart", "make_sheet"], game: ["run_code", "make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["propose_listing", "make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
+  growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["propose_listing", "make_landing_page", "make_doc", "make_sheet", "make_deck"],
   biz: ["make_doc", "make_sheet", "make_chart", "make_deck", "deep_research"], insight: ["deep_research", "make_doc", "make_sheet", "make_chart"] };
 const deptTools = a => DEPT_TOOLS[deptOf(a)] || DEPT_TOOLS[DEPT_CAT[deptOf(a)]] || [];
 const CODE_SKILLS = ["coding", "game-dev", "qa-testing", "automation", "ai-engineering", "data-analysis", "game-art", "audio"];
 const codesFor = a => ["eng", "game"].includes(DEPT_CAT[deptOf(a)]) || skillsOf(a).some(k => CODE_SKILLS.includes(k));
-function fitTools(list, agent) {
+function fitTools(list, agent, must = []) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
+  if (must.length) { const top = list.filter(t => must.includes(t.name)), rest = fitTools(list.filter(t => !must.includes(t.name)), agent); return [...top, ...rest].slice(0, max); }
   if (codesFor(agent)) {   // the tool they can't work without goes near the top
     const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
     const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
@@ -10901,6 +10998,23 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
         const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
+    { name: "propose_listing", description: "Propose one of your paintings (a .paint.json file) for sale as a digital print in the owner's Shopify store. It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner publishes it. Price in Canadian dollars. Propose only finished work you're proud of, once per painting.",
+      inputSchema: { type: "object", properties: { file: { type: "string" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["file", "title", "price_cad", "description"] },
+      execute: async a => {
+        if (!shopOn()) return "The owner has switched shop proposals off. Mention the painting in your report instead.";
+        const bad = shopCheck(a); if (bad.length) throw new Error("Fix the listing: " + bad.join("; ") + ".");
+        const f = (S.files || []).filter(x => x.name === a.file).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
+        if (!f) throw new Error(`No painting named ${a.file}. Call list_files and use the exact name.`);
+        const dup = shopDup(S.approvals, f.name); if (dup) return dup.status === "pending" ? "Already proposed; it's waiting on the owner. Don't propose it again." : "The owner already approved this painting for the shop. Don't propose it again.";
+        if (S.approvals.filter(p => p.kind === "listing" && p.status === "pending").length >= SHOP.maxPending) return `The owner already has ${SHOP.maxPending} shop listings waiting. Don't propose more until they decide; mention this painting in your report instead.`;
+        const price = shopPrice(a.price_cad), tags = (Array.isArray(a.tags) ? a.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 13);
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "listing", fileName: f.name, title: String(a.title).trim().slice(0, 140), price, description: String(a.description).trim().slice(0, 2000), tags,
+          summary: `Sell "${clip(a.title, 80)}" in your shop for $${price.toFixed(2)} CAD`,
+          details: `Painting: ${f.name} (by ${f.agent || agent.name})${a.why ? "\nWhy: " + clip(a.why, 300) : ""}\nTags: ${tags.join(", ") || "none"}\n\n${String(a.description).trim().slice(0, 2000)}\n\nApproving makes a DRAFT digital product in your Shopify store at this price (in the "${SHOP.collection}" collection) and saves the print file to your Downloads. Nothing is on sale until you attach the print and publish it in Shopify. To use another price, start your note with it, e.g. "$18".`,
+          status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Proposed a painting for the shop: ${clip(a.title, 80)} at $${price.toFixed(2)} CAD`, "approvals");
+        logStep("proposed a painting for the shop"); return "Proposed. It waits for the owner's approval in Approvals; nothing is listed or priced until they decide.";
+      } },
     { name: "make_voiceover", description: "Ask for a voiceover of a script through ElevenLabs. It spends the owner's ElevenLabs credits, so it waits for the owner's approval, then the audio link lands in Downloads. voice: a few words like 'warm male narrator' or 'upbeat young female'.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, script: { type: "string" }, voice: { type: "string" } }, required: ["name", "script"] },
       execute: async ({ name, script, voice }) => { const sc = String(script || "").trim(); if (sc.length < 10) throw new Error("Give the full script."); if (sc.length > 5000) throw new Error("Keep one voiceover under 5,000 characters; split longer scripts.");
@@ -11142,7 +11256,7 @@ async function runTask(taskId) {
         throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), or note it in your report and move to work you can do.]` : ""));
       }
     } }));
-  const tools = fitTools(offered, agent);
+  const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"] : []);
 
   const C = cust(agent), mySkills = skillsOf(agent), shownQs = chainQuestions(agent.name).slice(0, 12);   // the team's questions this run should settle
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
@@ -13110,8 +13224,9 @@ document.addEventListener("click", async e => {
         else { AUTO.on = false; AUTO.blockedAt = 0; saveAuto(); }
       }
       if (d.d === "approved" && p.kind === "voiceover") runVoiceover(p, agent);
+      if (d.d === "approved" && p.kind === "listing") runListing(p, agent, note).catch(err => toast("Shop listing didn't run: " + err.message));
       if (d.d === "approved" && p.kind === "web_action") runBrowser(agent || { name: "owner" }, p.url, p.goal).then(r => agent && addTask(agent, `The owner approved your browser action on ${p.url}. Result:\n${r}`, "owner:approval")).catch(err => agent && addTask(agent, `Your approved browser action failed: ${err.message}`, "owner:approval"));
-      if (agent && p.kind !== "budget" && p.kind !== "repeat" && !(p.kind === "checkpoint" && (d.d === "denied" || !note)) && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
+      if (agent && p.kind !== "budget" && p.kind !== "repeat" && !(p.kind === "checkpoint" && (d.d === "denied" || !note)) && !(d.d === "approved" && ["voiceover", "web_action", "listing"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
         (d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
       await post("owner", `${d.d} — ${p.summary}`, "approvals");
       toast(p.kind === "budget" ? (d.d === "approved" ? (p.day === dayStart() ? `${p.agent} may do ${p.more} more jobs today.` : "That request was for an earlier day, so nothing changed.") : `${p.agent} waits until tomorrow.`)
