@@ -22,8 +22,8 @@ function teams(S) {
   for (const a of S.agents) {
     if (a.retired) continue;
     const m = a.rank === "manager" ? a : managerOf(a);
-    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex") ? "Command" : "Unassigned";
-    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas and the overseers" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
+    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex" || a.support) ? "Command" : "Unassigned";   // the support crew (Floater, Wrench) sits with Command
+    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas, the overseers and the support crew" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
     by.get(key).agents.push(a);
   }
   const divName = id => { try { return (ORG.find(d => d.id === id) || {}).name || (id === "command" ? "Command" : "Other"); } catch { return id || "Other"; } };

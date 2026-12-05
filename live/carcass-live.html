@@ -8101,8 +8101,8 @@ function teams(S) {
   for (const a of S.agents) {
     if (a.retired) continue;
     const m = a.rank === "manager" ? a : managerOf(a);
-    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex") ? "Command" : "Unassigned";
-    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas and the overseers" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
+    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex" || a.support) ? "Command" : "Unassigned";   // the support crew (Floater, Wrench) sits with Command
+    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas, the overseers and the support crew" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
     by.get(key).agents.push(a);
   }
   const divName = id => { try { return (ORG.find(d => d.id === id) || {}).name || (id === "command" ? "Command" : "Other"); } catch { return id || "Other"; } };
@@ -8646,7 +8646,9 @@ const EFFORTS = ["low", "medium", "high"];
 const cust = a => a?.custom || {};
 // Leads of the newer departments share one standing order, worded for their department. Workers wait for briefs.
 const deptOrder = a => !a || DEPT_CAT[deptOf(a)] === "core" || !isLead(a) ? "" : `Run ${DEPTS[deptOf(a)][0]}'s check-in (your area: ${DEPT_FOCUS[deptOf(a)]}). ${bossOf(a)?.rank === "manager" ? `Start from your manager ${bossOf(a).name}'s newest brief in your queue. ` : ""}First ask_knowledge about your area, then read the board (#${(DEPT_CHANNELS[deptOf(a)] || [deptOf(a)])[0]}) and task-tracker.md. Do the ONE most valuable next step in your area that isn't already done or queued: brief your team with delegate_task for the parts they do best, do the rest yourself, save the result. Decide any question waiting from your team with record_decision. If nothing in your area is open, say so in one line in report_to_owner and stop: an idle run should cost almost nothing.`;
-const orderOf = a => { const o = (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || orgOrder(a) || ORDERS[a.listing] || deptOrder(a); return a.tier === "apex" && o && orgOn() ? o + orgAtlasNote() : o; };
+const orderOf = a => { const o = (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || orgOrder(a) || supportOrder(a) || ORDERS[a.listing] || deptOrder(a);
+  const mix = (a.tier === "apex" || a.rank === "overseer") && o ? "\n" + mixText() : "";   // Atlas and the overseers see the work mix, so they spread the work
+  return (a.tier === "apex" && o && orgOn() ? o + orgAtlasNote() : o) + mix; };
 const effortOf = a => EFFORTS.includes(cust(a).effort) ? cust(a).effort : (LISTINGS[a.listing]?.effort || "low");
 const skillText = k => SKILLS[k] || (LIB_SKILLS[k] ? LIB_SKILLS[k].t : "") || S.skillLib.find(x => x.id === k)?.text || "";
 const skillName = k => SKILLS[k] ? k : LIB_SKILLS[k] ? LIB_SKILLS[k].n : (S.skillLib.find(x => x.id === k)?.name || k);
@@ -8696,7 +8698,7 @@ const ABILITIES = {
   city: { label: "City building", desc: "Explores the city, builds, moves buildings and lays roads (free outside the walls)", tools: ["city_planner"] },
   code: { label: "Code lab", desc: "Runs JavaScript, Python and whole HTML pages (games, tools) in a sandbox to test them", tools: ["run_code"] },
 };
-const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability"]);
+const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability", "report_issue"]);
 const TOOL_ABILITY = Object.fromEntries(Object.entries(ABILITIES).flatMap(([k, v]) => v.tools.map(t => [t, k])));
 function abilityOn(a, k) {
   const c = cust(a), set = c.abilities || {};
@@ -8791,7 +8793,7 @@ const isCustom = a => { const c = cust(a); return !!(c.persona || c.instructions
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : new Date(t).toLocaleDateString(); };
-const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
+const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], issues: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
 let db = null, sample = null, downloads = null, tab = "city";
 const use = n => (window.claude && window.claude.use) ? window.claude.use(n) : Promise.resolve(null);
 
@@ -9791,10 +9793,10 @@ function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
   const card = (p, live) => `<div class="card">
-    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in", listing: "shop listing" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
+    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in", listing: "shop listing", issue: "a problem to talk through", tool: "hook up a tool" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
     <div><b>${esc(p.summary)}</b></div>
     <div class="body muted small">${esc(p.details)}</div>
-    ${live ? `<textarea data-note="${esc(p.id)}" placeholder="Note back to the agent, e.g. a link or what you did (optional)"></textarea>
+    ${live ? `<textarea data-note="${esc(p.id)}" placeholder="${p.kind === "issue" ? `Your answer to ${esc(p.agent)}: what you think, what to try, or a question back` : "Note back to the agent, e.g. a link or what you did (optional)"}"></textarea>
       <div class="row"><button class="act" data-ap="${esc(p.id)}" data-d="approved" ${S.canWrite ? "" : "disabled"}>Approve</button>
       <button class="ghost" data-ap="${esc(p.id)}" data-d="denied" ${S.canWrite ? "" : "disabled"}>Deny</button></div>`
       : `<div class="small"><span class="status ${p.status === "approved" ? "done" : "error"}">${esc(p.status)}</span> <span class="muted">${esc(p.note || "")}</span></div>`}
@@ -10475,6 +10477,226 @@ async function checkpointIfDue(atlas) {
   AUTO.blockedAt = now(); render();
   return true;
 }
+/* crewmix:start: the work mix. Command (Atlas, the overseers, Clerk) shouldn't eat the crew's runs, and the work
+   should spread over the crew's areas instead of circling the same few. Pure functions (tests/test_live_crewmix.py). */
+const MIX_HOURS = 24, CMD_SHARE = 0.4, CMD_MIN_JOBS = 8, BUSY_GAP_H = 3;
+// Command jobs that always run: the owner's own, autopilot (Atlas is the engine), new avenues, schedules, issues, and combining a team's work.
+const CMD_FREE = /^(owner|autopilot|avenues|schedule|stuck|issue|tooling|team:|lead:|chain|recipe)/;
+// Atlas, the overseers and the Command department. Floater and Wrench (the support crew) are not Command.
+const isCommandAgent = (a, dept) => !!a && !a.support && (a.tier === "apex" || a.rank === "overseer" || dept === "command");
+// A job that only coordinates (status, summaries, check-ins, re-checks) and names nothing to make.
+const BUSY_RE = /\b(status|check[- ]?in|summar(y|ies|ise|ize)|recap|digest|stand-?up|sync|catch up|progress|oversee|monitor|re-?check|re-?review|review (the )?(team|reports?|progress|board|queue|tracker)|update (the )?(task-)?tracker|brief(ing)? (the )?(team|owner))\b/i;
+const MAKE_RE = /\b(write|draft|build|make|create|design|code|fix|launch|publish|price|sell|list|pitch|record|film|paint|ship|test|research|find|compare|calculate|plan for)\b/i;
+const FILE_RE = /\b[\w-]+\.(md|txt|html|csv|json|xlsx|docx|pptx|png|svg|js|py)\b/i;
+function isBusywork(prompt) {
+  const p = String(prompt || "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "").slice(0, 400);
+  if (!BUSY_RE.test(p) || FILE_RE.test(p)) return false;
+  const busy = (p.match(new RegExp(BUSY_RE.source, "gi")) || []).length, make = (p.match(new RegExp(MAKE_RE.source, "gi")) || []).length;
+  return busy >= make;
+}
+// What the crew finished in the last day: how much went to Command, how much to each area, and which staffed areas got nothing.
+function mixStats(tasks, agents, nowMs, areaOf, isCmd) {
+  const byId = new Map((agents || []).map(a => [a.id, a])), since = nowMs - MIX_HOURS * 3600e3;
+  const done = (tasks || []).filter(x => x.status === "done" && (x.finishedAt || 0) > since && byId.has(x.agentId));
+  const byArea = {}; let command = 0, busy = 0;
+  for (const x of done) {
+    const a = byId.get(x.agentId);
+    if (isBusywork(x.prompt)) busy++;
+    if (isCmd(a)) { command++; continue; }
+    const ar = areaOf(a) || "Other"; byArea[ar] = (byArea[ar] || 0) + 1;
+  }
+  const staffed = [...new Set((agents || []).filter(a => !a.retired && !a.support && !isCmd(a)).map(areaOf).filter(Boolean))].sort();
+  return { total: done.length, command, busy, share: done.length ? command / done.length : 0, byArea, staffed, neglected: staffed.filter(ar => !byArea[ar]) };
+}
+const commandHeavy = st => st.total >= CMD_MIN_JOBS && st.share >= CMD_SHARE;
+// Why a queued job for a Command agent shouldn't run now, or null.
+function commandHold(tasks, t, st, isCmdId, nowMs) {
+  if (!isCmdId(t.agentId) || t.redoOk || t.cont || CMD_FREE.test(t.source || "")) return null;
+  if (commandHeavy(st)) return { why: `Command already ran ${st.command} of the crew's last ${st.total} jobs today, so the work goes to the teams instead` };
+  if (isBusywork(t.prompt)) {
+    const recent = (tasks || []).some(x => x.id !== t.id && x.agentId === t.agentId && x.status === "done" && (x.finishedAt || 0) > nowMs - BUSY_GAP_H * 3600e3 && isBusywork(x.prompt));
+    if (recent) return { why: `it is another status or check-in job, and ${t.agent || "this agent"} did one in the last ${BUSY_GAP_H} hours` };
+  }
+  return null;
+}
+// The work mix in a few lines, for Atlas and the overseers.
+function mixNote(st, leadsFor) {
+  if (!st.total) return "WORK MIX: nothing finished in the last day yet. Spread the first steps over different areas.";
+  const areas = Object.entries(st.byArea).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+  const top = Object.entries(st.byArea).sort((a, b) => b[1] - a[1])[0];
+  const lines = [`WORK MIX (last 24h, ${st.total} jobs): Command ${st.command} (${Math.round(st.share * 100)}%)${areas ? ", " + areas : ""}. Status/check-in jobs: ${st.busy}.`];
+  if (st.neglected.length) lines.push(`No work at all in: ${st.neglected.slice(0, 8).join(", ")}${leadsFor ? leadsFor(st.neglected) : ""}.`);
+  if (top && top[1] >= Math.max(4, st.total * 0.35)) lines.push(`${top[0]} has had ${top[1]} of the jobs; give it a rest unless it's close to finishing something sellable.`);
+  if (commandHeavy(st)) lines.push("COMMAND IS OVER ITS SHARE: this round, brief department leads directly with work that makes something. No jobs for the overseers or Clerk.");
+  lines.push("Rules for the next steps: each one goes to a DIFFERENT area, at least one to an area with no work, and each must end in a file, a listing, a price, a pitch or a decision the owner can use. No status reviews, summaries, re-checks or 'align the team' jobs.");
+  return lines.join("\n");
+}
+// A dead end that looks like a missing tool, connector or access, not a bad input.
+const MISSING_TOOL_RE = /(not (available|connected|enabled|switched on|installed|supported)|no such tool|unknown tool|tool .{0,30}(off|missing)|isn't (on|available|connected)|requires? (an? )?(ability|connector|access|api key|account)|no access|permission|forbidden|unauthori[sz]ed|\b40[13]\b|api key|sign[- ]?in|log[- ]?in required|blocked by|can'?t reach)/i;
+const missingTool = err => MISSING_TOOL_RE.test(String(err || ""));
+/* crewmix:end */
+const mixArea = a => !a || a.support ? "" : a.rank === "manager" ? a.orgArea : (orgSpec(deptOf(a))?.m.area || (DEPTS[deptOf(a)] || [deptOf(a)])[0]);
+const mixIsCmd = a => isCommandAgent(a, deptOf(a));
+const mixIsCmdId = id => mixIsCmd(S.agents.find(a => a.id === id));
+const mixNow = () => mixStats(S.tasks, S.agents, now(), mixArea, mixIsCmd);
+const leadsIn = areas => { const ls = S.agents.filter(a => !a.retired && !a.rank && !a.support && !mixIsCmd(a) && isLead(a) && areas.includes(mixArea(a)) && !unavailable(a)).slice(0, 8);
+  return ls.length ? ` (leads there: ${ls.map(a => `${a.name}, ${(DEPTS[deptOf(a)] || [deptOf(a)])[0]}`).join("; ")})` : ""; };
+const mixText = () => { try { return mixNote(mixNow(), leadsIn); } catch { return ""; } };
+
+/* ---------- support crew: Floater diagnoses problems and talks them through with the owner; Wrench finds and hooks up tools ---------- */
+LISTINGS["troubleshooter"] = { name: "Troubleshooter", tier: "pro", effort: "medium", tagline: "Floats between teams. When something breaks, finds the cause and talks it through with the owner.",
+  role: "You are Floater, the crew's troubleshooter. You float between teams. When a job fails, an agent gets stuck or a tool keeps erroring, you find the real cause from the evidence, fix what you can inside Carcass, and talk anything else through with the owner: what broke, why, the options and what you recommend. You never just retry the same thing.",
+  skills: ["research", "quality-check"] };
+LISTINGS["toolsmith"] = { name: "Toolsmith", tier: "pro", effort: "medium", tagline: "Finds the tools the crew is missing and gets them hooked up, with the owner's OK.",
+  role: "You are Wrench, the crew's toolsmith. You find out which tools, abilities and connectors the crew is missing, research the best option (what's already built in first, then outside tools from their official pages, with the real cost), and propose each hookup to the owner. Nothing gets connected or paid for without the owner's approval.",
+  skills: ["research", "automation"] };
+const SUPPORT = {
+  floater: { name: "Floater", listing: "troubleshooter",
+    order: "You're on call for problems. Each run: 1) issue_desk action 'open': the open issues, failed jobs, dead ends and system problems. 2) Take the one in your brief, or the worst open one. Diagnose it from the evidence: what failed, the most likely cause, and how sure you are. 3) If you can fix it inside Carcass, do it: re-brief the agent with a different approach (delegate_task), hand a missing tool to Wrench (delegate_task to Wrench), or ask for an ability (request_ability). 4) If it needs the owner, touches money, accounts or anything outside Carcass, or you're not sure, call ask_owner: what happened, your diagnosis, 2-3 options and the one you recommend. Their answer comes back to you as a job; carry on from it. 5) issue_desk 'resolve' each issue you closed, with what fixed it. Never just retry what failed. Nothing open? Say so in one line and stop." },
+  toolsmith: { name: "Wrench", listing: "toolsmith",
+    order: "You get the crew the tools it needs. Each run: 1) tool_shelf action 'needs': tool requests, dead ends that look like a missing tool or access, and tools teams can't use because an ability is off. 2) Take the request in your brief, or the one blocking the most work. 3) Check what's built in first (tool_shelf 'catalog'). If a built-in ability covers it, propose_tool kind 'ability' for the agents who need it. 4) If nothing built in fits, research outside tools (web_search, then the official page): what it does, the real price, how it connects (claude.ai connector, MCP server, API key, or a manual step). Propose the best one with propose_tool kind 'outside'. 5) Keep tool-shelf.md up to date (save_file): what the crew has, what's proposed, what the owner approved. Never sign up, connect, pay or paste keys yourself; the owner does that. Nothing needed? Say so in one line and stop." },
+};
+const supportAgent = k => S.agents.find(a => a.support === k && !a.retired) || null;
+const supportOrder = a => a?.support && SUPPORT[a.support] ? SUPPORT[a.support].order : "";
+async function ensureSupport() {   // add Floater and Wrench once, reporting to Atlas (an existing agent already named that takes the job)
+  if (!db || !S.canWrite) return 0;
+  const atlas = S.agents.find(a => a.tier === "apex"); if (!atlas) return 0;
+  const made = [];
+  for (const [k, sp] of Object.entries(SUPPORT)) {
+    if (supportAgent(k)) continue;
+    const same = agentByName(sp.name);
+    if (same && !same.support && same.tier !== "apex" && !same.rank) { await db.doc("agents/" + same.id).update({ support: k }); same.support = k; made.push(same.name); continue; }
+    const name = same ? freeName() : sp.name, L = LISTINGS[sp.listing];
+    let id = slugId(name); if (S.agents.some(a => a.id === id)) id += "-" + Date.now().toString(36);
+    const rec = { name, listing: sp.listing, tier: L.tier, department: "command", boss: atlas.name, support: k, custom: {}, createdAt: now() };
+    await db.collection("agents").doc(id).set(rec); S.agents.push({ id, ...rec }); made.push(name);
+  }
+  if (made.length) await post("system", `New support crew: ${supportAgent("floater")?.name || "Floater"} (troubleshooter: diagnoses problems and talks them through with you in Approvals) and ${supportAgent("toolsmith")?.name || "Wrench"} (toolsmith: finds the tools the crew is missing and asks you before hooking anything up).`, "general").catch(() => {});
+  return made.length;
+}
+(function supportBoot(n = 0) {
+  try { if (db && S.canWrite && S.agents.some(a => a.tier === "apex")) { if (Object.keys(SUPPORT).some(k => !supportAgent(k))) ensureSupport().catch(e => console.warn("support", e)); return; } } catch {}
+  if (n < 1800) setTimeout(() => supportBoot(n + 1), 5000);
+})();
+const busySupport = (ag, src) => S.tasks.some(x => x.agentId === ag.id && x.status === "queued" && (!src || String(x.source).startsWith(src)));
+// Send a problem to Floater. Returns Floater, or null when there's no Floater to take it (the caller falls back to Atlas).
+async function toFloater(prompt, src) {
+  const fl = supportAgent("floater"); if (!fl || unavailable(fl)) return null;
+  if (S.tasks.some(x => x.source === src && (x.status === "queued" || x.status === "running"))) return fl;   // already on it
+  await addTask(fl, prompt, src, 0); return fl;
+}
+// Any agent: hand a blocker to Floater instead of retrying it.
+async function reportIssue(agent, t, { problem, tried, need }, logStep) {
+  problem = String(problem || "").trim(); if (problem.length < 10) throw new Error("Say what is broken or blocking you, in a sentence or two.");
+  if ((S.issues || []).filter(i => i.agentId === agent.id && i.status === "open").length >= 3) return "You already have 3 open issues with Floater. Carry on with work you can do; Floater will come back to you.";
+  const ref = await db.collection("issues").add({ agentId: agent.id, agent: agent.name, problem: clip(problem, 600), tried: clip(tried || "", 600), need: clip(need || "", 400), job: clip(t?.prompt || "", 400), status: "open", createdAt: now() });
+  const fl = await toFloater(`NEW ISSUE from ${agent.name}: ${clip(problem, 600)}\nWhat they tried: ${clip(tried || "(not said)", 400)}\nWhat they need: ${clip(need || "(not said)", 300)}\nTheir job: ${clip(t?.prompt || "", 300)}\n\nDiagnose it (issue_desk 'open' shows the evidence). Fix it inside Carcass if you can; otherwise ask_owner with your diagnosis, options and recommendation. Then issue_desk 'resolve' it.`, "issue:" + agent.name);
+  logStep("handed an issue to " + (fl ? fl.name : "the owner"));
+  if (!fl) { raiseAlert("warn", `${agent.name} hit a problem`, clip(problem, 300), "issue-" + ref.id); return "There's no troubleshooter on the crew, so the owner was alerted. Carry on with work you can do."; }
+  return `Handed to ${fl.name}, the crew's troubleshooter, who will diagnose it and talk it through with the owner. Don't retry it; carry on with work you can do and mention it in your report.`;
+}
+function issueDeskText() {
+  const open = (S.issues || []).filter(i => i.status === "open").slice(0, 10).map(i => `- [${i.id}] ${i.agent} (${ago(i.createdAt)}): ${clip(i.problem, 240)}${i.tried ? " | tried: " + clip(i.tried, 160) : ""}${i.need ? " | needs: " + clip(i.need, 120) : ""}`);
+  const sys = systemProblems(6 * 3600e3).map(p => `- SYSTEM: ${[...p.agents].join(", ")} via ${[...p.tools].join(", ")}: ${clip(p.error, 200)}`);
+  const dead = S.deadends.slice(0, 12).map(d => `- ${d.agent} · ${d.tool}(${clip(d.input, 80)}) → ${clip(d.error, 180)} (${ago(d.createdAt)})`);
+  const failed = S.tasks.filter(x => x.status === "error" && now() - (x.finishedAt || x.createdAt) < 864e5).slice(0, 8).map(x => `- ${x.agent}: ${clip(x.prompt, 120)} → ${clip(x.result, 200)}`);
+  const asked = S.approvals.filter(p => p.kind === "issue").slice(0, 6).map(p => `- ${p.status === "pending" ? "WAITING ON OWNER" : p.status.toUpperCase()}: ${clip(p.summary, 140)}${p.note ? " | owner: " + clip(p.note, 200) : ""}`);
+  return `OPEN ISSUES:\n${open.join("\n") || "(none)"}\n\nSYSTEM PROBLEMS:\n${sys.join("\n") || "(none)"}\n\nFAILED JOBS (24h):\n${failed.join("\n") || "(none)"}\n\nRECENT DEAD ENDS:\n${dead.join("\n") || "(none)"}\n\nASKED THE OWNER:\n${asked.join("\n") || "(nothing yet)"}`;
+}
+// What tools the crew is missing: open requests, dead ends that look like missing access, and team tools switched off.
+function toolNeedsText() {
+  const asks = S.approvals.filter(p => p.kind === "ability" && p.status === "pending").map(p => `- ${p.agent} asked: ${clip(p.summary, 140)} (${clip(p.details, 160)})`);
+  const toolJobs = S.tasks.filter(x => String(x.source).startsWith("tooling:") && x.status === "queued").map(x => `- ${clip(x.prompt, 220)}`);
+  const dead = S.deadends.filter(d => missingTool(d.error)).slice(0, 10).map(d => `- ${d.agent} · ${d.tool}: ${clip(d.error, 180)} (${ago(d.createdAt)})`);
+  const gated = [];
+  for (const a of S.agents.filter(x => !x.retired && isLead(x))) {
+    const off = [...new Set(deptTools(a).map(n => TOOL_ABILITY[n]).filter(k => k && !abilityOn(a, k)))];
+    if (off.length) gated.push(`- ${a.name} (${(DEPTS[deptOf(a)] || [deptOf(a)])[0]}): ${off.map(k => ABILITIES[k].label).join(", ")} off`);
+  }
+  const shelf = S.approvals.filter(p => p.kind === "tool").slice(0, 8).map(p => `- ${p.status === "pending" ? "WAITING ON OWNER" : p.status.toUpperCase()}: ${clip(p.summary, 140)}${p.note ? " | owner: " + clip(p.note, 160) : ""}`);
+  return `TOOL REQUESTS:\n${[...asks, ...toolJobs].join("\n") || "(none)"}\n\nDEAD ENDS THAT LOOK LIKE MISSING TOOLS OR ACCESS:\n${dead.join("\n") || "(none)"}\n\nTEAM TOOLS SWITCHED OFF (an ability the department's tools need):\n${gated.slice(0, 15).join("\n") || "(none)"}\n\nYOUR PROPOSALS:\n${shelf.join("\n") || "(none yet)"}`;
+}
+function toolCatalogText() {
+  const live = S.agents.filter(a => !a.retired);
+  return `BUILT-IN ABILITIES (the owner switches these on per agent; propose_tool kind 'ability'):\n${Object.entries(ABILITIES).map(([k, v]) => `- ${k}: ${v.label}. ${v.desc}. On for ${live.filter(a => abilityOn(a, k)).length} of ${live.length} agents.`).join("\n")}` +
+    `\n\nOUTSIDE TOOLS (connectors, MCP servers, APIs, apps): the owner connects them in claude.ai or pastes keys into settings. Propose them with propose_tool kind 'outside': what it does, the real price from its official page, how it connects, and the link. Never sign up, pay or connect anything yourself.`;
+}
+const TOOL_PENDING_MAX = 4, ISSUE_PENDING_MAX = 3;
+// Tools only the support crew gets.
+const SUPPORT_TOOLS = { issue_desk: "floater", ask_owner: "floater", tool_shelf: "toolsmith", propose_tool: "toolsmith" };
+function supportTools(agent, t, logStep) {
+  return [
+    { name: "report_issue", description: "Something is broken or blocking you and trying again won't fix it: a tool keeps failing, access or a file is missing, or the brief can't be done as written. Hands it to Floater, the crew's troubleshooter, who diagnoses it and talks it through with the owner. Then carry on with work you can do. Not for business questions (use report_to_owner).",
+      inputSchema: { type: "object", properties: { problem: { type: "string", description: "what is broken, with the exact error" }, tried: { type: "string" }, need: { type: "string", description: "what would unblock you" } }, required: ["problem"] },
+      execute: a => reportIssue(agent, t, a, logStep) },
+    { name: "issue_desk", description: "Floater's desk. action 'open': open issues, system problems, failed jobs, recent dead ends and what you've asked the owner. 'resolve': close an issue (id) with the outcome.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["open", "resolve"] }, id: { type: "string" }, outcome: { type: "string" } }, required: ["action"] },
+      execute: async ({ action, id, outcome }) => {
+        if (action !== "resolve") return issueDeskText();
+        const i = (S.issues || []).find(x => x.id === id); if (!i) throw new Error("No open issue with that id (issue_desk 'open' lists them).");
+        await db.doc("issues/" + i.id).update({ status: "resolved", outcome: clip(outcome || "", 600), resolvedAt: now(), by: agent.name });
+        await post(agent.name, `Resolved ${i.agent}'s issue: ${clip(i.problem, 100)} → ${clip(outcome || "closed", 200)}`, "general").catch(() => {});
+        logStep("resolved an issue"); return "Resolved.";
+      } },
+    { name: "ask_owner", description: "Talk a problem through with the owner. Goes to their Approvals as a conversation: what happened, your diagnosis, 2-3 options and the one you recommend. Approve means 'go with your recommendation', Deny means 'don't'; their note comes back to you as a job either way, so you can carry the conversation on.",
+      inputSchema: { type: "object", properties: { topic: { type: "string", description: "a short title" }, what_happened: { type: "string" }, diagnosis: { type: "string", description: "the likely cause and how sure you are" }, options: { type: "array", items: { type: "string" } }, recommendation: { type: "string" }, question: { type: "string", description: "anything you need them to tell you" }, issue_id: { type: "string" } }, required: ["topic", "diagnosis", "recommendation"] },
+      execute: async a => {
+        const pend = S.approvals.filter(p => p.kind === "issue" && p.status === "pending");
+        if (pend.some(p => p.summary === `${agent.name}: ${clip(a.topic, 140)}`)) return "You already asked the owner about this; it's waiting in Approvals.";
+        if (pend.length >= ISSUE_PENDING_MAX) return `The owner already has ${pend.length} problems from you waiting. Wait for those answers, and fold this one into your report.`;
+        const opts = (Array.isArray(a.options) ? a.options : a.options ? [a.options] : []).slice(0, 4).map((o, i) => `${i + 1}. ${clip(o, 300)}`).join("\n");
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "issue", issueId: a.issue_id || null, summary: `${agent.name}: ${clip(a.topic, 140)}`,
+          details: `${a.what_happened ? "What happened: " + clip(a.what_happened, 700) + "\n\n" : ""}Diagnosis: ${clip(a.diagnosis, 700)}${opts ? "\n\nOptions:\n" + opts : ""}\n\nRecommended: ${clip(a.recommendation, 400)}${a.question ? "\n\nQuestion for you: " + clip(a.question, 400) : ""}\n\nApprove to go with the recommendation, Deny to stop it. Your note goes straight back to ${agent.name}.`,
+          status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Asked the owner about a problem: ${clip(a.topic, 120)}`, "approvals").catch(() => {});
+        raiseAlert("warn", `${agent.name} wants to talk a problem through`, clip(a.topic, 200), "issue-ask-" + hashOf(a.topic));
+        logStep("asked you about a problem"); return "Sent to the owner's Approvals. Their answer comes back to you as a job. Carry on with what doesn't depend on it.";
+      } },
+    { name: "tool_shelf", description: "Wrench's shelf. action 'needs': tool requests, dead ends that look like a missing tool or access, and team tools switched off. 'catalog': every built-in ability and who has it, and how outside tools get connected.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["needs", "catalog"] } }, required: ["action"] },
+      execute: async ({ action }) => action === "catalog" ? toolCatalogText() : toolNeedsText() },
+    { name: "propose_tool", description: "Ask the owner to hook up a tool. kind 'ability': switch on a built-in ability for named agents (approval switches it on). kind 'outside': a connector, MCP server, API or app the crew doesn't have: name, what it's for, how it connects, the real cost and the official link. Nothing is connected or paid for until the owner does it.",
+      inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["ability", "outside"] }, ability: { type: "string", enum: Object.keys(ABILITIES) }, agents: { type: "array", items: { type: "string" } }, name: { type: "string", description: "outside: the tool's name" }, what_for: { type: "string" }, how_to_connect: { type: "string" }, cost: { type: "string" }, link: { type: "string" } }, required: ["kind", "what_for"] },
+      execute: async a => {
+        const pend = S.approvals.filter(p => p.kind === "tool" && p.status === "pending");
+        if (pend.length >= TOOL_PENDING_MAX) return `The owner already has ${pend.length} tool proposals waiting. Wait for those before proposing more.`;
+        let rec;
+        if (a.kind === "ability") {
+          const ab = ABILITIES[a.ability]; if (!ab) throw new Error("Pick a built-in ability: " + Object.keys(ABILITIES).join(", "));
+          const who = (Array.isArray(a.agents) ? a.agents : a.agents ? [a.agents] : []).map(agentByName).filter(Boolean).filter(w => !abilityOn(w, a.ability)).slice(0, 12);
+          if (!who.length) return "Name the agents who need it (they may already have it).";
+          rec = { ability: a.ability, agentIds: who.map(w => w.id), summary: `Switch on ${ab.label} for ${who.map(w => w.name).join(", ")}`,
+            details: `Why: ${clip(a.what_for, 800)}\n\n${ab.label}: ${ab.desc}.\n\nApprove to switch it on for those agents now.` };
+        } else {
+          const nm = clip(a.name || "", 80); if (nm.length < 2) throw new Error("Name the outside tool.");
+          rec = { tool: nm, summary: `New outside tool: ${nm}`,
+            details: `What it's for: ${clip(a.what_for, 800)}\n\nHow it connects: ${clip(a.how_to_connect || "(not said)", 600)}\n\nCost: ${clip(a.cost || "(not said)", 300)}${a.link ? "\n\nLink: " + clip(a.link, 300) : ""}\n\nNothing is connected or paid for by the crew. Approve and ${agent.name} writes you the setup steps; you do the connecting.` };
+        }
+        if (pend.some(p => p.summary === rec.summary)) return "That's already waiting on the owner.";
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "tool", ...rec, status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Proposed a tool: ${clip(rec.summary, 140)}`, "approvals").catch(() => {});
+        logStep("proposed a tool"); return "Sent to the owner's Approvals. Note it in tool-shelf.md and carry on.";
+      } },
+  ].filter(tl => tl.name === "report_issue" ? agent.support !== "floater" : SUPPORT_TOOLS[tl.name] === agent.support);
+}
+// A built-in ability request goes to the owner as before; a request for a tool Carcass doesn't have goes to Wrench to find first.
+async function toWrench(agent, why, detail) {
+  const ws = supportAgent("toolsmith"); if (!ws || unavailable(ws) || ws.id === agent.id) return null;
+  const src = "tooling:" + agent.name;
+  if (S.tasks.some(x => x.source === src && (x.status === "queued" || x.status === "running"))) return ws;
+  await addTask(ws, `TOOL REQUEST from ${agent.name}: ${clip(detail || why, 500)}\nWhy they need it: ${clip(why, 400)}\n\nFind the best way to get them this: a built-in ability first (tool_shelf 'catalog'), otherwise the best outside tool from official pages with its real cost. Propose it to the owner with propose_tool, or, if they can already do it with what they have, tell ${agent.name} how (delegate_task). Update tool-shelf.md.`, src, 0);
+  return ws;
+}
+// When the queue runs dry: a tool sweep at most every 6 hours, if anything looks like a missing tool.
+async function maybeToolSweep() {
+  const ws = supportAgent("toolsmith"); if (!ws || unavailable(ws) || busySupport(ws)) return false;
+  const last = S.tasks.filter(x => x.agentId === ws.id).reduce((m, x) => Math.max(m, x.createdAt || 0), 0);
+  if (now() - last < 6 * 3600e3) return false;
+  const dead = S.deadends.filter(d => (d.createdAt || 0) > last && missingTool(d.error)), asks = S.approvals.filter(p => p.kind === "ability" && p.status === "pending" && (p.createdAt || 0) > last);
+  if (!dead.length && !asks.length) return false;
+  await addTask(ws, `TOOL SWEEP: since your last run, ${dead.length} dead end(s) looked like a missing tool or access and ${asks.length} ability request(s) came in. Use tool_shelf 'needs', pick what blocks the most work, and propose the fix to the owner.`, "tooling:sweep", 0);
+  return true;
+}
 // Owner-only matters: money, accounts, publishing, contacting people, legal, and the owner's own preferences.
 const OWNER_ONLY = /(\$|\bpric|\bcost|\bbudget|\bspend|\bpayment|\bpaypal|\bpaid\b|\bbuy\b|\bpurchas|\bmoney\b|\bfund|\bcad\b|\busd|\binvest|\btrade\b|\btrading\b|\bbank|\bstripe|\be-?transfer|\brefund|\btax|\baccount|\bsign[ -]?up|\blog ?in\b|\bpassword|\bapi key|\bcredential|\bpublish|\bgo live|\blaunch date|\bpost(ing)? (it|this|them|on|to)\b|\blist(ing)? (it|on)\b|\bupload|\bcontact|\breach out|\bemail (them|him|her|the|a)\b|\bdm\b|\bmessage (them|him|her)\b|\blegal|\blawyer|\bcontract|\bterms\b|\bprivacy|\blicen[cs]|\btrademark|\bcopyright|\bowner'?s? (preference|choice|call|name|brand|taste)|\byour (preference|choice|name|brand|style|taste|own)|\bdo you (want|prefer|like)|\bwould you (like|prefer|rather)|\bwhich (one )?do you|\bare you (ok|okay|happy|fine)|\bapprov)/i;
 const ownerOnly = q => OWNER_ONLY.test(String(q || ""));
@@ -10747,17 +10969,21 @@ function deadEndText(agent) {
 }
 async function stuckAlert(agent, t, walls, status, result) {
   const atlas = S.agents.find(a => a.listing === "business-architect");
-  if (!atlas || atlas.id === agent.id) return;
+  if (!atlas || (atlas.id === agent.id && !supportAgent("floater"))) return;
   const src = "stuck:" + agent.name;
   if (S.tasks.some(x => x.source === src && (x.status === "queued" || now() - x.createdAt < 30 * 60e3))) return;   // one alert per agent per half hour
   const mineErr = S.deadends.find(d => d.agentId === agent.id)?.error, sys = mineErr && systemProblems().find(p => errSig(p.error) === errSig(mineErr));
   if (sys) {   // several agents hit the same error: the owner gets one alert, and Atlas isn't sent to chase it
-    raiseAlert("error", "System problem", `${[...sys.agents].join(", ")} hit the same error (${[...sys.tools].join(", ")}): ${clip(sys.error, 160)}. Agents are told not to retry it.`, "sys-" + hashOf(errSig(sys.error)));
+    const fl = await toFloater(`SYSTEM PROBLEM: ${[...sys.agents].join(", ")} hit the same error with ${[...sys.tools].join(", ")}:\n${clip(sys.error, 400)}\n\nAgents have been told not to retry it. Find the cause (issue_desk 'open' has the evidence): is it a tool that's off or missing, an outside service that's down, a bad input pattern, or a limit? Fix what you can inside Carcass (Wrench for a missing tool). If it needs the owner, ask_owner with your diagnosis, options and recommendation.`, "issue:sys-" + hashOf(errSig(sys.error))).catch(() => null);
+    raiseAlert("error", "System problem", `${[...sys.agents].join(", ")} hit the same error (${[...sys.tools].join(", ")}): ${clip(sys.error, 160)}. Agents are told not to retry it.${fl ? ` ${fl.name} is diagnosing it and will talk it through with you.` : ""}`, "sys-" + hashOf(errSig(sys.error)));
     return;
   }
   if (S.tasks.some(x => String(x.source).startsWith("stuck:") && (x.status === "queued" || x.status === "running"))) return;   // one stuck review at a time
   const what = S.deadends.filter(d => d.agentId === agent.id).slice(0, 5).map(d => `- ${d.tool}: ${clip(d.error, 200)}`).join("\n") || clip(result.slice(-500), 500);
-  raiseAlert("warn", `${agent.name} is stuck`, `${status === "done" ? walls + " failed attempts" : "Run ended with " + status}. Atlas has been asked to find another way.`, "stuck-" + agent.id);
+  const fl = supportAgent("floater"), helper = fl && fl.id !== agent.id && !unavailable(fl) ? fl : atlas;   // Floater takes problems off Atlas's desk
+  if (helper.id === agent.id) return;
+  raiseAlert("warn", `${agent.name} is stuck`, `${status === "done" ? walls + " failed attempts" : "Run ended with " + status}. ${helper.name} ${helper === fl ? "is diagnosing it and will talk it through with you if it needs you" : "has been asked to find another way"}.`, "stuck-" + agent.id);
+  if (helper === fl) { await addTask(fl, `STUCK: ${agent.name} ${status === "done" ? `hit ${walls} walls` : `ended with "${status}"`} on this job:\n${clip(t.prompt, 500)}\n\nWhat went wrong:\n${what}\n\nDiagnose why (issue_desk 'open' has the evidence). Don't just re-run it. Fix it inside Carcass if you can: re-brief ${agent.name} with a different approach, give it to someone better placed, or get them a missing tool (Wrench, or request_ability with for_agent). If it needs the owner, ask_owner with your diagnosis, options and recommendation.`, src, 0); return; }
   await addTask(atlas, `STUCK ALERT: ${agent.name} ${status === "done" ? `hit ${walls} walls` : `ended with "${status}"`} on this job:\n${clip(t.prompt, 500)}\n\nWhat went wrong:\n${what}\n\nGet the work moving another way: re-brief ${agent.name} with a different approach, give the job to someone better placed, or get them what they lack (request_ability with for_agent). Only ask the owner if nothing else can work.`, src, 0);
 }
 
@@ -11157,7 +11383,7 @@ const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
-  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
+  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["propose_listing", "make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -11174,7 +11400,7 @@ function fitTools(list, agent, must = []) {
   if (list.length <= max) return list;
   if (must.length) { const top = list.filter(t => must.includes(t.name)), rest = fitTools(list.filter(t => !must.includes(t.name)), agent); return [...top, ...rest].slice(0, max); }
   if (codesFor(agent)) {   // the tool they can't work without goes near the top
-    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
+    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "report_issue", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
     const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
     return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
   }
@@ -11857,6 +12083,10 @@ async function runTask(taskId) {
         if (target.id === agent.id) throw new Error("You cannot delegate to yourself.");
         { const why = unavailable(target); if (why) throw new Error(`${target.name} is ${why}. Pick someone available (team_status shows who) or do it yourself.`); }
         if ((t.depth || 0) + 1 > MAX_DEPTH) throw new Error("Delegation chain too deep. Do it yourself or post it to the board.");
+        if (mixIsCmd(target)) {   // the work mix: Command doesn't hand itself busywork
+          const st = mixNow(), hold = commandHold(S.tasks, { agentId: target.id, agent: target.name, prompt: brief, source: "agent:" + agent.name, createdAt: now() }, st, mixIsCmdId, now());
+          if (hold) return `Not queued: ${hold.why}. Brief a department lead with work that makes something instead.${leadsIn(st.neglected.length ? st.neglected : st.staffed) || ""}`;
+        }
         const afterAgents = (Array.isArray(after) ? after : after ? [after] : []).map(agentByName).filter(Boolean).filter(x => x.id !== target.id);
         const full = `Brief from ${agent.name}:\n${brief}`;
         const dup = sameInFlight(S.tasks, target.id, full);
@@ -11933,12 +12163,14 @@ async function runTask(taskId) {
         await post(agent.name, `Asked for approval (${kind}): ${summary}`, "approvals");
         logStep(`asked you to approve: ${String(summary).slice(0, 60)}`); return "Approval requested. Continue with other work.";
       } },
+    ...supportTools(agent, t, logStep),
     { name: "request_ability", description: `Ask the owner to switch on an ability you (or a teammate you lead) need for a job: ${Object.entries(ABILITIES).map(([k, v]) => `${k} (${v.label})`).join(", ")}. Use "other" for a tool, plugin or connector Carcass doesn't have yet, and say what it would let you do. Returns at once; keep working on what you can.`,
       inputSchema: { type: "object", properties: { ability: { type: "string", enum: [...Object.keys(ABILITIES), "other"] }, why: { type: "string" }, detail: { type: "string", description: "for 'other': which tool/plugin/connector and what for" }, for_agent: { type: "string", description: "optional: a teammate you lead (Atlas may ask for anyone)" } }, required: ["ability", "why"] },
       execute: async ({ ability, why, detail, for_agent }) => {
         let who = agent;
         if (for_agent) { const w = agentByName(for_agent); if (!w) throw new Error("No agent named " + for_agent); if (agent.tier !== "apex" && bossOf(w)?.id !== agent.id) throw new Error("You can only ask for yourself or your own team."); who = w; }
         if (ability !== "other" && abilityOn(who, ability)) return `${who.name} already has ${ABILITIES[ability].label}.`;
+        if (ability === "other") { const ws = await toWrench(who, why, detail); if (ws) { logStep(`asked ${ws.name} for a new tool`); return `Sent to ${ws.name}, the crew's toolsmith, who will find the best tool for this and ask the owner before hooking it up. Keep going with what you can do now.`; } }
         if (S.approvals.some(p => p.kind === "ability" && p.agentId === who.id && p.ability === ability && p.status === "pending")) return "Already requested; it's waiting on the owner.";
         await db.collection("approvals").add({ agentId: who.id, agent: who.name, by: agent.name, kind: "ability", ability, summary: ability === "other" ? `New tool wanted: ${clip(detail || why, 140)}` : `Switch on ${ABILITIES[ability].label} for ${who.name}`,
           details: `${why}${detail ? "\n\n" + detail : ""}${who !== agent ? `\n\n(asked by ${agent.name})` : ""}`.slice(0, 2000), status: "pending", note: "", createdAt: now() });
@@ -11959,10 +12191,11 @@ async function runTask(taskId) {
         walls++;
         const msg = String(err?.message || err || "failed");
         db.collection("deadends").add({ agentId: agent.id, agent: agent.name, tool: tl.name, input: clip(JSON.stringify(args || {}), 200), error: clip(msg, 300), createdAt: now() }).catch(() => {});
-        throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), or note it in your report and move to work you can do.]` : ""));
+        throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), hand a real blocker to Floater (report_issue), or note it in your report and move to work you can do.]` : ""));
       }
     } }));
-  const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"] : []);
+  const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"]
+    : agent.support ? [...Object.keys(SUPPORT_TOOLS).filter(k => SUPPORT_TOOLS[k] === agent.support), "report_to_owner", "delegate_task", "request_ability", "web_search", "web_fetch", "save_file", "read_file"] : []);
 
   const C = cust(agent), mySkills = skillsOf(agent), shownQs = chainQuestions(agent.name).slice(0, 12);   // the team's questions this run should settle
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
@@ -13765,13 +13998,14 @@ async function nudgeOnce() {
   }
   const wait = 20e3 - (now() - AUTO.lastNudge); if (wait > 0) await sleep(wait);
   if (!AUTO.on || S.tasks.some(x => x.status === "queued") || Object.keys(S.running).length) return true;
+  if (await maybeToolSweep().catch(() => false)) return true;   // Wrench looks at missing tools before Atlas plans more work
   if (AUTO.blockedAt && !S.answers.some(a => a.createdAt > AUTO.blockedAt)) return false;
   AUTO.lastNudge = now(); AUTO.blockedAt = 0;
   const lastAtlas = S.tasks.find(x => x.agentId === atlas.id && x.status !== "queued");
   const since = lastAtlas ? lastAtlas.createdAt : 0;
   const digest = S.reports.filter(r => r.createdAt > since && r.agentId !== atlas.id).slice(0, 14).reverse()
     .map(r => `- ${r.agent}: ${clip(r.summary, 300)}${r.issues?.length ? " | issues: " + clip(r.issues.join("; "), 200) : ""}`).join("\n") || "(no new reports)";
-  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now (use "after" so a check waits for the work it checks). Don't re-queue anything already done. Close queued jobs that are redundant or out of date with team_status (close_ids). If recent runs repeated old work or nothing new came in, look for new avenues instead of re-checking finished gates. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
+  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\n${mixText()}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now, each to a different area and each ending in something real (use "after" so a check waits for the work it checks). Problems go to ${supportAgent("floater")?.name || "the owner"} and missing tools to ${supportAgent("toolsmith")?.name || "request_ability"}, not to you. Don't re-queue anything already done. Close queued jobs that are redundant or out of date with team_status (close_ids). If recent runs repeated old work or nothing new came in, look for new avenues instead of re-checking finished gates. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
   await sleep(700);
   return true;
 }
@@ -13798,6 +14032,7 @@ function flow(budget = 12) {
         return;
       }
       { const why = staleReason(t); if (why) { taken.add(t.id); await skipJob(t, why).catch(() => {}); continue; } }   // costs no run
+      { const hold = commandHold(S.tasks, t, mixNow(), mixIsCmdId, now()); if (hold) { taken.add(t.id); await skipJob(t, hold.why, "the work mix", false).catch(() => {}); continue; } }   // Command doesn't eat the crew's runs
       { const rep = repeatCheck(S.tasks, t, now()); if (rep) { taken.add(t.id); const ag = S.agents.find(x => x.id === t.agentId);   // the work log: no repeat without the owner
           await skipJob(t, rep.why, "the work log", false).catch(() => {});
           if (ag && !rep.drop) await askRepeat(ag, t.prompt, t.source, t.depth, rep.why, rep.earlier).catch(() => {});
@@ -13946,6 +14181,10 @@ document.addEventListener("click", async e => {
       const when = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
       await appendDecision(`## ${when} · ${d.d.toUpperCase()}\n- Request from ${p.agent} (${p.kind}): ${p.summary}\n- Details as asked:\n\n${String(p.details || "").split("\n").map(l => "  > " + l).join("\n")}\n\n- Owner's words, verbatim: ${note ? "\n\n  > " + note.split("\n").join("\n  > ") : "(no note given)"}`).catch(() => toast("Decision saved, but the decisions log couldn't be updated."));
       const agent = S.agents.find(a => a.id === p.agentId);
+      if (p.kind === "tool" && d.d === "approved" && ABILITIES[p.ability])   // Wrench's built-in hookup: switch the ability on for each agent named
+        for (const w of (p.agentIds || []).map(id => S.agents.find(a => a.id === id)).filter(Boolean))
+          await db.doc("agents/" + w.id).update({ custom: { ...cust(w), abilities: { ...(cust(w).abilities || {}), [p.ability]: true } } }).catch(() => {});
+      if (p.kind === "issue" && p.issueId && d.d === "denied" && !note) await db.doc("issues/" + p.issueId).update({ status: "resolved", outcome: "the owner said no", resolvedAt: now(), by: "owner" }).catch(() => {});
       if (p.kind === "ability" && d.d === "approved" && ABILITIES[p.ability] && agent)
         await db.doc("agents/" + agent.id).update({ custom: { ...cust(agent), abilities: { ...(cust(agent).abilities || {}), [p.ability]: true } } });
       if (d.d === "approved" && p.kind === "budget" && agent && p.day === dayStart())
@@ -13962,11 +14201,15 @@ document.addEventListener("click", async e => {
       if (d.d === "approved" && p.kind === "listing") runListing(p, agent, note).catch(err => toast("Shop listing didn't run: " + err.message));
       if (d.d === "approved" && p.kind === "web_action") runBrowser(agent || { name: "owner" }, p.url, p.goal).then(r => agent && addTask(agent, `The owner approved your browser action on ${p.url}. Result:\n${r}`, "owner:approval")).catch(err => agent && addTask(agent, `Your approved browser action failed: ${err.message}`, "owner:approval"));
       if (agent && p.kind !== "budget" && p.kind !== "repeat" && !(p.kind === "checkpoint" && (d.d === "denied" || !note)) && !(d.d === "approved" && ["voiceover", "web_action", "listing"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
-        (d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
+        (p.kind === "issue" ? (d.d === "approved" ? "They agree with your recommendation. Carry it out (anything outside Carcass, the owner does), then resolve the issue. If the note asks something or changes the plan, follow the note; if you need them again, ask_owner." : "They don't want your recommendation. Read their note, rethink, and if it still needs them, ask_owner again with a better option.")
+          : p.kind === "tool" ? (d.d === "approved" ? (ABILITIES[p.ability] ? "It's switched on for those agents now. Tell them (delegate_task, one short line each) and update tool-shelf.md." : "Write the setup steps the owner needs in a file (tool-setup-<name>.md: where to sign up, what to connect, what it costs, how the crew will use it) and update tool-shelf.md. The owner does the connecting.") : "Don't hook it up. Note it in tool-shelf.md as declined and look for another way.")
+          : d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
       await post("owner", `${d.d} — ${p.summary}`, "approvals");
       toast(p.kind === "budget" ? (d.d === "approved" ? (p.day === dayStart() ? `${p.agent} may do ${p.more} more jobs today.` : "That request was for an earlier day, so nothing changed.") : `${p.agent} waits until tomorrow.`)
         : p.kind === "repeat" ? (d.d === "approved" ? `${p.agent} will run it once more.` : "Dropped. It won't run again.")
         : p.kind === "checkpoint" ? (d.d === "approved" ? "Autopilot carries on." : "Autopilot is off until you give the crew a new job.")
+        : p.kind === "issue" ? `Sent your answer to ${p.agent}.`
+        : p.kind === "tool" && d.d === "approved" ? (ABILITIES[p.ability] ? "Switched on." : `${p.agent} will write you the setup steps.`)
         : d.d === "approved" ? "Approved. Run the follow-up task from the Station queue." : "Denied.");
     }
     if (d.view) { S.openFile = S.openFile === d.view ? null : d.view; render(); }
@@ -14118,6 +14361,7 @@ render();
   sub(db.collection("agents"), "agents", x => x, a => !a.retired);
   sub(db.collection("skills"), "skillLib", x => x, k => !k.deleted);
   sub(db.collection("deadends").orderBy("createdAt", "desc").limit(60), "deadends");
+  sub(db.collection("issues").orderBy("createdAt", "desc").limit(60), "issues");
   sub(db.collection("board").orderBy("createdAt", "desc").limit(80), "board");
   sub(db.collection("approvals").orderBy("createdAt", "desc").limit(60), "approvals");
   sub(db.collection("tasks").orderBy("createdAt", "desc").limit(150), "tasks");
