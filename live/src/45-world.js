@@ -108,8 +108,8 @@ PRESETS.garden = () => {
   // the promenade loop inside the canal
   P(rrect(0, 4, 64, 58, 30), 5, "walk", true);
   // curving walks from the plaza to each department
-  P(curve([[-11.5, -7.5], [-22, -18], [-34, -24], [-40, -25]]), 4, "walk"); P(curve([[11.5, -7.5], [22, -18], [34, -24], [40, -25]]), 4, "walk");
-  P(curve([[-11.5, 15.5], [-26, 22], [-38, 30], [-40, 33]]), 4, "walk"); P(curve([[11.5, 15.5], [26, 22], [38, 30], [40, 33]]), 4, "walk");
+  P(curve([[-11.5, -7.5], [-22, -18], [-34, -24], [-40, -29]]), 4, "walk"); P(curve([[11.5, -7.5], [22, -18], [34, -24], [40, -29]]), 4, "walk");
+  P(curve([[-11.5, 15.5], [-26, 22], [-38, 30], [-40, 36]]), 4, "walk"); P(curve([[11.5, 15.5], [26, 22], [38, 30], [40, 36]]), 4, "walk");
   // the parkway: a rounded loop outside the canal, the districts along it
   const park = rrect(0, 4, 152, 148, 70, 2);
   P(park, 8, "road", true);
@@ -302,14 +302,14 @@ W.obstacles = function obstacles() {   // streets and water as rectangles, so no
   return out;
 };
 W.plots = () => (W.on() ? W.L.plots.map(p => p.slice()) : null);
-// Build lots: the crew's builds (and each rank unlock) stand on them. A build saved somewhere the world has no room for
-// (say on the old camp's plots) is shown on the next free lot; the plan keeps its saved spot, so switching back is lossless.
+// Build lots: the crew's builds (and each rank unlock) stand on them. A build saved anywhere else (say on the old camp's
+// plots) is shown on the next free lot; the plan keeps its saved spot, so switching back to the camp is lossless.
 const onLot = (x, z) => W.L.lots.find(l => Math.abs(l.x - x) < 3 && Math.abs(l.z - z) < 3);
 W._lotOf = W._lotOf || {};
 W.place = function place(p) {
   if (!W.on() || !p || p.type !== "build" || !isFinite(p.x) || !isFinite(p.z)) return p;
   const L = W.L;
-  if (onLot(p.x, p.z) || W._clear(L, p.x, p.z, p.w || 10, p.d || 10, 1, 1)) return p;
+  if (onLot(p.x, p.z)) return p;
   let i = W._lotOf[p.id];
   if (i == null) {
     const taken = new Set(Object.values(W._lotOf));
@@ -474,7 +474,7 @@ W.build = function build(HQ) {
   const mesh = (geo, mat, recv = true) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = recv; root.add(m); return m; };
   const st = W.state = { root, waters: [] };
   // water
-  const waterMat = std({ color: lin(0x2b8fae), roughness: 0.07, metalness: 0.05, normalMap: null });
+  const waterMat = std({ color: lin(0x1f7896), roughness: 0.08, metalness: 0.05, normalMap: null });
   try { waterMat.normalMap = waterNormalMap(); waterMat.normalScale = new THREE.Vector2(0.35, 0.35); waterMat.normalMap.repeat.set(1 / 14, 1 / 14); } catch (e) { warn("water map", e); }
   waterMat.envMapIntensity = 1.4;
   st.waterMat = waterMat;
@@ -665,8 +665,17 @@ function buildBeds(L, root, lite) {   // low hedges and flower beds round the pl
   hedge.castShadow = true; root.add(hedge, flowers);
 }
 
-W.tick = function tick(HQ, t) {   // the water moves
-  const st = W.state; if (!st || !st.waterMat || !st.waterMat.normalMap) return;
+W.tick = function tick(HQ, t) {   // the water moves; far signs of districts not open yet rest, so the view stays calm
+  const st = W.state; if (!st) return;
+  if (HQ && HQ.camera && HQ.towers && !(t < (st.signAt || 0))) {
+    st.signAt = t + 0.3;
+    const c = HQ.camera.position;
+    for (const rec of Object.values(HQ.towers)) {
+      if (!rec || !rec.sign || rec.open !== false) continue;
+      rec.sign.visible = hyp(c.x - rec.x, c.z - rec.z) < 115;
+    }
+  }
+  if (!st.waterMat || !st.waterMat.normalMap) return;
   st.waterMat.normalMap.offset.set((t * 0.004) % 1, (t * 0.0025) % 1);
   if (st.glow) st.glow.color.setHSL(0.5, 1, 0.62 + 0.08 * Math.sin(t * 1.6));
 };

@@ -182,3 +182,16 @@ identically. Adds SYSTEMS.studio (placed clear of buildings), SYS_SIZE.studio, T
 showing the newest paintings. Supplies join STORE (window.buyItem wrapped again). Studio sessions (source "studio", 4 a day) and a
 weekly Etsy trend scout (source "trends", saves etsy-trends.md and Library facts). Recipes may carry "etsy" {niche, listingTitle,
 keywords, price}; `CX.art.download(fileId)` saves a 3000x2250 PNG print for the owner to list. Agents never list or post.
+
+## 45-world (v42): rebuilt worlds
+`CX.world` lays the city out as one of four worlds: "classic" (the walled camp, unchanged), "garden" (Garden Campus: no walls,
+a canal ring, a round plaza, curving tree-lined walks, districts on a parkway loop), "ring" (Ring City: a plaza, ring boulevards
+and eight avenues) or "isles" (Sky Isles: islands on a lake joined by glowing bridges). The world comes from `?world=<id>`, then
+localStorage `carcass.world` (Search > "World layout" cycles it), then `window.CX_WORLD_DEFAULT` (`tools/build_live.py --world <id>`
+writes it into a preview build), else classic. The page calls `layout({ ZONES, SYSTEMS, OUTER })` before DEFAULT_ZONES,
+`huts()` in campHuts, `obstacles()` in cityObstacles (streets, water, plazas), `freeLots()`/`plots()` in freePlots, `survey()`
+in the city survey, `build(HQ)` in buildOffice (instead of walls, gates, ditch and streets; streetscape gets `noStreets`),
+`place(p)` on every cityplan entry and `route(fx, fz, tx, tz)` through `HQ.tripTo`, so walkers follow the path network.
+Build lots: every world has 15+ lots for the crew's builds and the rank unlocks; a crew build saved anywhere else is shown on
+the next free lot (the plan keeps its saved spot). Crew roads are kept in the plan but not drawn on a rebuilt world.
+Checks: `tests/test_live_world.py`.
