@@ -8614,6 +8614,7 @@ function opsBar() {
       <label class="inline small"><input type="checkbox" id="fullAuto"> Let agents run safe browser actions without asking each time</label>
       <div class="row"><button class="act tiny" id="fullOn" ${dis}>Turn on full access</button><button class="ghost tiny" id="fullCancel">Cancel</button></div></div>` : ""}
     ${webFull() ? `<div class="small" style="color:var(--warn)">Full access is on${S.ops.autoActions ? ", and safe browser actions run without asking" : "; every browser action asks you first"}. Every lookup and action is logged.</div>` : ""}
+    <div class="ops-row"><span class="ops-label">Check-ins</span><div class="seg">${[[1, "Every round"], [3, "Every 3 rounds"], [6, "Every 6 rounds"], [0, "Never"]].map(([n, l]) => `<button class="${checkEvery() === n ? "on" : ""}" data-opcheck="${n}" ${dis}>${l}</button>`).join("")}</div><span class="small muted">How often autopilot stops to ask you before it carries on.</span></div>
     <div class="ops-row"><span class="ops-label">Efficiency</span><button class="ghost tiny ${S.ops.lean ? "on" : ""}" id="leanBtn" ${dis}>${S.ops.lean ? "Lean prompts: on" : "Lean prompts: off"}</button><span class="small muted">Shorter context and lighter brains for workers. Best on smaller Claude plans.</span></div>
     <div class="small muted">${esc(TIERS[opsTier()].note)} ${esc(DIRECTIVES[d].note)}</div>
     ${d === "critical" ? `<div class="row" style="width:100%"><input id="opObj" maxlength="300" placeholder="The objective, e.g. Get the free sample live by Friday" value="${esc(S.ops.objective || "")}" style="flex:1;min-width:180px" ${dis}><button class="act tiny" id="opObjSave" ${dis}>Set objective</button></div>` : ""}
@@ -8623,7 +8624,7 @@ function opsBar() {
 }
 async function setOps(patch) {
   S.ops = { ...S.ops, ...patch };
-  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), mission: S.ops.mission || "", recipe: S.ops.recipe || "", ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
+  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), checkEvery: checkEvery(), mission: S.ops.mission || "", recipe: S.ops.recipe || "", ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
   render();
 }
 
@@ -8894,7 +8895,7 @@ function renderInsights() {
 
 /* ---------- handlers for the above ---------- */
 document.addEventListener("click", async e => {
-  const b = e.target.closest("#bellBtn,#deskBtn,[data-drclose],#drawerScrim,#alClear,[data-aldis],button[data-vibe],button[data-label],[data-dtab],[data-dset],[data-loadout],[data-dclear],[data-optier],[data-opdir],[data-opweb],#opObjSave,#fullOn,#fullCancel,#leanBtn,[data-ins],[data-actf],[data-aview],[data-pause],#lgAdd,#lgCsv");
+  const b = e.target.closest("#bellBtn,#deskBtn,[data-drclose],#drawerScrim,#alClear,[data-aldis],button[data-vibe],button[data-label],[data-dtab],[data-dset],[data-loadout],[data-dclear],[data-optier],[data-opdir],[data-opweb],[data-opcheck],#opObjSave,#fullOn,#fullCancel,#leanBtn,[data-ins],[data-actf],[data-aview],[data-pause],#lgAdd,#lgCsv");
   if (!b) return;
   try {
     if (b.id === "bellBtn") return openDrawer("alertsPanel");
@@ -8910,6 +8911,7 @@ document.addEventListener("click", async e => {
     if (b.dataset.label) return saveDesk({ label: b.dataset.label });
     if (b.dataset.optier) { await setOps({ tier: b.dataset.optier }); await post("owner", `Company mode set to ${TIERS[b.dataset.optier].name}.`, "status"); toast(`${TIERS[b.dataset.optier].name}: ${TIERS[b.dataset.optier].note}`); flow(0); return; }
     if (b.dataset.opdir) { await setOps({ directive: b.dataset.opdir }); await post("owner", `Directive set to ${DIRECTIVES[b.dataset.opdir].name}.`, "status"); toast(`${DIRECTIVES[b.dataset.opdir].name}: ${DIRECTIVES[b.dataset.opdir].note}`); if (b.dataset.opdir !== "standby") flow(0); return; }
+    if (b.dataset.opcheck != null) { const n = Number(b.dataset.opcheck); await setOps({ checkEvery: n }); if (!n) AUTO.blockedAt = 0; toast(n ? `Autopilot checks in with you every ${n === 1 ? "round" : n + " rounds"}.` : "Autopilot won't stop to check in."); return; }
     if (b.dataset.opweb === "full") { if (webFull()) return; S.fullAsk = true; render(); return; }
     if (b.dataset.opweb) { S.fullAsk = false; await setOps({ webReach: b.dataset.opweb, fullAck: false, autoActions: false }); await post("owner", `Web reach: ${b.dataset.opweb === "open" ? "open web, read-only" : "approved sites only"}.`, "status"); toast(b.dataset.opweb === "open" ? "Agents can read any public site (no logins, forms or posting)." : "Agents can only read the approved sites."); return; }
     if (b.id === "fullCancel") { S.fullAsk = false; render(); return; }
@@ -9070,7 +9072,7 @@ function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
   const card = (p, live) => `<div class="card">
-    <h3>${esc(p.kind === "budget" ? "daily job limit" : p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
+    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
     <div><b>${esc(p.summary)}</b></div>
     <div class="body muted small">${esc(p.details)}</div>
     ${live ? `<textarea data-note="${esc(p.id)}" placeholder="Note back to the agent, e.g. a link or what you did (optional)"></textarea>
@@ -9670,6 +9672,90 @@ function kwMatch(a, b) {
   const set = new Set(B), shared = A.filter(w => set.has(w)).length; return { shared, over: shared / Math.min(A.length, B.length), jac: shared / (A.length + B.length - shared) };
 }
 const sameQuestion = (a, b) => { const m = kwMatch(a, b); return m.shared >= 2 && m.over >= 0.6 && m.jac >= 0.3; };
+/* worklog:start: the work log. A job the crew already finished isn't run again without the owner's say-so, and
+   autopilot stops every few rounds to check in with the owner. Pure functions (tests/test_live_worklog.py runs them). */
+// Sources that repeat on purpose, or that are the owner's own: the work log never holds these.
+const REPEAT_FREE = /^(owner|schedule|autopilot|curiosity|wander|studio|trends|recipe|chain|team:|lead:|memory|avenues)/;
+const REDO_DAYS = 7, REPEATS_A_DAY = 2, CHECK_EVERY = 3;
+// The job itself, without the wrapper the runner adds ("Brief from Atlas:", "SCHEDULED JOB (daily):", a continuation).
+const jobCore = p => String(p || "").replace(/^Finish your last job[^\n]*\nJob: /i, "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "")
+  .replace(/^SCHEDULED JOB \([^)]*\):\s*/i, "").replace(/^Market job from [^\n]*\n/i, "").slice(0, 1500);
+// Numbers and file names tell "script 1" from "script 2": jobs that name different ones are different jobs.
+const jobMarks = p => [...new Set((jobCore(p).toLowerCase().match(/[\w-]+\.[a-z0-9]{1,5}\b|\b\d+\b/g) || []))].sort().join(" ");
+function sameJob(a, b) {
+  if (jobMarks(a) !== jobMarks(b)) return false;
+  const m = kwMatch(jobCore(a), jobCore(b));
+  return m.shared >= 4 && m.jac >= 0.7;
+}
+// Finished jobs this agent already did that match `prompt`, newest first.
+function doneBefore(tasks, agentId, prompt, since, excludeId) {
+  return (tasks || []).filter(x => x.id !== excludeId && x.agentId === agentId && x.status === "done" && (x.finishedAt || 0) > since && sameJob(x.prompt, prompt))
+    .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0));
+}
+const sameInFlight = (tasks, agentId, prompt, excludeId) => (tasks || []).find(x => x.id !== excludeId && x.agentId === agentId && (x.status === "queued" || x.status === "running") && sameJob(x.prompt, prompt));
+const isRepeatFree = t => !!t.redoOk || !!t.cont || REPEAT_FREE.test(t.source || "") || /^Finish your last job/i.test(t.prompt || "");
+// Why a queued job should wait for the owner instead of running again, or null. Returns the matches it found too.
+function repeatCheck(tasks, t, nowMs) {
+  if (isRepeatFree(t)) return null;
+  const same = doneBefore(tasks, t.agentId, t.prompt, nowMs - 864e5, t.id);
+  if (same.length >= REPEATS_A_DAY) return { why: `${t.agent || "this agent"} already did this job ${same.length} times in the last day`, earlier: same[0], count: same.length };
+  const twin = sameInFlight(tasks, t.agentId, t.prompt, t.id);
+  if (twin && twin.status === "running") return { why: `${t.agent || "this agent"} is already running the same job`, earlier: null, count: 0, drop: true };
+  return null;
+}
+// When the owner last weighed in: a job they gave, a decision on an approval, an answer to a question.
+function lastOwnerTouch(tasks, approvals, answers) {
+  let at = 0;
+  for (const x of tasks || []) if (/^owner/.test(x.source || "") && !x.redoOk && (x.createdAt || 0) > at) at = x.createdAt;
+  for (const p of approvals || []) if (p.status !== "pending" && (p.decidedAt || 0) > at) at = p.decidedAt;
+  for (const a of answers || []) if ((a.createdAt || 0) > at) at = a.createdAt;
+  return at;
+}
+// Autopilot rounds since the owner last weighed in, and whether it's time to stop and ask (every 0 = never).
+function checkpointState(tasks, approvals, answers, every) {
+  const since = lastOwnerTouch(tasks, approvals, answers);
+  const rounds = (tasks || []).filter(x => x.source === "autopilot" && (x.createdAt || 0) > since).length;
+  return { since, rounds, due: every > 0 && rounds >= every };
+}
+/* worklog:end */
+const checkEvery = () => { const n = Number(S.ops?.checkEvery); return Number.isFinite(n) && n >= 0 ? n : CHECK_EVERY; };
+// Hold a repeat and ask the owner (one open request per agent and job). Approving runs the job once more.
+async function askRepeat(agent, prompt, source, depth, why, earlier) {
+  const key = ("repeat:" + agent.id + ":" + kwords(jobCore(prompt)).slice(0, 10).join("-")).slice(0, 160);
+  if (S.approvals.some(p => p.kind === "repeat" && p.status === "pending" && p.key === key)) return false;
+  await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "repeat", key,
+    summary: `Run this again for ${agent.name}? ${clip(jobCore(prompt), 160)}`,
+    details: `Why it's held: ${why}.\n\nThe job:\n${String(prompt).slice(0, 1500)}\n\n` +
+      (earlier ? `Last time (${ago(earlier.finishedAt)}), the result:\n${clip(earlier.result, 900)}\n\n` : "") +
+      "Approve to run it once more (your note goes with it). Deny to drop it.",
+    redo: { prompt: String(prompt).slice(0, 20000), source: String(source || "owner"), depth: depth || 0 }, status: "pending", note: "", createdAt: now() });
+  await post("system", `Held a repeat for ${agent.name} and asked you first (${why}): "${clip(jobCore(prompt), 100)}"`, "approvals");
+  raiseAlert("warn", `${agent.name} wants to repeat a job`, `${why}. It's waiting in Approvals.`, key);
+  return true;
+}
+// Autopilot stops every few rounds and asks the owner before it carries on.
+async function checkpointIfDue(atlas) {
+  const st = checkpointState(S.tasks, S.approvals, S.answers, checkEvery());
+  if (!st.due) return false;
+  if (!S.approvals.some(p => p.kind === "checkpoint" && p.status === "pending")) {
+    const done = S.tasks.filter(x => x.status === "done" && (x.finishedAt || 0) > st.since).sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0));
+    const files = (S.files || []).filter(f => (f.createdAt || 0) > st.since).map(f => f.name);
+    const plan = S.reports.find(r => r.agentId === atlas.id && (r.createdAt || 0) > st.since);
+    const queued = S.tasks.filter(x => x.status === "queued");
+    await db.collection("approvals").add({ agentId: atlas.id, agent: atlas.name, kind: "checkpoint",
+      summary: `Check-in: the crew ran ${st.rounds} autopilot rounds and finished ${done.length} jobs since you last weighed in. Keep going?`,
+      details: `Finished since you last weighed in:\n${done.slice(0, 15).map(x => `- ${x.agent}: ${clip(jobCore(x.prompt), 140)}`).join("\n") || "(nothing finished)"}` +
+        `\n\nNew files: ${files.slice(0, 15).join(", ") || "(none)"}` +
+        `\n\nAtlas's plan: ${plan ? clip(plan.next || plan.summary, 500) : "(no report yet)"}` +
+        (queued.length ? `\n\nStill queued: ${queued.slice(0, 8).map(x => `${x.agent}: ${clip(jobCore(x.prompt), 80)}`).join("; ")}` : "") +
+        "\n\nApprove to let autopilot carry on; your note steers Atlas. Deny to switch autopilot off until you give the crew a new job.",
+      status: "pending", note: "", createdAt: now() });
+    await post("system", `Autopilot paused for your check-in after ${st.rounds} rounds on its own. It's in Approvals.`, "approvals");
+    raiseAlert("warn", "Autopilot is waiting for your check-in", `${st.rounds} rounds since you last weighed in. Approve in Approvals to carry on.`, "checkpoint");
+  }
+  AUTO.blockedAt = now(); render();
+  return true;
+}
 // Owner-only matters: money, accounts, publishing, contacting people, legal, and the owner's own preferences.
 const OWNER_ONLY = /(\$|\bpric|\bcost|\bbudget|\bspend|\bpayment|\bpaypal|\bpaid\b|\bbuy\b|\bpurchas|\bmoney\b|\bfund|\bcad\b|\busd|\binvest|\btrade\b|\btrading\b|\bbank|\bstripe|\be-?transfer|\brefund|\btax|\baccount|\bsign[ -]?up|\blog ?in\b|\bpassword|\bapi key|\bcredential|\bpublish|\bgo live|\blaunch date|\bpost(ing)? (it|this|them|on|to)\b|\blist(ing)? (it|on)\b|\bupload|\bcontact|\breach out|\bemail (them|him|her|the|a)\b|\bdm\b|\bmessage (them|him|her)\b|\blegal|\blawyer|\bcontract|\bterms\b|\bprivacy|\blicen[cs]|\btrademark|\bcopyright|\bowner'?s? (preference|choice|call|name|brand|taste)|\byour (preference|choice|name|brand|style|taste|own)|\bdo you (want|prefer|like)|\bwould you (like|prefer|rather)|\bwhich (one )?do you|\bare you (ok|okay|happy|fine)|\bapprov)/i;
 const ownerOnly = q => OWNER_ONLY.test(String(q || ""));
@@ -10943,18 +11029,28 @@ async function runTask(taskId) {
         inputSchema: { type: "object", properties: { url: { type: "string" }, part: { type: "integer" } }, required: ["url"] },
         execute: async ({ url, part }) => { const out = await webFetch(agent, url, part); logStep(`read ${hostOf(url)}${part > 1 ? " part " + part : ""}`); return out; } },
     ] : []),
-    { name: "delegate_task", description: `Hand a task to another agent with a complete brief (goal, inputs, exact deliverable). It runs automatically. Use "after" to make it wait until named agents finish the work already in their queue (e.g. a check after the writing). ${crewNamesLine(agent)} Returns the queue confirmation.`,
-      inputSchema: { type: "object", properties: { agent_name: { type: "string" }, brief: { type: "string" }, after: { type: "array", items: { type: "string" }, description: "optional: agent names whose queued work must finish first" } }, required: ["agent_name", "brief"] },
-      execute: async ({ agent_name, brief, after }) => {
+    { name: "delegate_task", description: `Hand a task to another agent with a complete brief (goal, inputs, exact deliverable). It runs automatically. A job that agent already finished is not queued again (you get its result back to build on); a redo needs the owner's approval. Use "after" to make it wait until named agents finish the work already in their queue (e.g. a check after the writing). ${crewNamesLine(agent)} Returns the queue confirmation.`,
+      inputSchema: { type: "object", properties: { agent_name: { type: "string" }, brief: { type: "string" }, after: { type: "array", items: { type: "string" }, description: "optional: agent names whose queued work must finish first" }, redo_reason: { type: "string", description: "only to redo a job that agent already finished: why it must be done again. The owner approves a redo first" } }, required: ["agent_name", "brief"] },
+      execute: async ({ agent_name, brief, after, redo_reason }) => {
         const target = agentByName(agent_name);
         if (!target) throw new Error("No agent named " + agent_name);
         if (target.id === agent.id) throw new Error("You cannot delegate to yourself.");
         { const why = unavailable(target); if (why) throw new Error(`${target.name} is ${why}. Pick someone available (team_status shows who) or do it yourself.`); }
         if ((t.depth || 0) + 1 > MAX_DEPTH) throw new Error("Delegation chain too deep. Do it yourself or post it to the board.");
         const afterAgents = (Array.isArray(after) ? after : after ? [after] : []).map(agentByName).filter(Boolean).filter(x => x.id !== target.id);
-        const dup = S.tasks.find(x => x.agentId === target.id && x.status === "queued" && clip(x.prompt, 140) === clip(`Brief from ${agent.name}:\n${brief}`, 140));
-        if (dup) return `${target.name} already has this brief queued. Not added again.`;
-        const id = await addTask(target, `Brief from ${agent.name}:\n${brief}`, "agent:" + agent.name, (t.depth || 0) + 1);
+        const full = `Brief from ${agent.name}:\n${brief}`;
+        const dup = sameInFlight(S.tasks, target.id, full);
+        if (dup) return `${target.name} already has this job ${dup.status}. Not added again (team_status shows it).`;
+        const prior = doneBefore(S.tasks, target.id, full, now() - REDO_DAYS * 864e5)[0];
+        if (prior && !String(redo_reason || "").trim())
+          return `${target.name} already did this ${ago(prior.finishedAt)}. Not queued again. What came of it:\n${clip(prior.result, 700)}\n\n` +
+            "Build on that: brief the NEXT step instead. If it truly has to be done again, call delegate_task again with redo_reason and the owner will be asked to approve the redo.";
+        if (prior) {
+          const asked = await askRepeat(target, full, "agent:" + agent.name, (t.depth || 0) + 1, `${agent.name} wants it redone: ${clip(redo_reason, 300)}`, prior);
+          logStep(`asked you to approve a redo for ${target.name}`);
+          return asked ? `Asked the owner to approve redoing this for ${target.name}. Carry on with other work; it runs only if the owner approves.` : "The owner already has this redo waiting for approval.";
+        }
+        const id = await addTask(target, full, "agent:" + agent.name, (t.depth || 0) + 1);
         if (afterAgents.length) await db.doc("tasks/" + id).update({ afterIds: afterAgents.map(x => x.id) });
         logStep(`queued a task for ${target.name}${afterAgents.length ? " (after " + afterAgents.map(x => x.name).join(", ") + ")" : ""}`);
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
@@ -12813,6 +12909,7 @@ async function nudgeOnce() {
   if (!AUTO.on || AUTO.left <= 0 || !S.canWrite || !sample || opsDir() === "standby") return false;
   const atlas = S.agents.find(a => a.listing === "business-architect"); if (!atlas || unavailable(atlas)) return false;
   if (AUTO.blockedAt && !S.answers.some(a => a.createdAt > AUTO.blockedAt)) return false;   // waiting on the owner
+  if (await checkpointIfDue(atlas)) return false;   // every few rounds, ask the owner before carrying on
   if (AUTO.nudgeTask) {   // last check-in queued nothing new: treat as waiting, don't loop
     const nt = S.tasks.find(x => x.id === AUTO.nudgeTask);
     if (nt && !S.tasks.some(x => x.createdAt > nt.createdAt && x.id !== nt.id && x.source !== "autopilot")) { AUTO.blockedAt = now(); AUTO.nudgeTask = null; render(); return false; }
@@ -12852,6 +12949,10 @@ function flow(budget = 12) {
         return;
       }
       { const why = staleReason(t); if (why) { taken.add(t.id); await skipJob(t, why).catch(() => {}); continue; } }   // costs no run
+      { const rep = repeatCheck(S.tasks, t, now()); if (rep) { taken.add(t.id); const ag = S.agents.find(x => x.id === t.agentId);   // the work log: no repeat without the owner
+          await skipJob(t, rep.why, "the work log", false).catch(() => {});
+          if (ag && !rep.drop) await askRepeat(ag, t.prompt, t.source, t.depth, rep.why, rep.earlier).catch(() => {});
+          continue; } }
       taken.add(t.id); const paid = spend();
       if (await runTask(t.id) === "requeued") { taken.delete(t.id); refund(paid); }
       { const ag = S.agents.find(x => x.id === t.agentId); if (ag) maybeAskForRuns(ag).catch(() => {}); }
@@ -13000,12 +13101,22 @@ document.addEventListener("click", async e => {
         await db.doc("agents/" + agent.id).update({ custom: { ...cust(agent), abilities: { ...(cust(agent).abilities || {}), [p.ability]: true } } });
       if (d.d === "approved" && p.kind === "budget" && agent && p.day === dayStart())
         await db.doc("agents/" + agent.id).update({ capExtra: { day: dayStart(), n: capExtraToday(agent) + (Number(p.more) || 0) } });
+      if (p.kind === "repeat" && d.d === "approved" && agent && p.redo) {
+        const id = await addTask(agent, p.redo.prompt + (note ? `\n\nThe owner approved running this again. Owner's note: ${note}` : ""), p.redo.source || "owner", p.redo.depth || 0);
+        await db.doc("tasks/" + id).update({ redoOk: true }).catch(() => {});
+      }
+      if (p.kind === "checkpoint") {
+        if (d.d === "approved") AUTO.blockedAt = 0;
+        else { AUTO.on = false; AUTO.blockedAt = 0; saveAuto(); }
+      }
       if (d.d === "approved" && p.kind === "voiceover") runVoiceover(p, agent);
       if (d.d === "approved" && p.kind === "web_action") runBrowser(agent || { name: "owner" }, p.url, p.goal).then(r => agent && addTask(agent, `The owner approved your browser action on ${p.url}. Result:\n${r}`, "owner:approval")).catch(err => agent && addTask(agent, `Your approved browser action failed: ${err.message}`, "owner:approval"));
-      if (agent && p.kind !== "budget" && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
+      if (agent && p.kind !== "budget" && p.kind !== "repeat" && !(p.kind === "checkpoint" && (d.d === "denied" || !note)) && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
         (d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
       await post("owner", `${d.d} — ${p.summary}`, "approvals");
       toast(p.kind === "budget" ? (d.d === "approved" ? (p.day === dayStart() ? `${p.agent} may do ${p.more} more jobs today.` : "That request was for an earlier day, so nothing changed.") : `${p.agent} waits until tomorrow.`)
+        : p.kind === "repeat" ? (d.d === "approved" ? `${p.agent} will run it once more.` : "Dropped. It won't run again.")
+        : p.kind === "checkpoint" ? (d.d === "approved" ? "Autopilot carries on." : "Autopilot is off until you give the crew a new job.")
         : d.d === "approved" ? "Approved. Run the follow-up task from the Station queue." : "Denied.");
     }
     if (d.view) { S.openFile = S.openFile === d.view ? null : d.view; render(); }
