@@ -174,3 +174,11 @@ their body, lets labels hide behind the monitor and lowers controls.minDistance;
 ## 42-architecture (v40): styles on the towers and civic buildings
 Five styles (deco, gothic, modern, beaux, classical) with full facades; pieces merged per material (a few draw calls per building).
 Department towers use STYLE_OF, districts a stable hash, civic buildings SYS_STYLE. Rebuilt when position, height or lite mode change.
+
+## 77-art (v41): Art Studio, supplies, painting engine, Etsy trends
+`CX.art.paint(recipe, w, h, signer)` paints a ".paint.json" recipe (background, bands, sun/moon, buildings, trees, shapes,
+ellipses, flowers/grass/stars/rain/snow, strokes, cats/birds/people) in oil, watercolor, gouache or impasto, seeded so it repaints
+identically. Adds SYSTEMS.studio (placed clear of buildings), SYS_SIZE.studio, TOOL_SYSTEM.paint; draws the studio with 4 easels
+showing the newest paintings. Supplies join STORE (window.buyItem wrapped again). Studio sessions (source "studio", 4 a day) and a
+weekly Etsy trend scout (source "trends", saves etsy-trends.md and Library facts). Recipes may carry "etsy" {niche, listingTitle,
+keywords, price}; `CX.art.download(fileId)` saves a 3000x2250 PNG print for the owner to list. Agents never list or post.
