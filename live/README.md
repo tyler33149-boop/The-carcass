@@ -74,6 +74,24 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   in between) and asks in Approvals: what the crew finished, the new files, Atlas's plan and what's still queued.
   Approve to carry on (your note steers Atlas); deny to switch autopilot off. Set how often under Check-ins on the
   Crew tab: every round, every 3, every 6, or never.
+- **The work mix: Command doesn't eat the crew's runs.** Atlas, the overseers and Clerk (Command) are held when they
+  ran 40% or more of the crew's last day of jobs (8 jobs or more), and a second status or check-in job for the same
+  Command agent within 3 hours is dropped. Handing Command such a job is refused at once, with the leads to brief
+  instead. Atlas and the overseers see the work mix each run (jobs per area, areas with no work) and must spread the
+  next steps over different areas, each ending in something real. Your own jobs, autopilot rounds, schedules, issues
+  and combining a team's work always run. Rules in the block between `crewmix:start` and `crewmix:end`
+  (tests/test_live_crewmix.py).
+- **Floater, the troubleshooter.** Stuck agents, system problems (several agents hitting the same error) and any
+  agent's `report_issue` go to Floater instead of Atlas. Floater diagnoses from the evidence (`issue_desk`), fixes
+  what it can inside Carcass, and talks the rest through with you in Approvals (`ask_owner`, "a problem to talk
+  through": diagnosis, options, its recommendation). Approve means go with the recommendation, deny means don't;
+  your note goes back to Floater either way, so the conversation carries on. At most 3 waiting at a time.
+- **Wrench, the toolsmith.** Finds the tools the crew is missing: open tool requests, dead ends that look like
+  missing access, and team tools switched off (`tool_shelf`). Proposes each hookup in Approvals ("hook up a tool"):
+  a built-in ability for named agents (approving switches it on), or an outside tool with its real cost and how it
+  connects (approving gets you setup steps; you do the connecting, nothing is paid or signed up by the crew).
+  `request_ability` "other" now goes to Wrench first. When the queue runs dry, Wrench sweeps for missing tools at
+  most every 6 hours. Both are added once the crew exists; an agent you already named Floater takes the job.
 - **Wallets never go below zero** when agents pay each other: a payer pays at most what it has.
 
 ## Updating
