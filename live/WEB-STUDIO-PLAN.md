@@ -1,7 +1,7 @@
 # Web Studio (v42): plan, not built yet
 
-Status, 5 Dec 2026: the research is done and no code has been written yet. The owner asked for "tools for website building" and
-chose a studio for the crew, like the Art Studio (v41).
+Status, 5 Dec 2026: built (commit 5723555 plus test fixes) and all 163 tests pass. Not done yet: the in-page browser check of the
+building, store items and studio window; publishing to the station; README and CONTRACT sections.
 
 ## 1. Module `live/src/78-web.js` + `78-web.css` (`CX.web`; follow `live/src/CONTRACT.md`)
 - **Engine.** Agents save `NAME.site.json` with these fields:

@@ -8255,7 +8255,7 @@ function build(recipe, opts = {}) {
   const cfg = { endpoint: st.endpoint || "https://example.invalid/FORM_ENDPOINT", business: name + (demo ? " (demo)" : preview ? " (sample preview)" : ""), thanks, fail,
     notReady: ph ? "This form isn't connected yet. Please call the number above." : "This form isn't connected yet." };
   const ld = client ? `<script type="application/ld+json">${jsonIn({ "@context": "https://schema.org", "@type": "LocalBusiness", name, description: s.sub || undefined, telephone: ph ? ph.tel : undefined, areaServed: areas, url: s.official || undefined })}${SCRIPT_END}` : "";
-  const head = "<" + `!-- ${preview ? "PLAN A SAMPLE PREVIEW" : demo ? "DEMO SITE (fictional business)" : "CLIENT SITE"}: ${name.replace(/--/g, "-")} (${city.replace(/--/g, "-")}). Built in the Carcass Web Studio from a .site.json recipe (Plan A v2 design). ${preview ? "Facts only from what the business publishes; wording per plan-a-preview-wording-check.md. No logos, photos, reviews, prices or claims. " : ""}Settings: ${missing.length ? "missing " + missing.join(", ") + " (set them in the Web Studio and download again)" : "all set"}. --` + ">";
+  const head = "<" + `!-- ${preview ? "PLAN A SAMPLE PREVIEW" : demo ? "DEMO SITE (fictional business)" : "CLIENT SITE"}: ${H(name).replace(/--/g, "-")} (${H(city).replace(/--/g, "-")}). Built in the Carcass Web Studio from a .site.json recipe (Plan A v2 design). ${preview ? "Facts only from what the business publishes; wording per plan-a-preview-wording-check.md. No logos, photos, reviews, prices or claims. " : ""}Settings: ${missing.length ? "missing " + missing.join(", ") + " (set them in the Web Studio and download again)" : "all set"}. --` + ">";
   return `<!DOCTYPE html>
 ${head}
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -8370,7 +8370,7 @@ function check(recipe, opts = {}) {
   if (s.kind !== "preview" && (title.length < 30 || title.length > 65)) should.push(`The page title is ${title.length} characters; 30-65 shows best in search results${s.kind === "client" ? ' (set seo.title)' : ""}.`);
   if (s.kind !== "preview" && (description.length < 70 || description.length > 160)) should.push(`The description is ${description.length} characters; aim for 70-160 (${s.kind === "client" ? "set seo.description" : "lengthen or shorten sub"}).`);
   if (bytes > 150000) should.push(`The page is ${Math.round(bytes / 1024)} KB; keep it under about 150 KB so it loads fast on phones.`);
-  if (/<link\b|@import|\bsrc="https?:/i.test(html)) must.push("The page loads something from another site. Use only what the Web Studio builds.");
+  if (/<(?:link)\b|@(?:import)|\bsrc=(?:")https?:/i.test(html)) must.push("The page loads something from another site. Use only what the Web Studio builds.");
   const settings = missingSettings(s.kind, opts.settings || WB.settings());
   const score = Math.max(0, 100 - must.length * 12 - should.length * 4);
   let grade = score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F";
