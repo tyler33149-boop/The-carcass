@@ -11580,6 +11580,8 @@ const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
   edit_file: "library", lint_file: "library", save_memory: "academy", skills: "library", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "library", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
   make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "library", web_fetch: "library", deep_research: "library", web_automation: "gate" };
+// v42: a rebuilt world (CX.world, 45-world.js) may lay the city out differently; it moves ZONES and SYSTEMS here, before the defaults are kept.
+try { window.CX?.world?.layout?.({ ZONES, SYSTEMS, OUTER }); } catch (e) { console.warn("CX world layout", e); }
 const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
 const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
 const SYS_SIZE = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7], academy: [14, 10], canteen: [9, 9], quantum: [13, 13] };
@@ -11668,6 +11670,7 @@ Steps: 1) city_planner survey, once. 2) build each kind above outside the walls,
   return true;
 }
 function campHuts() {   // the barracks rows: fixed, worked out from the original layout
+  try { const wh = window.CX?.world?.huts?.(); if (wh) return wh; } catch {}
   const out = [];
   for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
     const x = qx * (24 + c * 46), z = qz * (14 + r * 9 + (r > 1 ? 34 : 0)); if (Math.abs(z) > CAMP.Z - 12 || (c === 1 && Math.abs(x) > CAMP.X - 12)) continue;
@@ -11695,6 +11698,7 @@ function cityStructures() {
 function cityObstacles() {   // what a new building can't overlap: buildings, barracks, streets, walls and the space in front of gates
   const { X, Z, gate } = CAMP, out = cityStructures();
   campHuts().forEach((h, i) => out.push({ key: "hut:" + i, name: "a barracks row", x: h.x, z: h.z, w: 12, d: 3.4 }));
+  try { const wo = window.CX?.world?.obstacles?.(); if (wo) return out.concat(wo); } catch {}
   out.push({ key: "street", name: "the main street", x: 0, z: 0, w: 10, d: 2 * Z }, { key: "street", name: "the main street", x: 0, z: 4, w: 2 * X, d: 10 });
   for (const s of [-1, 1]) out.push({ key: "street", name: "the ring road", x: s * (X - 6), z: 0, w: 8, d: 2 * Z }, { key: "street", name: "the ring road", x: 0, z: s * (Z - 6), w: 2 * X, d: 8 });
   for (const s of [-1, 1]) out.push({ key: "gate", name: "a gate", x: 0, z: s * Z, w: 18, d: 18 }, { key: "gate", name: "a gate", x: s * X, z: 0, w: 18, d: 18 });
@@ -11702,6 +11706,7 @@ function cityObstacles() {   // what a new building can't overlap: buildings, ba
   return out.concat(cityWalls());
 }
 function cityWalls() {   // the wall runs, leaving the four gate openings
+  if (window.CX?.world?.on?.()) return [];   // the rebuilt worlds have no walls
   const { X, Z, gate } = CAMP, half = (a, b) => ({ c: (a + b) / 2, len: Math.abs(b - a) });
   const out = [];
   for (const s of [-1, 1]) for (const [a, b] of [[-X - 2, -gate], [gate, X + 2]]) { const h = half(a, b); out.push({ key: "wall", name: "the camp wall", x: h.c, z: s * Z, w: h.len, d: 4 }); }
@@ -11728,7 +11733,8 @@ function findCity(target) {
 }
 function freePlots(n = 6) {
   const obs = cityObstacles(), out = [];
-  for (const [x, z] of [[0, 112], [0, -112], [118, 0], [-118, 0], [-30, 112], [30, -112], [118, 40], [-118, -40], [120, 110], [-120, 110], [120, -110], [-120, -110], [60, 140], [-60, -140]]) {
+  try { const lots = window.CX?.world?.freeLots?.(); if (lots) for (const [x, z] of lots) { out.push(`(${x}, ${z})`); if (out.length >= n) return out; } } catch {}
+  for (const [x, z] of window.CX?.world?.plots?.() || [[0, 112], [0, -112], [118, 0], [-118, 0], [-30, 112], [30, -112], [118, 40], [-118, -40], [120, 110], [-120, 110], [120, -110], [-120, -110], [60, 140], [-60, -140]]) {
     const fp = { x, z, w: 14, d: 14 }; if (!obs.some(o => overlaps(fp, o)) && !roadCrosses(fp)) out.push(`(${x}, ${z})`); if (out.length >= n) break;
   }
   return out;
@@ -11744,10 +11750,11 @@ function citySurvey(agent) {
   const all = cityStructures(), plan = S.cityplan || [];
   const fmt = s => `- ${s.name} [${s.crew ? s.id : s.key.split(":")[1]}] at (${Math.round(s.x)}, ${Math.round(s.z)}), ${Math.round(s.w)} x ${Math.round(s.d)}${s.crew ? `, ${s.kind} built by ${s.by}` : ""}`;
   const roads = plan.filter(p => p.type === "road");
+  const worldLine = window.CX?.world?.on?.() ? window.CX.world.survey() + `\nThe area within x ±${CAMP.X}, z ±${CAMP.Z} counts as "inside the walls" for land prices. Build lots for the crew's builds and the rank unlocks: ${freePlots(8).join(", ") || "all taken"}.` : "";
   return `CITY SURVEY (${today()})
-Camp walls: x from -${CAMP.X} to ${CAMP.X}, z from -${CAMP.Z} to ${CAMP.Z}. Gates: north (0, -${CAMP.Z}), south (0, ${CAMP.Z}), west (-${CAMP.X}, 0), east (${CAMP.X}, 0).
+${worldLine ? worldLine + "\n" : ""}${worldLine ? "" : `Camp walls: x from -${CAMP.X} to ${CAMP.X}, z from -${CAMP.Z} to ${CAMP.Z}. Gates: north (0, -${CAMP.Z}), south (0, ${CAMP.Z}), west (-${CAMP.X}, 0), east (${CAMP.X}, 0).
 Main streets: x = 0 (north-south) and z = 4 (east-west), plus a ring road inside the walls. Barracks rows fill much of each quadrant.
-Open land outside the walls runs to ±${CAMP.limit} on both axes. Building, moving and roads out there are FREE.
+`}Open land outside the walls runs to ±${CAMP.limit} on both axes. Building, moving and roads out there are FREE.
 Inside the walls: building costs 10 + (width x depth / 20) CR, a move 5 CR, a road 2 CR, from your wallet (${walletOf(S.agents.find(a => a.id === agent.id) || agent)} CR).
 Kinds you can build: ${Object.keys(BUILD_KINDS).join(", ")}.
 The fountain stands in the middle, where the main streets cross (${FOUNTAIN.x}, ${FOUNTAIN.z}).
@@ -11919,12 +11926,15 @@ const HQ = {
   buildOffice() {   // the camp: ditch, walls, gates, towers, the main streets, a ring road, barracks rows and a skyline beyond
     const S3 = this.scene, add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
     const lam = c => new THREE.MeshLambertMaterial({ color: c }), X = 92, Z = 86, cm = (k, w, d) => window.CX?.mat?.(k, w, d) || null;   // cm: a realistic material from the CX modules, when they are loaded
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), cm("grass", 900, 900) || lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground);
-    add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), cm("plaza", X * 2, Z * 2) || lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), cm("grass", 900, 900) || lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground); this.ground = ground;
+    const world = !!window.CX?.world?.on?.();   // v42: a rebuilt world brings its own ground, paths and water instead of the camp's walls and streets
+    if (!world) add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), cm("plaza", X * 2, Z * 2) || lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
     const stone = cm("stone") || lam(0x3a3f4a), road = cm("asphalt") || lam(0x1b1f27), line = cm("lane") || new THREE.MeshBasicMaterial({ color: 0x5c5a3a });
     // walls with a gate in the middle of every side, towers at the corners and gates
     const wallRun = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); add(new THREE.BoxGeometry(len, 3.2, 1.2), stone, (x0 + x1) / 2, 1.6, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)); };
+    const archStone = cm("stoneLight") || lam(0x6b7180), cornice = cm("stoneDark") || lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
     const G = 7;
+    if (!world) {
     wallRun(-X, -Z, -G, -Z); wallRun(G, -Z, X, -Z); wallRun(-X, Z, -G, Z); wallRun(G, Z, X, Z);
     wallRun(-X, -Z, -X, -G); wallRun(-X, G, -X, Z); wallRun(X, -Z, X, -G); wallRun(X, G, X, Z);
     for (const [tx, tz] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z], [-G, -Z], [G, -Z], [-G, Z], [G, Z], [-X, -G], [-X, G], [X, -G], [X, G]]) {
@@ -11934,7 +11944,6 @@ const HQ = {
     archShape.moveTo(-8.5, 0); archShape.lineTo(-8.5, 18); archShape.lineTo(8.5, 18); archShape.lineTo(8.5, 0); archShape.lineTo(5.3, 0); archShape.lineTo(5.3, 10);
     archShape.absarc(0, 10, 5.3, 0, Math.PI, false); archShape.lineTo(-5.3, 0); archShape.lineTo(-8.5, 0);
     const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 4.2, bevelEnabled: false }); archGeo.translate(0, 0, -2.1);
-    const archStone = cm("stoneLight") || lam(0x6b7180), cornice = cm("stoneDark") || lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
     for (const [gx, gz, ry, nm] of [[0, -Z, 0, "NORTH GATE"], [0, Z, 0, "SOUTH GATE"], [-X, 0, Math.PI / 2, "WEST GATE"], [X, 0, Math.PI / 2, "EAST GATE"]]) {
       const g = new THREE.Group(); g.position.set(gx, 0, gz); g.rotation.y = ry; S3.add(g);
       const put = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); g.add(m); return m; };
@@ -11946,6 +11955,7 @@ const HQ = {
           put(new THREE.SphereGeometry(0.32, 10, 8), flame, sx * 7.4, 16.4, fz * 1.05); }       // torches
       }
       const sign = this.label(nm, null, "#f5c542", 1.1); sign.position.set(0, 20.6, 0); g.add(sign);
+    }
     }
     // the fountain in the middle of the camp, where the main streets cross
     { const fx = FOUNTAIN.x, fz = FOUNTAIN.z, pale = lam(0x7a8090), water = new THREE.MeshPhongMaterial({ color: 0x2f8fe0, emissive: 0x0b2a4a, shininess: 90, transparent: true, opacity: 0.88 });
@@ -11966,13 +11976,14 @@ const HQ = {
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfeaff, size: 0.18, transparent: true, opacity: 0.9, depthWrite: false })); S3.add(pts);
       const ripple = add(new THREE.RingGeometry(0.5, 0.62, 40), new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.5, side: THREE.DoubleSide }), fx, 0.78, fz);
       ripple.rotation.x = -Math.PI / 2; this.fountainFx = { pts, pos, N, ripple, x: fx, z: fz }; }
-    for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
+    if (world) { try { window.CX.world.build(this); } catch (e) { console.warn("CX world build", e); } }
+    else for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
     // via praetoria / decumana (north-south) and via principalis (east-west), plus the ring road inside the walls
     const street = (x, z, w, d) => add(new THREE.BoxGeometry(w, 0.03, d), cm("asphalt", w, d) || road, x, 0.01, z);
-    street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
+    if (!world) { street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
     for (let z = -Z + 4; z < Z - 4; z += 6) add(new THREE.BoxGeometry(0.2, 0.035, 2.4), line, 0, 0.02, z);
-    for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4);
-    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), oldLamps = !window.CX?.camp?.streetscape;   // CX.camp.streetscape brings its own street lamps
+    for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4); }
+    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), oldLamps = !window.CX?.camp?.streetscape && !world;   // CX.camp.streetscape brings its own street lamps
     if (oldLamps) for (let z = -Z + 10; z < Z - 8; z += 14) for (const x of [-6, 6]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     if (oldLamps) for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     // barracks rows filling each quadrant around its department building
@@ -12003,7 +12014,7 @@ const HQ = {
     if (window.CX?.backdrop?.build) { try { window.CX.backdrop.build(this); } catch (e) { console.warn("CX backdrop", e); } }
     else for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 262 + rnd() * 90, h = 10 + rnd() * 40;   // beyond the outer districts
       add(new THREE.ConeGeometry(18 + rnd() * 25, h, 7), lam(0x0e1512), Math.cos(a) * r, h / 2 - 0.5, Math.sin(a) * r); }
-    if (window.CX?.camp?.streetscape) try { window.CX.camp.streetscape(this, { X, Z, G }); } catch (e) { console.warn("CX streetscape", e); }
+    if (window.CX?.camp?.streetscape) try { window.CX.camp.streetscape(this, { X, Z, G, noStreets: world }); } catch (e) { console.warn("CX streetscape", e); }
   },
 
   buildZone(id, x, z) {
@@ -12416,6 +12427,7 @@ const HQ = {
     for (const id of Object.keys(this.planned || {})) if (!seen.has(id)) { this.scene.remove(this.planned[id].obj); delete this.planned[id]; }
   },
   makeRoad(p) {
+    if (window.CX?.world?.on?.()) return new THREE.Group();   // a rebuilt world has its own paths; the crew's camp roads stay in the plan, unseen
     const g = new THREE.Group(), len = Math.hypot(p.x2 - p.x, p.z2 - p.z), ang = -Math.atan2(p.z2 - p.z, p.x2 - p.x);
     const road = new THREE.Mesh(new THREE.BoxGeometry(len + 6, 0.05, 6), new THREE.MeshLambertMaterial({ color: 0x1b1f27 })); road.position.y = 0.02; g.add(road);
     const line = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.2), new THREE.MeshBasicMaterial({ color: 0x5c5a3a })); line.position.y = 0.03; g.add(line);
@@ -12458,10 +12470,19 @@ const HQ = {
   },
 
   // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
+  tripTo(o, to, extra) {   // a trip to a desk-local point; on a rebuilt world, by way of the paths (CX.world.route)
+    const trip = { to, ...extra };
+    try {
+      const W = window.CX?.world; if (!W?.on?.()) return trip;
+      const g = o.grp.position, a = o.av.position, pts = W.route(g.x + a.x, g.z + a.z, g.x + to.x, g.z + to.z);
+      if (pts.length) trip.via = pts.map(([x, z]) => new THREE.Vector3(x - g.x, to.y, z - g.z));
+    } catch {}
+    return trip;
+  },
   visit(agentId, tool) { const k = TOOL_SYSTEM[tool]; if (k) (this.lastSys ||= {})[agentId] = { k, at: Date.now() }; },
   walk(o, id, t, dt) {
     const av = o.av, w = o.state === "working", home = o.home;
-    if (w || City.still) { if (o.trip) o.trip = { to: home.clone(), back: true }; if (City.still) { av.position.copy(home); o.trip = null; } }
+    if (w || City.still) { if (o.trip && !o.trip.back) o.trip = this.tripTo(o, home.clone(), { back: true }); if (City.still) { av.position.copy(home); o.trip = null; } }
     else if (!o.trip && t > (o.nextTrip ??= t + 4 + Math.random() * 18)) {
       const last = this.lastSys?.[id], keys = Object.keys(SYSTEMS), mates = Object.entries(this.offices).filter(([k]) => k !== id);
       let W; const order = S.explore?.[id], sights = (S.cityplan || []).filter(p => p.type === "build" || p.type === "road");
@@ -12471,12 +12492,20 @@ const HQ = {
       else if (last && Date.now() - last.at < 300e3 && Math.random() < 0.75) { const [x, z] = SYSTEMS[last.k].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
       else if (Math.random() < 0.3 && mates.length) W = mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4));
       else { const [x, z] = SYSTEMS[keys[Math.floor(Math.random() * keys.length)]].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
-      const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
+      const local = W.sub(o.grp.position); local.y = home.y; o.trip = this.tripTo(o, local, { back: false, wait: 3 + Math.random() * 5 });
     }
     if (!o.trip) return false;
+    if (o.trip.via?.length) {   // v42: on a rebuilt world people follow the paths: walk the waypoints first
+      const wp = o.trip.via[0], v = wp.clone().sub(av.position); v.y = 0; const dl = v.length(), stp = (o.j ? (w ? 4.2 : 1.6) : (w ? 16 : 5)) * dt;
+      if (dl <= Math.max(0.35, stp)) { av.position.x = wp.x; av.position.z = wp.z; o.trip.via.shift(); }
+      else { av.position.add(v.multiplyScalar(stp / dl)); av.rotation.y = Math.atan2(wp.x - av.position.x, wp.z - av.position.z); }
+      if (!o.j) o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05;
+      o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
+      return true;
+    }
     const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (o.j ? (w ? 4.2 : 1.6) : (w ? 16 : 5)) * dt;   // people walk at a real pace and jog back to work
     if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); if (!o.j) o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
-    else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
+    else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = this.tripTo(o, home.clone(), { back: true }); else av.rotation.y += dt * 0.6; }
     else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }
     o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
     return true;
@@ -13401,7 +13430,7 @@ render();
   sub(db.collection("market").orderBy("createdAt", "desc").limit(60), "market");
   sub(db.collection("offers").orderBy("createdAt", "desc").limit(60), "offers", x => x, o => !o.closed);
   sub(db.collection("stocks"), "stocks");
-  sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan");
+  sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan", x => { try { return window.CX?.world?.place?.(x) || x; } catch { return x; } });
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
   sub(db.collection("suggestions").orderBy("createdAt", "desc").limit(120), "suggestions");

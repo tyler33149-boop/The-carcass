@@ -446,7 +446,7 @@ camp.streetscape = function (HQ, opts = {}) {
   if (!HQ?.scene) return;
   const X = opts.X || 92, Z = opts.Z || 86, G = opts.G || 7;
   try { buildHuts(HQ); } catch (e) { warn("blocks", e); }
-  try { buildStreets(HQ, X, Z, G); } catch (e) { warn("streets", e); }
+  if (!opts.noStreets) try { buildStreets(HQ, X, Z, G); } catch (e) { warn("streets", e); }   // a rebuilt world (CX.world) lays its own
 };
 
 camp.info = HQ => {   // what was built, for checks and debugging

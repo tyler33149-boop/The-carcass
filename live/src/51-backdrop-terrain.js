@@ -288,6 +288,7 @@ function forestPlan(dens, lite) {
     const inWoods = woods > 0.5, conif = inWoods ? 0.25 + 0.6 * ss(140, 300, r) + (fbm(x / 150 + 3, z / 150 - 8, 7) - 0.5) * 1.2 : 0.15;
     const v = R() < conif ? (R() < 0.66 ? 0 : 1) : (R() < 0.72 ? 2 : 3);
     const s = inWoods ? (0.95 + R() * 0.6) * (0.8 + 0.2 * radial) : 0.72 + R() * 0.45;
+    if (worldOff(x, z)) continue;
     tree(x, 0, z, v, s, belt, { shadow: Math.abs(x) < 150 && Math.abs(z) < 150 });
   }
   // parks between the skyline's districts, and woods on the hills where the land is coloured as woods
@@ -301,12 +302,15 @@ function forestPlan(dens, lite) {
       if (R() > d) continue;
       const y = rr < 490 ? 0 : heightAt(x, z);   // the parks stand on the page's ground plane
       if (rr > 482 && Math.abs(heightAt(x + 3, z) - y) + Math.abs(heightAt(x, z + 3) - y) > 2.6) continue;   // too steep
+      if (worldOff(x, z)) continue;
       tree(x, y, z, R() < (rr > 482 ? 0.55 : 0.3) ? 4 : 5, 0.8 + R() * 0.6, far);
     }
   }
   return { belt, far };
 }
 
+// v42: a rebuilt world (CX.world) keeps the woods off its lake and streets
+function worldOff(x, z) { try { return !!(CX.world && CX.world.treeOK && !CX.world.treeOK(x, z)); } catch (e) { return false; } }
 // What a tree must keep clear of, now: districts (14 m), buildings, the crew's builds and roads.
 function obstaclesNow() {
   const out = { zones: [], rects: [], roads: [] };

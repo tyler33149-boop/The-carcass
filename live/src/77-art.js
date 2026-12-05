@@ -167,7 +167,8 @@ function placeStudio() {
     let obs = []; try { obs = cityObstacles(); } catch {}
     const free = ([x, z]) => !obs.some(o => { try { return overlaps({ x, z, w: 14, d: 12 }, o, 2); } catch { return false; } }) &&
       !Object.values(SYSTEMS).some(s => Math.hypot(s.at[0] - x, s.at[1] - z) < 16) && !Object.values(ZONES).some(zn => Math.hypot(zn[0] - x, zn[1] - z) < 22);
-    const at = STUDIO_AT.find(free) || STUDIO_AT[0];
+    let wat = null; try { wat = CX.world && CX.world.studioAt ? CX.world.studioAt() : null; } catch (e) { wat = null; }
+    const at = wat || STUDIO_AT.find(free) || STUDIO_AT[0];
     SYSTEMS.studio = { name: "Art Studio", at: [...at], col: "#e879a6" };
     if (typeof SYS_SIZE !== "undefined") SYS_SIZE.studio = [14, 12];
     if (typeof TOOL_SYSTEM !== "undefined") TOOL_SYSTEM.paint = "studio";

@@ -345,7 +345,7 @@ towers.district = function (HQ, id, x, z) {
   HQ.towers = HQ.towers || {}; HQ.towers[id] = rec;
   const rot = (Math.abs(x) >= Math.abs(z) ? x : z) > 0 ? Math.PI : 0;   // site gate towards the camp
   const ca = [-1.0, -2.6], c = Math.cos(rot), s = Math.sin(rot);   // the mast stands in a slab opening, clear of columns and formwork
-  D.list.push({ id, rec, hex, rot, stage: (seed >>> 3) % 3, crane: (seed >>> 3) % 3 > 0 && (seed >>> 7) % 4 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
+  D.list.push({ id, rec, hex, rot, stage: (seed >>> 3) % 3, crane: !(CX.world && CX.world.on && CX.world.on()) && (seed >>> 3) % 3 > 0 && (seed >>> 7) % 4 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
     craneAt: [ca[0] * c + ca[1] * s, -ca[0] * s + ca[1] * c], now: null });
   D.dirty = true;
   if (!D.queued) { D.queued = true; queueMicrotask(() => { try { attach(HQ, D); } catch (e) { warn("districts", e); } }); }
