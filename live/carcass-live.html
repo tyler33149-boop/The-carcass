@@ -985,6 +985,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .art-fig figcaption{display:grid;gap:1px;margin-top:8px;padding:6px 8px;background:#f6f1e6;color:#2b2218;border-radius:3px;font-size:12.5px}
 .art-fig figcaption b{font:600 13.5px Georgia,serif}.art-fig figcaption span{color:#6b5d4a}
 .art-etsy{color:#9a3d12!important;font-weight:700}.art-tags{color:#7a6a55;font-size:11px;line-height:1.4}.art-fig button{margin-top:6px;justify-self:start;color:#2b2218!important;background:#fff!important;border:1px solid #b8a98f!important}
+.art-shop{color:#1f6b3a!important;font-weight:700;font-size:12px}
 /* 80-economy.css */
 /* 80-economy.css: the Economy tab. Uses the theme variables. */
 #economy { display: grid; gap: 14px; }
@@ -1142,6 +1143,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script id="cx-js">
 window.CX = window.CX || {};
+window.CX_WORLD_DEFAULT = "garden";
 /* 05-device.js */
 ;(function () { try {
 // 05-device.js: how much 3D city this device should carry (v34). Loads first so every module can ask.
@@ -4143,7 +4145,7 @@ camp.streetscape = function (HQ, opts = {}) {
   if (!HQ?.scene) return;
   const X = opts.X || 92, Z = opts.Z || 86, G = opts.G || 7;
   try { buildHuts(HQ); } catch (e) { warn("blocks", e); }
-  try { buildStreets(HQ, X, Z, G); } catch (e) { warn("streets", e); }
+  if (!opts.noStreets) try { buildStreets(HQ, X, Z, G); } catch (e) { warn("streets", e); }   // a rebuilt world (CX.world) lays its own
 };
 
 camp.info = HQ => {   // what was built, for checks and debugging
@@ -4500,7 +4502,7 @@ towers.district = function (HQ, id, x, z) {
   HQ.towers = HQ.towers || {}; HQ.towers[id] = rec;
   const rot = (Math.abs(x) >= Math.abs(z) ? x : z) > 0 ? Math.PI : 0;   // site gate towards the camp
   const ca = [-1.0, -2.6], c = Math.cos(rot), s = Math.sin(rot);   // the mast stands in a slab opening, clear of columns and formwork
-  D.list.push({ id, rec, hex, rot, stage: (seed >>> 3) % 3, crane: (seed >>> 3) % 3 > 0 && (seed >>> 7) % 4 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
+  D.list.push({ id, rec, hex, rot, stage: (seed >>> 3) % 3, crane: !(CX.world && CX.world.on && CX.world.on()) && (seed >>> 3) % 3 > 0 && (seed >>> 7) % 4 === 0, yaw: ((seed >>> 11) % 360) * Math.PI / 180,
     craneAt: [ca[0] * c + ca[1] * s, -ca[0] * s + ca[1] * c], now: null });
   D.dirty = true;
   if (!D.queued) { D.queued = true; queueMicrotask(() => { try { attach(HQ, D); } catch (e) { warn("districts", e); } }); }
@@ -4686,6 +4688,707 @@ AR.refresh = () => { for (const v of DONE.values()) try { HQ.scene.remove(v.grp)
 function start() { setInterval(() => { try { tick(); civic(); } catch (e) { if (!AR._warned) { AR._warned = true; console.warn("CX arch", e); } } }, 1200); }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 } catch (e) { console.warn("CX module 42-architecture.js failed to load", e); } })();
+/* 45-world.js */
+;(function () { try {
+// 45-world.js: CX.world, the city's layout (v42). Three rebuilt worlds besides the original walled camp:
+//   garden  "Garden Campus": no walls. Lawns, a canal ring where the walls stood, a round plaza, curving tree-lined walks
+//           from the plaza to every department, and the districts strung along a parkway loop outside.
+//   ring    "Ring City": everything round. A plaza, three ring boulevards and eight avenues; departments and civic
+//           buildings sit in the rings, districts on both sides of an outer ring road. Every street loops back.
+//   isles   "Sky Isles": a lake with islands joined by glowing bridges. Downtown on the middle island, a department
+//           island at each corner, and ten district islands on an outer ring of bridges.
+// Every world has a path network: the page's walkers follow it (CX.world.route), so people stroll along paths and over
+// bridges instead of cutting through walls. "classic" keeps the original camp and changes nothing.
+// Pick one with ?world=<id> in the address, Search > "World layout", or window.CX_WORLD_DEFAULT (a built preview).
+// The page calls layout() while it defines ZONES and SYSTEMS (before DEFAULT_ZONES), huts(), obstacles(), plots() and
+// survey() from its city helpers, build(HQ) from buildOffice, and route() from walk(). Nothing here runs at load time.
+const CX = window.CX = window.CX || {};
+const W = CX.world = CX.world || {};
+const warn = (m, e) => { try { console.warn("CX world: " + m, e); } catch (_) { /* nothing */ } };
+
+W.LIST = [
+  { id: "classic", name: "Walled camp", sub: "the original city: walls, gates, barracks rows" },
+  { id: "garden", name: "Garden Campus", sub: "no walls: lawns, a canal ring, curving tree-lined walks" },
+  { id: "ring", name: "Ring City", sub: "round plazas and ring boulevards; every street loops back" },
+  { id: "isles", name: "Sky Isles", sub: "islands on a lake joined by glowing bridges" },
+];
+let current = null;
+W.id = function id() {
+  if (current) return current;
+  let v = null;
+  try { v = new URLSearchParams(location.search).get("world"); } catch (_) { /* no URL */ }
+  if (!v) try { v = localStorage.getItem("carcass.world"); } catch (_) { /* no storage */ }
+  if (!v) v = window.CX_WORLD_DEFAULT;
+  return current = W.LIST.some(p => p.id === v) ? v : "classic";
+};
+W.on = () => W.id() !== "classic" && !!W.L;
+W.name = () => (W.LIST.find(p => p.id === W.id()) || W.LIST[0]).name;
+W.set = function set(id) {
+  if (!W.LIST.some(p => p.id === id)) return;
+  try { localStorage.setItem("carcass.world", id); } catch (_) { /* no storage */ }
+  try { const u = new URL(location.href); if (u.searchParams.has("world")) { u.searchParams.set("world", id); history.replaceState(null, "", u); } } catch (_) { /* fine */ }
+  setTimeout(() => { try { location.reload(); } catch (_) { /* nothing */ } }, 500);
+};
+
+/* ---------- geometry helpers (plain arrays, no THREE, so the layout can be checked anywhere) ---------- */
+const TAU = Math.PI * 2;
+const hyp = Math.hypot;
+function resample(pts, step, closed) {   // evenly spaced points along a polyline
+  const src = closed ? pts.concat([pts[0]]) : pts, out = [src[0].slice()];
+  let carry = 0;
+  for (let i = 1; i < src.length; i++) {
+    const [ax, az] = src[i - 1], [bx, bz] = src[i], L = hyp(bx - ax, bz - az);
+    let d = step - carry;
+    while (d <= L) { out.push([ax + (bx - ax) * d / L, az + (bz - az) * d / L]); d += step; }
+    carry = L - (d - step);
+  }
+  const last = src[src.length - 1], tail = out[out.length - 1];
+  if (!closed && hyp(last[0] - tail[0], last[1] - tail[1]) > step * 0.3) out.push(last.slice());
+  if (closed && out.length > 2 && hyp(out[0][0] - tail[0], out[0][1] - tail[1]) < step * 0.5) out.pop();
+  return out;
+}
+function curve(ctrl, step = 2.5, closed = false) {   // Catmull-Rom through the control points
+  const n = ctrl.length, out = [], get = i => closed ? ctrl[(i + n) % n] : ctrl[Math.max(0, Math.min(n - 1, i))];
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = get(i - 1), p1 = get(i), p2 = get(i + 1), p3 = get(i + 2), L = hyp(p2[0] - p1[0], p2[1] - p1[1]);
+    const m = Math.max(2, Math.ceil(L / 1.0));
+    for (let k = 0; k < m; k++) {
+      const t = k / m, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  if (!closed) out.push(ctrl[n - 1].slice());
+  return resample(out, step, closed);
+}
+const line = (a, b, step = 2.5) => resample([a, b], step, false);
+function arc(cx, cz, r, a0, a1, step = 2.5) {
+  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / step)), out = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+  return out;
+}
+const circle = (cx, cz, r, step = 2.5) => arc(cx, cz, r, 0, TAU, step).slice(0, -1);
+function rrect(cx, cz, hx, hz, r, step = 2.5) {   // a rounded rectangle, closed
+  const out = [];
+  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, Math.PI / 2], [-1, -1, Math.PI], [1, -1, Math.PI * 1.5]])
+    out.push(...arc(cx + sx * (hx - r), cz + sz * (hz - r), r, a0, a0 + Math.PI / 2, step));
+  return resample(out, step, true);
+}
+const rect = (x, z, w, d, extra) => Object.assign({ x, z, w, d }, extra || {});
+const rectHit = (a, b, m = 0) => Math.abs(a.x - b.x) * 2 < a.w + b.w + 2 * m && Math.abs(a.z - b.z) * 2 < a.d + b.d + 2 * m;
+const inRectPt = (x, z, r, m = 0) => Math.abs(x - r.x) * 2 < r.w + 2 * m && Math.abs(z - r.z) * 2 < r.d + 2 * m;
+function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296); }
+
+const SZ = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7],
+  academy: [14, 10], canteen: [9, 9], quantum: [13, 13], studio: [14, 12] };
+const coreSize = id => id === "command" ? [17, 15] : [19, 16];
+const F = { x: 0, z: 4, r: 6.5 };   // the fountain: every world keeps it where the main streets used to cross
+
+/* ---------- the three worlds ---------- */
+// Each returns { core, sys, outerSlots, paths, plazas, water, islands, lake, hutSpots(), plots, theme }.
+// A path is { pts, w, kind: "road" | "walk" | "avenue" | "bridge", closed }.
+const PRESETS = {};
+
+PRESETS.garden = () => {
+  const core = { command: [0, -26], research: [-42, -34], product: [42, -34], marketing: [-42, 40], finance: [42, 40] };
+  const sys = { exchange: [-16, 34], forum: [16, 34], treasury: [-34, -6], townhall: [34, -6], library: [-75, -30], workshop: [75, -30],
+    post: [22, 74], academy: [27, -70], canteen: [-22, 74], quantum: [-27, -70], gate: [0, 92], studio: [75, 22] };
+  const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
+  // the avenues out of the plaza to the four old gates and on to the parkway
+  P(line([0, -38], [0, -150]), 7, "avenue"); P(line([0, 20], [0, 158]), 7, "avenue");
+  P(line([-16, 4], [-155, 4]), 7, "avenue"); P(line([16, 4], [155, 4]), 7, "avenue");
+  // the promenade loop inside the canal
+  P(rrect(0, 4, 64, 58, 30), 5, "walk", true);
+  // curving walks from the plaza to each department
+  P(curve([[-11.5, -7.5], [-22, -18], [-34, -24], [-40, -29]]), 4, "walk"); P(curve([[11.5, -7.5], [22, -18], [34, -24], [40, -29]]), 4, "walk");
+  P(curve([[-11.5, 15.5], [-26, 22], [-38, 30], [-40, 36]]), 4, "walk"); P(curve([[11.5, 15.5], [26, 22], [38, 30], [40, 36]]), 4, "walk");
+  // the parkway: a rounded loop outside the canal, the districts along it
+  const park = rrect(0, 4, 152, 148, 70, 2);
+  P(park, 8, "road", true);
+  const canal = rrect(0, 4, 92, 88, 26, 2);
+  const lots = alongLoop(rrect(0, 4, 114, 110, 40, 2), 24, 0, a => Math.min(...[0, 90, 180, 270].map(g => Math.abs(((a - g + 540) % 360) - 180))) > 10, 19);
+  const outerSlots = alongLoop(park, 25, 17, a => Math.min(...[0, 90, 180, 270].map(g => Math.abs(((a - g + 540) % 360) - 180))) > 8);
+  return { core, sys, outerSlots, lots, lotSize: 16, paths, plazas: [{ x: F.x, z: F.z, r: 16 }], water: [{ pts: canal, w: 9, closed: true }],
+    crossings: [[0, -84], [0, 92], [-92, 4], [92, 4]].map(([x, z]) => ({ x, z, along: x === 0 ? "z" : "x" })),
+    hutSpot: (x, z) => (Math.abs(x) > 58 || Math.abs(z - 4) > 52) && Math.abs(x) < 84 && Math.abs(z - 4) < 80,
+    plots: [[0, 190], [0, -184], [190, 4], [-190, 4], [-60, 196], [60, -190], [196, 60], [-196, -56], [196, 196], [-196, 196], [196, -190], [-196, -190]],
+    theme: { walk: "gravel", avenue: "paving", road: "asphalt", bridge: "stoneLight", blossom: 0.16, glow: false, trees: 1 } };
+};
+
+PRESETS.ring = () => {
+  const C = [F.x, F.z], at = (r, deg) => [Math.round(C[0] + Math.cos(deg * Math.PI / 180) * r), Math.round(C[1] + Math.sin(deg * Math.PI / 180) * r)];
+  // angles: 0 = east, 90 = south (+z), -90 = north
+  const core = { command: at(41, -90), research: at(76, -135), product: at(76, -45), marketing: at(76, 135), finance: at(76, 45) };
+  const sys = { exchange: at(41, 135), forum: at(41, 45), treasury: at(41, -135), townhall: at(41, -45), canteen: at(41, 90), post: at(41, 0),
+    quantum: at(41, 180), library: at(76, 180), workshop: at(76, 0), academy: at(76, -90), studio: at(76, 90), gate: at(97, 90) };
+  const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
+  P(circle(C[0], C[1], 25), 5, "walk", true);
+  P(circle(C[0], C[1], 58), 8, "avenue", true);
+  P(circle(C[0], C[1], 97), 8, "road", true);
+  P(circle(C[0], C[1], 158, 2), 8, "road", true);
+  for (let k = 0; k < 8; k++) { const a = 22.5 + k * 45; P(line(at(16, a), at(192, a)), k % 2 ? 6 : 7, "avenue"); }
+  const outerSlots = [];
+  for (const r of [140, 176]) {   // both sides of the outer ring road, kept off the avenues
+    const free = []; for (let a = 0; a < 360; a += 0.25) { const off = ((a - 22.5) % 45 + 45) % 45; if (off > 6.5 && off < 38.5) free.push(a); }
+    for (const a of free) {   // greedy: every plot that fits
+      const c = at(r, a);
+      if (!outerSlots.some(o => Math.abs(o[0] - c[0]) < 17.6 && Math.abs(o[1] - c[1]) < 15.6)) outerSlots.push(c);
+    }
+  }
+  const lots = [];
+  for (let a = 0; a < 360; a += 0.5) {   // the east and west of the band between the 93 and outer rings
+    const c = at(115, a), off = ((a - 22.5) % 45 + 45) % 45;
+    if (Math.abs(c[1] - C[1]) > Math.abs(c[0] - C[0]) * 1.0 || off < 8 || off > 37) continue;
+    if (!lots.some(o => Math.abs(o[0] - c[0]) < 18 && Math.abs(o[1] - c[1]) < 18)) lots.push(c);
+  }
+  return { core, sys, outerSlots, lots, lotSize: 16, paths, plazas: [{ x: C[0], z: C[1], r: 17 }], water: [], crossings: [],
+    hutSpot: (x, z) => { const r = hyp(x - C[0], z - C[1]); return r > 103 && r < 120 && Math.abs(z - C[1]) > Math.abs(x - C[0]) * 0.8; },
+    plots: [[0, 206], [0, -198], [206, 4], [-206, 4], [150, 154], [-150, 154], [150, -146], [-150, -146], [80, 206], [-80, -198]],
+    theme: { walk: "paving", avenue: "paving", road: "asphalt", bridge: "stoneLight", blossom: 0.08, glow: false, trees: 0.8 } };
+};
+
+PRESETS.isles = () => {
+  const C = [0, 2], islands = [{ x: C[0], z: C[1], r: 47, main: true }];
+  const deptIs = [[-71, -69], [71, -69], [-71, 73], [71, 73]], rel = (i, dx, dz) => [deptIs[i][0] + dx, deptIs[i][1] + dz];
+  const core = { command: [0, -20], research: rel(0, 6, 6), product: rel(1, -6, 6), marketing: rel(2, 6, -6), finance: rel(3, -6, -6) };
+  const sys = { exchange: [-20, 22], forum: [20, 22], treasury: [-28, -11], townhall: [28, -11], canteen: [0, 33],
+    quantum: rel(0, -14, 6), academy: rel(0, 6, -14), workshop: rel(1, 14, 4), library: rel(2, -15, -4), post: rel(2, 6, 15), studio: rel(3, 14, -4), gate: [0, 60] };
+  for (const [x, z] of deptIs) islands.push({ x, z, r: 36 });
+  const paths = [], P = (pts, w, kind, closed) => paths.push({ pts, w, kind, closed: !!closed });
+  const edge = (a, b, ra, rb) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = hyp(dx, dz); return [[a[0] + dx * ra / L, a[1] + dz * ra / L], [b[0] - dx * rb / L, b[1] - dz * rb / L]]; };
+  // walks on the islands
+  P(circle(C[0], C[1], 41.5), 4, "walk", true);
+  P(line([15, 4], [41, 4]), 3.5, "walk"); P(line([-15, 4], [-41, 4]), 3.5, "walk");
+  for (const [x, z] of deptIs) P(circle(x, z, 30.5), 3.5, "walk", true);
+  // bridges from downtown to every department island, and round the four
+  for (const d of deptIs) { const [a, b] = edge(C, d, 41.5, 30.5); P(line(a, b), 6, "bridge"); }
+  for (const [i, j] of [[0, 1], [1, 3], [3, 2], [2, 0]]) { const [a, b] = edge(deptIs[i], deptIs[j], 30.5, 30.5); P(line(a, b), 5, "bridge"); }
+  P(line([0, 43], [0, 62]), 5, "bridge");   // the pier to the south gate
+  // four small islands on the axes for the crew's builds and the rank unlocks: four lots each
+  const lotIs = [[0, -112], [112, 2], [0, 116], [-112, 2]], lots = [];
+  for (const [x, z] of lotIs) {
+    islands.push({ x, z, r: 30, lots: true });
+    P(circle(x, z, 26), 3, "walk", true);
+    for (const [ox, oz] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) lots.push([x + ox, z + oz]);
+    const [a, b] = edge(C, [x, z], 41.5, 26); P(line(a, b), 4.5, "bridge");
+  }
+  // ten district islands on an outer ring, six plots each, joined by curved bridges
+  const R = 196, outerSlots = [], N = 10, half = Math.asin(40 / R);
+  for (let i = 0; i < N; i++) {
+    const a = (i + 0.5) / N * TAU - Math.PI / 2, x = C[0] + Math.cos(a) * R, z = C[1] + Math.sin(a) * R;
+    islands.push({ x, z, r: 40 });
+    P(circle(x, z, 34), 3.5, "walk", true);
+    for (const ox of [-18, 0, 18]) for (const oz of [-9.5, 9.5]) outerSlots.push([Math.round(x + ox), Math.round(z + oz)]);
+    const b = a + TAU / N;
+    P(arc(C[0], C[1], R, a + half * 0.85, b - half * 0.85, 2.5), 5, "bridge");
+  }
+  // each department island reaches the nearest district island
+  for (const d of deptIs) {
+    let best = null; for (const s of islands.filter(q => q.r === 40)) { const L = hyp(s.x - d[0], s.z - d[1]); if (!best || L < best.L) best = { s, L }; }
+    const [a, b] = edge(d, [best.s.x, best.s.z], 30.5, 34); P(line(a, b), 5, "bridge");
+  }
+  return { core, sys, outerSlots, paths, plazas: [{ x: F.x, z: F.z, r: 15 }], water: [], islands, lake: { x: 0, z: 0, r: 268 }, crossings: [], lots, lotSize: 14,
+    hutSpot: () => false,
+    plots: [[0, 288], [0, -284], [288, 0], [-288, 0], [214, 214], [-214, 214], [214, -214], [-214, -214], [110, 276], [-110, -276]],
+    theme: { walk: "paving", avenue: "paving", road: "paving", bridge: "concrete", blossom: 0.22, glow: true, trees: 0.9 } };
+};
+
+function alongLoop(loop, spacing, offset, okAngle, gap) {   // plot centres on both sides of a closed loop, kept off the cross roads
+  const pts = resample(loop, 1, true), n = pts.length, slots = [];
+  let run = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n], a = (Math.atan2(p[1] - 4, p[0]) * 180 / Math.PI + 360) % 360;
+    run += 1;
+    if (!okAngle(a)) { run = spacing - 4; continue; }
+    if (run < spacing) continue;
+    run = 0;
+    const tx = q[0] - p[0], tz = q[1] - p[1], L = hyp(tx, tz) || 1, nx = -tz / L, nz = tx / L;
+    for (const s of offset ? [-1, 1] : [1]) {
+      const c = [Math.round(p[0] + nx * offset * s), Math.round(p[1] + nz * offset * s)];
+      if (!slots.some(o => Math.abs(o[0] - c[0]) < (gap || 17.2) && Math.abs(o[1] - c[1]) < (gap || 15.2))) slots.push(c);
+    }
+  }
+  return slots;
+}
+
+/* ---------- the layout: run once, while the page defines ZONES and SYSTEMS ---------- */
+W.layout = function layout(G) {
+  W.L = null;
+  const id = W.id(); if (id === "classic" || !PRESETS[id]) return null;
+  try {
+    const L = PRESETS[id](); L.id = id;
+    const { ZONES, SYSTEMS, OUTER } = G || {};
+    // buildings: the departments, the civic buildings, then the districts in the page's order (sorted round like the camp)
+    if (ZONES) for (const [k, v] of Object.entries(L.core)) if (ZONES[k]) ZONES[k] = v.slice();
+    if (SYSTEMS) for (const [k, v] of Object.entries(L.sys)) if (SYSTEMS[k]) SYSTEMS[k].at = v.slice();
+    const ids = OUTER ? [...OUTER] : [];
+    const slots = L.outerSlots.slice().sort((a, b) => Math.atan2(a[0], -a[1]) - Math.atan2(b[0], -b[1]));
+    if (ZONES && slots.length >= ids.length) {
+      const step = slots.length / Math.max(1, ids.length);   // spread them round when there are spare slots
+      ids.forEach((d, i) => { ZONES[d] = slots[Math.floor(i * step)].slice(); });
+    }
+    L.rects = [];
+    for (const [k, [x, z]] of Object.entries(L.core)) { const [w, d] = coreSize(k); L.rects.push(rect(x, z, w, d, { key: "dept:" + k })); }
+    for (const [k, [x, z]] of Object.entries(L.sys)) if (SZ[k]) L.rects.push(rect(x, z, SZ[k][0], SZ[k][1], { key: "sys:" + k }));
+    for (const d of ids) if (ZONES && ZONES[d]) L.rects.push(rect(ZONES[d][0], ZONES[d][1], 16, 14, { key: "dept:" + d }));
+    L.lots = (L.lots || []).map(([x, z], i) => ({ x, z, i, w: L.lotSize || 16, d: L.lotSize || 16 }));
+    for (const lt of L.lots) L.rects.push(rect(lt.x, lt.z, lt.w, lt.d, { key: "lot:" + lt.i, lot: true }));
+    // paths: resample, then a short walk from every building to the network
+    for (const p of L.paths) p.pts = resample(p.pts, 2.5, p.closed);
+    addSpurs(L);
+    // huts (rows of town houses) where the world has room for them
+    L.huts = [];
+    const R = rng(4242);
+    for (let x = -124; x <= 124; x += 15) for (let z = -120; z <= 128; z += 8.5) {
+      const hx = x + (R() - 0.5) * 2, hz = z;
+      if (!L.hutSpot(hx, hz)) continue;
+      const h = rect(hx, hz, 12, 3.4);
+      if (!W._clear(L, hx, hz, 12, 3.4, 2.2, 1.6)) continue;
+      if (L.huts.some(o => rectHit(o, h, 1.6))) continue;
+      L.huts.push(h);
+    }
+    W.L = L;
+    return L;
+  } catch (e) { warn("layout", e); W.L = null; return null; }
+};
+
+function addSpurs(L) {
+  const net = []; for (const p of L.paths) for (const q of p.pts) net.push(q);
+  const nearest = (x, z) => { let b = null, bd = 1e9; for (const q of net) { const d = hyp(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return [b, bd]; };
+  L.spurs = [];
+  for (const r of L.rects) {
+    const [N, dist] = nearest(r.x, r.z); if (!N) continue;
+    const dx = N[0] - r.x, dz = N[1] - r.z, t = Math.min(dx ? (r.w / 2) / Math.abs(dx) : 1e9, dz ? (r.d / 2) / Math.abs(dz) : 1e9);
+    if (t >= 1) continue;   // the network already runs through or beside it
+    const B = [r.x + dx * t, r.z + dz * t], gap = hyp(N[0] - B[0], N[1] - B[1]);
+    if (gap < 1.5 || dist > 80) continue;
+    L.spurs.push({ pts: resample([[r.x + dx * t * 0.6, r.z + dz * t * 0.6], N], 2.5, false), w: 3, kind: "spur", draw: B, key: r.key });
+  }
+}
+
+// Is a footprint clear of buildings, paths, plazas and water (and on land, for the isles)?
+W._clear = function clear(L, x, z, w, d, m, pm) {
+  const me = rect(x, z, w, d);
+  for (const r of L.rects) if (rectHit(r, me, m)) return false;
+  const rad = hyp(w, d) / 2;
+  for (const p of L.plazas) if (hyp(x - p.x, z - p.z) < p.r + rad + pm) return false;
+  for (const p of L.paths.concat(L.spurs || [])) {
+    const lim = p.w / 2 + pm;
+    for (const q of p.pts) if (Math.abs(q[0] - x) * 2 < w + 2 * lim && Math.abs(q[1] - z) * 2 < d + 2 * lim) return false;
+  }
+  for (const wt of L.water) { const lim = wt.w / 2 + pm; for (const q of wt.pts) if (Math.abs(q[0] - x) * 2 < w + 2 * lim && Math.abs(q[1] - z) * 2 < d + 2 * lim) return false; }
+  if (L.lake && hyp(x - L.lake.x, z - L.lake.z) < L.lake.r) {
+    if (!L.islands.some(s => hyp(x - s.x, z - s.z) + rad < s.r - 1)) return false;
+  }
+  return true;
+};
+
+/* ---------- what the page's city helpers ask ---------- */
+W.huts = () => (W.on() ? W.L.huts.map(h => ({ x: h.x, z: h.z })) : null);
+W.obstacles = function obstacles() {   // streets and water as rectangles, so nothing gets built on them
+  if (!W.on()) return null;
+  const L = W.L, out = [];
+  for (const p of L.paths) for (let i = 0; i < p.pts.length; i += 2) { const q = p.pts[i]; out.push({ key: "street", name: p.kind === "bridge" ? "a bridge" : "a street", x: q[0], z: q[1], w: p.w + 1, d: p.w + 1 }); }
+  for (const wt of L.water) for (let i = 0; i < wt.pts.length; i += 2) { const q = wt.pts[i]; out.push({ key: "water", name: "the canal", x: q[0], z: q[1], w: wt.w + 1, d: wt.w + 1 }); }
+  for (const p of L.plazas) out.push({ key: "plaza", name: "the plaza", x: p.x, z: p.z, w: p.r * 2, d: p.r * 2 });
+  return out;
+};
+W.plots = () => (W.on() ? W.L.plots.map(p => p.slice()) : null);
+// Build lots: the crew's builds (and each rank unlock) stand on them. A build saved anywhere else (say on the old camp's
+// plots) is shown on the next free lot; the plan keeps its saved spot, so switching back to the camp is lossless.
+const onLot = (x, z) => W.L.lots.find(l => Math.abs(l.x - x) < 3 && Math.abs(l.z - z) < 3);
+W._lotOf = W._lotOf || {};
+W.place = function place(p) {
+  if (!W.on() || !p || p.type !== "build" || !isFinite(p.x) || !isFinite(p.z)) return p;
+  const L = W.L;
+  if (onLot(p.x, p.z)) return p;
+  let i = W._lotOf[p.id];
+  if (i == null) {
+    const taken = new Set(Object.values(W._lotOf));
+    const lot = L.lots.find(l => !taken.has(l.i));
+    if (!lot) return p;
+    i = W._lotOf[p.id] = lot.i;
+  }
+  const lot = L.lots[i];
+  return { ...p, x: lot.x, z: lot.z, savedAt: [p.x, p.z] };
+};
+W.freeLots = function freeLots() {   // lots nobody stands on yet, nearest the middle first
+  if (!W.on()) return null;
+  const taken = new Set(Object.values(W._lotOf));
+  let plan = []; try { plan = (typeof S !== "undefined" && S && S.cityplan) || []; } catch (_) { plan = []; }
+  return W.L.lots.filter(l => !taken.has(l.i) && !plan.some(b => b.type === "build" && Math.abs(b.x - l.x) < 3 && Math.abs(b.z - l.z) < 3))
+    .sort((a, b) => hyp(a.x, a.z) - hyp(b.x, b.z)).map(l => [l.x, l.z]);
+};
+W.studioAt = () => (W.on() && W.L.sys.studio ? W.L.sys.studio.slice() : null);
+W.survey = function survey() {
+  if (!W.on()) return "";
+  const L = W.L;
+  if (L.id === "garden") return "The city is a garden campus with no walls: a round plaza at the fountain, four avenues out to the north, south, east and west, a promenade loop, and a canal ring at about x ±92, z ±88 crossed by bridges on the avenues. The districts stand along a parkway loop outside (about ±150).";
+  if (L.id === "ring") return "The city is round: a plaza at the fountain, ring roads at radius 25, 58, 93 and 140 around it, and eight avenues running out. Civic buildings sit in the inner ring, departments in the middle ring, districts on both sides of the outer ring road.";
+  return "The city is a lake with islands: downtown on the middle island (radius 46), a department island at each corner (about ±71), ten district islands on an outer ring (radius 190), all joined by bridges. Open land is past the shore (beyond radius 262).";
+};
+W.treeOK = function treeOK(x, z) {   // for the forest belt: keep trees off the lake and the world's streets
+  if (!W.on()) return true;
+  const L = W.L;
+  if (L.lake && hyp(x - L.lake.x, z - L.lake.z) < L.lake.r + 6) return false;
+  for (const p of L.paths) { if (p.pts.length < 2) continue; for (let i = 0; i < p.pts.length; i += 2) { const q = p.pts[i]; if (Math.abs(q[0] - x) < p.w / 2 + 4 && Math.abs(q[1] - z) < p.w / 2 + 4) return false; } }
+  return true;
+};
+
+/* ---------- walking: a graph over every path, shortest routes by Dijkstra ---------- */
+function graph() {
+  const L = W.L; if (L._g) return L._g;
+  const nodes = [], adj = [], cell = 3, grid = new Map(), key = (x, z) => Math.floor(x / cell) + "," + Math.floor(z / cell);
+  const add = (x, z, pid) => { const i = nodes.length; nodes.push([x, z, pid]); adj.push([]); const k = key(x, z); (grid.get(k) || grid.set(k, []).get(k)).push(i); return i; };
+  const link = (a, b) => { const d = hyp(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]); adj[a].push([b, d]); adj[b].push([a, d]); };
+  const all = L.paths.concat(L.spurs || []);
+  all.forEach((p, pid) => {
+    let prev = -1, first = -1;
+    for (const q of p.pts) { const i = add(q[0], q[1], pid); if (prev >= 0) link(prev, i); else first = i; prev = i; }
+    if (p.closed && first >= 0 && prev !== first) link(prev, first);
+  });
+  // junctions: points of different paths that nearly touch
+  for (let i = 0; i < nodes.length; i++) {
+    const [x, z, pid] = nodes[i], cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of grid.get((cx + a) + "," + (cz + b)) || []) {
+      if (j <= i || nodes[j][2] === pid) continue;
+      if (hyp(nodes[j][0] - x, nodes[j][1] - z) < 2.8) link(i, j);
+    }
+  }
+  // plazas: a ring of points round the fountain, joined to everything that reaches the plaza
+  for (const pl of L.plazas) {
+    const ring = [], n = 16, rr = F.r + 2.4;
+    for (let k = 0; k < n; k++) { const a = k / n * TAU; ring.push(add(pl.x + Math.cos(a) * rr, pl.z + Math.sin(a) * rr, -1)); }
+    for (let k = 0; k < n; k++) link(ring[k], ring[(k + 1) % n]);
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i][2] === -1) continue;
+      const d = hyp(nodes[i][0] - pl.x, nodes[i][1] - pl.z); if (d > pl.r + 2.5) continue;
+      let best = -1, bd = 1e9; for (const r of ring) { const e = hyp(nodes[r][0] - nodes[i][0], nodes[r][1] - nodes[i][1]); if (e < bd) { bd = e; best = r; } }
+      link(i, best);
+    }
+  }
+  return L._g = { nodes, adj, grid, cell };
+}
+function nearestNode(g, x, z) {
+  let best = -1, bd = 1e9;
+  const cx = Math.floor(x / g.cell), cz = Math.floor(z / g.cell);
+  for (let r = 1; r <= 40 && best < 0; r += r < 4 ? 1 : 4) {
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (const j of g.grid.get((cx + a) + "," + (cz + b)) || []) {
+      const d = hyp(g.nodes[j][0] - x, g.nodes[j][1] - z); if (d < bd) { bd = d; best = j; }
+    }
+  }
+  return best;
+}
+function dijkstra(g, s, t) {
+  const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), heap = [[0, s]];
+  dist[s] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
+    if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [d, u] = pop(); if (d > dist[u]) continue; if (u === t) break;
+    for (const [v, w] of g.adj[u]) { const nd = d + w; if (nd < dist[v]) { dist[v] = nd; prev[v] = u; push([nd, v]); } }
+  }
+  if (!isFinite(dist[t])) return null;
+  const out = []; for (let u = t; u >= 0; u = prev[u]) out.push(u); return out.reverse();
+}
+// The points to walk through between two places in the world, not counting the destination itself. [] = go straight.
+W.route = function route(fx, fz, tx, tz) {
+  if (!W.on()) return [];
+  try {
+    if (hyp(tx - fx, tz - fz) < 10) return [];
+    const g = graph(), a = nearestNode(g, fx, fz), b = nearestNode(g, tx, tz);
+    if (a < 0 || b < 0 || a === b) return [];
+    const ids = dijkstra(g, a, b); if (!ids) return [];
+    const pts = ids.map(i => [g.nodes[i][0], g.nodes[i][1]]), out = [];
+    for (let i = 0; i < pts.length; i++) {   // keep the corners, drop the points on straight runs
+      if (i === 0 || i === pts.length - 1) { out.push(pts[i]); continue; }
+      const [ax, az] = out[out.length - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const cross = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+      if (cross > 1.2 || hyp(bx - ax, bz - az) > 14) out.push(pts[i]);
+    }
+    return out;
+  } catch (e) { warn("route", e); return []; }
+};
+
+/* ---------- the 3D world ---------- */
+const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+function std(o) { const m = new THREE.MeshStandardMaterial(o); m.userData.cx = true; return m; }
+function texMat(name, fallback, rough = 0.92, tint) {
+  let map = null; try { map = CX.tex && CX.tex.get ? CX.tex.get(name) : null; } catch (_) { map = null; }
+  const m = std({ color: tint != null ? lin(tint) : (map ? 0xffffff : lin(fallback)), map, roughness: rough, metalness: 0 });
+  m.userData.tile = (map && map.userData && map.userData.tile) || [4, 4];
+  return m;
+}
+// One ribbon geometry for many polylines: UVs in tiles, so textures keep their real size.
+function ribbons(list, y, tile, widthOf) {
+  const pos = [], uv = [], idx = [];
+  for (const p of list) {
+    const pts = p.pts, n = pts.length; if (n < 2) continue;
+    const hw = (widthOf ? widthOf(p) : p.w) / 2, base = pos.length / 3, closed = p.closed;
+    let run = 0;
+    for (let i = 0; i <= (closed ? n : n - 1); i++) {
+      const c = pts[i % n], a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const L = hyp(tx, tz) || 1; tx /= L; tz /= L;
+      const nx = -tz, nz = tx;
+      if (i > 0) { const pc = pts[(i - 1) % n]; run += hyp(c[0] - pc[0], c[1] - pc[1]); }
+      const off = p.off || 0;
+      pos.push(c[0] + nx * (off + hw), y, c[1] + nz * (off + hw), c[0] + nx * (off - hw), y, c[1] + nz * (off - hw));
+      uv.push(0, run / tile[1], (2 * hw) / tile[0], run / tile[1]);
+      if (i > 0) { const k = base + (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  // the ribbons are built facing down on one side of the turn; make every normal point up
+  const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
+  return g;
+}
+function waterNormalMap() {
+  const N = 256, c = document.createElement("canvas"); c.width = c.height = N;
+  const g = c.getContext("2d"), img = g.createImageData(N, N), H = new Float32Array(N * N), R = rng(77), waves = [];
+  for (let k = 0; k < 14; k++) waves.push([1 + Math.floor(R() * 7), Math.floor(R() * 9) - 4, R() * TAU, 0.4 + R()]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let h = 0; for (const [fx, fy, ph, a] of waves) h += a * Math.sin(TAU * (fx * x + fy * y) / N + ph) / (fx + Math.abs(fy)); H[y * N + x] = h; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = H[y * N + (x + 1) % N] - H[y * N + (x - 1 + N) % N], dy = H[((y + 1) % N) * N + x] - H[((y - 1 + N) % N) * N + x];
+    let nx = -dx * 6, ny = -dy * 6, nz = 1; const l = hyp(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const i = (y * N + x) * 4; img.data[i] = (nx * 0.5 + 0.5) * 255; img.data[i + 1] = (ny * 0.5 + 0.5) * 255; img.data[i + 2] = (nz * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+W.build = function build(HQ) {
+  if (!W.on() || !HQ || !HQ.scene) return;
+  const L = W.L, S3 = HQ.scene, lite = !!CX.lite, th = L.theme, root = new THREE.Group(); root.name = "cx-world"; S3.add(root);
+  const mesh = (geo, mat, recv = true) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = recv; root.add(m); return m; };
+  const st = W.state = { root, waters: [] };
+  // water
+  const waterMat = std({ color: lin(0x1f7896), roughness: 0.08, metalness: 0.05, normalMap: null });
+  try { waterMat.normalMap = waterNormalMap(); waterMat.normalScale = new THREE.Vector2(0.35, 0.35); waterMat.normalMap.repeat.set(1 / 14, 1 / 14); } catch (e) { warn("water map", e); }
+  waterMat.envMapIntensity = 1.4;
+  st.waterMat = waterMat;
+  if (L.lake) {
+    const g = HQ.ground; if (g) g.position.y = -2.0;
+    const lake = new THREE.CircleGeometry(L.lake.r + 4, 128); lake.rotateX(-Math.PI / 2);
+    const uvs = lake.attributes.uv, ps = lake.attributes.position; for (let i = 0; i < uvs.count; i++) uvs.setXY(i, ps.getX(i), ps.getZ(i));
+    mesh(lake, waterMat).position.y = -0.35;
+    // the shore: land again from the lake's edge out, at the old ground level
+    const shape = new THREE.Shape(); shape.moveTo(-450, -450); shape.lineTo(450, -450); shape.lineTo(450, 450); shape.lineTo(-450, 450); shape.lineTo(-450, -450);
+    const hole = new THREE.Path(); hole.absarc(L.lake.x, -L.lake.z, L.lake.r, 0, TAU, true); shape.holes.push(hole);
+    const sg = new THREE.ShapeGeometry(shape, 64); sg.rotateX(-Math.PI / 2);
+    const su = sg.attributes.uv, sp = sg.attributes.position; for (let i = 0; i < su.count; i++) su.setXY(i, (sp.getX(i) + 450) / 900, (sp.getZ(i) + 450) / 900);
+    mesh(sg, (g && g.material) || texMat("grass", 0x5f8a43)).position.y = -0.03;
+    const beach = new THREE.RingGeometry(L.lake.r - 3, L.lake.r + 0.5, 128); beach.rotateX(-Math.PI / 2);
+    mesh(beach, std({ color: lin(0xd9caa4), roughness: 1 })).position.y = -0.05;
+    // islands: a grass top and sandy sides that run down into the water
+    const side = std({ color: lin(0xcdbb94), roughness: 1 });
+    for (const s of L.islands) {
+      const top = new THREE.CircleGeometry(s.r, 72); top.rotateX(-Math.PI / 2);
+      const gm = (CX.mat && CX.mat("grass", s.r * 2, s.r * 2)) || texMat("grass", 0x5f8a43);
+      mesh(top, gm).position.set(s.x, 0, s.z);
+      const cyl = new THREE.CylinderGeometry(s.r, s.r + 3, 2.2, 72, 1, true); const m = mesh(cyl, side); m.position.set(s.x, -1.1, s.z);
+    }
+  }
+  for (const wt of L.water) {   // the canal and its stone edges
+    const gw = ribbons([wt], 0.0, [14, 14]); mesh(gw, waterMat);
+    const kerb = texMat("stoneLight", 0xb9b4aa, 0.85);
+    const ge = ribbons([{ ...wt, off: wt.w / 2 + 0.45 }, { ...wt, off: -wt.w / 2 - 0.45 }], 0.06, kerb.userData.tile, () => 0.9);
+    mesh(ge, kerb);
+  }
+  // plazas
+  for (const p of L.plazas) {
+    const pm = texMat("paving", 0xbdb7aa, 0.85), g = new THREE.CircleGeometry(p.r, 72); g.rotateX(-Math.PI / 2);
+    const u = g.attributes.uv, ps = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, ps.getX(i) / pm.userData.tile[0], ps.getZ(i) / pm.userData.tile[1]);
+    mesh(g, pm).position.set(p.x, 0.035, p.z);
+    const ring = new THREE.RingGeometry(p.r, p.r + 0.6, 96); ring.rotateX(-Math.PI / 2);
+    mesh(ring, texMat("stoneLight", 0xb9b4aa, 0.85)).position.set(p.x, 0.045, p.z);
+  }
+  // paths, merged per kind
+  const kinds = { road: [], avenue: [], walk: [], bridge: [] };
+  for (const p of L.paths) (kinds[p.kind] || kinds.walk).push(p);
+  for (const s of L.spurs) kinds.walk.push({ pts: [s.pts[0], ...s.pts.slice(1)], w: s.w, closed: false });
+  const Y = { road: 0.02, avenue: 0.028, walk: 0.024, bridge: L.lake ? 0.05 : 0.07 };
+  for (const [k, list] of Object.entries(kinds)) {
+    if (!list.length) continue;
+    const fallback = k === "road" ? 0x3b3e42 : k === "bridge" ? 0xd8d3c8 : 0xc9c1b0;
+    const m = texMat(th[k] || "paving", fallback, k === "road" ? 0.9 : 0.85, k === "bridge" && L.lake ? 0xe9edf2 : null);
+    mesh(ribbons(list, Y[k], m.userData.tile), m);
+    if (k !== "walk" && k !== "bridge") {   // kerbs
+      const kerb = texMat("stoneLight", 0xb9b4aa, 0.85);
+      mesh(ribbons(list.map(p => ({ ...p, off: p.w / 2 + 0.25 })).concat(list.map(p => ({ ...p, off: -p.w / 2 - 0.25 }))), Y[k] + 0.03, kerb.userData.tile, () => 0.5), kerb);
+    }
+  }
+  if (L.paths.some(p => p.kind === "road")) {   // dashed centre lines on the roads
+    const dash = [];
+    for (const p of L.paths) if (p.kind === "road") for (let i = 0; i + 1 < p.pts.length; i += 2) dash.push({ pts: [p.pts[i], p.pts[i + 1]], w: 0.18, closed: false });
+    const lm = std({ color: lin(0xe8e2c8), roughness: 0.7 }); mesh(ribbons(dash, Y.road + 0.012, [1, 1]), lm);
+  }
+  // glowing edges on the bridges and island walks (the isles)
+  const glowList = th.glow ? L.paths.filter(p => p.kind === "bridge") : [];
+  if (glowList.length) {
+    const gm = new THREE.MeshBasicMaterial({ color: 0x7df9ff }); gm.toneMapped = false; gm.userData.cx = true; st.glow = gm;
+    const edges = glowList.flatMap(p => [{ ...p, off: p.w / 2 - 0.12 }, { ...p, off: -p.w / 2 + 0.12 }]);
+    mesh(ribbons(edges, Y.bridge + 0.01, [1, 1], () => 0.22), gm, false);
+    // pylons under the bridges, so they read as built over the water
+    const pyl = [];
+    for (const p of glowList) for (let i = 2; i < p.pts.length - 2; i += 5) pyl.push(p.pts[i]);
+    if (pyl.length) {
+      const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 1.2, 8), std({ color: lin(0xdfe4ea), roughness: 0.5, metalness: 0.1 }), pyl.length);
+      const M = new THREE.Matrix4(); pyl.forEach((q, i) => { M.makeTranslation(q[0], -0.55, q[1]); im.setMatrixAt(i, M); }); root.add(im);
+    }
+  }
+  // bridges over the canal where the avenues cross it: a wider deck and parapets
+  if (L.crossings && L.crossings.length) {
+    const deck = texMat("stoneLight", 0xd8d3c8, 0.8), par = std({ color: lin(0xcfc8b8), roughness: 0.8 });
+    const decks = [], parts = [];
+    for (const c of L.crossings) {
+      const along = c.along === "z", a = along ? [c.x, c.z - 9] : [c.x - 9, c.z], b = along ? [c.x, c.z + 9] : [c.x + 9, c.z];
+      decks.push({ pts: [a, b], w: 10, closed: false });
+      for (const s of [-1, 1]) parts.push(along ? [c.x + s * 4.9, c.z, 0.45, 18] : [c.x, c.z + s * 4.9, 18, 0.45]);
+    }
+    mesh(ribbons(decks, 0.09, deck.userData.tile), deck);
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1.1, 1), par, parts.length), M = new THREE.Matrix4();
+    parts.forEach(([x, z, w, d], i) => { M.makeScale(w, 1, d).setPosition(x, 0.6, z); im.setMatrixAt(i, M); }); im.castShadow = true; root.add(im);
+  }
+  try { buildLots(L, root); } catch (e) { warn("lots", e); }
+  try { buildLamps(L, root, lite); } catch (e) { warn("lamps", e); }
+  try { buildTrees(L, root, lite); } catch (e) { warn("trees", e); }
+  try { buildBeds(L, root, lite); } catch (e) { warn("flower beds", e); }
+};
+
+function buildLots(L, root) {   // a paved pad with a glowing corner mark for each build lot
+  if (!L.lots.length) return;
+  const pad = texMat("paving", 0xc9c1b0, 0.85), list = [];
+  for (const l of L.lots) list.push({ pts: [[l.x, l.z - l.d / 2], [l.x, l.z + l.d / 2]], w: l.w, closed: false });
+  const m = new THREE.Mesh(ribbons(list, 0.03, pad.userData.tile), pad); m.receiveShadow = true; root.add(m);
+  const gm = new THREE.MeshBasicMaterial({ color: 0xf0a14a }); gm.toneMapped = false; gm.userData.cx = true;
+  const marks = [];
+  for (const l of L.lots) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const cx = l.x + sx * (l.w / 2 - 0.4), cz = l.z + sz * (l.d / 2 - 0.4);
+    marks.push({ pts: [[cx, cz], [cx - sx * 2.2, cz]], w: 0.25, closed: false }, { pts: [[cx, cz], [cx, cz - sz * 2.2]], w: 0.25, closed: false });
+  }
+  root.add(new THREE.Mesh(ribbons(marks, 0.045, [1, 1]), gm));
+}
+function placeAlong(L, list, spacing, offFn, test, cap) {
+  const out = [];
+  for (const p of list) {
+    let run = spacing * 0.5, side = 1;
+    for (let i = 1; i < p.pts.length; i++) {
+      const a = p.pts[i - 1], b = p.pts[i], seg = hyp(b[0] - a[0], b[1] - a[1]); run += seg;
+      if (run < spacing) continue; run = 0; side = -side;
+      const tx = (b[0] - a[0]) / seg, tz = (b[1] - a[1]) / seg, off = offFn(p) * side, x = b[0] - tz * off, z = b[1] + tx * off;
+      if (test(x, z)) { out.push([x, z]); if (out.length >= cap) return out; }
+    }
+  }
+  return out;
+}
+function buildLamps(L, root, lite) {
+  const list = L.paths.filter(p => p.kind !== "bridge" || !L.lake);
+  const spots = placeAlong(L, list, lite ? 26 : 18, p => p.w / 2 + 0.7, (x, z) => W._clear(L, x, z, 0.4, 0.4, 0.6, 0.15), lite ? 140 : 280);
+  if (!spots.length) return;
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.09, 4.2, 6), std({ color: lin(0x2b2f35), roughness: 0.5, metalness: 0.6 }), spots.length);
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8 }); headMat.toneMapped = false; headMat.userData.cx = true;
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 12, 8), headMat, spots.length);
+  const M = new THREE.Matrix4();
+  spots.forEach(([x, z], i) => { M.makeTranslation(x, 2.1, z); pole.setMatrixAt(i, M); M.makeTranslation(x, 4.3, z); head.setMatrixAt(i, M); });
+  pole.castShadow = true; root.add(pole, head);
+}
+function buildTrees(L, root, lite) {
+  const th = L.theme, R = rng(9091), spots = [];
+  const ok = (x, z, c) => W._clear(L, x, z, c * 2, c * 2, 1.2, 0.6) && !spots.some(s => hyp(s[0] - x, s[1] - z) < 4.2);
+  const capAlong = Math.round((lite ? 320 : 640) * th.trees), capPark = Math.round((lite ? 200 : 420) * th.trees);
+  // street trees: both sides of the avenues and walks
+  const along = placeAlong(L, L.paths.filter(p => p.kind !== "bridge" && p.kind !== "road"), 9, p => p.w / 2 + 2.6, (x, z) => ok(x, z, 1.6), capAlong);
+  for (const [x, z] of along) spots.push([x, z, 0]);
+  // parks: scattered groves wherever there is room
+  const tries = capPark * 12;
+  for (let k = 0; k < tries && spots.length < along.length + capPark; k++) {
+    let x, z;
+    if (L.lake) { const s = L.islands[Math.floor(R() * L.islands.length)], a = R() * TAU, r = Math.sqrt(R()) * (s.r - 3); x = s.x + Math.cos(a) * r; z = s.z + Math.sin(a) * r; }
+    else { const a = R() * TAU, r = 18 + Math.sqrt(R()) * 190; x = Math.cos(a) * r; z = 4 + Math.sin(a) * r; }
+    if (ok(x, z, 1.8)) spots.push([x, z, 1]);
+  }
+  if (!spots.length) return;
+  const n = spots.length, trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 2.4, 6), std({ color: lin(0x5b4434), roughness: 0.9 }), n);
+  const roundG = new THREE.IcosahedronGeometry(1.9, 1); roundG.scale(1, 0.9, 1);
+  const coneG = new THREE.ConeGeometry(1.7, 4.4, 8);
+  const crownMat = std({ color: 0xffffff, roughness: 0.85, metalness: 0, flatShading: true });
+  const roundN = spots.filter((_, i) => i % 4 !== 3).length, coneN = n - roundN;
+  const round = new THREE.InstancedMesh(roundG, crownMat, roundN), cone = new THREE.InstancedMesh(coneG, crownMat, Math.max(1, coneN));
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), C = new THREE.Color();
+  const greens = [0x5f9a3c, 0x6fae47, 0x4f8a3a, 0x7cb552, 0x5a9446], blossom = [0xf3a6c4, 0xf7c1d6, 0xe98fb4], cones = [0x3f7a45, 0x356c3e, 0x4b8750];
+  let ri = 0, ci = 0;
+  spots.forEach(([x, z], i) => {
+    const s = 0.8 + R() * 0.55, rot = R() * TAU; Q.setFromAxisAngle(V.set(0, 1, 0), rot);
+    M.compose(V.set(x, 1.2 * s, z), Q, Sc.set(s, s, s)); trunk.setMatrixAt(i, M);
+    if (i % 4 !== 3) {
+      M.compose(V.set(x, 3.4 * s, z), Q, Sc.set(s, s * (0.9 + R() * 0.3), s)); round.setMatrixAt(ri, M);
+      const pick = R() < th.blossom ? blossom[Math.floor(R() * blossom.length)] : greens[Math.floor(R() * greens.length)];
+      round.setColorAt(ri++, C.set(pick).convertSRGBToLinear());
+    } else {
+      M.compose(V.set(x, 3.9 * s, z), Q, Sc.set(s, s * 1.1, s)); cone.setMatrixAt(ci, M);
+      cone.setColorAt(ci++, C.set(cones[Math.floor(R() * cones.length)]).convertSRGBToLinear());
+    }
+  });
+  cone.count = ci;
+  for (const m of [trunk, round, cone]) { m.castShadow = !lite; m.receiveShadow = false; root.add(m); }
+}
+function buildBeds(L, root, lite) {   // low hedges and flower beds round the plaza and along the avenues
+  if (lite) return;
+  const R = rng(311), beds = [];
+  for (const p of L.plazas) for (let k = 0; k < 12; k++) {
+    const a = (k + 0.5) / 12 * TAU, r = p.r - 2.6, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+    let blocked = false; for (const q of L.paths.concat(L.spurs || [])) for (const s of q.pts) if (hyp(s[0] - x, s[1] - z) < q.w / 2 + 1.6) { blocked = true; break; }
+    if (!blocked) beds.push([x, z, a]);
+  }
+  if (!beds.length) return;
+  const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.7, 1.1), std({ color: lin(0x48763a), roughness: 0.9 }), beds.length);
+  const flowers = new THREE.InstancedMesh(new THREE.BoxGeometry(3.0, 0.12, 0.8), std({ color: 0xffffff, roughness: 0.8 }), beds.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
+  const pal = [0xf29bb8, 0xf6c453, 0xb98ae8, 0xf2f0ea, 0xef7b6a];
+  beds.forEach(([x, z, a], i) => {
+    Q.setFromAxisAngle(V.set(0, 1, 0), -a + Math.PI / 2);
+    M.compose(V.set(x, 0.35, z), Q, Sc); hedge.setMatrixAt(i, M);
+    M.compose(V.set(x, 0.76, z), Q, Sc); flowers.setMatrixAt(i, M); flowers.setColorAt(i, C.set(pal[Math.floor(R() * pal.length)]).convertSRGBToLinear());
+  });
+  hedge.castShadow = true; root.add(hedge, flowers);
+}
+
+W.tick = function tick(HQ, t) {   // the water moves; far signs of districts not open yet rest, so the view stays calm
+  const st = W.state; if (!st) return;
+  if (HQ && HQ.camera && HQ.towers && !(t < (st.signAt || 0))) {
+    st.signAt = t + 0.3;
+    const c = HQ.camera.position;
+    for (const rec of Object.values(HQ.towers)) {
+      if (!rec || !rec.sign || rec.open !== false) continue;
+      rec.sign.visible = hyp(c.x - rec.x, c.z - rec.z) < 115;
+    }
+  }
+  if (!st.waterMat || !st.waterMat.normalMap) return;
+  st.waterMat.normalMap.offset.set((t * 0.004) % 1, (t * 0.0025) % 1);
+  if (st.glow) st.glow.color.setHSL(0.5, 1, 0.62 + 0.08 * Math.sin(t * 1.6));
+};
+if (CX.render && typeof CX.render.tick === "function" && !CX.render._worldWrapped) {
+  // 20-render-atmosphere.js loads earlier, so its tick exists; ride on it like the other modules do
+  const base = CX.render.tick;
+  CX.render.tick = function (h, t, dt) { base(h, t, dt); try { W.tick(h, t); } catch (_) { /* never into the page */ } };
+  CX.render._worldWrapped = true;
+}
+
+// Search > "World layout": cycle through the worlds
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: `World layout: ${W.name()}`, sub: "tap to switch: Walled camp, Garden Campus, Ring City, Sky Isles (reloads)", run: () => {
+    const ids = W.LIST.map(p => p.id), next = ids[(ids.indexOf(W.id()) + 1) % ids.length];
+    try { toast(`World: ${W.LIST.find(p => p.id === next).name}. Reloading…`); } catch (_) { /* no toast */ }
+    W.set(next);
+  } }),
+]);
+
+W._debug = { PRESETS, resample, curve, rrect, graph: () => graph(), rectHit };
+} catch (e) { console.warn("CX module 45-world.js failed to load", e); } })();
 /* 50-backdrop-skyline.js */
 ;(function () { try {
 // 50-backdrop-skyline.js: CX.backdrop.skyline(HQ), the city beyond the walls (see CONTRACT.md, "CX.backdrop").
@@ -5403,6 +6106,7 @@ function forestPlan(dens, lite) {
     const inWoods = woods > 0.5, conif = inWoods ? 0.25 + 0.6 * ss(140, 300, r) + (fbm(x / 150 + 3, z / 150 - 8, 7) - 0.5) * 1.2 : 0.15;
     const v = R() < conif ? (R() < 0.66 ? 0 : 1) : (R() < 0.72 ? 2 : 3);
     const s = inWoods ? (0.95 + R() * 0.6) * (0.8 + 0.2 * radial) : 0.72 + R() * 0.45;
+    if (worldOff(x, z)) continue;
     tree(x, 0, z, v, s, belt, { shadow: Math.abs(x) < 150 && Math.abs(z) < 150 });
   }
   // parks between the skyline's districts, and woods on the hills where the land is coloured as woods
@@ -5416,12 +6120,15 @@ function forestPlan(dens, lite) {
       if (R() > d) continue;
       const y = rr < 490 ? 0 : heightAt(x, z);   // the parks stand on the page's ground plane
       if (rr > 482 && Math.abs(heightAt(x + 3, z) - y) + Math.abs(heightAt(x, z + 3) - y) > 2.6) continue;   // too steep
+      if (worldOff(x, z)) continue;
       tree(x, y, z, R() < (rr > 482 ? 0.55 : 0.3) ? 4 : 5, 0.8 + R() * 0.6, far);
     }
   }
   return { belt, far };
 }
 
+// v42: a rebuilt world (CX.world) keeps the woods off its lake and streets
+function worldOff(x, z) { try { return !!(CX.world && CX.world.treeOK && !CX.world.treeOK(x, z)); } catch (e) { return false; } }
 // What a tree must keep clear of, now: districts (14 m), buildings, the crew's builds and roads.
 function obstaclesNow() {
   const out = { zones: [], rects: [], roads: [] };
@@ -6985,7 +7692,8 @@ function placeStudio() {
     let obs = []; try { obs = cityObstacles(); } catch {}
     const free = ([x, z]) => !obs.some(o => { try { return overlaps({ x, z, w: 14, d: 12 }, o, 2); } catch { return false; } }) &&
       !Object.values(SYSTEMS).some(s => Math.hypot(s.at[0] - x, s.at[1] - z) < 16) && !Object.values(ZONES).some(zn => Math.hypot(zn[0] - x, zn[1] - z) < 22);
-    const at = STUDIO_AT.find(free) || STUDIO_AT[0];
+    let wat = null; try { wat = CX.world && CX.world.studioAt ? CX.world.studioAt() : null; } catch (e) { wat = null; }
+    const at = wat || STUDIO_AT.find(free) || STUDIO_AT[0];
     SYSTEMS.studio = { name: "Art Studio", at: [...at], col: "#e879a6" };
     if (typeof SYS_SIZE !== "undefined") SYS_SIZE.studio = [14, 12];
     if (typeof TOOL_SYSTEM !== "undefined") TOOL_SYSTEM.paint = "studio";
@@ -7039,7 +7747,8 @@ async function studioTick() {
 const KEY = "carcass.studio", DAYKEY = KEY + ".day";
 A.on = () => ls.get(KEY, { on: true }).on !== false;
 A.cap = () => Number(ls.get(KEY, { cap: 4 }).cap ?? 4);
-A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), ...patch });
+A.shop = () => ls.get(KEY, {}).shop !== false;   // may the crew propose paintings for the owner's Shopify store
+A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), shop: A.shop(), ...patch });
 const today = () => new Date().toDateString(), used = () => { const v = ls.get(DAYKEY, {}); return v.d === today() ? v.n || 0 : 0; }, bump = () => ls.set(DAYKEY, { d: today(), n: used() + 1 });
 const SPEC = `PAINTING RECIPE (save_file a JSON file named like "harbour-at-dusk.paint.json"; coordinates are 0-100 across and down the canvas; colours are #rrggbb):
 {"title":"…","medium":"MEDIUM","seed":123,"background":["#sky top","#sky bottom"],"layers":[
@@ -7064,7 +7773,7 @@ WHAT SELLS: before you choose, ask_knowledge "Etsy trends" (and read etsy-trends
 Never copy another artist's work or use brand names, characters or logos.
 1. Decide the subject and a palette of 4-6 colours. 2. save_file the recipe (one file, valid JSON). 3. save_memory one line about what you painted and why.
 4. Optional, crew points only (you have ${wallet} CR): buy ONE art supply (easel, oilpaints, watercolors, gouache, palettknife, canvases) with market action buy_item.
-5. report_to_owner in two lines starting "Painting:": the title and what it shows.`;
+${A.shop() ? `5. Only if this is one of your best and it fits a niche that sells: propose_listing it for the owner's shop (file = your .paint.json, a title with keywords first, price_cad from etsy-trends.md, a description of what it shows and that it is a digital download, up to 13 tags). This only ASKS; the owner approves the price. Never propose the same painting twice.\n6.` : "5."} report_to_owner in two lines starting "Painting:": the title and what it shows${A.shop() ? ", and whether you proposed it for the shop" : ""}.`;
 }
 async function session(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
@@ -7110,19 +7819,30 @@ A.download = async function (fileId) {
   try { await downloads.save({ filename: name, data: blob, mimeType: "image/png" }); say(`Saved ${name}. 3000 x 2250 px, good for prints up to about 10 x 7.5 inches at 300 dpi.`); } catch (e) { say("Couldn't save the print: " + (e?.message || e)); }
 };
 
+/* ---------- shop status (listings are approvals of kind "listing"; see shop:start in the page) ---------- */
+function shopState(f) {
+  let ap = []; try { ap = (S.approvals || []).filter(p => p.kind === "listing" && p.fileName === f.name).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); } catch { return ""; }
+  const p = ap[0]; if (!p) return "";
+  const $ = v => "$" + Number(v || 0).toFixed(2) + " CAD";
+  if (p.status === "pending") return `Shop: waiting for your OK at ${$(p.price)}`;
+  if (p.status === "denied") return "Shop: you said no";
+  return p.shopStatus === "draft" ? `Shop: draft at ${$(p.soldAt || p.price)}, publish it in Shopify` : p.shopStatus === "failed" ? "Shop: Shopify wasn't reached" : "Shop: approved, setting up";
+}
+
 /* ---------- see the paintings ---------- */
 A.open = async function openStudio() {
   const list = A.list().slice(0, 12);
-  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null;
+  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null, sh = shopState(f);
     return `<figure class="art-fig"><img src="${t.url}" alt="${H(t.recipe.title || f.name)}"><figcaption><b>${H(t.recipe.title || f.name.replace(/\.paint\.json$/i, ""))}</b><span>${H(f.agent || "")} · ${H(t.recipe.medium || "oil")}</span>
       ${e ? `<span class="art-etsy">Etsy: ${H(e.niche || "")}${e.price ? " · " + H(e.price) : ""}</span><small>${H(e.listingTitle || "")}</small><small class="art-tags">${(Array.isArray(e.keywords) ? e.keywords : []).slice(0, 13).map(k => "#" + H(k)).join(" ")}</small>` : ""}
-      <button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
+      ${sh ? `<span class="art-shop">${H(sh)}</span>` : ""}<button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
   const html = `<div class="art-ctl"><span>${used()}/${A.cap()} studio sessions today</span><label class="small inline"><input type="checkbox" id="artOn" ${A.on() ? "checked" : ""}> Studio sessions</label>
+    <label class="small inline"><input type="checkbox" id="artShop" ${A.shop() ? "checked" : ""}> Crew may propose shop listings</label>
     <label class="small">A day <select id="artCap">${[0, 2, 4, 6, 8].map(n => `<option ${n === A.cap() ? "selected" : ""}>${n}</option>`).join("")}</select></label><button class="act tiny" id="artGo">Send someone to paint</button><button class="ghost tiny" id="artTrends">Research Etsy trends</button></div>
     ${items.length ? `<div class="art-wall">${items.join("")}</div>` : `<p class="muted">No paintings yet. Send someone to the studio.</p>`}
     <p class="muted small">Supplies (crew points): ${Object.values(SUPPLIES).map(v => `${H(v.name)} ${v.price} CR`).join(" · ")}</p>`;
   if (CX.features?.modal) { const body = CX.features.modal("Art Studio", html, { wide: true });
-    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); });
+    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); if (e.target.id === "artShop") A.set({ shop: e.target.checked }); });
     body.addEventListener("click", async e => { const dl = e.target.closest("[data-artdl]"); if (dl) { dl.disabled = true; dl.textContent = "Painting the print…"; await A.download(dl.dataset.artdl); dl.disabled = false; dl.textContent = "Download print"; return; }
       if (e.target.closest("#artTrends")) { const r = await A.trends(true).catch(() => null); say(r ? `${r.agent} is researching Etsy trends.` : "A trend scout is already on it."); return; }
       if (e.target.closest("#artGo")) { const r = await session(true).catch(() => null); say(r ? `${r.agent} is heading to the Art Studio.` : "Everyone is busy right now."); } }); }
@@ -7382,8 +8102,8 @@ function teams(S) {
   for (const a of S.agents) {
     if (a.retired) continue;
     const m = a.rank === "manager" ? a : managerOf(a);
-    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex") ? "Command" : "Unassigned";
-    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas and the overseers" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
+    const key = m ? m.name : (a.rank === "overseer" || a.tier === "apex" || a.support) ? "Command" : "Unassigned";   // the support crew (Floater, Wrench) sits with Command
+    if (!by.has(key)) by.set(key, { key, manager: m, area: m?.orgArea || (key === "Command" ? "Atlas, the overseers and the support crew" : "No manager yet"), division: m?.orgDivision || (key === "Command" ? "command" : ""), agents: [] });
     by.get(key).agents.push(a);
   }
   const divName = id => { try { return (ORG.find(d => d.id === id) || {}).name || (id === "command" ? "Command" : "Other"); } catch { return id || "Other"; } };
@@ -7927,7 +8647,9 @@ const EFFORTS = ["low", "medium", "high"];
 const cust = a => a?.custom || {};
 // Leads of the newer departments share one standing order, worded for their department. Workers wait for briefs.
 const deptOrder = a => !a || DEPT_CAT[deptOf(a)] === "core" || !isLead(a) ? "" : `Run ${DEPTS[deptOf(a)][0]}'s check-in (your area: ${DEPT_FOCUS[deptOf(a)]}). ${bossOf(a)?.rank === "manager" ? `Start from your manager ${bossOf(a).name}'s newest brief in your queue. ` : ""}First ask_knowledge about your area, then read the board (#${(DEPT_CHANNELS[deptOf(a)] || [deptOf(a)])[0]}) and task-tracker.md. Do the ONE most valuable next step in your area that isn't already done or queued: brief your team with delegate_task for the parts they do best, do the rest yourself, save the result. Decide any question waiting from your team with record_decision. If nothing in your area is open, say so in one line in report_to_owner and stop: an idle run should cost almost nothing.`;
-const orderOf = a => { const o = (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || orgOrder(a) || ORDERS[a.listing] || deptOrder(a); return a.tier === "apex" && o && orgOn() ? o + orgAtlasNote() : o; };
+const orderOf = a => { const o = (cust(a).order || "").trim() || (!S.steer?.off && (cust(a).atlasOrder || "").trim()) || orgOrder(a) || supportOrder(a) || ORDERS[a.listing] || deptOrder(a);
+  const mix = (a.tier === "apex" || a.rank === "overseer") && o ? "\n" + mixText() : "";   // Atlas and the overseers see the work mix, so they spread the work
+  return (a.tier === "apex" && o && orgOn() ? o + orgAtlasNote() : o) + mix; };
 const effortOf = a => EFFORTS.includes(cust(a).effort) ? cust(a).effort : (LISTINGS[a.listing]?.effort || "low");
 const skillText = k => SKILLS[k] || (LIB_SKILLS[k] ? LIB_SKILLS[k].t : "") || S.skillLib.find(x => x.id === k)?.text || "";
 const skillName = k => SKILLS[k] ? k : LIB_SKILLS[k] ? LIB_SKILLS[k].n : (S.skillLib.find(x => x.id === k)?.name || k);
@@ -7977,7 +8699,7 @@ const ABILITIES = {
   city: { label: "City building", desc: "Explores the city, builds, moves buildings and lays roads (free outside the walls)", tools: ["city_planner"] },
   code: { label: "Code lab", desc: "Runs JavaScript, Python and whole HTML pages (games, tools) in a sandbox to test them", tools: ["run_code"] },
 };
-const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability"]);
+const ALWAYS_TOOLS = new Set(["report_to_owner", "request_human_approval", "request_ability", "report_issue"]);
 const TOOL_ABILITY = Object.fromEntries(Object.entries(ABILITIES).flatMap(([k, v]) => v.tools.map(t => [t, k])));
 function abilityOn(a, k) {
   const c = cust(a), set = c.abilities || {};
@@ -8072,7 +8794,7 @@ const isCustom = a => { const c = cust(a); return !!(c.persona || c.instructions
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : new Date(t).toLocaleDateString(); };
-const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
+const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], issues: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
 let db = null, sample = null, downloads = null, tab = "city";
 const use = n => (window.claude && window.claude.use) ? window.claude.use(n) : Promise.resolve(null);
 
@@ -8614,6 +9336,7 @@ function opsBar() {
       <label class="inline small"><input type="checkbox" id="fullAuto"> Let agents run safe browser actions without asking each time</label>
       <div class="row"><button class="act tiny" id="fullOn" ${dis}>Turn on full access</button><button class="ghost tiny" id="fullCancel">Cancel</button></div></div>` : ""}
     ${webFull() ? `<div class="small" style="color:var(--warn)">Full access is on${S.ops.autoActions ? ", and safe browser actions run without asking" : "; every browser action asks you first"}. Every lookup and action is logged.</div>` : ""}
+    <div class="ops-row"><span class="ops-label">Check-ins</span><div class="seg">${[[1, "Every round"], [3, "Every 3 rounds"], [6, "Every 6 rounds"], [0, "Never"]].map(([n, l]) => `<button class="${checkEvery() === n ? "on" : ""}" data-opcheck="${n}" ${dis}>${l}</button>`).join("")}</div><span class="small muted">How often autopilot stops to ask you before it carries on.</span></div>
     <div class="ops-row"><span class="ops-label">Efficiency</span><button class="ghost tiny ${S.ops.lean ? "on" : ""}" id="leanBtn" ${dis}>${S.ops.lean ? "Lean prompts: on" : "Lean prompts: off"}</button><span class="small muted">Shorter context and lighter brains for workers. Best on smaller Claude plans.</span></div>
     <div class="small muted">${esc(TIERS[opsTier()].note)} ${esc(DIRECTIVES[d].note)}</div>
     ${d === "critical" ? `<div class="row" style="width:100%"><input id="opObj" maxlength="300" placeholder="The objective, e.g. Get the free sample live by Friday" value="${esc(S.ops.objective || "")}" style="flex:1;min-width:180px" ${dis}><button class="act tiny" id="opObjSave" ${dis}>Set objective</button></div>` : ""}
@@ -8623,7 +9346,7 @@ function opsBar() {
 }
 async function setOps(patch) {
   S.ops = { ...S.ops, ...patch };
-  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), mission: S.ops.mission || "", recipe: S.ops.recipe || "", ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
+  await db.doc("settings/ops").set({ tier: opsTier(), directive: opsDir(), objective: S.ops.objective || "", webReach: S.ops.webReach || "open", fullAck: !!S.ops.fullAck, autoActions: !!S.ops.autoActions, lean: !!S.ops.lean, cityOff: !!S.ops.cityOff, infraOff: S.ops.infraOff || {}, qCap: qCap(), checkEvery: checkEvery(), mission: S.ops.mission || "", recipe: S.ops.recipe || "", ...(S.ops.payReview ? { payReview: S.ops.payReview } : {}), updatedAt: now() });
   render();
 }
 
@@ -8894,7 +9617,7 @@ function renderInsights() {
 
 /* ---------- handlers for the above ---------- */
 document.addEventListener("click", async e => {
-  const b = e.target.closest("#bellBtn,#deskBtn,[data-drclose],#drawerScrim,#alClear,[data-aldis],button[data-vibe],button[data-label],[data-dtab],[data-dset],[data-loadout],[data-dclear],[data-optier],[data-opdir],[data-opweb],#opObjSave,#fullOn,#fullCancel,#leanBtn,[data-ins],[data-actf],[data-aview],[data-pause],#lgAdd,#lgCsv");
+  const b = e.target.closest("#bellBtn,#deskBtn,[data-drclose],#drawerScrim,#alClear,[data-aldis],button[data-vibe],button[data-label],[data-dtab],[data-dset],[data-loadout],[data-dclear],[data-optier],[data-opdir],[data-opweb],[data-opcheck],#opObjSave,#fullOn,#fullCancel,#leanBtn,[data-ins],[data-actf],[data-aview],[data-pause],#lgAdd,#lgCsv");
   if (!b) return;
   try {
     if (b.id === "bellBtn") return openDrawer("alertsPanel");
@@ -8910,6 +9633,7 @@ document.addEventListener("click", async e => {
     if (b.dataset.label) return saveDesk({ label: b.dataset.label });
     if (b.dataset.optier) { await setOps({ tier: b.dataset.optier }); await post("owner", `Company mode set to ${TIERS[b.dataset.optier].name}.`, "status"); toast(`${TIERS[b.dataset.optier].name}: ${TIERS[b.dataset.optier].note}`); flow(0); return; }
     if (b.dataset.opdir) { await setOps({ directive: b.dataset.opdir }); await post("owner", `Directive set to ${DIRECTIVES[b.dataset.opdir].name}.`, "status"); toast(`${DIRECTIVES[b.dataset.opdir].name}: ${DIRECTIVES[b.dataset.opdir].note}`); if (b.dataset.opdir !== "standby") flow(0); return; }
+    if (b.dataset.opcheck != null) { const n = Number(b.dataset.opcheck); await setOps({ checkEvery: n }); if (!n) AUTO.blockedAt = 0; toast(n ? `Autopilot checks in with you every ${n === 1 ? "round" : n + " rounds"}.` : "Autopilot won't stop to check in."); return; }
     if (b.dataset.opweb === "full") { if (webFull()) return; S.fullAsk = true; render(); return; }
     if (b.dataset.opweb) { S.fullAsk = false; await setOps({ webReach: b.dataset.opweb, fullAck: false, autoActions: false }); await post("owner", `Web reach: ${b.dataset.opweb === "open" ? "open web, read-only" : "approved sites only"}.`, "status"); toast(b.dataset.opweb === "open" ? "Agents can read any public site (no logins, forms or posting)." : "Agents can only read the approved sites."); return; }
     if (b.id === "fullCancel") { S.fullAsk = false; render(); return; }
@@ -9070,10 +9794,10 @@ function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
   const card = (p, live) => `<div class="card">
-    <h3>${esc(p.kind === "budget" ? "daily job limit" : p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
+    <h3>${esc({ budget: "daily job limit", repeat: "run a job again?", checkpoint: "autopilot check-in", listing: "shop listing", issue: "a problem to talk through", tool: "hook up a tool" }[p.kind] || p.kind)} <span class="muted small" style="font-weight:400">from ${esc(p.agent)} · ${ago(p.createdAt)}</span></h3>
     <div><b>${esc(p.summary)}</b></div>
     <div class="body muted small">${esc(p.details)}</div>
-    ${live ? `<textarea data-note="${esc(p.id)}" placeholder="Note back to the agent, e.g. a link or what you did (optional)"></textarea>
+    ${live ? `<textarea data-note="${esc(p.id)}" placeholder="${p.kind === "issue" ? `Your answer to ${esc(p.agent)}: what you think, what to try, or a question back` : "Note back to the agent, e.g. a link or what you did (optional)"}"></textarea>
       <div class="row"><button class="act" data-ap="${esc(p.id)}" data-d="approved" ${S.canWrite ? "" : "disabled"}>Approve</button>
       <button class="ghost" data-ap="${esc(p.id)}" data-d="denied" ${S.canWrite ? "" : "disabled"}>Deny</button></div>`
       : `<div class="small"><span class="status ${p.status === "approved" ? "done" : "error"}">${esc(p.status)}</span> <span class="muted">${esc(p.note || "")}</span></div>`}
@@ -9670,6 +10394,310 @@ function kwMatch(a, b) {
   const set = new Set(B), shared = A.filter(w => set.has(w)).length; return { shared, over: shared / Math.min(A.length, B.length), jac: shared / (A.length + B.length - shared) };
 }
 const sameQuestion = (a, b) => { const m = kwMatch(a, b); return m.shared >= 2 && m.over >= 0.6 && m.jac >= 0.3; };
+/* worklog:start: the work log. A job the crew already finished isn't run again without the owner's say-so, and
+   autopilot stops every few rounds to check in with the owner. Pure functions (tests/test_live_worklog.py runs them). */
+// Sources that repeat on purpose, or that are the owner's own: the work log never holds these.
+const REPEAT_FREE = /^(owner|schedule|autopilot|curiosity|wander|studio|trends|recipe|chain|team:|lead:|memory|avenues)/;
+const REDO_DAYS = 7, REPEATS_A_DAY = 2, CHECK_EVERY = 3;
+// The job itself, without the wrapper the runner adds ("Brief from Atlas:", "SCHEDULED JOB (daily):", a continuation).
+const jobCore = p => String(p || "").replace(/^Finish your last job[^\n]*\nJob: /i, "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "")
+  .replace(/^SCHEDULED JOB \([^)]*\):\s*/i, "").replace(/^Market job from [^\n]*\n/i, "").slice(0, 1500);
+// Numbers and file names tell "script 1" from "script 2": jobs that name different ones are different jobs.
+const jobMarks = p => [...new Set((jobCore(p).toLowerCase().match(/[\w-]+\.[a-z0-9]{1,5}\b|\b\d+\b/g) || []))].sort().join(" ");
+function sameJob(a, b) {
+  if (jobMarks(a) !== jobMarks(b)) return false;
+  const m = kwMatch(jobCore(a), jobCore(b));
+  return m.shared >= 4 && m.jac >= 0.7;
+}
+// Finished jobs this agent already did that match `prompt`, newest first.
+function doneBefore(tasks, agentId, prompt, since, excludeId) {
+  return (tasks || []).filter(x => x.id !== excludeId && x.agentId === agentId && x.status === "done" && (x.finishedAt || 0) > since && sameJob(x.prompt, prompt))
+    .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0));
+}
+const sameInFlight = (tasks, agentId, prompt, excludeId) => (tasks || []).find(x => x.id !== excludeId && x.agentId === agentId && (x.status === "queued" || x.status === "running") && sameJob(x.prompt, prompt));
+const isRepeatFree = t => !!t.redoOk || !!t.cont || REPEAT_FREE.test(t.source || "") || /^Finish your last job/i.test(t.prompt || "");
+// Why a queued job should wait for the owner instead of running again, or null. Returns the matches it found too.
+function repeatCheck(tasks, t, nowMs) {
+  if (isRepeatFree(t)) return null;
+  const same = doneBefore(tasks, t.agentId, t.prompt, nowMs - 864e5, t.id);
+  if (same.length >= REPEATS_A_DAY) return { why: `${t.agent || "this agent"} already did this job ${same.length} times in the last day`, earlier: same[0], count: same.length };
+  const twin = sameInFlight(tasks, t.agentId, t.prompt, t.id);
+  if (twin && twin.status === "running") return { why: `${t.agent || "this agent"} is already running the same job`, earlier: null, count: 0, drop: true };
+  return null;
+}
+// When the owner last weighed in: a job they gave, a decision on an approval, an answer to a question.
+function lastOwnerTouch(tasks, approvals, answers) {
+  let at = 0;
+  for (const x of tasks || []) if (/^owner/.test(x.source || "") && !x.redoOk && (x.createdAt || 0) > at) at = x.createdAt;
+  for (const p of approvals || []) if (p.status !== "pending" && (p.decidedAt || 0) > at) at = p.decidedAt;
+  for (const a of answers || []) if ((a.createdAt || 0) > at) at = a.createdAt;
+  return at;
+}
+// Autopilot rounds since the owner last weighed in, and whether it's time to stop and ask (every 0 = never).
+function checkpointState(tasks, approvals, answers, every) {
+  const since = lastOwnerTouch(tasks, approvals, answers);
+  const rounds = (tasks || []).filter(x => x.source === "autopilot" && (x.createdAt || 0) > since).length;
+  return { since, rounds, due: every > 0 && rounds >= every };
+}
+/* worklog:end */
+const checkEvery = () => { const n = Number(S.ops?.checkEvery); return Number.isFinite(n) && n >= 0 ? n : CHECK_EVERY; };
+// Hold a repeat and ask the owner (one open request per agent and job). Approving runs the job once more.
+async function askRepeat(agent, prompt, source, depth, why, earlier) {
+  const key = ("repeat:" + agent.id + ":" + kwords(jobCore(prompt)).slice(0, 10).join("-")).slice(0, 160);
+  if (S.approvals.some(p => p.kind === "repeat" && p.status === "pending" && p.key === key)) return false;
+  await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "repeat", key,
+    summary: `Run this again for ${agent.name}? ${clip(jobCore(prompt), 160)}`,
+    details: `Why it's held: ${why}.\n\nThe job:\n${String(prompt).slice(0, 1500)}\n\n` +
+      (earlier ? `Last time (${ago(earlier.finishedAt)}), the result:\n${clip(earlier.result, 900)}\n\n` : "") +
+      "Approve to run it once more (your note goes with it). Deny to drop it.",
+    redo: { prompt: String(prompt).slice(0, 20000), source: String(source || "owner"), depth: depth || 0 }, status: "pending", note: "", createdAt: now() });
+  await post("system", `Held a repeat for ${agent.name} and asked you first (${why}): "${clip(jobCore(prompt), 100)}"`, "approvals");
+  raiseAlert("warn", `${agent.name} wants to repeat a job`, `${why}. It's waiting in Approvals.`, key);
+  return true;
+}
+// Autopilot stops every few rounds and asks the owner before it carries on.
+async function checkpointIfDue(atlas) {
+  const st = checkpointState(S.tasks, S.approvals, S.answers, checkEvery());
+  if (!st.due) return false;
+  if (!S.approvals.some(p => p.kind === "checkpoint" && p.status === "pending")) {
+    const done = S.tasks.filter(x => x.status === "done" && (x.finishedAt || 0) > st.since).sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0));
+    const files = (S.files || []).filter(f => (f.createdAt || 0) > st.since).map(f => f.name);
+    const plan = S.reports.find(r => r.agentId === atlas.id && (r.createdAt || 0) > st.since);
+    const queued = S.tasks.filter(x => x.status === "queued");
+    await db.collection("approvals").add({ agentId: atlas.id, agent: atlas.name, kind: "checkpoint",
+      summary: `Check-in: the crew ran ${st.rounds} autopilot rounds and finished ${done.length} jobs since you last weighed in. Keep going?`,
+      details: `Finished since you last weighed in:\n${done.slice(0, 15).map(x => `- ${x.agent}: ${clip(jobCore(x.prompt), 140)}`).join("\n") || "(nothing finished)"}` +
+        `\n\nNew files: ${files.slice(0, 15).join(", ") || "(none)"}` +
+        `\n\nAtlas's plan: ${plan ? clip(plan.next || plan.summary, 500) : "(no report yet)"}` +
+        (queued.length ? `\n\nStill queued: ${queued.slice(0, 8).map(x => `${x.agent}: ${clip(jobCore(x.prompt), 80)}`).join("; ")}` : "") +
+        "\n\nApprove to let autopilot carry on; your note steers Atlas. Deny to switch autopilot off until you give the crew a new job.",
+      status: "pending", note: "", createdAt: now() });
+    await post("system", `Autopilot paused for your check-in after ${st.rounds} rounds on its own. It's in Approvals.`, "approvals");
+    raiseAlert("warn", "Autopilot is waiting for your check-in", `${st.rounds} rounds since you last weighed in. Approve in Approvals to carry on.`, "checkpoint");
+  }
+  AUTO.blockedAt = now(); render();
+  return true;
+}
+/* crewmix:start: the work mix. Command (Atlas, the overseers, Clerk) shouldn't eat the crew's runs, and the work
+   should spread over the crew's areas instead of circling the same few. Pure functions (tests/test_live_crewmix.py). */
+const MIX_HOURS = 24, CMD_SHARE = 0.4, CMD_MIN_JOBS = 8, BUSY_GAP_H = 3;
+// Command jobs that always run: the owner's own, autopilot (Atlas is the engine), new avenues, schedules, issues, and combining a team's work.
+const CMD_FREE = /^(owner|autopilot|avenues|schedule|stuck|issue|tooling|team:|lead:|chain|recipe)/;
+// Atlas, the overseers and the Command department. Floater and Wrench (the support crew) are not Command.
+const isCommandAgent = (a, dept) => !!a && !a.support && (a.tier === "apex" || a.rank === "overseer" || dept === "command");
+// A job that only coordinates (status, summaries, check-ins, re-checks) and names nothing to make.
+const BUSY_RE = /\b(status|check[- ]?in|summar(y|ies|ise|ize)|recap|digest|stand-?up|sync|catch up|progress|oversee|monitor|re-?check|re-?review|review (the )?(team|reports?|progress|board|queue|tracker)|update (the )?(task-)?tracker|brief(ing)? (the )?(team|owner))\b/i;
+const MAKE_RE = /\b(write|draft|build|make|create|design|code|fix|launch|publish|price|sell|list|pitch|record|film|paint|ship|test|research|find|compare|calculate|plan for)\b/i;
+const FILE_RE = /\b[\w-]+\.(md|txt|html|csv|json|xlsx|docx|pptx|png|svg|js|py)\b/i;
+function isBusywork(prompt) {
+  const p = String(prompt || "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "").slice(0, 400);
+  if (!BUSY_RE.test(p) || FILE_RE.test(p)) return false;
+  const busy = (p.match(new RegExp(BUSY_RE.source, "gi")) || []).length, make = (p.match(new RegExp(MAKE_RE.source, "gi")) || []).length;
+  return busy >= make;
+}
+// What the crew finished in the last day: how much went to Command, how much to each area, and which staffed areas got nothing.
+function mixStats(tasks, agents, nowMs, areaOf, isCmd) {
+  const byId = new Map((agents || []).map(a => [a.id, a])), since = nowMs - MIX_HOURS * 3600e3;
+  const done = (tasks || []).filter(x => x.status === "done" && (x.finishedAt || 0) > since && byId.has(x.agentId));
+  const byArea = {}; let command = 0, busy = 0;
+  for (const x of done) {
+    const a = byId.get(x.agentId);
+    if (isBusywork(x.prompt)) busy++;
+    if (isCmd(a)) { command++; continue; }
+    const ar = areaOf(a) || "Other"; byArea[ar] = (byArea[ar] || 0) + 1;
+  }
+  const staffed = [...new Set((agents || []).filter(a => !a.retired && !a.support && !isCmd(a)).map(areaOf).filter(Boolean))].sort();
+  return { total: done.length, command, busy, share: done.length ? command / done.length : 0, byArea, staffed, neglected: staffed.filter(ar => !byArea[ar]) };
+}
+const commandHeavy = st => st.total >= CMD_MIN_JOBS && st.share >= CMD_SHARE;
+// Why a queued job for a Command agent shouldn't run now, or null.
+function commandHold(tasks, t, st, isCmdId, nowMs) {
+  if (!isCmdId(t.agentId) || t.redoOk || t.cont || CMD_FREE.test(t.source || "")) return null;
+  if (commandHeavy(st)) return { why: `Command already ran ${st.command} of the crew's last ${st.total} jobs today, so the work goes to the teams instead` };
+  if (isBusywork(t.prompt)) {
+    const recent = (tasks || []).some(x => x.id !== t.id && x.agentId === t.agentId && x.status === "done" && (x.finishedAt || 0) > nowMs - BUSY_GAP_H * 3600e3 && isBusywork(x.prompt));
+    if (recent) return { why: `it is another status or check-in job, and ${t.agent || "this agent"} did one in the last ${BUSY_GAP_H} hours` };
+  }
+  return null;
+}
+// The work mix in a few lines, for Atlas and the overseers.
+function mixNote(st, leadsFor) {
+  if (!st.total) return "WORK MIX: nothing finished in the last day yet. Spread the first steps over different areas.";
+  const areas = Object.entries(st.byArea).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+  const top = Object.entries(st.byArea).sort((a, b) => b[1] - a[1])[0];
+  const lines = [`WORK MIX (last 24h, ${st.total} jobs): Command ${st.command} (${Math.round(st.share * 100)}%)${areas ? ", " + areas : ""}. Status/check-in jobs: ${st.busy}.`];
+  if (st.neglected.length) lines.push(`No work at all in: ${st.neglected.slice(0, 8).join(", ")}${leadsFor ? leadsFor(st.neglected) : ""}.`);
+  if (top && top[1] >= Math.max(4, st.total * 0.35)) lines.push(`${top[0]} has had ${top[1]} of the jobs; give it a rest unless it's close to finishing something sellable.`);
+  if (commandHeavy(st)) lines.push("COMMAND IS OVER ITS SHARE: this round, brief department leads directly with work that makes something. No jobs for the overseers or Clerk.");
+  lines.push("Rules for the next steps: each one goes to a DIFFERENT area, at least one to an area with no work, and each must end in a file, a listing, a price, a pitch or a decision the owner can use. No status reviews, summaries, re-checks or 'align the team' jobs.");
+  return lines.join("\n");
+}
+// A dead end that looks like a missing tool, connector or access, not a bad input.
+const MISSING_TOOL_RE = /(not (available|connected|enabled|switched on|installed|supported)|no such tool|unknown tool|tool .{0,30}(off|missing)|isn't (on|available|connected)|requires? (an? )?(ability|connector|access|api key|account)|no access|permission|forbidden|unauthori[sz]ed|\b40[13]\b|api key|sign[- ]?in|log[- ]?in required|blocked by|can'?t reach)/i;
+const missingTool = err => MISSING_TOOL_RE.test(String(err || ""));
+/* crewmix:end */
+const mixArea = a => !a || a.support ? "" : a.rank === "manager" ? a.orgArea : (orgSpec(deptOf(a))?.m.area || (DEPTS[deptOf(a)] || [deptOf(a)])[0]);
+const mixIsCmd = a => isCommandAgent(a, deptOf(a));
+const mixIsCmdId = id => mixIsCmd(S.agents.find(a => a.id === id));
+const mixNow = () => mixStats(S.tasks, S.agents, now(), mixArea, mixIsCmd);
+const leadsIn = areas => { const ls = S.agents.filter(a => !a.retired && !a.rank && !a.support && !mixIsCmd(a) && isLead(a) && areas.includes(mixArea(a)) && !unavailable(a)).slice(0, 8);
+  return ls.length ? ` (leads there: ${ls.map(a => `${a.name}, ${(DEPTS[deptOf(a)] || [deptOf(a)])[0]}`).join("; ")})` : ""; };
+const mixText = () => { try { return mixNote(mixNow(), leadsIn); } catch { return ""; } };
+
+/* ---------- support crew: Floater diagnoses problems and talks them through with the owner; Wrench finds and hooks up tools ---------- */
+LISTINGS["troubleshooter"] = { name: "Troubleshooter", tier: "pro", effort: "medium", tagline: "Floats between teams. When something breaks, finds the cause and talks it through with the owner.",
+  role: "You are Floater, the crew's troubleshooter. You float between teams. When a job fails, an agent gets stuck or a tool keeps erroring, you find the real cause from the evidence, fix what you can inside Carcass, and talk anything else through with the owner: what broke, why, the options and what you recommend. You never just retry the same thing.",
+  skills: ["research", "quality-check"] };
+LISTINGS["toolsmith"] = { name: "Toolsmith", tier: "pro", effort: "medium", tagline: "Finds the tools the crew is missing and gets them hooked up, with the owner's OK.",
+  role: "You are Wrench, the crew's toolsmith. You find out which tools, abilities and connectors the crew is missing, research the best option (what's already built in first, then outside tools from their official pages, with the real cost), and propose each hookup to the owner. Nothing gets connected or paid for without the owner's approval.",
+  skills: ["research", "automation"] };
+const SUPPORT = {
+  floater: { name: "Floater", listing: "troubleshooter",
+    order: "You're on call for problems. Each run: 1) issue_desk action 'open': the open issues, failed jobs, dead ends and system problems. 2) Take the one in your brief, or the worst open one. Diagnose it from the evidence: what failed, the most likely cause, and how sure you are. 3) If you can fix it inside Carcass, do it: re-brief the agent with a different approach (delegate_task), hand a missing tool to Wrench (delegate_task to Wrench), or ask for an ability (request_ability). 4) If it needs the owner, touches money, accounts or anything outside Carcass, or you're not sure, call ask_owner: what happened, your diagnosis, 2-3 options and the one you recommend. Their answer comes back to you as a job; carry on from it. 5) issue_desk 'resolve' each issue you closed, with what fixed it. Never just retry what failed. Nothing open? Say so in one line and stop." },
+  toolsmith: { name: "Wrench", listing: "toolsmith",
+    order: "You get the crew the tools it needs. Each run: 1) tool_shelf action 'needs': tool requests, dead ends that look like a missing tool or access, and tools teams can't use because an ability is off. 2) Take the request in your brief, or the one blocking the most work. 3) Check what's built in first (tool_shelf 'catalog'). If a built-in ability covers it, propose_tool kind 'ability' for the agents who need it. 4) If nothing built in fits, research outside tools (web_search, then the official page): what it does, the real price, how it connects (claude.ai connector, MCP server, API key, or a manual step). Propose the best one with propose_tool kind 'outside'. 5) Keep tool-shelf.md up to date (save_file): what the crew has, what's proposed, what the owner approved. Never sign up, connect, pay or paste keys yourself; the owner does that. Nothing needed? Say so in one line and stop." },
+};
+const supportAgent = k => S.agents.find(a => a.support === k && !a.retired) || null;
+const supportOrder = a => a?.support && SUPPORT[a.support] ? SUPPORT[a.support].order : "";
+async function ensureSupport() {   // add Floater and Wrench once, reporting to Atlas (an existing agent already named that takes the job)
+  if (!db || !S.canWrite) return 0;
+  const atlas = S.agents.find(a => a.tier === "apex"); if (!atlas) return 0;
+  const made = [];
+  for (const [k, sp] of Object.entries(SUPPORT)) {
+    if (supportAgent(k)) continue;
+    const same = agentByName(sp.name);
+    if (same && !same.support && same.tier !== "apex" && !same.rank) { await db.doc("agents/" + same.id).update({ support: k }); same.support = k; made.push(same.name); continue; }
+    const name = same ? freeName() : sp.name, L = LISTINGS[sp.listing];
+    let id = slugId(name); if (S.agents.some(a => a.id === id)) id += "-" + Date.now().toString(36);
+    const rec = { name, listing: sp.listing, tier: L.tier, department: "command", boss: atlas.name, support: k, custom: {}, createdAt: now() };
+    await db.collection("agents").doc(id).set(rec); S.agents.push({ id, ...rec }); made.push(name);
+  }
+  if (made.length) await post("system", `New support crew: ${supportAgent("floater")?.name || "Floater"} (troubleshooter: diagnoses problems and talks them through with you in Approvals) and ${supportAgent("toolsmith")?.name || "Wrench"} (toolsmith: finds the tools the crew is missing and asks you before hooking anything up).`, "general").catch(() => {});
+  return made.length;
+}
+(function supportBoot(n = 0) {
+  try { if (db && S.canWrite && S.agents.some(a => a.tier === "apex")) { if (Object.keys(SUPPORT).some(k => !supportAgent(k))) ensureSupport().catch(e => console.warn("support", e)); return; } } catch {}
+  if (n < 1800) setTimeout(() => supportBoot(n + 1), 5000);
+})();
+const busySupport = (ag, src) => S.tasks.some(x => x.agentId === ag.id && x.status === "queued" && (!src || String(x.source).startsWith(src)));
+// Send a problem to Floater. Returns Floater, or null when there's no Floater to take it (the caller falls back to Atlas).
+async function toFloater(prompt, src) {
+  const fl = supportAgent("floater"); if (!fl || unavailable(fl)) return null;
+  if (S.tasks.some(x => x.source === src && (x.status === "queued" || x.status === "running"))) return fl;   // already on it
+  await addTask(fl, prompt, src, 0); return fl;
+}
+// Any agent: hand a blocker to Floater instead of retrying it.
+async function reportIssue(agent, t, { problem, tried, need }, logStep) {
+  problem = String(problem || "").trim(); if (problem.length < 10) throw new Error("Say what is broken or blocking you, in a sentence or two.");
+  if ((S.issues || []).filter(i => i.agentId === agent.id && i.status === "open").length >= 3) return "You already have 3 open issues with Floater. Carry on with work you can do; Floater will come back to you.";
+  const ref = await db.collection("issues").add({ agentId: agent.id, agent: agent.name, problem: clip(problem, 600), tried: clip(tried || "", 600), need: clip(need || "", 400), job: clip(t?.prompt || "", 400), status: "open", createdAt: now() });
+  const fl = await toFloater(`NEW ISSUE from ${agent.name}: ${clip(problem, 600)}\nWhat they tried: ${clip(tried || "(not said)", 400)}\nWhat they need: ${clip(need || "(not said)", 300)}\nTheir job: ${clip(t?.prompt || "", 300)}\n\nDiagnose it (issue_desk 'open' shows the evidence). Fix it inside Carcass if you can; otherwise ask_owner with your diagnosis, options and recommendation. Then issue_desk 'resolve' it.`, "issue:" + agent.name);
+  logStep("handed an issue to " + (fl ? fl.name : "the owner"));
+  if (!fl) { raiseAlert("warn", `${agent.name} hit a problem`, clip(problem, 300), "issue-" + ref.id); return "There's no troubleshooter on the crew, so the owner was alerted. Carry on with work you can do."; }
+  return `Handed to ${fl.name}, the crew's troubleshooter, who will diagnose it and talk it through with the owner. Don't retry it; carry on with work you can do and mention it in your report.`;
+}
+function issueDeskText() {
+  const open = (S.issues || []).filter(i => i.status === "open").slice(0, 10).map(i => `- [${i.id}] ${i.agent} (${ago(i.createdAt)}): ${clip(i.problem, 240)}${i.tried ? " | tried: " + clip(i.tried, 160) : ""}${i.need ? " | needs: " + clip(i.need, 120) : ""}`);
+  const sys = systemProblems(6 * 3600e3).map(p => `- SYSTEM: ${[...p.agents].join(", ")} via ${[...p.tools].join(", ")}: ${clip(p.error, 200)}`);
+  const dead = S.deadends.slice(0, 12).map(d => `- ${d.agent} · ${d.tool}(${clip(d.input, 80)}) → ${clip(d.error, 180)} (${ago(d.createdAt)})`);
+  const failed = S.tasks.filter(x => x.status === "error" && now() - (x.finishedAt || x.createdAt) < 864e5).slice(0, 8).map(x => `- ${x.agent}: ${clip(x.prompt, 120)} → ${clip(x.result, 200)}`);
+  const asked = S.approvals.filter(p => p.kind === "issue").slice(0, 6).map(p => `- ${p.status === "pending" ? "WAITING ON OWNER" : p.status.toUpperCase()}: ${clip(p.summary, 140)}${p.note ? " | owner: " + clip(p.note, 200) : ""}`);
+  return `OPEN ISSUES:\n${open.join("\n") || "(none)"}\n\nSYSTEM PROBLEMS:\n${sys.join("\n") || "(none)"}\n\nFAILED JOBS (24h):\n${failed.join("\n") || "(none)"}\n\nRECENT DEAD ENDS:\n${dead.join("\n") || "(none)"}\n\nASKED THE OWNER:\n${asked.join("\n") || "(nothing yet)"}`;
+}
+// What tools the crew is missing: open requests, dead ends that look like missing access, and team tools switched off.
+function toolNeedsText() {
+  const asks = S.approvals.filter(p => p.kind === "ability" && p.status === "pending").map(p => `- ${p.agent} asked: ${clip(p.summary, 140)} (${clip(p.details, 160)})`);
+  const toolJobs = S.tasks.filter(x => String(x.source).startsWith("tooling:") && x.status === "queued").map(x => `- ${clip(x.prompt, 220)}`);
+  const dead = S.deadends.filter(d => missingTool(d.error)).slice(0, 10).map(d => `- ${d.agent} · ${d.tool}: ${clip(d.error, 180)} (${ago(d.createdAt)})`);
+  const gated = [];
+  for (const a of S.agents.filter(x => !x.retired && isLead(x))) {
+    const off = [...new Set(deptTools(a).map(n => TOOL_ABILITY[n]).filter(k => k && !abilityOn(a, k)))];
+    if (off.length) gated.push(`- ${a.name} (${(DEPTS[deptOf(a)] || [deptOf(a)])[0]}): ${off.map(k => ABILITIES[k].label).join(", ")} off`);
+  }
+  const shelf = S.approvals.filter(p => p.kind === "tool").slice(0, 8).map(p => `- ${p.status === "pending" ? "WAITING ON OWNER" : p.status.toUpperCase()}: ${clip(p.summary, 140)}${p.note ? " | owner: " + clip(p.note, 160) : ""}`);
+  return `TOOL REQUESTS:\n${[...asks, ...toolJobs].join("\n") || "(none)"}\n\nDEAD ENDS THAT LOOK LIKE MISSING TOOLS OR ACCESS:\n${dead.join("\n") || "(none)"}\n\nTEAM TOOLS SWITCHED OFF (an ability the department's tools need):\n${gated.slice(0, 15).join("\n") || "(none)"}\n\nYOUR PROPOSALS:\n${shelf.join("\n") || "(none yet)"}`;
+}
+function toolCatalogText() {
+  const live = S.agents.filter(a => !a.retired);
+  return `BUILT-IN ABILITIES (the owner switches these on per agent; propose_tool kind 'ability'):\n${Object.entries(ABILITIES).map(([k, v]) => `- ${k}: ${v.label}. ${v.desc}. On for ${live.filter(a => abilityOn(a, k)).length} of ${live.length} agents.`).join("\n")}` +
+    `\n\nOUTSIDE TOOLS (connectors, MCP servers, APIs, apps): the owner connects them in claude.ai or pastes keys into settings. Propose them with propose_tool kind 'outside': what it does, the real price from its official page, how it connects, and the link. Never sign up, pay or connect anything yourself.`;
+}
+const TOOL_PENDING_MAX = 4, ISSUE_PENDING_MAX = 3;
+// Tools only the support crew gets.
+const SUPPORT_TOOLS = { issue_desk: "floater", ask_owner: "floater", tool_shelf: "toolsmith", propose_tool: "toolsmith" };
+function supportTools(agent, t, logStep) {
+  return [
+    { name: "report_issue", description: "Something is broken or blocking you and trying again won't fix it: a tool keeps failing, access or a file is missing, or the brief can't be done as written. Hands it to Floater, the crew's troubleshooter, who diagnoses it and talks it through with the owner. Then carry on with work you can do. Not for business questions (use report_to_owner).",
+      inputSchema: { type: "object", properties: { problem: { type: "string", description: "what is broken, with the exact error" }, tried: { type: "string" }, need: { type: "string", description: "what would unblock you" } }, required: ["problem"] },
+      execute: a => reportIssue(agent, t, a, logStep) },
+    { name: "issue_desk", description: "Floater's desk. action 'open': open issues, system problems, failed jobs, recent dead ends and what you've asked the owner. 'resolve': close an issue (id) with the outcome.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["open", "resolve"] }, id: { type: "string" }, outcome: { type: "string" } }, required: ["action"] },
+      execute: async ({ action, id, outcome }) => {
+        if (action !== "resolve") return issueDeskText();
+        const i = (S.issues || []).find(x => x.id === id); if (!i) throw new Error("No open issue with that id (issue_desk 'open' lists them).");
+        await db.doc("issues/" + i.id).update({ status: "resolved", outcome: clip(outcome || "", 600), resolvedAt: now(), by: agent.name });
+        await post(agent.name, `Resolved ${i.agent}'s issue: ${clip(i.problem, 100)} → ${clip(outcome || "closed", 200)}`, "general").catch(() => {});
+        logStep("resolved an issue"); return "Resolved.";
+      } },
+    { name: "ask_owner", description: "Talk a problem through with the owner. Goes to their Approvals as a conversation: what happened, your diagnosis, 2-3 options and the one you recommend. Approve means 'go with your recommendation', Deny means 'don't'; their note comes back to you as a job either way, so you can carry the conversation on.",
+      inputSchema: { type: "object", properties: { topic: { type: "string", description: "a short title" }, what_happened: { type: "string" }, diagnosis: { type: "string", description: "the likely cause and how sure you are" }, options: { type: "array", items: { type: "string" } }, recommendation: { type: "string" }, question: { type: "string", description: "anything you need them to tell you" }, issue_id: { type: "string" } }, required: ["topic", "diagnosis", "recommendation"] },
+      execute: async a => {
+        const pend = S.approvals.filter(p => p.kind === "issue" && p.status === "pending");
+        if (pend.some(p => p.summary === `${agent.name}: ${clip(a.topic, 140)}`)) return "You already asked the owner about this; it's waiting in Approvals.";
+        if (pend.length >= ISSUE_PENDING_MAX) return `The owner already has ${pend.length} problems from you waiting. Wait for those answers, and fold this one into your report.`;
+        const opts = (Array.isArray(a.options) ? a.options : a.options ? [a.options] : []).slice(0, 4).map((o, i) => `${i + 1}. ${clip(o, 300)}`).join("\n");
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "issue", issueId: a.issue_id || null, summary: `${agent.name}: ${clip(a.topic, 140)}`,
+          details: `${a.what_happened ? "What happened: " + clip(a.what_happened, 700) + "\n\n" : ""}Diagnosis: ${clip(a.diagnosis, 700)}${opts ? "\n\nOptions:\n" + opts : ""}\n\nRecommended: ${clip(a.recommendation, 400)}${a.question ? "\n\nQuestion for you: " + clip(a.question, 400) : ""}\n\nApprove to go with the recommendation, Deny to stop it. Your note goes straight back to ${agent.name}.`,
+          status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Asked the owner about a problem: ${clip(a.topic, 120)}`, "approvals").catch(() => {});
+        raiseAlert("warn", `${agent.name} wants to talk a problem through`, clip(a.topic, 200), "issue-ask-" + hashOf(a.topic));
+        logStep("asked you about a problem"); return "Sent to the owner's Approvals. Their answer comes back to you as a job. Carry on with what doesn't depend on it.";
+      } },
+    { name: "tool_shelf", description: "Wrench's shelf. action 'needs': tool requests, dead ends that look like a missing tool or access, and team tools switched off. 'catalog': every built-in ability and who has it, and how outside tools get connected.",
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["needs", "catalog"] } }, required: ["action"] },
+      execute: async ({ action }) => action === "catalog" ? toolCatalogText() : toolNeedsText() },
+    { name: "propose_tool", description: "Ask the owner to hook up a tool. kind 'ability': switch on a built-in ability for named agents (approval switches it on). kind 'outside': a connector, MCP server, API or app the crew doesn't have: name, what it's for, how it connects, the real cost and the official link. Nothing is connected or paid for until the owner does it.",
+      inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["ability", "outside"] }, ability: { type: "string", enum: Object.keys(ABILITIES) }, agents: { type: "array", items: { type: "string" } }, name: { type: "string", description: "outside: the tool's name" }, what_for: { type: "string" }, how_to_connect: { type: "string" }, cost: { type: "string" }, link: { type: "string" } }, required: ["kind", "what_for"] },
+      execute: async a => {
+        const pend = S.approvals.filter(p => p.kind === "tool" && p.status === "pending");
+        if (pend.length >= TOOL_PENDING_MAX) return `The owner already has ${pend.length} tool proposals waiting. Wait for those before proposing more.`;
+        let rec;
+        if (a.kind === "ability") {
+          const ab = ABILITIES[a.ability]; if (!ab) throw new Error("Pick a built-in ability: " + Object.keys(ABILITIES).join(", "));
+          const who = (Array.isArray(a.agents) ? a.agents : a.agents ? [a.agents] : []).map(agentByName).filter(Boolean).filter(w => !abilityOn(w, a.ability)).slice(0, 12);
+          if (!who.length) return "Name the agents who need it (they may already have it).";
+          rec = { ability: a.ability, agentIds: who.map(w => w.id), summary: `Switch on ${ab.label} for ${who.map(w => w.name).join(", ")}`,
+            details: `Why: ${clip(a.what_for, 800)}\n\n${ab.label}: ${ab.desc}.\n\nApprove to switch it on for those agents now.` };
+        } else {
+          const nm = clip(a.name || "", 80); if (nm.length < 2) throw new Error("Name the outside tool.");
+          rec = { tool: nm, summary: `New outside tool: ${nm}`,
+            details: `What it's for: ${clip(a.what_for, 800)}\n\nHow it connects: ${clip(a.how_to_connect || "(not said)", 600)}\n\nCost: ${clip(a.cost || "(not said)", 300)}${a.link ? "\n\nLink: " + clip(a.link, 300) : ""}\n\nNothing is connected or paid for by the crew. Approve and ${agent.name} writes you the setup steps; you do the connecting.` };
+        }
+        if (pend.some(p => p.summary === rec.summary)) return "That's already waiting on the owner.";
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "tool", ...rec, status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Proposed a tool: ${clip(rec.summary, 140)}`, "approvals").catch(() => {});
+        logStep("proposed a tool"); return "Sent to the owner's Approvals. Note it in tool-shelf.md and carry on.";
+      } },
+  ].filter(tl => tl.name === "report_issue" ? agent.support !== "floater" : SUPPORT_TOOLS[tl.name] === agent.support);
+}
+// A built-in ability request goes to the owner as before; a request for a tool Carcass doesn't have goes to Wrench to find first.
+async function toWrench(agent, why, detail) {
+  const ws = supportAgent("toolsmith"); if (!ws || unavailable(ws) || ws.id === agent.id) return null;
+  const src = "tooling:" + agent.name;
+  if (S.tasks.some(x => x.source === src && (x.status === "queued" || x.status === "running"))) return ws;
+  await addTask(ws, `TOOL REQUEST from ${agent.name}: ${clip(detail || why, 500)}\nWhy they need it: ${clip(why, 400)}\n\nFind the best way to get them this: a built-in ability first (tool_shelf 'catalog'), otherwise the best outside tool from official pages with its real cost. Propose it to the owner with propose_tool, or, if they can already do it with what they have, tell ${agent.name} how (delegate_task). Update tool-shelf.md.`, src, 0);
+  return ws;
+}
+// When the queue runs dry: a tool sweep at most every 6 hours, if anything looks like a missing tool.
+async function maybeToolSweep() {
+  const ws = supportAgent("toolsmith"); if (!ws || unavailable(ws) || busySupport(ws)) return false;
+  const last = S.tasks.filter(x => x.agentId === ws.id).reduce((m, x) => Math.max(m, x.createdAt || 0), 0);
+  if (now() - last < 6 * 3600e3) return false;
+  const dead = S.deadends.filter(d => (d.createdAt || 0) > last && missingTool(d.error)), asks = S.approvals.filter(p => p.kind === "ability" && p.status === "pending" && (p.createdAt || 0) > last);
+  if (!dead.length && !asks.length) return false;
+  await addTask(ws, `TOOL SWEEP: since your last run, ${dead.length} dead end(s) looked like a missing tool or access and ${asks.length} ability request(s) came in. Use tool_shelf 'needs', pick what blocks the most work, and propose the fix to the owner.`, "tooling:sweep", 0);
+  return true;
+}
 // Owner-only matters: money, accounts, publishing, contacting people, legal, and the owner's own preferences.
 const OWNER_ONLY = /(\$|\bpric|\bcost|\bbudget|\bspend|\bpayment|\bpaypal|\bpaid\b|\bbuy\b|\bpurchas|\bmoney\b|\bfund|\bcad\b|\busd|\binvest|\btrade\b|\btrading\b|\bbank|\bstripe|\be-?transfer|\brefund|\btax|\baccount|\bsign[ -]?up|\blog ?in\b|\bpassword|\bapi key|\bcredential|\bpublish|\bgo live|\blaunch date|\bpost(ing)? (it|this|them|on|to)\b|\blist(ing)? (it|on)\b|\bupload|\bcontact|\breach out|\bemail (them|him|her|the|a)\b|\bdm\b|\bmessage (them|him|her)\b|\blegal|\blawyer|\bcontract|\bterms\b|\bprivacy|\blicen[cs]|\btrademark|\bcopyright|\bowner'?s? (preference|choice|call|name|brand|taste)|\byour (preference|choice|name|brand|style|taste|own)|\bdo you (want|prefer|like)|\bwould you (like|prefer|rather)|\bwhich (one )?do you|\bare you (ok|okay|happy|fine)|\bapprov)/i;
 const ownerOnly = q => OWNER_ONLY.test(String(q || ""));
@@ -9942,17 +10970,21 @@ function deadEndText(agent) {
 }
 async function stuckAlert(agent, t, walls, status, result) {
   const atlas = S.agents.find(a => a.listing === "business-architect");
-  if (!atlas || atlas.id === agent.id) return;
+  if (!atlas || (atlas.id === agent.id && !supportAgent("floater"))) return;
   const src = "stuck:" + agent.name;
   if (S.tasks.some(x => x.source === src && (x.status === "queued" || now() - x.createdAt < 30 * 60e3))) return;   // one alert per agent per half hour
   const mineErr = S.deadends.find(d => d.agentId === agent.id)?.error, sys = mineErr && systemProblems().find(p => errSig(p.error) === errSig(mineErr));
   if (sys) {   // several agents hit the same error: the owner gets one alert, and Atlas isn't sent to chase it
-    raiseAlert("error", "System problem", `${[...sys.agents].join(", ")} hit the same error (${[...sys.tools].join(", ")}): ${clip(sys.error, 160)}. Agents are told not to retry it.`, "sys-" + hashOf(errSig(sys.error)));
+    const fl = await toFloater(`SYSTEM PROBLEM: ${[...sys.agents].join(", ")} hit the same error with ${[...sys.tools].join(", ")}:\n${clip(sys.error, 400)}\n\nAgents have been told not to retry it. Find the cause (issue_desk 'open' has the evidence): is it a tool that's off or missing, an outside service that's down, a bad input pattern, or a limit? Fix what you can inside Carcass (Wrench for a missing tool). If it needs the owner, ask_owner with your diagnosis, options and recommendation.`, "issue:sys-" + hashOf(errSig(sys.error))).catch(() => null);
+    raiseAlert("error", "System problem", `${[...sys.agents].join(", ")} hit the same error (${[...sys.tools].join(", ")}): ${clip(sys.error, 160)}. Agents are told not to retry it.${fl ? ` ${fl.name} is diagnosing it and will talk it through with you.` : ""}`, "sys-" + hashOf(errSig(sys.error)));
     return;
   }
   if (S.tasks.some(x => String(x.source).startsWith("stuck:") && (x.status === "queued" || x.status === "running"))) return;   // one stuck review at a time
   const what = S.deadends.filter(d => d.agentId === agent.id).slice(0, 5).map(d => `- ${d.tool}: ${clip(d.error, 200)}`).join("\n") || clip(result.slice(-500), 500);
-  raiseAlert("warn", `${agent.name} is stuck`, `${status === "done" ? walls + " failed attempts" : "Run ended with " + status}. Atlas has been asked to find another way.`, "stuck-" + agent.id);
+  const fl = supportAgent("floater"), helper = fl && fl.id !== agent.id && !unavailable(fl) ? fl : atlas;   // Floater takes problems off Atlas's desk
+  if (helper.id === agent.id) return;
+  raiseAlert("warn", `${agent.name} is stuck`, `${status === "done" ? walls + " failed attempts" : "Run ended with " + status}. ${helper.name} ${helper === fl ? "is diagnosing it and will talk it through with you if it needs you" : "has been asked to find another way"}.`, "stuck-" + agent.id);
+  if (helper === fl) { await addTask(fl, `STUCK: ${agent.name} ${status === "done" ? `hit ${walls} walls` : `ended with "${status}"`} on this job:\n${clip(t.prompt, 500)}\n\nWhat went wrong:\n${what}\n\nDiagnose why (issue_desk 'open' has the evidence). Don't just re-run it. Fix it inside Carcass if you can: re-brief ${agent.name} with a different approach, give it to someone better placed, or get them a missing tool (Wrench, or request_ability with for_agent). If it needs the owner, ask_owner with your diagnosis, options and recommendation.`, src, 0); return; }
   await addTask(atlas, `STUCK ALERT: ${agent.name} ${status === "done" ? `hit ${walls} walls` : `ended with "${status}"`} on this job:\n${clip(t.prompt, 500)}\n\nWhat went wrong:\n${what}\n\nGet the work moving another way: re-brief ${agent.name} with a different approach, give the job to someone better placed, or get them what they lack (request_ability with for_agent). Only ask the owner if nothing else can work.`, src, 0);
 }
 
@@ -10263,29 +11295,113 @@ async function runVoiceover(p, agent) {
     toast(ok ? "Voiceover ready. The link is in Downloads." : "Voiceover started. The link is in Downloads.");
   } catch (err) { toast("Voiceover didn't run: " + err.message); if (agent) await addTask(agent, `Your voiceover request couldn't run: ${err.message}. Carry on without it.`, "owner:approval").catch(() => {}); }
 }
+/* shop:start: the crew's paintings for sale in the owner's Shopify store. An agent only PROPOSES a listing (title,
+   price, description, tags); it lands in Approvals. Approving creates a DRAFT digital product at that price (or at a
+   price the owner writes in the note) and saves the print file to Downloads. Nothing goes on sale until the owner
+   attaches the print and publishes it in Shopify. Pure helpers first (tested in tests/test_live_shop.py). */
+const SHOP = { collection: "Art prints", minPrice: 1, maxPrice: 500, maxPending: 3, vendor: "Carcass Art Studio" };
+function shopPrice(v) {   // "$12", "12.50 CAD", 12 -> 12.5; anything else -> null
+  const m = String(v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d{1,2})?)/); if (!m) return null;
+  const n = Math.round(Number(m[1]) * 100) / 100; return n >= SHOP.minPrice && n <= SHOP.maxPrice ? n : null;
+}
+function shopNotePrice(note) {   // the owner can approve at another price by starting the note with it: "$18", "18 CAD, nice"
+  const t = String(note || "").trim(), m = t.match(/^(?:CA)?\$\s*(\d+(?:\.\d{1,2})?)(?=$|[\s,;!]|\.(?!\d))/i) || t.match(/^(\d+(?:\.\d{1,2})?)\s*(?:CAD|dollars?)(?=$|[\s,.;!])/i);
+  return m ? shopPrice(m[1]) : null;   // a bare number ("2 more like this") is not a price
+}
+function shopCheck(x) {   // what's wrong with a proposed listing, in plain words (empty = fine)
+  const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [];
+  if (!/\.paint\.json$/i.test(String(x.file || ""))) out.push("file must be one of your paintings (a .paint.json file)");
+  if (title.length < 3 || title.length > 140) out.push("title must be 3 to 140 characters");
+  if (shopPrice(x.price_cad) == null) out.push(`price_cad must be a number from ${SHOP.minPrice} to ${SHOP.maxPrice} (Canadian dollars)`);
+  if (desc.length < 40) out.push("description must be at least 40 characters: what the painting shows and what the buyer downloads");
+  if (desc.length > 2000) out.push("keep the description under 2,000 characters");
+  if (tags.length > 13) out.push("at most 13 tags");
+  if (/\b(disney|pixar|marvel|pok[eé]mon|nintendo|star wars|harry potter|ghibli|barbie|nike|coca[- ]?cola|lego)\b/i.test(title + " " + desc + " " + tags.join(" "))) out.push("no brand names or characters");
+  return out;
+}
+function shopDup(approvals, fileName) {   // a painting is proposed once; after a "no" it can be asked again
+  return (approvals || []).find(p => p.kind === "listing" && p.fileName === fileName && ["pending", "approved"].includes(p.status)) || null;
+}
+function shopHtml(desc, recipe) {
+  const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const paras = String(desc || "").split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => `<p>${e(t).replace(/\n/g, "<br>")}</p>`).join("");
+  const med = recipe && recipe.medium ? e(recipe.medium) + " painting" : "painting";
+  return `${paras}<p><strong>Digital download.</strong> One high-resolution PNG of this ${med} (3000 x 2250 px, 4:3), good for prints up to about 10 x 7.5 in at 300 dpi. Nothing is shipped.</p>`;
+}
+const shopOn = () => { try { return (JSON.parse(localStorage.getItem("carcass.studio") || "{}") || {}).shop !== false; } catch { return true; } };
+const shopIds = r => { const s = JSON.stringify(r ?? ""); return { productId: (s.match(/gid:\/\/shopify\/Product\/\d+/) || [])[0] || null, variantId: (s.match(/gid:\/\/shopify\/ProductVariant\/\d+/) || [])[0] || null }; };
+/* shop:end */
+async function shopGql(query, variables) {
+  const r = await connCall("Shopify", "graphql_mutation", { query, variables });
+  const errs = JSON.stringify(r || "").match(/"userErrors":\[\{.*?\}\]/); if (errs) throw new Error("Shopify said: " + errs[0].slice(0, 240));
+  return r;
+}
+async function shopCollection() {   // the "Art prints" collection, made once
+  const q = await connCall("Shopify", "graphql_query", { query: `query($q:String){ collections(first:5, query:$q){ nodes { id title } } }`, variables: { q: `title:'${SHOP.collection}'` } });
+  const hit = (JSON.stringify(q).match(new RegExp(`"id":"(gid://shopify/Collection/\\d+)","title":"${SHOP.collection}"`)) || [])[1];
+  if (hit) return hit;
+  const c = await shopGql(`mutation($i:CollectionInput!){ collectionCreate(input:$i){ collection { id } userErrors { field message } } }`, { i: { title: SHOP.collection, descriptionHtml: "<p>Original paintings by the Carcass crew, as high-resolution digital downloads.</p>" } });
+  return (JSON.stringify(c).match(/gid:\/\/shopify\/Collection\/\d+/) || [])[0] || null;
+}
+async function runListing(p, agent, note) {
+  const price = shopNotePrice(note) ?? shopPrice(p.price), who = agent?.name || "owner";
+  if (price == null) { toast("That listing has no valid price. Ask again with a price."); return; }
+  toast(`Setting up "${p.title}" in Shopify at $${price.toFixed(2)} CAD…`);
+  const f = (S.files || []).filter(x => x.name === p.fileName).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  let recipe = {}; try { const b = await fileBody(f); recipe = JSON.parse(typeof b === "string" ? b : b?.content || "{}"); } catch {}
+  const base = p.fileName.replace(/\.paint\.json$/i, ""), printName = base + "-print-3000x2250.png";
+  try {   // the file buyers download; the owner attaches it in Shopify
+    const c = CX.art.paint(recipe, 3000, 2250, f?.agent), blob = await new Promise(res => c.toBlob(res, "image/png"));
+    await downloads.save({ filename: printName, data: blob, mimeType: "image/png" });
+  } catch (e) { if (e?.code !== "declined") toast("Couldn't save the print file: " + (e?.message || e)); }
+  let productId = null, adminUrl = "", problem = "";
+  try {
+    const made = await connCall("Shopify", "create-digital-product", { title: p.title });
+    const ids = shopIds(made); productId = ids.productId;
+    if (!productId) throw new Error("Shopify didn't return the new product. If Digital Products isn't installed in your store, add it from the Shopify App Store first.");
+    let col = null; try { col = await shopCollection(); } catch {}
+    await shopGql(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ product { id } userErrors { field message } } }`,
+      { p: { id: productId, descriptionHtml: shopHtml(p.description, recipe), tags: (p.tags || []).slice(0, 13), productType: "Digital art print", vendor: SHOP.vendor, ...(col ? { collectionsToJoin: [col] } : {}) } });
+    if (ids.variantId) await shopGql(`mutation($id:ID!,$v:[ProductVariantsBulkInput!]!){ productVariantsBulkUpdate(productId:$id, variants:$v){ productVariants { id price } userErrors { field message } } }`,
+      { id: productId, v: [{ id: ids.variantId, price: price.toFixed(2) }] });
+    const shop = await connCall("Shopify", "graphql_query", { query: "{ shop { myshopifyDomain } }" });
+    const handle = (JSON.stringify(shop).match(/"myshopifyDomain":"([^".]+)\.myshopify\.com"/) || [])[1] || "";
+    adminUrl = handle ? `https://admin.shopify.com/store/${handle}/products/${productId.split("/").pop()}` : "";
+  } catch (e) { problem = e?.message || String(e); }
+  const steps = productId
+    ? `A DRAFT product is in your Shopify store at $${price.toFixed(2)} CAD${adminUrl ? ": " + adminUrl : ""}.${problem ? "\nSome details didn't save (" + problem + "); check the price and description in Shopify." : ""}\n\nTo put it on sale:\n1. Open it in Shopify and attach ${printName} (in your Downloads) as the digital file.\n2. Add a preview image if you like (a screenshot or a smaller copy of the print).\n3. Publish it. Your store must be on a paid Shopify plan to take real orders.`
+    : `Shopify wasn't reached: ${problem}\n\nNothing was created. Everything you need to list it yourself is below, and ${printName} is in your Downloads.`;
+  const md = `# Shop listing: ${p.title}\n\nPainting: ${p.fileName} by ${f?.agent || who}\nPrice: $${price.toFixed(2)} CAD${shopNotePrice(note) != null ? " (your price)" : ""}\nStatus: ${productId ? "draft in Shopify" : "not created"}\n\n${steps}\n\n## Description\n\n${p.description}\n\n## Tags\n\n${(p.tags || []).join(", ")}`;
+  await addFile({ name: base + "-shop-listing.md", content: md, agent: who, createdAt: now() }).catch(() => {});
+  await db.doc("approvals/" + p.id).update({ shopStatus: productId ? "draft" : "failed", productId: productId || "", adminUrl, soldAt: price, shopError: problem.slice(0, 300) }).catch(() => {});
+  await post(who, productId ? `Shop draft ready: "${p.title}" at $${price.toFixed(2)} CAD. Attach the print and publish it in Shopify.` : `Shop listing for "${p.title}" couldn't be created: ${clip(problem, 160)}`, "results").catch(() => {});
+  if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the print and publishes it. Don't propose this painting again.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
+  toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
+}
 const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
   if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return a.tier === "apex" ? "complex" : "default"; };
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
-  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
+  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
-  marketing: ["make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
+  marketing: ["propose_listing", "make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
   command: ["make_doc", "make_sheet", "make_deck", "make_chart", "deep_research"],
   // the newer departments take their group's tools
-  eng: ["run_code", "make_doc", "make_chart", "make_sheet"], game: ["run_code", "make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
-  growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["make_landing_page", "make_doc", "make_sheet", "make_deck"],
+  eng: ["run_code", "make_doc", "make_chart", "make_sheet"], game: ["run_code", "make_doc", "make_sheet", "make_chart", "make_deck"], creative: ["propose_listing", "make_captions", "make_deck", "make_voiceover", "make_landing_page", "make_doc"],
+  growth: ["video_keywords", "video_trending", "make_landing_page", "make_captions", "make_deck", "make_chart"], sales: ["propose_listing", "make_landing_page", "make_doc", "make_sheet", "make_deck"],
   biz: ["make_doc", "make_sheet", "make_chart", "make_deck", "deep_research"], insight: ["deep_research", "make_doc", "make_sheet", "make_chart"] };
 const deptTools = a => DEPT_TOOLS[deptOf(a)] || DEPT_TOOLS[DEPT_CAT[deptOf(a)]] || [];
 const CODE_SKILLS = ["coding", "game-dev", "qa-testing", "automation", "ai-engineering", "data-analysis", "game-art", "audio"];
 const codesFor = a => ["eng", "game"].includes(DEPT_CAT[deptOf(a)]) || skillsOf(a).some(k => CODE_SKILLS.includes(k));
-function fitTools(list, agent) {
+function fitTools(list, agent, must = []) {
   const max = Math.max(5, S.sampleLimits?.tools?.maxCount || 20);
   if (list.length <= max) return list;
+  if (must.length) { const top = list.filter(t => must.includes(t.name)), rest = fitTools(list.filter(t => !must.includes(t.name)), agent); return [...top, ...rest].slice(0, max); }
   if (codesFor(agent)) {   // the tool they can't work without goes near the top
-    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
+    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "report_issue", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
     const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
     return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
   }
@@ -10815,6 +11931,23 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
         const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
+    { name: "propose_listing", description: "Propose one of your paintings (a .paint.json file) for sale as a digital print in the owner's Shopify store. It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner publishes it. Price in Canadian dollars. Propose only finished work you're proud of, once per painting.",
+      inputSchema: { type: "object", properties: { file: { type: "string" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["file", "title", "price_cad", "description"] },
+      execute: async a => {
+        if (!shopOn()) return "The owner has switched shop proposals off. Mention the painting in your report instead.";
+        const bad = shopCheck(a); if (bad.length) throw new Error("Fix the listing: " + bad.join("; ") + ".");
+        const f = (S.files || []).filter(x => x.name === a.file).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
+        if (!f) throw new Error(`No painting named ${a.file}. Call list_files and use the exact name.`);
+        const dup = shopDup(S.approvals, f.name); if (dup) return dup.status === "pending" ? "Already proposed; it's waiting on the owner. Don't propose it again." : "The owner already approved this painting for the shop. Don't propose it again.";
+        if (S.approvals.filter(p => p.kind === "listing" && p.status === "pending").length >= SHOP.maxPending) return `The owner already has ${SHOP.maxPending} shop listings waiting. Don't propose more until they decide; mention this painting in your report instead.`;
+        const price = shopPrice(a.price_cad), tags = (Array.isArray(a.tags) ? a.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 13);
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "listing", fileName: f.name, title: String(a.title).trim().slice(0, 140), price, description: String(a.description).trim().slice(0, 2000), tags,
+          summary: `Sell "${clip(a.title, 80)}" in your shop for $${price.toFixed(2)} CAD`,
+          details: `Painting: ${f.name} (by ${f.agent || agent.name})${a.why ? "\nWhy: " + clip(a.why, 300) : ""}\nTags: ${tags.join(", ") || "none"}\n\n${String(a.description).trim().slice(0, 2000)}\n\nApproving makes a DRAFT digital product in your Shopify store at this price (in the "${SHOP.collection}" collection) and saves the print file to your Downloads. Nothing is on sale until you attach the print and publish it in Shopify. To use another price, start your note with it, e.g. "$18".`,
+          status: "pending", note: "", createdAt: now() });
+        await post(agent.name, `Proposed a painting for the shop: ${clip(a.title, 80)} at $${price.toFixed(2)} CAD`, "approvals");
+        logStep("proposed a painting for the shop"); return "Proposed. It waits for the owner's approval in Approvals; nothing is listed or priced until they decide.";
+      } },
     { name: "make_voiceover", description: "Ask for a voiceover of a script through ElevenLabs. It spends the owner's ElevenLabs credits, so it waits for the owner's approval, then the audio link lands in Downloads. voice: a few words like 'warm male narrator' or 'upbeat young female'.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, script: { type: "string" }, voice: { type: "string" } }, required: ["name", "script"] },
       execute: async ({ name, script, voice }) => { const sc = String(script || "").trim(); if (sc.length < 10) throw new Error("Give the full script."); if (sc.length > 5000) throw new Error("Keep one voiceover under 5,000 characters; split longer scripts.");
@@ -10943,18 +12076,32 @@ async function runTask(taskId) {
         inputSchema: { type: "object", properties: { url: { type: "string" }, part: { type: "integer" } }, required: ["url"] },
         execute: async ({ url, part }) => { const out = await webFetch(agent, url, part); logStep(`read ${hostOf(url)}${part > 1 ? " part " + part : ""}`); return out; } },
     ] : []),
-    { name: "delegate_task", description: `Hand a task to another agent with a complete brief (goal, inputs, exact deliverable). It runs automatically. Use "after" to make it wait until named agents finish the work already in their queue (e.g. a check after the writing). ${crewNamesLine(agent)} Returns the queue confirmation.`,
-      inputSchema: { type: "object", properties: { agent_name: { type: "string" }, brief: { type: "string" }, after: { type: "array", items: { type: "string" }, description: "optional: agent names whose queued work must finish first" } }, required: ["agent_name", "brief"] },
-      execute: async ({ agent_name, brief, after }) => {
+    { name: "delegate_task", description: `Hand a task to another agent with a complete brief (goal, inputs, exact deliverable). It runs automatically. A job that agent already finished is not queued again (you get its result back to build on); a redo needs the owner's approval. Use "after" to make it wait until named agents finish the work already in their queue (e.g. a check after the writing). ${crewNamesLine(agent)} Returns the queue confirmation.`,
+      inputSchema: { type: "object", properties: { agent_name: { type: "string" }, brief: { type: "string" }, after: { type: "array", items: { type: "string" }, description: "optional: agent names whose queued work must finish first" }, redo_reason: { type: "string", description: "only to redo a job that agent already finished: why it must be done again. The owner approves a redo first" } }, required: ["agent_name", "brief"] },
+      execute: async ({ agent_name, brief, after, redo_reason }) => {
         const target = agentByName(agent_name);
         if (!target) throw new Error("No agent named " + agent_name);
         if (target.id === agent.id) throw new Error("You cannot delegate to yourself.");
         { const why = unavailable(target); if (why) throw new Error(`${target.name} is ${why}. Pick someone available (team_status shows who) or do it yourself.`); }
         if ((t.depth || 0) + 1 > MAX_DEPTH) throw new Error("Delegation chain too deep. Do it yourself or post it to the board.");
+        if (mixIsCmd(target)) {   // the work mix: Command doesn't hand itself busywork
+          const st = mixNow(), hold = commandHold(S.tasks, { agentId: target.id, agent: target.name, prompt: brief, source: "agent:" + agent.name, createdAt: now() }, st, mixIsCmdId, now());
+          if (hold) return `Not queued: ${hold.why}. Brief a department lead with work that makes something instead.${leadsIn(st.neglected.length ? st.neglected : st.staffed) || ""}`;
+        }
         const afterAgents = (Array.isArray(after) ? after : after ? [after] : []).map(agentByName).filter(Boolean).filter(x => x.id !== target.id);
-        const dup = S.tasks.find(x => x.agentId === target.id && x.status === "queued" && clip(x.prompt, 140) === clip(`Brief from ${agent.name}:\n${brief}`, 140));
-        if (dup) return `${target.name} already has this brief queued. Not added again.`;
-        const id = await addTask(target, `Brief from ${agent.name}:\n${brief}`, "agent:" + agent.name, (t.depth || 0) + 1);
+        const full = `Brief from ${agent.name}:\n${brief}`;
+        const dup = sameInFlight(S.tasks, target.id, full);
+        if (dup) return `${target.name} already has this job ${dup.status}. Not added again (team_status shows it).`;
+        const prior = doneBefore(S.tasks, target.id, full, now() - REDO_DAYS * 864e5)[0];
+        if (prior && !String(redo_reason || "").trim())
+          return `${target.name} already did this ${ago(prior.finishedAt)}. Not queued again. What came of it:\n${clip(prior.result, 700)}\n\n` +
+            "Build on that: brief the NEXT step instead. If it truly has to be done again, call delegate_task again with redo_reason and the owner will be asked to approve the redo.";
+        if (prior) {
+          const asked = await askRepeat(target, full, "agent:" + agent.name, (t.depth || 0) + 1, `${agent.name} wants it redone: ${clip(redo_reason, 300)}`, prior);
+          logStep(`asked you to approve a redo for ${target.name}`);
+          return asked ? `Asked the owner to approve redoing this for ${target.name}. Carry on with other work; it runs only if the owner approves.` : "The owner already has this redo waiting for approval.";
+        }
+        const id = await addTask(target, full, "agent:" + agent.name, (t.depth || 0) + 1);
         if (afterAgents.length) await db.doc("tasks/" + id).update({ afterIds: afterAgents.map(x => x.id) });
         logStep(`queued a task for ${target.name}${afterAgents.length ? " (after " + afterAgents.map(x => x.name).join(", ") + ")" : ""}`);
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
@@ -11017,12 +12164,14 @@ async function runTask(taskId) {
         await post(agent.name, `Asked for approval (${kind}): ${summary}`, "approvals");
         logStep(`asked you to approve: ${String(summary).slice(0, 60)}`); return "Approval requested. Continue with other work.";
       } },
+    ...supportTools(agent, t, logStep),
     { name: "request_ability", description: `Ask the owner to switch on an ability you (or a teammate you lead) need for a job: ${Object.entries(ABILITIES).map(([k, v]) => `${k} (${v.label})`).join(", ")}. Use "other" for a tool, plugin or connector Carcass doesn't have yet, and say what it would let you do. Returns at once; keep working on what you can.`,
       inputSchema: { type: "object", properties: { ability: { type: "string", enum: [...Object.keys(ABILITIES), "other"] }, why: { type: "string" }, detail: { type: "string", description: "for 'other': which tool/plugin/connector and what for" }, for_agent: { type: "string", description: "optional: a teammate you lead (Atlas may ask for anyone)" } }, required: ["ability", "why"] },
       execute: async ({ ability, why, detail, for_agent }) => {
         let who = agent;
         if (for_agent) { const w = agentByName(for_agent); if (!w) throw new Error("No agent named " + for_agent); if (agent.tier !== "apex" && bossOf(w)?.id !== agent.id) throw new Error("You can only ask for yourself or your own team."); who = w; }
         if (ability !== "other" && abilityOn(who, ability)) return `${who.name} already has ${ABILITIES[ability].label}.`;
+        if (ability === "other") { const ws = await toWrench(who, why, detail); if (ws) { logStep(`asked ${ws.name} for a new tool`); return `Sent to ${ws.name}, the crew's toolsmith, who will find the best tool for this and ask the owner before hooking it up. Keep going with what you can do now.`; } }
         if (S.approvals.some(p => p.kind === "ability" && p.agentId === who.id && p.ability === ability && p.status === "pending")) return "Already requested; it's waiting on the owner.";
         await db.collection("approvals").add({ agentId: who.id, agent: who.name, by: agent.name, kind: "ability", ability, summary: ability === "other" ? `New tool wanted: ${clip(detail || why, 140)}` : `Switch on ${ABILITIES[ability].label} for ${who.name}`,
           details: `${why}${detail ? "\n\n" + detail : ""}${who !== agent ? `\n\n(asked by ${agent.name})` : ""}`.slice(0, 2000), status: "pending", note: "", createdAt: now() });
@@ -11043,10 +12192,11 @@ async function runTask(taskId) {
         walls++;
         const msg = String(err?.message || err || "failed");
         db.collection("deadends").add({ agentId: agent.id, agent: agent.name, tool: tl.name, input: clip(JSON.stringify(args || {}), 200), error: clip(msg, 300), createdAt: now() }).catch(() => {});
-        throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), or note it in your report and move to work you can do.]` : ""));
+        throw new Error(msg + (walls >= 2 ? `\n[Wall ${walls} this run. Don't repeat what failed. Change approach: another source or file, a smaller step, a teammate (delegate_task), an ability you lack (request_ability), hand a real blocker to Floater (report_issue), or note it in your report and move to work you can do.]` : ""));
       }
     } }));
-  const tools = fitTools(offered, agent);
+  const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"]
+    : agent.support ? [...Object.keys(SUPPORT_TOOLS).filter(k => SUPPORT_TOOLS[k] === agent.support), "report_to_owner", "delegate_task", "request_ability", "web_search", "web_fetch", "save_file", "read_file"] : []);
 
   const C = cust(agent), mySkills = skillsOf(agent), shownQs = chainQuestions(agent.name).slice(0, 12);   // the team's questions this run should settle
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
@@ -11370,6 +12520,8 @@ const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
   edit_file: "library", lint_file: "library", save_memory: "academy", skills: "library", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "library", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
   make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "library", web_fetch: "library", deep_research: "library", web_automation: "gate" };
+// v42: a rebuilt world (CX.world, 45-world.js) may lay the city out differently; it moves ZONES and SYSTEMS here, before the defaults are kept.
+try { window.CX?.world?.layout?.({ ZONES, SYSTEMS, OUTER }); } catch (e) { console.warn("CX world layout", e); }
 const DEFAULT_ZONES = JSON.parse(JSON.stringify(ZONES)), DEFAULT_SYSTEMS = Object.fromEntries(Object.entries(SYSTEMS).map(([k, v]) => [k, [...v.at]]));
 const CAMP = { X: 92, Z: 86, gate: 7, limit: 230 };
 const SYS_SIZE = { exchange: [15, 11], forum: [15, 11], townhall: [12, 10], treasury: [11, 9], library: [10, 22], workshop: [10, 18], post: [8, 7], academy: [14, 10], canteen: [9, 9], quantum: [13, 13] };
@@ -11458,6 +12610,7 @@ Steps: 1) city_planner survey, once. 2) build each kind above outside the walls,
   return true;
 }
 function campHuts() {   // the barracks rows: fixed, worked out from the original layout
+  try { const wh = window.CX?.world?.huts?.(); if (wh) return wh; } catch {}
   const out = [];
   for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
     const x = qx * (24 + c * 46), z = qz * (14 + r * 9 + (r > 1 ? 34 : 0)); if (Math.abs(z) > CAMP.Z - 12 || (c === 1 && Math.abs(x) > CAMP.X - 12)) continue;
@@ -11485,6 +12638,7 @@ function cityStructures() {
 function cityObstacles() {   // what a new building can't overlap: buildings, barracks, streets, walls and the space in front of gates
   const { X, Z, gate } = CAMP, out = cityStructures();
   campHuts().forEach((h, i) => out.push({ key: "hut:" + i, name: "a barracks row", x: h.x, z: h.z, w: 12, d: 3.4 }));
+  try { const wo = window.CX?.world?.obstacles?.(); if (wo) return out.concat(wo); } catch {}
   out.push({ key: "street", name: "the main street", x: 0, z: 0, w: 10, d: 2 * Z }, { key: "street", name: "the main street", x: 0, z: 4, w: 2 * X, d: 10 });
   for (const s of [-1, 1]) out.push({ key: "street", name: "the ring road", x: s * (X - 6), z: 0, w: 8, d: 2 * Z }, { key: "street", name: "the ring road", x: 0, z: s * (Z - 6), w: 2 * X, d: 8 });
   for (const s of [-1, 1]) out.push({ key: "gate", name: "a gate", x: 0, z: s * Z, w: 18, d: 18 }, { key: "gate", name: "a gate", x: s * X, z: 0, w: 18, d: 18 });
@@ -11492,6 +12646,7 @@ function cityObstacles() {   // what a new building can't overlap: buildings, ba
   return out.concat(cityWalls());
 }
 function cityWalls() {   // the wall runs, leaving the four gate openings
+  if (window.CX?.world?.on?.()) return [];   // the rebuilt worlds have no walls
   const { X, Z, gate } = CAMP, half = (a, b) => ({ c: (a + b) / 2, len: Math.abs(b - a) });
   const out = [];
   for (const s of [-1, 1]) for (const [a, b] of [[-X - 2, -gate], [gate, X + 2]]) { const h = half(a, b); out.push({ key: "wall", name: "the camp wall", x: h.c, z: s * Z, w: h.len, d: 4 }); }
@@ -11518,7 +12673,8 @@ function findCity(target) {
 }
 function freePlots(n = 6) {
   const obs = cityObstacles(), out = [];
-  for (const [x, z] of [[0, 112], [0, -112], [118, 0], [-118, 0], [-30, 112], [30, -112], [118, 40], [-118, -40], [120, 110], [-120, 110], [120, -110], [-120, -110], [60, 140], [-60, -140]]) {
+  try { const lots = window.CX?.world?.freeLots?.(); if (lots) for (const [x, z] of lots) { out.push(`(${x}, ${z})`); if (out.length >= n) return out; } } catch {}
+  for (const [x, z] of window.CX?.world?.plots?.() || [[0, 112], [0, -112], [118, 0], [-118, 0], [-30, 112], [30, -112], [118, 40], [-118, -40], [120, 110], [-120, 110], [120, -110], [-120, -110], [60, 140], [-60, -140]]) {
     const fp = { x, z, w: 14, d: 14 }; if (!obs.some(o => overlaps(fp, o)) && !roadCrosses(fp)) out.push(`(${x}, ${z})`); if (out.length >= n) break;
   }
   return out;
@@ -11534,10 +12690,11 @@ function citySurvey(agent) {
   const all = cityStructures(), plan = S.cityplan || [];
   const fmt = s => `- ${s.name} [${s.crew ? s.id : s.key.split(":")[1]}] at (${Math.round(s.x)}, ${Math.round(s.z)}), ${Math.round(s.w)} x ${Math.round(s.d)}${s.crew ? `, ${s.kind} built by ${s.by}` : ""}`;
   const roads = plan.filter(p => p.type === "road");
+  const worldLine = window.CX?.world?.on?.() ? window.CX.world.survey() + `\nThe area within x ±${CAMP.X}, z ±${CAMP.Z} counts as "inside the walls" for land prices. Build lots for the crew's builds and the rank unlocks: ${freePlots(8).join(", ") || "all taken"}.` : "";
   return `CITY SURVEY (${today()})
-Camp walls: x from -${CAMP.X} to ${CAMP.X}, z from -${CAMP.Z} to ${CAMP.Z}. Gates: north (0, -${CAMP.Z}), south (0, ${CAMP.Z}), west (-${CAMP.X}, 0), east (${CAMP.X}, 0).
+${worldLine ? worldLine + "\n" : ""}${worldLine ? "" : `Camp walls: x from -${CAMP.X} to ${CAMP.X}, z from -${CAMP.Z} to ${CAMP.Z}. Gates: north (0, -${CAMP.Z}), south (0, ${CAMP.Z}), west (-${CAMP.X}, 0), east (${CAMP.X}, 0).
 Main streets: x = 0 (north-south) and z = 4 (east-west), plus a ring road inside the walls. Barracks rows fill much of each quadrant.
-Open land outside the walls runs to ±${CAMP.limit} on both axes. Building, moving and roads out there are FREE.
+`}Open land outside the walls runs to ±${CAMP.limit} on both axes. Building, moving and roads out there are FREE.
 Inside the walls: building costs 10 + (width x depth / 20) CR, a move 5 CR, a road 2 CR, from your wallet (${walletOf(S.agents.find(a => a.id === agent.id) || agent)} CR).
 Kinds you can build: ${Object.keys(BUILD_KINDS).join(", ")}.
 The fountain stands in the middle, where the main streets cross (${FOUNTAIN.x}, ${FOUNTAIN.z}).
@@ -11709,12 +12866,15 @@ const HQ = {
   buildOffice() {   // the camp: ditch, walls, gates, towers, the main streets, a ring road, barracks rows and a skyline beyond
     const S3 = this.scene, add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; S3.add(m); return m; };
     const lam = c => new THREE.MeshLambertMaterial({ color: c }), X = 92, Z = 86, cm = (k, w, d) => window.CX?.mat?.(k, w, d) || null;   // cm: a realistic material from the CX modules, when they are loaded
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), cm("grass", 900, 900) || lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground);
-    add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), cm("plaza", X * 2, Z * 2) || lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), cm("grass", 900, 900) || lam(0x0b0f0c)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; S3.add(ground); this.ground = ground;
+    const world = !!window.CX?.world?.on?.();   // v42: a rebuilt world brings its own ground, paths and water instead of the camp's walls and streets
+    if (!world) add(new THREE.BoxGeometry(X * 2, 0.02, Z * 2), cm("plaza", X * 2, Z * 2) || lam(0x12161d), 0, -0.01, 0);                                  // inside the walls
     const stone = cm("stone") || lam(0x3a3f4a), road = cm("asphalt") || lam(0x1b1f27), line = cm("lane") || new THREE.MeshBasicMaterial({ color: 0x5c5a3a });
     // walls with a gate in the middle of every side, towers at the corners and gates
     const wallRun = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); add(new THREE.BoxGeometry(len, 3.2, 1.2), stone, (x0 + x1) / 2, 1.6, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)); };
+    const archStone = cm("stoneLight") || lam(0x6b7180), cornice = cm("stoneDark") || lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
     const G = 7;
+    if (!world) {
     wallRun(-X, -Z, -G, -Z); wallRun(G, -Z, X, -Z); wallRun(-X, Z, -G, Z); wallRun(G, Z, X, Z);
     wallRun(-X, -Z, -X, -G); wallRun(-X, G, -X, Z); wallRun(X, -Z, X, -G); wallRun(X, G, X, Z);
     for (const [tx, tz] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z], [-G, -Z], [G, -Z], [-G, Z], [G, Z], [-X, -G], [-X, G], [X, -G], [X, G]]) {
@@ -11724,7 +12884,6 @@ const HQ = {
     archShape.moveTo(-8.5, 0); archShape.lineTo(-8.5, 18); archShape.lineTo(8.5, 18); archShape.lineTo(8.5, 0); archShape.lineTo(5.3, 0); archShape.lineTo(5.3, 10);
     archShape.absarc(0, 10, 5.3, 0, Math.PI, false); archShape.lineTo(-5.3, 0); archShape.lineTo(-8.5, 0);
     const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 4.2, bevelEnabled: false }); archGeo.translate(0, 0, -2.1);
-    const archStone = cm("stoneLight") || lam(0x6b7180), cornice = cm("stoneDark") || lam(0x4a505c), gild = new THREE.MeshBasicMaterial({ color: 0xf5c542 }), flame = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
     for (const [gx, gz, ry, nm] of [[0, -Z, 0, "NORTH GATE"], [0, Z, 0, "SOUTH GATE"], [-X, 0, Math.PI / 2, "WEST GATE"], [X, 0, Math.PI / 2, "EAST GATE"]]) {
       const g = new THREE.Group(); g.position.set(gx, 0, gz); g.rotation.y = ry; S3.add(g);
       const put = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); g.add(m); return m; };
@@ -11736,6 +12895,7 @@ const HQ = {
           put(new THREE.SphereGeometry(0.32, 10, 8), flame, sx * 7.4, 16.4, fz * 1.05); }       // torches
       }
       const sign = this.label(nm, null, "#f5c542", 1.1); sign.position.set(0, 20.6, 0); g.add(sign);
+    }
     }
     // the fountain in the middle of the camp, where the main streets cross
     { const fx = FOUNTAIN.x, fz = FOUNTAIN.z, pale = lam(0x7a8090), water = new THREE.MeshPhongMaterial({ color: 0x2f8fe0, emissive: 0x0b2a4a, shininess: 90, transparent: true, opacity: 0.88 });
@@ -11756,13 +12916,14 @@ const HQ = {
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfeaff, size: 0.18, transparent: true, opacity: 0.9, depthWrite: false })); S3.add(pts);
       const ripple = add(new THREE.RingGeometry(0.5, 0.62, 40), new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.5, side: THREE.DoubleSide }), fx, 0.78, fz);
       ripple.rotation.x = -Math.PI / 2; this.fountainFx = { pts, pos, N, ripple, x: fx, z: fz }; }
-    for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
+    if (world) { try { window.CX.world.build(this); } catch (e) { console.warn("CX world build", e); } }
+    else for (const [nx, nz, ry] of [[0, -Z - 6, 0], [0, Z + 6, 0], [-X - 6, 0, Math.PI / 2], [X + 6, 0, Math.PI / 2]]) add(new THREE.BoxGeometry(ry ? 2 : X * 2 + 16, 0.05, ry ? Z * 2 + 16 : 2), lam(0x06080a), nx, 0.0, nz);   // ditch
     // via praetoria / decumana (north-south) and via principalis (east-west), plus the ring road inside the walls
     const street = (x, z, w, d) => add(new THREE.BoxGeometry(w, 0.03, d), cm("asphalt", w, d) || road, x, 0.01, z);
-    street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
+    if (!world) { street(0, 0, 9, Z * 2); street(0, 4, X * 2, 9); street(-X + 6, 0, 7, Z * 2 - 4); street(X - 6, 0, 7, Z * 2 - 4); street(0, -Z + 6, X * 2 - 4, 7); street(0, Z - 6, X * 2 - 4, 7);
     for (let z = -Z + 4; z < Z - 4; z += 6) add(new THREE.BoxGeometry(0.2, 0.035, 2.4), line, 0, 0.02, z);
-    for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4);
-    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), oldLamps = !window.CX?.camp?.streetscape;   // CX.camp.streetscape brings its own street lamps
+    for (let x = -X + 4; x < X - 4; x += 6) add(new THREE.BoxGeometry(2.4, 0.035, 0.2), line, x, 0.02, 4); }
+    const lamp = lam(0x2a3140), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), oldLamps = !window.CX?.camp?.streetscape && !world;   // CX.camp.streetscape brings its own street lamps
     if (oldLamps) for (let z = -Z + 10; z < Z - 8; z += 14) for (const x of [-6, 6]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     if (oldLamps) for (let x = -X + 12; x < X - 10; x += 14) for (const z of [-2, 10]) { add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), lamp, x, 2, z); add(new THREE.SphereGeometry(0.22, 8, 6), bulb, x, 4.1, z); }
     // barracks rows filling each quadrant around its department building
@@ -11793,7 +12954,7 @@ const HQ = {
     if (window.CX?.backdrop?.build) { try { window.CX.backdrop.build(this); } catch (e) { console.warn("CX backdrop", e); } }
     else for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = 262 + rnd() * 90, h = 10 + rnd() * 40;   // beyond the outer districts
       add(new THREE.ConeGeometry(18 + rnd() * 25, h, 7), lam(0x0e1512), Math.cos(a) * r, h / 2 - 0.5, Math.sin(a) * r); }
-    if (window.CX?.camp?.streetscape) try { window.CX.camp.streetscape(this, { X, Z, G }); } catch (e) { console.warn("CX streetscape", e); }
+    if (window.CX?.camp?.streetscape) try { window.CX.camp.streetscape(this, { X, Z, G, noStreets: world }); } catch (e) { console.warn("CX streetscape", e); }
   },
 
   buildZone(id, x, z) {
@@ -12206,6 +13367,7 @@ const HQ = {
     for (const id of Object.keys(this.planned || {})) if (!seen.has(id)) { this.scene.remove(this.planned[id].obj); delete this.planned[id]; }
   },
   makeRoad(p) {
+    if (window.CX?.world?.on?.()) return new THREE.Group();   // a rebuilt world has its own paths; the crew's camp roads stay in the plan, unseen
     const g = new THREE.Group(), len = Math.hypot(p.x2 - p.x, p.z2 - p.z), ang = -Math.atan2(p.z2 - p.z, p.x2 - p.x);
     const road = new THREE.Mesh(new THREE.BoxGeometry(len + 6, 0.05, 6), new THREE.MeshLambertMaterial({ color: 0x1b1f27 })); road.position.y = 0.02; g.add(road);
     const line = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.2), new THREE.MeshBasicMaterial({ color: 0x5c5a3a })); line.position.y = 0.03; g.add(line);
@@ -12248,10 +13410,19 @@ const HQ = {
   },
 
   // Agents leave their desk when idle, visit the market, coffee, lounge or a teammate, and hurry back when work starts.
+  tripTo(o, to, extra) {   // a trip to a desk-local point; on a rebuilt world, by way of the paths (CX.world.route)
+    const trip = { to, ...extra };
+    try {
+      const W = window.CX?.world; if (!W?.on?.()) return trip;
+      const g = o.grp.position, a = o.av.position, pts = W.route(g.x + a.x, g.z + a.z, g.x + to.x, g.z + to.z);
+      if (pts.length) trip.via = pts.map(([x, z]) => new THREE.Vector3(x - g.x, to.y, z - g.z));
+    } catch {}
+    return trip;
+  },
   visit(agentId, tool) { const k = TOOL_SYSTEM[tool]; if (k) (this.lastSys ||= {})[agentId] = { k, at: Date.now() }; },
   walk(o, id, t, dt) {
     const av = o.av, w = o.state === "working", home = o.home;
-    if (w || City.still) { if (o.trip) o.trip = { to: home.clone(), back: true }; if (City.still) { av.position.copy(home); o.trip = null; } }
+    if (w || City.still) { if (o.trip && !o.trip.back) o.trip = this.tripTo(o, home.clone(), { back: true }); if (City.still) { av.position.copy(home); o.trip = null; } }
     else if (!o.trip && t > (o.nextTrip ??= t + 4 + Math.random() * 18)) {
       const last = this.lastSys?.[id], keys = Object.keys(SYSTEMS), mates = Object.entries(this.offices).filter(([k]) => k !== id);
       let W; const order = S.explore?.[id], sights = (S.cityplan || []).filter(p => p.type === "build" || p.type === "road");
@@ -12261,12 +13432,20 @@ const HQ = {
       else if (last && Date.now() - last.at < 300e3 && Math.random() < 0.75) { const [x, z] = SYSTEMS[last.k].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
       else if (Math.random() < 0.3 && mates.length) W = mates[Math.floor(Math.random() * mates.length)][1].grp.position.clone().add(new THREE.Vector3(0, 0, -1.4));
       else { const [x, z] = SYSTEMS[keys[Math.floor(Math.random() * keys.length)]].at; W = new THREE.Vector3(x + (Math.random() - 0.5) * 6, 0, z + 6 + Math.random() * 2); }
-      const local = W.sub(o.grp.position); local.y = home.y; o.trip = { to: local, back: false, wait: 3 + Math.random() * 5 };
+      const local = W.sub(o.grp.position); local.y = home.y; o.trip = this.tripTo(o, local, { back: false, wait: 3 + Math.random() * 5 });
     }
     if (!o.trip) return false;
+    if (o.trip.via?.length) {   // v42: on a rebuilt world people follow the paths: walk the waypoints first
+      const wp = o.trip.via[0], v = wp.clone().sub(av.position); v.y = 0; const dl = v.length(), stp = (o.j ? (w ? 4.2 : 1.6) : (w ? 16 : 5)) * dt;
+      if (dl <= Math.max(0.35, stp)) { av.position.x = wp.x; av.position.z = wp.z; o.trip.via.shift(); }
+      else { av.position.add(v.multiplyScalar(stp / dl)); av.rotation.y = Math.atan2(wp.x - av.position.x, wp.z - av.position.z); }
+      if (!o.j) o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05;
+      o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
+      return true;
+    }
     const d = o.trip.to.clone().sub(av.position); d.y = 0; const dist = d.length(), step = (o.j ? (w ? 4.2 : 1.6) : (w ? 16 : 5)) * dt;   // people walk at a real pace and jog back to work
     if (dist > 0.05) { av.position.add(d.multiplyScalar(Math.min(1, step / dist))); av.rotation.y = Math.atan2(o.trip.to.x - av.position.x, o.trip.to.z - av.position.z); if (!o.j) o.body.position.y = 0.36 + Math.abs(Math.sin(t * 10 + o.seed)) * 0.05; }
-    else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = { to: home.clone(), back: true }; else av.rotation.y += dt * 0.6; }
+    else if (!o.trip.back) { if ((o.trip.wait -= dt) <= 0) o.trip = this.tripTo(o, home.clone(), { back: true }); else av.rotation.y += dt * 0.6; }
     else { av.position.copy(home); o.trip = null; o.nextTrip = t + 12 + Math.random() * 30; return false; }
     o.tag.position.x = av.position.x; o.tag.position.z = av.position.z; o.bubble.position.x = av.position.x + 0.75; o.bubble.position.z = av.position.z;
     return true;
@@ -12813,19 +13992,21 @@ async function nudgeOnce() {
   if (!AUTO.on || AUTO.left <= 0 || !S.canWrite || !sample || opsDir() === "standby") return false;
   const atlas = S.agents.find(a => a.listing === "business-architect"); if (!atlas || unavailable(atlas)) return false;
   if (AUTO.blockedAt && !S.answers.some(a => a.createdAt > AUTO.blockedAt)) return false;   // waiting on the owner
+  if (await checkpointIfDue(atlas)) return false;   // every few rounds, ask the owner before carrying on
   if (AUTO.nudgeTask) {   // last check-in queued nothing new: treat as waiting, don't loop
     const nt = S.tasks.find(x => x.id === AUTO.nudgeTask);
     if (nt && !S.tasks.some(x => x.createdAt > nt.createdAt && x.id !== nt.id && x.source !== "autopilot")) { AUTO.blockedAt = now(); AUTO.nudgeTask = null; render(); return false; }
   }
   const wait = 20e3 - (now() - AUTO.lastNudge); if (wait > 0) await sleep(wait);
   if (!AUTO.on || S.tasks.some(x => x.status === "queued") || Object.keys(S.running).length) return true;
+  if (await maybeToolSweep().catch(() => false)) return true;   // Wrench looks at missing tools before Atlas plans more work
   if (AUTO.blockedAt && !S.answers.some(a => a.createdAt > AUTO.blockedAt)) return false;
   AUTO.lastNudge = now(); AUTO.blockedAt = 0;
   const lastAtlas = S.tasks.find(x => x.agentId === atlas.id && x.status !== "queued");
   const since = lastAtlas ? lastAtlas.createdAt : 0;
   const digest = S.reports.filter(r => r.createdAt > since && r.agentId !== atlas.id).slice(0, 14).reverse()
     .map(r => `- ${r.agent}: ${clip(r.summary, 300)}${r.issues?.length ? " | issues: " + clip(r.issues.join("; "), 200) : ""}`).join("\n") || "(no new reports)";
-  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now (use "after" so a check waits for the work it checks). Don't re-queue anything already done. Close queued jobs that are redundant or out of date with team_status (close_ids). If recent runs repeated old work or nothing new came in, look for new avenues instead of re-checking finished gates. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
+  AUTO.nudgeTask = await addTask(atlas, `${opsDir() === "critical" && S.ops.objective ? `CRITICAL DIRECTIVE. The owner's objective: ${clip(S.ops.objective, 400)}\n\n` : ""}AUTOPILOT CHECK-IN. The team's queue is empty, so it's your move. Reports since your last run:\n${digest}\n\n${mixText()}\n\nKeep the company moving toward the first sale. Use team_status and the board, then delegate the next 1-3 concrete steps now, each to a different area and each ending in something real (use "after" so a check waits for the work it checks). Problems go to ${supportAgent("floater")?.name || "the owner"} and missing tools to ${supportAgent("toolsmith")?.name || "request_ability"}, not to you. Don't re-queue anything already done. Close queued jobs that are redundant or out of date with team_status (close_ids). If recent runs repeated old work or nothing new came in, look for new avenues instead of re-checking finished gates. If everything left truly needs the owner, call report_to_owner with blocked_on_owner=true and list exactly what you need.`, "autopilot");
   await sleep(700);
   return true;
 }
@@ -12852,6 +14033,11 @@ function flow(budget = 12) {
         return;
       }
       { const why = staleReason(t); if (why) { taken.add(t.id); await skipJob(t, why).catch(() => {}); continue; } }   // costs no run
+      { const hold = commandHold(S.tasks, t, mixNow(), mixIsCmdId, now()); if (hold) { taken.add(t.id); await skipJob(t, hold.why, "the work mix", false).catch(() => {}); continue; } }   // Command doesn't eat the crew's runs
+      { const rep = repeatCheck(S.tasks, t, now()); if (rep) { taken.add(t.id); const ag = S.agents.find(x => x.id === t.agentId);   // the work log: no repeat without the owner
+          await skipJob(t, rep.why, "the work log", false).catch(() => {});
+          if (ag && !rep.drop) await askRepeat(ag, t.prompt, t.source, t.depth, rep.why, rep.earlier).catch(() => {});
+          continue; } }
       taken.add(t.id); const paid = spend();
       if (await runTask(t.id) === "requeued") { taken.delete(t.id); refund(paid); }
       { const ag = S.agents.find(x => x.id === t.agentId); if (ag) maybeAskForRuns(ag).catch(() => {}); }
@@ -12996,16 +14182,35 @@ document.addEventListener("click", async e => {
       const when = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
       await appendDecision(`## ${when} · ${d.d.toUpperCase()}\n- Request from ${p.agent} (${p.kind}): ${p.summary}\n- Details as asked:\n\n${String(p.details || "").split("\n").map(l => "  > " + l).join("\n")}\n\n- Owner's words, verbatim: ${note ? "\n\n  > " + note.split("\n").join("\n  > ") : "(no note given)"}`).catch(() => toast("Decision saved, but the decisions log couldn't be updated."));
       const agent = S.agents.find(a => a.id === p.agentId);
+      if (p.kind === "tool" && d.d === "approved" && ABILITIES[p.ability])   // Wrench's built-in hookup: switch the ability on for each agent named
+        for (const w of (p.agentIds || []).map(id => S.agents.find(a => a.id === id)).filter(Boolean))
+          await db.doc("agents/" + w.id).update({ custom: { ...cust(w), abilities: { ...(cust(w).abilities || {}), [p.ability]: true } } }).catch(() => {});
+      if (p.kind === "issue" && p.issueId && d.d === "denied" && !note) await db.doc("issues/" + p.issueId).update({ status: "resolved", outcome: "the owner said no", resolvedAt: now(), by: "owner" }).catch(() => {});
       if (p.kind === "ability" && d.d === "approved" && ABILITIES[p.ability] && agent)
         await db.doc("agents/" + agent.id).update({ custom: { ...cust(agent), abilities: { ...(cust(agent).abilities || {}), [p.ability]: true } } });
       if (d.d === "approved" && p.kind === "budget" && agent && p.day === dayStart())
         await db.doc("agents/" + agent.id).update({ capExtra: { day: dayStart(), n: capExtraToday(agent) + (Number(p.more) || 0) } });
+      if (p.kind === "repeat" && d.d === "approved" && agent && p.redo) {
+        const id = await addTask(agent, p.redo.prompt + (note ? `\n\nThe owner approved running this again. Owner's note: ${note}` : ""), p.redo.source || "owner", p.redo.depth || 0);
+        await db.doc("tasks/" + id).update({ redoOk: true }).catch(() => {});
+      }
+      if (p.kind === "checkpoint") {
+        if (d.d === "approved") AUTO.blockedAt = 0;
+        else { AUTO.on = false; AUTO.blockedAt = 0; saveAuto(); }
+      }
       if (d.d === "approved" && p.kind === "voiceover") runVoiceover(p, agent);
+      if (d.d === "approved" && p.kind === "listing") runListing(p, agent, note).catch(err => toast("Shop listing didn't run: " + err.message));
       if (d.d === "approved" && p.kind === "web_action") runBrowser(agent || { name: "owner" }, p.url, p.goal).then(r => agent && addTask(agent, `The owner approved your browser action on ${p.url}. Result:\n${r}`, "owner:approval")).catch(err => agent && addTask(agent, `Your approved browser action failed: ${err.message}`, "owner:approval"));
-      if (agent && p.kind !== "budget" && !(d.d === "approved" && ["voiceover", "web_action"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
-        (d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
+      if (agent && p.kind !== "budget" && p.kind !== "repeat" && !(p.kind === "checkpoint" && (d.d === "denied" || !note)) && !(d.d === "approved" && ["voiceover", "web_action", "listing"].includes(p.kind))) await addTask(agent, `The owner ${d.d.toUpperCase()} your request (${p.kind}): ${p.summary}.${note ? "\nOwner's note: " + note : ""}\n` +
+        (p.kind === "issue" ? (d.d === "approved" ? "They agree with your recommendation. Carry it out (anything outside Carcass, the owner does), then resolve the issue. If the note asks something or changes the plan, follow the note; if you need them again, ask_owner." : "They don't want your recommendation. Read their note, rethink, and if it still needs them, ask_owner again with a better option.")
+          : p.kind === "tool" ? (d.d === "approved" ? (ABILITIES[p.ability] ? "It's switched on for those agents now. Tell them (delegate_task, one short line each) and update tool-shelf.md." : "Write the setup steps the owner needs in a file (tool-setup-<name>.md: where to sign up, what to connect, what it costs, how the crew will use it) and update tool-shelf.md. The owner does the connecting.") : "Don't hook it up. Note it in tool-shelf.md as declined and look for another way.")
+          : d.d === "approved" ? "The owner will do any real-world step themselves unless the note says otherwise. Prepare what they need and continue the plan." : "Do not do it. Adjust the plan and continue."), "owner:approval");
       await post("owner", `${d.d} — ${p.summary}`, "approvals");
       toast(p.kind === "budget" ? (d.d === "approved" ? (p.day === dayStart() ? `${p.agent} may do ${p.more} more jobs today.` : "That request was for an earlier day, so nothing changed.") : `${p.agent} waits until tomorrow.`)
+        : p.kind === "repeat" ? (d.d === "approved" ? `${p.agent} will run it once more.` : "Dropped. It won't run again.")
+        : p.kind === "checkpoint" ? (d.d === "approved" ? "Autopilot carries on." : "Autopilot is off until you give the crew a new job.")
+        : p.kind === "issue" ? `Sent your answer to ${p.agent}.`
+        : p.kind === "tool" && d.d === "approved" ? (ABILITIES[p.ability] ? "Switched on." : `${p.agent} will write you the setup steps.`)
         : d.d === "approved" ? "Approved. Run the follow-up task from the Station queue." : "Denied.");
     }
     if (d.view) { S.openFile = S.openFile === d.view ? null : d.view; render(); }
@@ -13157,6 +14362,7 @@ render();
   sub(db.collection("agents"), "agents", x => x, a => !a.retired);
   sub(db.collection("skills"), "skillLib", x => x, k => !k.deleted);
   sub(db.collection("deadends").orderBy("createdAt", "desc").limit(60), "deadends");
+  sub(db.collection("issues").orderBy("createdAt", "desc").limit(60), "issues");
   sub(db.collection("board").orderBy("createdAt", "desc").limit(80), "board");
   sub(db.collection("approvals").orderBy("createdAt", "desc").limit(60), "approvals");
   sub(db.collection("tasks").orderBy("createdAt", "desc").limit(150), "tasks");
@@ -13175,7 +14381,7 @@ render();
   sub(db.collection("market").orderBy("createdAt", "desc").limit(60), "market");
   sub(db.collection("offers").orderBy("createdAt", "desc").limit(60), "offers", x => x, o => !o.closed);
   sub(db.collection("stocks"), "stocks");
-  sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan");
+  sub(db.collection("cityplan").orderBy("createdAt", "desc").limit(400), "cityplan", x => { try { return window.CX?.world?.place?.(x) || x; } catch { return x; } });
   sub(db.collection("accounts"), "accounts", x => x, a => !a.removed);
   sub(db.collection("alerts").orderBy("createdAt", "desc").limit(80), "alerts", x => x, a => !a.dismissed);
   sub(db.collection("suggestions").orderBy("createdAt", "desc").limit(120), "suggestions");

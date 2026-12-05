@@ -167,7 +167,8 @@ function placeStudio() {
     let obs = []; try { obs = cityObstacles(); } catch {}
     const free = ([x, z]) => !obs.some(o => { try { return overlaps({ x, z, w: 14, d: 12 }, o, 2); } catch { return false; } }) &&
       !Object.values(SYSTEMS).some(s => Math.hypot(s.at[0] - x, s.at[1] - z) < 16) && !Object.values(ZONES).some(zn => Math.hypot(zn[0] - x, zn[1] - z) < 22);
-    const at = STUDIO_AT.find(free) || STUDIO_AT[0];
+    let wat = null; try { wat = CX.world && CX.world.studioAt ? CX.world.studioAt() : null; } catch (e) { wat = null; }
+    const at = wat || STUDIO_AT.find(free) || STUDIO_AT[0];
     SYSTEMS.studio = { name: "Art Studio", at: [...at], col: "#e879a6" };
     if (typeof SYS_SIZE !== "undefined") SYS_SIZE.studio = [14, 12];
     if (typeof TOOL_SYSTEM !== "undefined") TOOL_SYSTEM.paint = "studio";
@@ -221,7 +222,8 @@ async function studioTick() {
 const KEY = "carcass.studio", DAYKEY = KEY + ".day";
 A.on = () => ls.get(KEY, { on: true }).on !== false;
 A.cap = () => Number(ls.get(KEY, { cap: 4 }).cap ?? 4);
-A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), ...patch });
+A.shop = () => ls.get(KEY, {}).shop !== false;   // may the crew propose paintings for the owner's Shopify store
+A.set = patch => ls.set(KEY, { on: A.on(), cap: A.cap(), shop: A.shop(), ...patch });
 const today = () => new Date().toDateString(), used = () => { const v = ls.get(DAYKEY, {}); return v.d === today() ? v.n || 0 : 0; }, bump = () => ls.set(DAYKEY, { d: today(), n: used() + 1 });
 const SPEC = `PAINTING RECIPE (save_file a JSON file named like "harbour-at-dusk.paint.json"; coordinates are 0-100 across and down the canvas; colours are #rrggbb):
 {"title":"…","medium":"MEDIUM","seed":123,"background":["#sky top","#sky bottom"],"layers":[
@@ -246,7 +248,7 @@ WHAT SELLS: before you choose, ask_knowledge "Etsy trends" (and read etsy-trends
 Never copy another artist's work or use brand names, characters or logos.
 1. Decide the subject and a palette of 4-6 colours. 2. save_file the recipe (one file, valid JSON). 3. save_memory one line about what you painted and why.
 4. Optional, crew points only (you have ${wallet} CR): buy ONE art supply (easel, oilpaints, watercolors, gouache, palettknife, canvases) with market action buy_item.
-5. report_to_owner in two lines starting "Painting:": the title and what it shows.`;
+${A.shop() ? `5. Only if this is one of your best and it fits a niche that sells: propose_listing it for the owner's shop (file = your .paint.json, a title with keywords first, price_cad from etsy-trends.md, a description of what it shows and that it is a digital download, up to 13 tags). This only ASKS; the owner approves the price. Never propose the same painting twice.\n6.` : "5."} report_to_owner in two lines starting "Painting:": the title and what it shows${A.shop() ? ", and whether you proposed it for the shop" : ""}.`;
 }
 async function session(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
@@ -292,19 +294,30 @@ A.download = async function (fileId) {
   try { await downloads.save({ filename: name, data: blob, mimeType: "image/png" }); say(`Saved ${name}. 3000 x 2250 px, good for prints up to about 10 x 7.5 inches at 300 dpi.`); } catch (e) { say("Couldn't save the print: " + (e?.message || e)); }
 };
 
+/* ---------- shop status (listings are approvals of kind "listing"; see shop:start in the page) ---------- */
+function shopState(f) {
+  let ap = []; try { ap = (S.approvals || []).filter(p => p.kind === "listing" && p.fileName === f.name).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); } catch { return ""; }
+  const p = ap[0]; if (!p) return "";
+  const $ = v => "$" + Number(v || 0).toFixed(2) + " CAD";
+  if (p.status === "pending") return `Shop: waiting for your OK at ${$(p.price)}`;
+  if (p.status === "denied") return "Shop: you said no";
+  return p.shopStatus === "draft" ? `Shop: draft at ${$(p.soldAt || p.price)}, publish it in Shopify` : p.shopStatus === "failed" ? "Shop: Shopify wasn't reached" : "Shop: approved, setting up";
+}
+
 /* ---------- see the paintings ---------- */
 A.open = async function openStudio() {
   const list = A.list().slice(0, 12);
-  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null;
+  const items = await Promise.all(list.map(async f => { const t = await A.thumb(f, 640); const e = t.recipe.etsy && typeof t.recipe.etsy === "object" ? t.recipe.etsy : null, sh = shopState(f);
     return `<figure class="art-fig"><img src="${t.url}" alt="${H(t.recipe.title || f.name)}"><figcaption><b>${H(t.recipe.title || f.name.replace(/\.paint\.json$/i, ""))}</b><span>${H(f.agent || "")} · ${H(t.recipe.medium || "oil")}</span>
       ${e ? `<span class="art-etsy">Etsy: ${H(e.niche || "")}${e.price ? " · " + H(e.price) : ""}</span><small>${H(e.listingTitle || "")}</small><small class="art-tags">${(Array.isArray(e.keywords) ? e.keywords : []).slice(0, 13).map(k => "#" + H(k)).join(" ")}</small>` : ""}
-      <button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
+      ${sh ? `<span class="art-shop">${H(sh)}</span>` : ""}<button class="ghost tiny" data-artdl="${H(f.id)}">Download print</button></figcaption></figure>`; }));
   const html = `<div class="art-ctl"><span>${used()}/${A.cap()} studio sessions today</span><label class="small inline"><input type="checkbox" id="artOn" ${A.on() ? "checked" : ""}> Studio sessions</label>
+    <label class="small inline"><input type="checkbox" id="artShop" ${A.shop() ? "checked" : ""}> Crew may propose shop listings</label>
     <label class="small">A day <select id="artCap">${[0, 2, 4, 6, 8].map(n => `<option ${n === A.cap() ? "selected" : ""}>${n}</option>`).join("")}</select></label><button class="act tiny" id="artGo">Send someone to paint</button><button class="ghost tiny" id="artTrends">Research Etsy trends</button></div>
     ${items.length ? `<div class="art-wall">${items.join("")}</div>` : `<p class="muted">No paintings yet. Send someone to the studio.</p>`}
     <p class="muted small">Supplies (crew points): ${Object.values(SUPPLIES).map(v => `${H(v.name)} ${v.price} CR`).join(" · ")}</p>`;
   if (CX.features?.modal) { const body = CX.features.modal("Art Studio", html, { wide: true });
-    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); });
+    body.addEventListener("change", e => { if (e.target.id === "artOn") A.set({ on: e.target.checked }); if (e.target.id === "artCap") A.set({ cap: Number(e.target.value) }); if (e.target.id === "artShop") A.set({ shop: e.target.checked }); });
     body.addEventListener("click", async e => { const dl = e.target.closest("[data-artdl]"); if (dl) { dl.disabled = true; dl.textContent = "Painting the print…"; await A.download(dl.dataset.artdl); dl.disabled = false; dl.textContent = "Download print"; return; }
       if (e.target.closest("#artTrends")) { const r = await A.trends(true).catch(() => null); say(r ? `${r.agent} is researching Etsy trends.` : "A trend scout is already on it."); return; }
       if (e.target.closest("#artGo")) { const r = await session(true).catch(() => null); say(r ? `${r.agent} is heading to the Art Studio.` : "Everyone is busy right now."); } }); }

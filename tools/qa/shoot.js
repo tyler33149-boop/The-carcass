@@ -34,10 +34,11 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THREE_DIR = '/tmp/claude-0/-home-user/8404e8db-a46a-5a29-a205-716614987dde/scratchpad/three/package';
 const USAGE = `usage: node tools/qa/shoot.js --page <built.html> --out <dir> [--port 8871] [--keep-server]
-                         [--three <three.min.js>] [--orbit <OrbitControls.js>]
+                         [--three <three.min.js>] [--orbit <OrbitControls.js>] [--views <json>]
   --page         a built copy of the live page (python3 tools/build_live.py --out <file>)
   --out          where report.json, server.log and the screenshots go (created if missing)
   --port         port for the station server this run starts (default 8871)
+  --views        extra City shots: [{"name":"aerial","pos":[0,300,300],"target":[0,0,0]}] saves desk-view-aerial.png
   --keep-server  leave that server running afterwards (prints its pid and how to stop it)
   --three        local three.js r128 served in place of the CDN copy
                  (default ${THREE_DIR}/build/three.min.js)
@@ -81,6 +82,7 @@ function parseArgs(argv) {
     const k = argv[i], val = () => (i + 1 < argv.length ? argv[++i] : usage(`${k} needs a value`));
     if (k === '--page') a.page = val(); else if (k === '--out') a.out = val(); else if (k === '--port') a.port = Number(val());
     else if (k === '--three') a.three = val(); else if (k === '--orbit') a.orbit = val(); else if (k === '--keep-server') a.keepServer = true;
+    else if (k === '--views') { try { a.views = JSON.parse(val()); } catch { usage('--views takes JSON: [{"name":"x","pos":[x,y,z],"target":[x,y,z]}]'); } }
     else if (k === '-h' || k === '--help') { console.log(USAGE); process.exit(0); } else usage(`unknown option ${k}`);
   }
   if (!a.page || !a.out) usage('--page and --out are required');
@@ -426,6 +428,11 @@ async function run(o, R) {
     R.fps = { ...frameStats(await sampleFrames(p, 5000)), view: 'City, default camera',
       note: 'headless Chromium with SwiftShader (software WebGL): compare builds with it, not devices' };
     lap('city_and_fps');
+    if ((o.views || []).length) await p.evaluate(() => { try { CX.features.closeModal(); } catch {} });   // the welcome tour would cover the view
+    for (const v of o.views || []) {
+      await setCamera(p, { pos: v.pos, target: v.target || [0, 0, 0] }); await wait(v.wait || 2000);
+      await shot(p, o, R, `desk-view-${String(v.name).replace(/[^\w-]/g, '')}.png`, 'desktop 1360x860', `City, ${v.name}`);
+    }
 
     const office = await p.evaluate(() => {
       const e = Object.entries(HQ.offices)[0];
