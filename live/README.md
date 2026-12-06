@@ -149,3 +149,18 @@ The crew uses fewer credits on every run:
 - Follow-ups and short worker jobs run on the quick brain.
 - City prompts no longer carry the infrastructure pitch.
 - There is no automatic job at start-up asking Atlas to build the infrastructure.
+
+### Super crew (v49)
+
+Cut a big crew down to six super agents, one per area, then grow it again later. Open it from the Super crew card in the Agents tab (Workshop, next to Hire) or search "Super crew". "Plan the cut to 6" shows who becomes what before anything changes. "Cut to 6 now" does it.
+
+- The six areas are Command (Atlas), Research & Strategy, Build & Product, Marketing & Creative, Sales & Customers, and Finance & Operations. Every agent maps to one by rank, org area or department. An area with nobody in it gets a fresh hire (Vega, Forge, Muse, Harbor or Vault).
+- Each area's most experienced agent becomes its super agent. Finished jobs count most, then managers, then leads. It keeps:
+  - every ability anyone in the area had;
+  - the 5 skills the area shared most (skills go into prompts in full, so the list stays short);
+  - everyone's credits and store items;
+  - up to 150 merged memory notes, with repeats and scraps dropped.
+- Everyone else retires, and nothing is deleted. Their memory stays searchable: `read_memory` also searches the agents a super agent absorbed. Waiting jobs and schedules move to the super agent.
+- The overseer and manager layer goes away, and Floater's and Wrench's support jobs pass to the super agents. Reloading the page doesn't re-hire them.
+- To grow again, hire as usual. A new hire, or a department opened later, reports to its area's super agent.
+- "Bring back the old crew" undoes the cut (click it twice to confirm). It restores everyone from the saved copy: the six super agents' old settings and memory, the retired agents, and the jobs and schedules that moved.

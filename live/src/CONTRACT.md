@@ -205,3 +205,23 @@ appends `CX.web.onSave` (a saved recipe comes back graded) and `allTools` adds `
 ability). Adds SYSTEMS.webstudio (a glass studio whose 3 screens show the newest sites; click it to open the studio), 6 kit
 items in STORE (points), "webstudio" sessions (2 a day) and a weekly "webscout". `CX.web.open()` is the studio window: settings,
 phone and desktop preview in a no-script sandbox, ask the builder to fix, Download .html. Agents never publish.
+
+## 79-super (v49): Super crew
+**Planning.** `CX.super.plan()` sorts the live crew into six areas (`GROUPS`: command, research, build, growth, sales, money). An agent's area comes from, in order: the apex tier, the overseer's division, the manager's area, the support job, then the department (`orgSpec` covers the 64). For each area, plan picks a base agent and returns `[{g, base, members, others, skills, credits, abilities}]`.
+
+**The cut.** `CX.super.apply(progress)`:
+1. Saves each base agent to `supercrew/<id>`, and the run to `settings/supercrew`.
+2. Merges the area's memory into the base with `mergeNotes`. Notes are kept newest first; repeats and notes under 20 characters are dropped; the total stops at 150 notes or 200k characters.
+3. Updates the base agent: superCrew, absorbed, every ability in the area, the top 5 skills, the area's credits and perks, and the daily cap. Its boss becomes Atlas and its rank is cleared.
+4. Retires everyone else (`retired`, `mergedInto`).
+5. Moves queued tasks and schedules to the base agents.
+
+**Undo.** `CX.super.undo()` restores everything from those saved copies.
+
+**Page hooks.**
+- hireCard appends `CX.super.card()`.
+- supportAgent falls back to `CX.super.supportFor(k)`.
+- orgBoot skips ensureOrg while `CX.super.on()` is true.
+- The Hire button and openDept fall back to `CX.super.leadFor(dept)`.
+- save_memory caps notes with `noteCap`, so super agents keep `CX.super.NOTES`.
+- read_memory also searches the agents in `agent.absorbed`.
