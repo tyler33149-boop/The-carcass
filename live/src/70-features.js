@@ -393,7 +393,7 @@ if (CX.render && typeof CX.render.tick === "function" && !CX.render._followWrapp
 
 /* ---------- 7 Backup and restore ---------- */
 const BACKUP = ["agents", "tasks", "reports", "answers", "approvals", "knowledge", "memory", "skills", "fileindex", "files", "board", "suggestions",
-  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings"];
+  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings", "supercrew"];
 const SECRET = /(key|token|secret|password|passwd|credential|cookie|session)/i;
 const REMOVED = "[removed]";
 function scrub(v, depth = 0) {
@@ -457,9 +457,12 @@ async function restoreData(data) {
 
 /* ---------- 7b Start over: wipe every collection, then a fresh crew ---------- */
 const ALL_DATA = [...new Set([...BACKUP, "accounts", "deadends", "webcache", "weblog"])];
-function startOverPick() {
+function startOverPick(fresh = "ateam") {
   const { can } = P(); if (!can) { say("Only the owner can wipe the station."); return; }
   const body = modal("Start over", `<p>This deletes <b>everything</b> in this station: the crew, jobs, reports, files, board, money, stocks, playbooks and settings. Everyone who opens this link sees the fresh station. The app, the city and your look stay.</p>
+    <div class="small" style="margin:8px 0 2px"><b>Start fresh with</b></div>
+    <label class="small inline"><input type="radio" name="cxf-fresh" value="ateam" ${fresh !== "company" ? "checked" : ""}> The A team: six super agents with every power-up (hire more any time)</label>
+    <label class="small inline"><input type="radio" name="cxf-fresh" value="company" ${fresh === "company" ? "checked" : ""}> The general company (about 27 agents)</label>
     <label class="small inline"><input type="checkbox" data-bk checked> Save a backup file first (you can restore it later)</label>
     <label class="small">Type <b>START OVER</b> to confirm <input data-confirm autocomplete="off" autocapitalize="characters" style="width:100%;margin-top:4px"></label>
     <div class="row cxf-actions"><button class="ghost" type="button" data-no>Cancel</button><button class="act danger" type="button" data-yes disabled>Wipe and start fresh</button></div>`);
@@ -468,13 +471,14 @@ function startOverPick() {
   body.addEventListener("click", async e => {
     if (e.target.closest("[data-no]")) { closeModal(); return; }
     if (!e.target.closest("[data-yes]") || yes.disabled) return;
-    const keep = body.querySelector("[data-bk]").checked; closeModal();
+    const keep = body.querySelector("[data-bk]").checked, pick = body.querySelector('input[name="cxf-fresh"]:checked')?.value || "ateam"; closeModal();
     if (keep && (await backup()) == null) { say("The backup didn't save, so nothing was deleted."); return; }
     try { AUTO.on = false; RUN.paused = "Starting over"; localStorage.setItem("carcass.auto", "0"); } catch {}   // no new runs while it wipes
     try { document.querySelectorAll("[data-stop]").forEach(b => b.click()); } catch {}
     const n = await wipeAll(m => say(m));
-    say(`Wiped ${n} items. Installing a fresh crew…`);
-    try { await installCrew(); } catch (err) { console.warn("fresh crew", err); }
+    const ateam = pick === "ateam" && CX.super?.installATeam;
+    say(`Wiped ${n} items. ${ateam ? "Bringing in the A team…" : "Installing a fresh crew…"}`);
+    try { if (ateam) await CX.super.installATeam(); else await installCrew(); } catch (err) { console.warn("fresh crew", err); }
     try { localStorage.removeItem("carcass.tour"); } catch {}
     setTimeout(() => { try { location.reload(); } catch {} }, 1200);
   });
@@ -548,6 +552,6 @@ F.init = function init() {
   setInterval(() => { addHeaderButton(); syncFollowPill(); }, 600);
 };
 Object.assign(F, { modal, openPalette, search, showBriefing, briefingData, openRecipes, startRecipe, stopRecipe, recipeTick, openSchedules, addSchedule,
-  scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, wipeAll, tour });
+  scheduleTick, lastSlot, cycleSky, toggleFollow, backup, restoreData, wipeAll, startOverPick, tour });
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => F.init());
 else setTimeout(() => F.init(), 0);

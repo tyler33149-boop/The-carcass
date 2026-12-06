@@ -225,3 +225,6 @@ phone and desktop preview in a no-script sandbox, ask the builder to fix, Downlo
 - The Hire button and openDept fall back to `CX.super.leadFor(dept)`.
 - save_memory caps notes with `noteCap`, so super agents keep `CX.super.NOTES`.
 - read_memory also searches the agents in `agent.absorbed`.
+
+## 79-super (v50): The A team
+`CX.super.installATeam()` writes the six agents directly, with `superRun: "a-team"`, so there's nothing for undo to bring back. `CX.super.cutOn()` is true only after a real cut, and the undo button is shown only then. `CX.features.startOverPick(fresh)` takes `"ateam"` (the default) or `"company"`. After `wipeAll`, it installs the chosen crew. `supercrew` is now in BACKUP, so it's also included in the wipe.

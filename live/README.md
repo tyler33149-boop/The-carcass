@@ -164,3 +164,30 @@ Cut a big crew down to six super agents, one per area, then grow it again later.
 - The overseer and manager layer goes away, and Floater's and Wrench's support jobs pass to the super agents. Reloading the page doesn't re-hire them.
 - To grow again, hire as usual. A new hire, or a department opened later, reports to its area's super agent.
 - "Bring back the old crew" undoes the cut (click it twice to confirm). It restores everyone from the saved copy: the six super agents' old settings and memory, the retired agents, and the jobs and schedules that moved.
+
+### The A team (v50)
+
+Start over with just six agents, each with a whole area's power-ups. Open **Start over** from the Super crew card ("Start over with the A team") or from Search. Keep "Save a backup file first" ticked, choose **The A team**, and type START OVER. The station is wiped, and these six arrive:
+
+| Agent | Area |
+|---|---|
+| Atlas | Command |
+| Vega | Research & Strategy |
+| Forge | Build & Product |
+| Muse | Marketing & Creative |
+| Harbor | Sales & Customers |
+| Vault | Finance & Operations |
+
+Every A-team agent gets:
+- **Abilities:** every built-in ability. Vault also has paper trading.
+- **Skills:** the 5 its area leans on most.
+- **Effort:** high.
+- **Credits:** 2,000, which is 120 agents' starting credits split six ways.
+- **Store items:** the full desk set and a home, plus 10 Priority passes.
+- **Daily limit:** 20 jobs a day each, 120 in all.
+- **Memory:** room for 150 notes.
+- **Brain:** Atlas plans and splits the work on the Advanced brain. The other five run on Standard; switch any of them under Customize → Brain.
+
+Some abilities spend outside credits or touch real accounts: Google Drive, vidIQ research, voiceovers and live trading. These stay in the Armory for the owner to switch on.
+
+Hire whenever you need more: new hires report to the right A-team member. "The general company" is still there for the old start, and the cut to 6 still works on an existing crew.

@@ -76,6 +76,14 @@ store.set("schedules/s1", { agentId: "a45", agent: "Agent 45", on: true });
 require(process.argv[2]);
 const SUP = window.CX.super;
 (async () => {
+  if (process.argv[3] === "ateam") {   // a fresh station: wipe, then the A team
+    store.clear(); S.agents = []; S.tasks = []; global.START_CR = 100;
+    const n = await SUP.installATeam();
+    const team = [...store].filter(([k]) => k.startsWith("agents/")).map(([k, v]) => ({ id: k.slice(7), ...v }));
+    S.agents = team.map(a => ({ ...a }));
+    console.log(JSON.stringify({ n, team, on: SUP.on(), cut: SUP.cutOn(), card: SUP.card(), lead: SUP.leadFor("seo") && SUP.leadFor("seo").name }));
+    return;
+  }
   await SUP.loadTasks();   // the newest 1000 jobs, as the preview and the cut read them
   const before = SUP.plan().map(x => ({ g: x.g.id, base: x.base && x.base.id, n: x.members.length }));
   const r = await SUP.apply();
@@ -157,3 +165,28 @@ def test_cut_to_six_keeps_the_best_and_undo_brings_everyone_back(tmp_path):
 def test_undo_still_finds_everyone_if_the_page_closed_mid_cut(tmp_path):
     u = _run(tmp_path, "lost")["undo"]
     assert u["back"] == 115 and u["active"] == 120  # found by the cut's tag on each retired agent
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_team_reset_starts_with_six_fully_powered_agents(tmp_path):
+    out = _run(tmp_path, "ateam")
+    team = {a["superCrew"]: a for a in out["team"]}
+    assert out["n"] == 6 and set(team) == {"command", "research", "build", "growth", "sales", "money"}
+    assert [a["name"] for a in out["team"] if a["tier"] == "apex"] == ["Atlas"]  # only Atlas is the CEO
+    assert all(a["tier"] == "pro" for a in out["team"] if a["name"] != "Atlas")
+    assert team["command"]["boss"] is None and all(a["boss"] == "Atlas" for k, a in team.items() if k != "command")
+    for a in out["team"]:
+        c = a["custom"]
+        assert a["wallet"] == 2000 and c["ops"]["cap"] == 20 and c["effort"] == "high" and len(c["skills"]) == 5
+        assert c["abilities"]["web"] and c["abilities"]["code"] and "trading" not in c["abilities"] and "voice" not in c["abilities"]
+        assert a["perks"]["priority"]["n"] == 10 and "home" in a["perks"] and "A team" in c["role"]
+    assert team["command"]["custom"]["brain"] == "complex" and "brain" not in team["build"]["custom"]
+    assert out["on"] and not out["cut"]  # a fresh A team has no old crew to bring back
+    assert "Bring back the old crew" not in out["card"] and "Start over with the A team" in out["card"]
+    assert out["lead"] == "Muse"  # more hires report to the right super agent
+
+
+def test_start_over_offers_the_a_team_first():
+    assert 'name="cxf-fresh" value="ateam"' in PAGE and "await CX.super.installATeam()" in PAGE
+    assert '"schedules", "settings", "supercrew"]' in PAGE  # a reset also clears old cut snapshots (and backups keep them)
+    assert "wipeAll, startOverPick, tour" in PAGE

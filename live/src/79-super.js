@@ -110,8 +110,8 @@
   function roleFor(g, name, others, atlasName) {
     const names = others.map(a => a.name);
     const took = names.length ? ` You took over the work of ${names.length} former crew member${names.length === 1 ? "" : "s"} (${names.slice(0, 8).join(", ")}${names.length > 8 ? " and others" : ""}); read_memory finds what they knew.` : "";
-    if (g.id === "command") return `You are ${name}, the CEO and one of the company's six super agents. You set priorities, split work across the five other super agents (Research & Strategy, Build & Product, Marketing & Creative, Sales & Customers, Finance & Operations), check what comes back and report to the owner.${took}`;
-    return `You are ${name}, one of the company's six super agents: you lead ${g.title}, covering ${g.covers}. You do the work yourself end to end with every tool your abilities allow, and you report to ${atlasName}.${took}`;
+    if (g.id === "command") return `You are ${name}, the CEO and one of the company's six super agents (the A team). You set priorities, split work across the five other super agents (Research & Strategy, Build & Product, Marketing & Creative, Sales & Customers, Finance & Operations), check what comes back and report to the owner.${took}`;
+    return `You are ${name}, one of the company's six super agents (the A team): you lead ${g.title}, covering ${g.covers}. You do the work yourself end to end with every tool your abilities allow, and you report to ${atlasName}.${took}`;
   }
 
   async function memoryOf(id) {
@@ -130,6 +130,43 @@
     await db.collection("agents").doc(id).set(rec);
     const a = { id, ...rec }; S.agents.push(a); return a;
   }
+
+  /* the A team: a fresh station that starts with just the six, each with a whole area's worth of power-ups */
+  const ATEAM = {   // listing to try first, and the five skills the area leans on most
+    command: { listing: "business-architect", skills: ["coordination", "business-building", "market-analysis", "operations", "knowledge"] },
+    research: { listing: "market-analyst", skills: ["research", "market-analysis", "data-analysis", "knowledge", "quality-check"] },
+    build: { listing: "product-smith", skills: ["coding", "product-creation", "ux", "qa-testing", "automation"] },
+    growth: { listing: "scribe", skills: ["copywriting", "seo", "social", "ads", "visual-design"] },
+    sales: { listing: "", skills: ["sales", "support", "copywriting", "market-analysis", "quality-check"] },
+    money: { listing: "financial-advisor", skills: ["finance", "finance-books", "legal", "operations", "data-analysis"] },
+  };
+  const ATEAM_CR = 20, ATEAM_CAP = 20;   // 120 agents' starting credits split six ways; 20 jobs a day each (120 in all)
+  const OUTSIDE = ["drive", "video_research", "voice", "trading"];   // spend outside credits or touch real accounts: left to the Armory and the owner
+  const DESK = ["plant", "lamp", "nameplate", "art", "trophy", "arcade", "home"];
+  function listingFor(g) {
+    const L = typeof LISTINGS === "object" ? LISTINGS : {}, want = ATEAM[g.id].listing;
+    if (want && L[want]) return want;
+    const staff = typeof DEPT_STAFF === "object" && DEPT_STAFF[g.dept];
+    return (staff && staff[0]) || Object.keys(typeof HOME_DEPT === "object" ? HOME_DEPT : {}).find(k => HOME_DEPT[k] === g.dept) || "researcher";
+  }
+  SUP.installATeam = async function installATeam() {
+    if (typeof db === "undefined" || !db) throw new Error("The station hasn't loaded yet.");
+    const t = nowMs(), cr = ATEAM_CR * (typeof START_CR === "number" ? START_CR : 100), made = [];
+    const abilities = Object.fromEntries(Object.keys(typeof ABILITIES === "object" ? ABILITIES : {}).filter(k => !OUTSIDE.includes(k)).map(k => [k, true]));
+    const perks = Object.fromEntries([...DESK.map(k => [k, { at: t }]), ["priority", { at: t, n: 10 }]]);
+    for (const [i, g] of GROUPS.entries()) {
+      const name = g.id === "command" ? "Atlas" : NEW_NAME[g.id], listing = listingFor(g), id = typeof slugId === "function" ? slugId(name) : name.toLowerCase();
+      const custom = { role: roleFor(g, name, [], "Atlas"), abilities, skills: ATEAM[g.id].skills, effort: "high", ops: { cap: ATEAM_CAP }, updatedAt: t };
+      if (g.id === "command") custom.brain = "complex";   // Atlas plans and splits the work, so it thinks on the Advanced brain
+      await db.collection("agents").doc(id).set({ name, listing, tier: g.id === "command" ? "apex" : "pro",   // only Atlas is the CEO; nobody on the A team is below pro
+        department: g.dept, boss: g.id === "command" ? null : "Atlas", superCrew: g.id, superRun: "a-team", absorbed: [], wallet: cr, perks, custom, createdAt: t + i });
+      made.push(`${name} (${g.title})`);
+    }
+    if (typeof post === "function") await post("system", `The A team is in: ${made.join(", ")}. Each one carries a whole area's power-ups. Hire more any time; new hires report to the right one.`).catch(() => {});
+    return made.length;
+  };
+  const cutOn = () => typeof S !== "undefined" && live().some(a => a.superCrew && String(a.superRun || "").startsWith("sc-"));   // a cut, not a fresh A team, can be undone
+  SUP.cutOn = cutOn;
 
   /* the cut */
   SUP.apply = async function apply(progress = () => {}) {
@@ -224,10 +261,11 @@
   SUP.card = function card() {
     if (typeof S === "undefined" || !Array.isArray(S.agents)) return "";
     const n = live().length, on = SUP.on(), dis = S.canWrite ? "" : "disabled";
-    const text = on ? `Your crew runs as six super agents, one per area. Hire again whenever you want to grow; new hires report to them.`
+    const text = on ? `Your crew runs as six super agents (the A team), one per area. Need more hands? Hire below; new hires report to the right one.`
       : `Cut your ${n} agents down to six super agents, one per area. Each keeps the best of its area: every ability, the most shared skills, the merged memory, credits and store items. Nothing is deleted, and you can bring the old crew back.`;
     return `<div class="card sc-card"><h3>Super crew</h3><div class="small muted">${text}</div>
-      <div class="row"><button class="act" data-super="plan" ${dis}>${on ? "See the super crew" : "Plan the cut to 6"}</button>${on ? `<button class="ghost" data-super="undo" ${dis}>Bring back the old crew</button>` : ""}</div></div>`;
+      <div class="row"><button class="act" data-super="plan" ${dis}>${on ? "See the super crew" : "Plan the cut to 6"}</button>${cutOn() ? `<button class="ghost" data-super="undo" ${dis}>Bring back the old crew</button>` : ""}
+      <button class="ghost" data-super="reset" ${dis}>Start over with the A team</button></div></div>`;
   };
 
   function previewHtml(p) {
@@ -252,7 +290,7 @@
       const sup = live().filter(a => a.superCrew);
       body.innerHTML = `<div class="sc-list">${GROUPS.map(g => { const a = sup.find(x => x.superCrew === g.id);
         return `<div class="sc-row"><div><b>${H(a ? a.name : "-")}</b> <span class="muted">· ${H(g.title)}</span></div><div class="small muted">${a ? `took over ${(a.absorbed || []).length}` : "not in the crew"} · ${H(g.covers)}</div></div>`; }).join("")}</div>
-        <div class="row"><button class="ghost" data-super="undo" ${S.canWrite ? "" : "disabled"}>Bring back the old crew</button></div>`;
+        ${cutOn() ? `<div class="row"><button class="ghost" data-super="undo" ${S.canWrite ? "" : "disabled"}>Bring back the old crew</button></div>` : ""}`;
       return;
     }
     body.innerHTML = `<div class="small muted">Counting everyone's finished jobs...</div>`;
@@ -265,6 +303,7 @@
     const b = e.target.closest && e.target.closest("[data-super]"); if (!b || busy) return;
     const op = b.dataset.super, say = m => { try { (typeof toast === "function" ? toast : alert)(m); } catch {} };
     if (op === "plan") { SUP.open(); return; }
+    if (op === "reset") { try { CX.features.closeModal(true); } catch {} CX.features?.startOverPick?.("ateam"); return; }
     if (op === "undo" && !b.dataset.sure) {   // ask once in place (claude.ai frames block confirm dialogs)
       b.dataset.sure = "1"; b.textContent = "Click again to bring back the old crew"; return;
     }
@@ -287,5 +326,6 @@
 
   (CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
     () => ({ kind: "Action", label: SUP.on() ? "Super crew: see the six" : "Super crew: cut the crew to 6 super agents", sub: "one per area, keeping the best of everyone; undo any time", run: () => SUP.open() }),
+    () => ({ kind: "Action", label: "Super crew: start over with the A team", sub: "wipes the station (backup first) and starts with six fully powered agents", run: () => CX.features?.startOverPick?.("ateam") }),
   ]);
 })();
