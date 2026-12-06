@@ -16,6 +16,7 @@ ctx="${CARCASS_LOCAL_CONTEXT:-16384}"   # Ollama's default context is small and 
 port="${CARCASS_PORT:-8787}"
 export CARCASS_DATA_DIR="${CARCASS_DATA_DIR:-$PWD/data}"
 export CARCASS_PROVIDER=local
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN   # local brain only: never fall back to Claude or a stale key
 export CARCASS_LOCAL_BASE_URL="${CARCASS_LOCAL_BASE_URL:-http://127.0.0.1:11434/v1}"
 export CARCASS_LOCAL_TIMEOUT="${CARCASS_LOCAL_TIMEOUT:-900}"   # a laptop CPU can take minutes per step
 export CARCASS_BOOTSTRAP="${CARCASS_BOOTSTRAP:-1}"

@@ -24,7 +24,7 @@ esac
 exit 0
 """)
     _stub(bin_dir / "uv", f"""echo "uv $*" >> {log}
-env | grep '^CARCASS_' | sort >> {log}
+env | grep -E '^(CARCASS|ANTHROPIC)_' | sort >> {log}
 """)
     clean = {k: v for k, v in os.environ.items() if not k.startswith("CARCASS_")}
     clean.update(PATH=f"{bin_dir}:{clean['PATH']}", CARCASS_DATA_DIR=str(tmp_path / "data"), CARCASS_NO_BROWSER="1", **env)
@@ -37,7 +37,7 @@ def test_script_is_valid_bash():
 
 
 def test_starts_the_server_on_a_roomier_copy_of_the_local_model(tmp_path):
-    r, log = _run(tmp_path)
+    r, log = _run(tmp_path, ANTHROPIC_API_KEY="sk-ant-stale")
     assert r.returncode == 0, r.stderr
     assert f"ollama create carcass-llama3.1-8b-16384 -f {tmp_path}/data/Modelfile" in log
     assert (tmp_path / "data" / "Modelfile").read_text() == "FROM llama3.1:8b\nPARAMETER num_ctx 16384\n"
@@ -46,6 +46,7 @@ def test_starts_the_server_on_a_roomier_copy_of_the_local_model(tmp_path):
                  "CARCASS_ALLOW_ANONYMOUS_OWNER=1", "CARCASS_LOCAL_TIMEOUT=900"):
         assert line in log.splitlines()
     assert "http://localhost:8787/station" in r.stdout
+    assert "ANTHROPIC_API_KEY" not in log  # a stale Claude key never reaches the local server
 
 
 def test_model_and_context_can_be_changed_and_a_token_turns_off_tokenless_sign_in(tmp_path):
@@ -58,3 +59,12 @@ def test_model_and_context_can_be_changed_and_a_token_turns_off_tokenless_sign_i
 def test_says_so_when_ollama_is_not_running(tmp_path):
     r, log = _run(tmp_path, ollama_running=False)
     assert r.returncode == 1 and "ollama serve" in r.stderr and "uv run" not in log
+
+
+def test_local_model_errors_say_what_went_wrong():
+    from carcass.local_llm import LocalModelError
+    from carcass.station import _api_error
+
+    e = _api_error(LocalModelError("No AI server answered at http://127.0.0.1:11434/v1/chat/completions (timed out)."))
+    assert e.status_code == 502 and e.detail["code"] == "upstream_error"
+    assert "timed out" in e.detail["message"] and "API key" not in e.detail["message"]

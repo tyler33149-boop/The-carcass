@@ -336,6 +336,10 @@ def _clean_tools(tools) -> list:
 
 
 def _api_error(e: Exception) -> HTTPException:
+    from .local_llm import LocalModelError
+
+    if isinstance(e, LocalModelError):   # a model on this machine: say exactly what went wrong
+        return err(502, "upstream_error", f"The local model failed: {str(e)[:400]}")
     if isinstance(e, anthropic.RateLimitError):
         return err(429, "rate_limited", "The AI provider is rate limiting this server. Try again shortly.")
     if isinstance(e, anthropic.BadRequestError) and "too long" in str(e).lower():
