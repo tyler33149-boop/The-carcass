@@ -191,3 +191,11 @@ Every A-team agent gets:
 Some abilities spend outside credits or touch real accounts: Google Drive, vidIQ research, voiceovers and live trading. These stay in the Armory for the owner to switch on.
 
 Hire whenever you need more: new hires report to the right A-team member. "The general company" is still there for the old start, and the cut to 6 still works on an existing crew.
+
+## The Frontier (v51)
+City > Frontier. A 9 x 9 map of the land around the city, hidden in fog. A world clock turns the seasons every 7 days,
+with daily weather and, most days, a world event (comets, auroras, markets, tremors, old maps that start rumors).
+Expeditions (a small AI run each, default 3 a day, owner's switch) chart one region: an imagined place with a real subject
+behind it; the agent saves one real fact to the Knowledge Core, makes a map or note, and reports a "Discovery:".
+Every find (expeditions, wanders, breaks) adds to seven fields of knowledge; the city moves through eras and unlocks
+wonders that are built in the 3D city by themselves. Every run sees the world in one sentence. Points only, never money.

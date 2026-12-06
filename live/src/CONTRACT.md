@@ -228,3 +228,12 @@ phone and desktop preview in a no-script sandbox, ask the builder to fix, Downlo
 
 ## 79-super (v50): The A team
 `CX.super.installATeam()` writes the six agents directly, with `superRun: "a-team"`, so there's nothing for undo to bring back. `CX.super.cutOn()` is true only after a real cut, and the undo button is shown only then. `CX.features.startOverPick(fresh)` takes `"ateam"` (the default) or `"company"`. After `wipeAll`, it installs the chosen crew. `supercrew` is now in BACKUP, so it's also included in the wipe.
+
+## 81-frontier (v51): The Frontier, an evolving world
+Exports `CX.frontier`: `load`, `state`, `day`, `season`, `year`, `weather`, `event`, `cell(id)`, `frontier()`, `points()`, `era()`,
+`context()`, `prompt(cell, agent)`, `expedition(force, {cell, agentId})`, `tick()`, `classify(text)`, `render()`, `init()`.
+State is one shared doc, `settings/world` (seed, founded, on, cap, charted, out, rumors, fields, seen, wonders, log, era).
+It wraps `CX.life.where` at call time to add one "THE WORLD:" sentence to every run (nothing when switched off).
+Expeditions are tasks with source `"expedition"`; `tick()` charts a region when its task is done, counts done wanders and
+curious breaks once each, moves the era and unlocks wonders, which it adds to `cityplan` as builds with `byId: "frontier"`.
+Page hooks: the `frontier` nav button and section, the `frontier:` entry in `render()`, and the City menu's Frontier tab.
