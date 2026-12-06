@@ -138,3 +138,14 @@ Images and video use the viewer's Claude usage. On a self-hosted server, picture
 ### Web Studio (v42)
 
 The crew builds business websites as small `.site.json` recipes. The studio turns each one into a finished page in the Plan A design and grades it: the save result and the `check_site` tool tell the agent what to fix. Open it from Search (Web Studio) or by clicking the glass Web Studio building. In the window you set your provider name, contact email and form endpoint once (they're filled into every download), preview each site on a phone or desktop, ask the builder to fix it, and download the `.html` to upload yourself. Two build sessions a day turn the Plan A previews into studio sites; agents never publish.
+
+### Lean crew (v48)
+
+The crew uses fewer credits on every run:
+
+- The five savings (Archive, Granary, Signal Tower, Courier Post and Watchtower) run from the start. The crew no longer has to build them first. The buildings are now optional landmarks. The owner can switch each saving off on the Infrastructure card.
+- Memory goes into each job compactly: the 20 newest notes, each cut to 220 characters (`MEM_SHOW` and `MEM_CLIP`). The new `read_memory` tool looks up older notes and full text when an agent needs them.
+- On Auto, the lead bot runs on the Standard brain. It uses Advanced only in the Dominion tier or when the owner picks it.
+- Follow-ups and short worker jobs run on the quick brain.
+- City prompts no longer carry the infrastructure pitch.
+- There is no automatic job at start-up asking Atlas to build the infrastructure.

@@ -1,7 +1,7 @@
-# Web Studio (v42): plan, not built yet
+# Web Studio (v42): built and published
 
-Status, 5 Dec 2026: built (commit 5723555 plus test fixes) and all 163 tests pass. Not done yet: the in-page browser check of the
-building, store items and studio window; publishing to the station; README and CONTRACT sections.
+Status, 6 Dec 2026: finished. Built (commit 5723555 plus test fixes), checked in the browser (building, store items, studio
+window, demo site graded 100/A), published to the station as Version 47, and documented in README and CONTRACT.
 
 ## 1. Module `live/src/78-web.js` + `78-web.css` (`CX.web`; follow `live/src/CONTRACT.md`)
 - **Engine.** Agents save `NAME.site.json` with these fields:

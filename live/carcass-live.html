@@ -3573,7 +3573,7 @@ function appFor(tool, step) {
   if (/ask_knowledge|save_knowledge|skills/.test(t) || /library|knowledge|skill/.test(s)) return "library";
   if (/trade|portfolio|market/.test(t) || /trade|bought|sold/.test(s)) return "trading";
   if (/delegate_task|team_status|steer/.test(t) || /delegat|brief|steer|team/.test(s)) return "team";
-  if (/save_memory/.test(t) || /memory|note/.test(s)) return "memory";
+  if (/save_memory|read_memory/.test(t) || /memory|note/.test(s)) return "memory";
   if (/city_planner/.test(t) || /built|build|city/.test(s)) return "city";
   return "console";
 }
@@ -9562,7 +9562,7 @@ const skillsOf = a => Array.isArray(cust(a).skills) ? cust(a).skills.filter(k =>
 const ABILITIES = {
   board: { label: "Board", desc: "Post to and read the shared board", tools: ["post_to_board", "read_board"] },
   files: { label: "Files", desc: "Read, save, edit and check shared files", tools: ["list_files", "read_file", "save_file", "edit_file", "lint_file", "check_site"] },
-  memory: { label: "Memory", desc: "Keep notes between runs", tools: ["save_memory"] },
+  memory: { label: "Memory", desc: "Keep notes between runs", tools: ["save_memory", "read_memory"] },
   team: { label: "Teamwork", desc: "Hand work to others and see the team's queue", tools: ["delegate_task", "team_status"] },
   web: { label: "Web lookup", desc: "Read-only search and page reading on approved sites", tools: ["web_search", "web_fetch"] },
   trading: { label: "Trading", desc: "Paper portfolio, plus orders on your trading accounts within the limits you set", tools: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade"] },
@@ -12260,12 +12260,12 @@ async function runListing(p, agent, note) {
   toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
 }
 const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
-  if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return a.tier === "apex" ? "complex" : "default"; };
+  if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return "default"; };   // v48: Advanced only when the owner picks it, or in Dominion
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
-  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "market", "calculate"];
+  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "read_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["propose_listing", "make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -12638,7 +12638,7 @@ async function runTask(taskId) {
           seenFiles[key] = r.id; made.add(key); logStep(`saved file ${n}`); return "saved." + lintNote(body) + (window.CX?.web?.onSave?.(n, body) || "");
         });
       } },
-    { name: "save_memory", description: `Save a durable fact or decision for your future runs (up to ${NOTE_MAX} characters). To update an old note, pass a few words from it in replaces: the old note is removed and the new one kept. Your notes are shown to you each run. Returns what was saved.`,
+    { name: "save_memory", description: `Save a durable fact or decision for your future runs (up to ${NOTE_MAX} characters). To update an old note, pass a few words from it in replaces: the old note is removed and the new one kept. Your newest notes are shown to you each run; read_memory finds the rest. Returns what was saved.`,
       inputSchema: { type: "object", properties: { note: { type: "string" }, replaces: { type: "string", description: "optional: words from the older note this one replaces" } }, required: ["note"] },
       execute: async ({ note, replaces }) => {
         const text = String(note || "").trim(); if (!text) throw new Error("note is empty");
@@ -12658,6 +12658,17 @@ async function runTask(taskId) {
         logStep("saved a memory" + (removed ? ` (replaced ${removed})` : ""));
         return `saved (${Math.min(text.length, NOTE_MAX)} characters${text.length > NOTE_MAX ? `, cut from ${text.length}` : ""})` +
           (replaces ? (removed ? `; replaced ${removed} older note(s)` : "; no older note matched replaces, so nothing was removed") : "") + `. You have ${list.length} of ${agent.tier === "apex" ? 80 : isLead(agent) ? 60 : NOTES_MAX} notes; when full, the oldest moves to the Knowledge Core.`;
+      } },
+    { name: "read_memory", description: "Look up your own saved notes in full, including older ones not shown in your prompt. Pass a few words to find; leave it empty for your newest notes. Returns up to 5 notes.",
+      inputSchema: { type: "object", properties: { find: { type: "string", description: "words to look for (optional)" } } },
+      execute: async ({ find }) => {
+        const fresh = await db.doc("memory/" + agent.id).get();
+        const list = (fresh.exists ? (fresh.data().notes || []) : notes).map(String), key = String(find || "").trim().toLowerCase();
+        const words = key.split(/\s+/).filter(w => w.length > 2);
+        const hits = list.map((n, i) => ({ i, n, s: words.filter(w => n.toLowerCase().includes(w)).length })).filter(h => !words.length || h.s)
+          .sort((x, y) => y.s - x.s || y.i - x.i).slice(0, 5);
+        logStep("read memory" + (key ? ": " + clip(key, 40) : ""));
+        return hits.length ? hits.map(h => `${h.i + 1}. ${h.n}`).join("\n\n") : `No note matches "${clip(key, 60)}". You have ${list.length} notes; older ones archived when full are in the Knowledge Core (ask_knowledge).`;
       } },
     { name: "report_to_owner", description: "Call once at the end of every run. Tells the owner what you did, any issues or concerns, and your NEW questions. Questions climb the chain of command: a worker's go to its lead, a lead's to Atlas, and only Atlas's owner-only questions reach the owner. A question the Knowledge Core already answers, or one already asked, is merged and costs you credits, so call ask_knowledge first. Returns 'reported'.",
       inputSchema: { type: "object", properties: {
@@ -13400,7 +13411,7 @@ const SYSTEMS = {
 };
 const TOOL_SYSTEM = { market: "forum", portfolio_status: "treasury", paper_trade: "exchange", place_trade: "exchange", trading_accounts: "treasury", calculate: "treasury",
   request_human_approval: "townhall", report_to_owner: "post", post_to_board: "post", read_board: "post", save_file: "library", read_file: "library", list_files: "library",
-  edit_file: "library", lint_file: "library", save_memory: "academy", skills: "library", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "library", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
+  edit_file: "library", lint_file: "library", save_memory: "academy", read_memory: "academy", skills: "library", deliver: "post", suggest: "townhall", steer: "townhall", ask_knowledge: "library", save_knowledge: "quantum", record_decision: "quantum", request_ability: "workshop", make_deck: "workshop", make_sheet: "workshop", make_doc: "workshop",
   make_chart: "workshop", run_code: "workshop", make_captions: "workshop", make_landing_page: "workshop", make_voiceover: "workshop", web_search: "library", web_fetch: "library", deep_research: "library", web_automation: "gate" };
 // v42: a rebuilt world (CX.world, 45-world.js) may lay the city out differently; it moves ZONES and SYSTEMS here, before the defaults are kept.
 try { window.CX?.world?.layout?.({ ZONES, SYSTEMS, OUTER }); } catch (e) { console.warn("CX world layout", e); }
@@ -13412,11 +13423,12 @@ const BUILD_KINDS = { house: { w: 6, d: 6, h: 4, col: "#8a6f52" }, workshop: { w
   statue: { w: 3, d: 3, h: 6, col: "#f5c542" }, market: { w: 10, d: 6, h: 3, col: "#ff9a3c" }, lab: { w: 10, d: 8, h: 6, col: "#4aa8ff" }, farm: { w: 16, d: 12, h: 0.2, col: "#6b8e23" },
   outpost: { w: 8, d: 8, h: 5, col: "#ff6b6b" } };
 // Infrastructure: structures that make every run cheaper for as long as they stand. One of each is enough.
+const MEM_SHOW = 20, MEM_CLIP = 220;   // compact memory: the newest notes, each clipped; read_memory looks up the rest
 const INFRA = {
   archive: { name: "Archive", w: 12, d: 10, h: 7, col: "#4aa8ff", short: "repeat web lookups come from storage",
     does: "Web lookups are kept for 7 days and shared: a repeat search or page read by anyone comes from the Archive instead of the web." },
   granary: { name: "Granary", w: 10, d: 10, h: 9, col: "#e0b354", short: "memory goes into prompts compactly",
-    does: "Memory goes into prompts compactly: the 40 newest notes, each cut to 300 characters, instead of every note in full." },
+    does: `Memory goes into prompts compactly: the ${MEM_SHOW} newest notes, each cut to ${MEM_CLIP} characters, instead of every note in full; read_memory finds the rest.` },
   beacon: { name: "Signal Tower", w: 6, d: 6, h: 22, col: "#22d3ee", short: "follow-ups and short worker jobs use the quick brain",
     does: "Quick lane: finishing a cut-off job and short worker jobs run on the quick brain, unless the owner set that agent's brain." },
   courier: { name: "Courier Post", w: 8, d: 8, h: 5, col: "#ff9a3c", short: "prompts carry a shorter board",
@@ -13427,7 +13439,7 @@ const INFRA = {
 for (const [k, v] of Object.entries(INFRA)) BUILD_KINDS[k] = { w: v.w, d: v.d, h: v.h, col: v.col };
 const FOUNTAIN = { x: 0, z: 4, r: 6.5 };   // the fountain in the middle of the camp, where the main streets cross
 const infraBuilt = k => (S.cityplan || []).find(p => p.type === "build" && p.kind === k);
-const infraOn = k => !!infraBuilt(k) && !(S.ops.infraOff || {})[k];
+const infraOn = k => !(S.ops.infraOff || {})[k];   // v48: the savings run from the start; a building is a landmark, not a switch
 const infraMissing = () => Object.keys(INFRA).filter(k => !infraBuilt(k));
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 let infraSaveT = null;
@@ -13450,10 +13462,10 @@ function memoryText(notes, bigMem) {
   const full = notes.map((n, i) => `${i + 1}. ${bigMem ? clip(n, 900) : n}`).join("\n");
   const plain = `YOUR MEMORY (all ${notes.length} notes${bigMem ? ", long ones clipped to fit" : ", in full"}):\n${full || "(none yet)"}`;
   if (!infraOn("granary") || !notes.length) return plain;
-  const start = Math.max(0, notes.length - 40), compact = notes.slice(start).map((n, i) => `${start + i + 1}. ${clip(n, 300)}`).join("\n");
+  const start = Math.max(0, notes.length - MEM_SHOW), compact = notes.slice(start).map((n, i) => `${start + i + 1}. ${clip(n, MEM_CLIP)}`).join("\n");
   if (compact.length >= full.length) return plain;
   bumpInfra("memoryChars", full.length - compact.length);
-  return `YOUR MEMORY (Granary: compact, the ${notes.length - start} newest of ${notes.length} notes, each up to 300 characters):\n${compact}`;
+  return `YOUR MEMORY (compact: the ${notes.length - start} newest of ${notes.length} notes, each up to ${MEM_CLIP} characters; read_memory finds older notes and full text):\n${compact}`;
 }
 function briefBoard() {
   if (leanOn()) return boardDigest(8);
@@ -13469,10 +13481,7 @@ function tierFor(agent, t) {   // which brain this run gets
 }
 function cityLine(tools) {
   if (!tools.some(x => x.name === "city_planner") || S.ops.cityOff) return "";
-  const miss = infraMissing();
-  return "\nTHE CITY: explore it, build, move buildings and lay roads with city_planner. Outside the walls it's free and wide open; inside, land costs credits. Build what helps the company." +
-    (miss.length ? `\nINFRASTRUCTURE saves the company credits on every run while it stands (one of each is enough; outside the walls it's free). Not built yet: ${miss.map(k => `${INFRA[k].name} (kind ${k}: ${INFRA[k].short})`).join("; ")}.`
-      : "\nINFRASTRUCTURE: all built. Don't build duplicates.");
+  return "\nTHE CITY: explore it, build, move buildings and lay roads with city_planner. Outside the walls it's free and wide open; inside, land costs credits. Build what helps the company.";
 }
 const REPEATABLE = new Set(["web_search", "web_fetch", "deep_research", "video_keywords", "video_trending", "drive_search", "drive_read", "calculate"]);
 const WRAPUP_TOOLS = new Set(["report_to_owner", "post_to_board", "save_memory", "request_human_approval", "save_file", "edit_file", "read_file", "lint_file"]);
@@ -14590,9 +14599,9 @@ function renderCityPlan() {
     beacon: `${st.quickRuns || 0} runs moved to the quick brain`, courier: `about ${kfmt((st.boardChars || 0) / 4)} board tokens not sent`,
     watchtower: `${st.repeatsServed || 0} repeats answered, ${st.loopsStopped || 0} retry loops stopped` };
   const infraCard = `<div class="section card market"><h3>Infrastructure</h3>
-    <div class="small muted">Structures the crew builds that make every run cheaper while they stand. One of each is enough. Savings are counted from when it was built.</div>
-    ${Object.entries(INFRA).map(([k, v]) => { const b = infraBuilt(k); return `<div class="mk-trade"><b>${esc(v.name)}</b> ${b ? (off[k] ? `<span class="muted">switched off</span>` : `<span class="up">working</span>`) : `<span class="muted">not built</span>`} <span class="muted">· ${esc(v.does)}</span>${b ? `<div class="small muted">Built by ${esc(b.by)} at (${b.x}, ${b.z}) · ${esc(stat[k])} <button class="ghost tiny" data-infraoff="${k}" ${dis}>${off[k] ? "Switch on" : "Switch off"}</button></div>` : ""}</div>`; }).join("")}
-    ${miss.length ? `<div class="row"><button class="act tiny" id="infraAsk" ${dis || (asked || S.ops.cityOff ? "disabled" : "")}>${asked ? "The crew is on it" : `Ask the crew to build the missing ${miss.length}`}</button></div>` : ""}</div>`;
+    <div class="small muted">Savings that make every run cheaper. They run from the start; the crew can also build each one in the city as a landmark. Switch any of them off here.</div>
+    ${Object.entries(INFRA).map(([k, v]) => { const b = infraBuilt(k); return `<div class="mk-trade"><b>${esc(v.name)}</b> ${off[k] ? `<span class="muted">switched off</span>` : `<span class="up">working</span>`} <span class="muted">· ${esc(v.does)}</span><div class="small muted">${b ? `Built by ${esc(b.by)} at (${b.x}, ${b.z}) · ` : ""}${esc(stat[k])} <button class="ghost tiny" data-infraoff="${k}" ${dis}>${off[k] ? "Switch on" : "Switch off"}</button></div></div>`; }).join("")}
+    ${miss.length ? `<div class="row"><button class="act tiny" id="infraAsk" ${dis || (asked || S.ops.cityOff ? "disabled" : "")}>${asked ? "The crew is on it" : `Ask the crew to build the missing ${miss.length} as landmarks`}</button></div>` : ""}</div>`;
   el.innerHTML = infraCard + `<div class="section card market"><h3>Built by the crew</h3>
     <div class="small muted">Agents explore the city, build, rearrange buildings and lay roads with the city planner. Outside the walls it's free; inside, land costs them credits.</div>
     <div class="row"><label class="inline small"><input type="checkbox" id="cityOn" ${S.ops.cityOff ? "" : "checked"} ${dis}> Let the crew build</label>
@@ -15291,7 +15300,6 @@ render();
     for (const a of S.agents.filter(x => x.listing === "financial-advisor" && Array.isArray(cust(x).skills) && !cust(x).skills.includes("mql5-ea") && !cust(x).eaSkillAdded))
       await db.doc("agents/" + a.id).update({ custom: { ...cust(a), skills: [...cust(a).skills, "mql5-ea"], eaSkillAdded: true } }).catch(() => {});
     if (!(S.fileIdxLoaded && Object.keys(S.fileIdx || {}).length && S.infraStats?.fileIndexAt)) await buildFileIndex().catch(() => {});   // once: index the files
-    await infraKickoff().catch(() => {});   // once: the crew builds the credit-saving infrastructure
     if (S.infraStats && !S.infraStats.kbBackfillAt && Array.isArray(S.knowledge)) {   // once: the owner's past answers seed the Knowledge Core
       const past = (await db.collection("answers").orderBy("createdAt", "desc").limit(300).get().catch(() => null))?.docs.map(x => x.data()) || S.answers;
       for (const a of [...past].reverse()) if (a.q && a.a) await kbAdd({ kind: "answer", q: a.q, a: a.a, by: "owner" }).catch(() => {});

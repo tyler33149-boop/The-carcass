@@ -30,7 +30,7 @@ function appFor(tool, step) {
   if (/ask_knowledge|save_knowledge|skills/.test(t) || /library|knowledge|skill/.test(s)) return "library";
   if (/trade|portfolio|market/.test(t) || /trade|bought|sold/.test(s)) return "trading";
   if (/delegate_task|team_status|steer/.test(t) || /delegat|brief|steer|team/.test(s)) return "team";
-  if (/save_memory/.test(t) || /memory|note/.test(s)) return "memory";
+  if (/save_memory|read_memory/.test(t) || /memory|note/.test(s)) return "memory";
   if (/city_planner/.test(t) || /built|build|city/.test(s)) return "city";
   return "console";
 }
