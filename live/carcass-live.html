@@ -9543,7 +9543,7 @@ This trip is make-believe travel: contact nobody, buy nothing, post nothing outs
   /* ---------- the world grows: finds, eras, wonders ---------- */
   const KEYWORDS = { nature: /\b(tree|forest|plant|flower|bird|animal|insect|bee|fung|seed|leaf|garden|species|wild)/i, earth: /\b(rock|stone|mineral|fossil|volcan|mountain|cave|crystal|geolog|earthquake|soil)/i,
     sky: /\b(star|planet|moon|comet|sky|aurora|constellation|telescope|orbit|sun|eclipse|meteor|astronom)/i, sea: /\b(sea|ocean|tide|coral|reef|wave|fish|whale|shore|river|lake|water)/i,
-    history: /\b(history|ancient|ruin|old|museum|archae|century|empire|map|legend|myth)/i, craft: /\b(invent|machine|build|engine|clock|craft|tool|design|code|bridge|robot|print)/i,
+    history: /\b(history|ancient|ruin|old|museum|archae|century|empire|map|legend|myth)/i, craft: /\b(invent|machine|build|engine|clock|craft|design|bridge|robot|print)/i,
     people: /\b(people|festival|music|song|story|poem|culture|market|food|art|dance|friend|team)/i };
   const classify = text => { let best = "people", n = 0; for (const [k, re] of Object.entries(KEYWORDS)) { const m = (String(text).match(new RegExp(re.source, "gi")) || []).length; if (m > n) { n = m; best = k; } } return best; };
   F.classify = classify;
@@ -13840,7 +13840,8 @@ async function runTask(taskId) {
       }
     } }));
   const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"] : t?.source === "webstudio" ? ["check_site", "save_file", "read_file", "report_to_owner"]
-    : agent.support ? [...Object.keys(SUPPORT_TOOLS).filter(k => SUPPORT_TOOLS[k] === agent.support), "report_to_owner", "delegate_task", "request_ability", "web_search", "web_fetch", "save_file", "read_file"] : []);
+    : agent.support ? [...Object.keys(SUPPORT_TOOLS).filter(k => SUPPORT_TOOLS[k] === agent.support), "report_to_owner", "delegate_task", "request_ability", "web_search", "web_fetch", "save_file", "read_file"]
+    : offered.filter(x => new RegExp("\\b" + x.name + "\\b").test(String(t?.prompt || ""))).map(x => x.name).slice(0, 10));   // v51: a job keeps the tools its own task names (breaks lost save_knowledge and save_memory)
 
   const C = cust(agent), mySkills = skillsOf(agent), shownQs = chainQuestions(agent.name).slice(0, 12);   // the team's questions this run should settle
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);

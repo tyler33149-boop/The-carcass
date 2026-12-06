@@ -208,7 +208,7 @@ This trip is make-believe travel: contact nobody, buy nothing, post nothing outs
   /* ---------- the world grows: finds, eras, wonders ---------- */
   const KEYWORDS = { nature: /\b(tree|forest|plant|flower|bird|animal|insect|bee|fung|seed|leaf|garden|species|wild)/i, earth: /\b(rock|stone|mineral|fossil|volcan|mountain|cave|crystal|geolog|earthquake|soil)/i,
     sky: /\b(star|planet|moon|comet|sky|aurora|constellation|telescope|orbit|sun|eclipse|meteor|astronom)/i, sea: /\b(sea|ocean|tide|coral|reef|wave|fish|whale|shore|river|lake|water)/i,
-    history: /\b(history|ancient|ruin|old|museum|archae|century|empire|map|legend|myth)/i, craft: /\b(invent|machine|build|engine|clock|craft|tool|design|code|bridge|robot|print)/i,
+    history: /\b(history|ancient|ruin|old|museum|archae|century|empire|map|legend|myth)/i, craft: /\b(invent|machine|build|engine|clock|craft|design|bridge|robot|print)/i,
     people: /\b(people|festival|music|song|story|poem|culture|market|food|art|dance|friend|team)/i };
   const classify = text => { let best = "people", n = 0; for (const [k, re] of Object.entries(KEYWORDS)) { const m = (String(text).match(new RegExp(re.source, "gi")) || []).length; if (m > n) { n = m; best = k; } } return best; };
   F.classify = classify;

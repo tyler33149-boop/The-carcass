@@ -24,6 +24,8 @@ def test_page_has_the_frontier_tab():
     assert '<button role="tab" data-tab="frontier"' in PAGE and '<section id="frontier" hidden></section>' in PAGE
     assert "frontier: () => { try { window.CX?.frontier?.render?.(); }" in PAGE
     assert '["frontier", "Frontier"]' in MENU and '["frontier", "Frontier"]' in PAGE
+    # a job keeps the tools its own task names, so breaks can still save_knowledge and save_memory when the A team has every ability
+    assert 'offered.filter(x => new RegExp("\\\\b" + x.name + "\\\\b").test(String(t?.prompt || ""))).map(x => x.name).slice(0, 10)' in PAGE
 
 
 HARNESS = r"""
@@ -78,7 +80,7 @@ const F = CX.frontier;
   tasks.push({ id: "w1", agentId: "forge", agent: "Forge", source: "wander", status: "done", result: "Discovery: the stars of the comet and a planet in orbit", createdAt: Date.now() });
   await F.tick(); await F.tick();
   out.skyPoints = F.state().fields.sky || 0;
-  out.classify = [F.classify("an old ruin and its ancient map"), F.classify("coral reef fish and the tide")];
+  out.classify = [F.classify("an old ruin and its ancient map"), F.classify("coral reef fish and the tide"), F.classify("I drew two birds. I had no memory tool in this run, no tool to save.")];
   // enough finds unlock wonders, an era and a city build
   st.fields = { sky: 4, history: 1 }; Object.assign(F.state(), { fields: { sky: 4, history: 1 } });
   await (async () => { const d = store.get("settings/world"); d.fields = { sky: 4, history: 2 }; store.set("settings/world", d); })();
@@ -136,7 +138,7 @@ def test_an_expedition_charts_a_region_with_a_real_subject(run):
 
 def test_wanders_count_once_and_land_in_the_right_field(run):
     assert run["skyPoints"] == 1
-    assert run["classify"] == ["history", "sea"]
+    assert run["classify"] == ["history", "sea", "nature"]  # "no memory tool" is not a craft find
 
 
 def test_finds_unlock_wonders_that_get_built_in_the_city(run):
