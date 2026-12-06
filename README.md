@@ -60,6 +60,8 @@ the agents at any OpenAI-compatible local server (Ollama, LM Studio, llama.cpp, 
 memory, delegation, approvals and schedules all work the same; web search and card payments switch
 off. On Windows, `start-offline.ps1` sets it all up. On Linux, macOS or a Chromebook, `bash start-local.sh`
 starts it with Ollama as the brain (page reading stays on; add `CARCASS_OFFLINE=1` for no web at all).
+`bash start-claude.sh` starts it with Claude as the brain through your own Anthropic API key (asked for once,
+saved privately, with a $2 a day cap by default).
 Details in [OFFLINE.md](OFFLINE.md).
 
 ### Run it for $0 while you test it
