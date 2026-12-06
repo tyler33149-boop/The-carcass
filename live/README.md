@@ -134,3 +134,7 @@ shared file named `intake-…md`, which every agent reads with `read_file`:
 | Audio | its length only, for now |
 
 Images and video use the viewer's Claude usage. On a self-hosted server, pictures go to Claude only (not to other AI providers).
+
+### Web Studio (v42)
+
+The crew builds business websites as small `.site.json` recipes. The studio turns each one into a finished page in the Plan A design and grades it: the save result and the `check_site` tool tell the agent what to fix. Open it from Search (Web Studio) or by clicking the glass Web Studio building. In the window you set your provider name, contact email and form endpoint once (they're filled into every download), preview each site on a phone or desktop, ask the builder to fix it, and download the `.html` to upload yourself. Two build sessions a day turn the Plan A previews into studio sites; agents never publish.

@@ -195,3 +195,13 @@ in the city survey, `build(HQ)` in buildOffice (instead of walls, gates, ditch a
 Build lots: every world has 15+ lots for the crew's builds and the rank unlocks; a crew build saved anywhere else is shown on
 the next free lot (the plan keeps its saved spot). Crew roads are kept in the plan but not drawn on a rebuilt world.
 Checks: `tests/test_live_world.py`.
+
+## 78-web (v42): Web Studio
+`CX.web.build(recipe, { settings })` renders a `.site.json` recipe (kind preview|demo|client, name, trade, city, sub, phone,
+services, areas, hours, theme, extras, faq) as a single-file site in the Plan A v2 design, with system fonts and nothing loaded
+from other sites. `CX.web.check(recipe)` gives a score, a grade, must/should fixes (facts, preview wording rules, contrast,
+title and description) and the owner's missing settings (provider, contact, form endpoint; not scored). The page's save_file
+appends `CX.web.onSave` (a saved recipe comes back graded) and `allTools` adds `CX.web.agentTools` (check_site, in the Files
+ability). Adds SYSTEMS.webstudio (a glass studio whose 3 screens show the newest sites; click it to open the studio), 6 kit
+items in STORE (points), "webstudio" sessions (2 a day) and a weekly "webscout". `CX.web.open()` is the studio window: settings,
+phone and desktop preview in a no-script sandbox, ask the builder to fix, Download .html. Agents never publish.
