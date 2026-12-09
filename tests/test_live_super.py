@@ -188,5 +188,5 @@ def test_a_team_reset_starts_with_six_fully_powered_agents(tmp_path):
 
 def test_start_over_offers_the_a_team_first():
     assert 'name="cxf-fresh" value="ateam"' in PAGE and "await CX.super.installATeam()" in PAGE
-    assert '"schedules", "settings", "supercrew"]' in PAGE  # a reset also clears old cut snapshots (and backups keep them)
+    assert '"schedules", "settings", "supercrew", "foreman"]' in PAGE  # a reset also clears old cut snapshots (and backups keep them)
     assert "wipeAll, startOverPick, tour" in PAGE

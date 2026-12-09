@@ -1512,6 +1512,49 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
   .lv-nm{display:none}
 }
 @media (prefers-reduced-motion:reduce){.lv-node.working .lv-px,.lv-dlg.on .lv-dpor .lv-px,.lv-more,.lv-toast.up{animation:none}}
+/* 90-boss.css */
+/* 90-boss.css: the Foreman's panel at the top of the Live tab (v55), in the Live tab's RPG window style */
+.lv-boss{margin:0 0 16px;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0,"calt" 0,"dlig" 0}
+.lv-boss:empty{display:none}
+.fm-in{background:linear-gradient(180deg,#3a1418,#1d1633);border:3px solid var(--trim,#e9d8a6);border-radius:6px;padding:14px 16px;box-shadow:inset 0 0 0 2px var(--ink,#0b0814),0 6px 0 rgba(0,0,0,.25)}
+.fm-who{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.fm-por{width:64px;height:64px;flex:none;background:#14101f;border:3px solid var(--gold,#f5c542);box-shadow:0 0 0 2px var(--ink,#0b0814);display:grid;place-items:center}
+.fm-por .lv-px{width:56px;height:56px;image-rendering:pixelated}
+.fm-who>div:nth-child(2){flex:1;min-width:200px}
+.fm-kick{margin:0;font:700 12px/1 var(--px,inherit);letter-spacing:.12em;color:#ff8a7a;text-shadow:2px 2px 0 var(--ink,#0b0814)}
+.fm-who h3{margin:4px 0 2px;font:700 22px/1.1 var(--px,inherit);color:var(--gold,#f5c542);text-shadow:2px 2px 0 var(--ink,#0b0814)}
+.fm-line{margin:0;font:20px/1.15 var(--vt,monospace);color:var(--rt,#f3ecd8)}
+.fm-stat{margin:4px 0 0;font:18px/1 var(--vt,monospace);color:var(--rm,#a99ec4)}
+.fm-stat b{color:var(--gold,#f5c542);font-weight:400}
+.fm-ctl{display:flex;flex-direction:column;gap:6px}
+.fm-ctl [aria-pressed="false"]{opacity:.7}
+.fm-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:12px}
+.fm-cols h4{margin:0 0 6px;font:700 13px var(--px,inherit);letter-spacing:.08em;color:var(--gold,#f5c542);text-transform:uppercase}
+.fm-board,.fm-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.fm-board li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 8px;background:rgba(0,0,0,.25);border:2px solid rgba(233,216,166,.18);border-radius:3px;font:18px/1 var(--vt,monospace);color:var(--rt,#f3ecd8)}
+.fm-board b{font:600 13px var(--px,inherit);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-board span{color:var(--rm,#a99ec4)}
+.fm-board em{font:700 10.5px/1 var(--px,inherit);font-style:normal;padding:3px 6px;border-radius:3px;border:2px solid #2d6b3f;background:#bfe7c3;color:#1f5d36}
+.fm-board .fm-warned em{border-color:#8a6a12;background:#f7e3a1;color:#5e4708}
+.fm-board .fm-benched em{border-color:#8a4b12;background:#f6c89a;color:#5e2d08}
+.fm-board .fm-fired em{border-color:#7a1f1a;background:#f3a6a0;color:#5c120d}
+.fm-board .fm-fired b{text-decoration:line-through;opacity:.75}
+.fm-log li{position:relative;padding:6px 64px 6px 8px;background:rgba(0,0,0,.25);border-left:4px solid var(--rm,#a99ec4);border-radius:3px;color:var(--rt,#f3ecd8)}
+.fm-log li div{font:13px/1.25 var(--px,inherit)}
+.fm-log small{display:block;margin-top:2px;font:16px/1.1 var(--vt,monospace);color:var(--rm,#a99ec4)}
+.fm-log .fm-e-warn{border-left-color:#f5c542}
+.fm-log .fm-e-bench{border-left-color:#f0a14a}
+.fm-log .fm-e-fire{border-left-color:#ff6b5e}
+.fm-log .fm-e-hire,.fm-log .fm-e-clear{border-left-color:#3ecf8e}
+.fm-log .fm-e-close{border-left-color:#5aa8ff}
+.fm-log .undone{opacity:.55}
+.fm-undo{position:absolute;right:6px;top:50%;transform:translateY(-50%);font:700 11px/1 var(--px,inherit);padding:5px 8px;border-radius:3px;border:2px solid var(--trim,#e9d8a6);background:#2a2050;color:var(--trim,#e9d8a6);cursor:pointer}
+.fm-undo:hover{background:#3a2d70}
+.fm-undo:focus-visible{outline:2px solid var(--gold,#f5c542);outline-offset:2px}
+@media (max-width:760px){.fm-cols{grid-template-columns:minmax(0,1fr)}.fm-ctl{flex-direction:row;flex-wrap:wrap}}
+
+.fm-idle{margin:6px 0 0;font-size:12px;opacity:.7}
+.lv-boss .fm-in *{font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0,"calt" 0}
 </style>
 
 <div class="shell">
@@ -7037,7 +7080,8 @@ const deptOfA = a => { try { return deptOf(a); } catch { return a.department || 
 const leadOf = a => { try { return isLead(a); } catch { return false; } };
 const deptName = d => { try { return DEPTS[d][0]; } catch { return d; } };
 const atlas = () => agentsArr().find(a => a.tier === "apex") || agentsArr()[0];
-const pickAgent = dept => { const A = agentsArr(); return A.find(a => deptOfA(a) === dept && leadOf(a)) || A.find(a => deptOfA(a) === dept) || atlas(); };
+const up = a => { try { return !(typeof unavailable === "function" && unavailable(a)); } catch { return true; } };
+const pickAgent = dept => { const all = agentsArr(), A = all.filter(up).length ? all.filter(up) : all; return A.find(a => deptOfA(a) === dept && leadOf(a)) || A.find(a => deptOfA(a) === dept) || atlas(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- a small modal used by every feature ---------- */
@@ -7151,10 +7195,53 @@ function stepPrompt(run, i) {
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
     (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
+// v54.3 root fix for the playbook repeats. The station's database hands back deep-frozen data, and this file runs in
+// sloppy mode, so `st.taskId = id` on a step that came from the database did nothing at all: the run was saved with
+// the step still empty, and every 8-second tick queued the same step again (about 140 copies on 9 Dec). Runs are now
+// thawed into plain objects when they're loaded, and a step that has no job yet first looks for one it already has.
+const thaw = v => JSON.parse(JSON.stringify(v == null ? null : v));
+F.thaw = thaw;
+// What to do with a step that has no job recorded: "advance" (its file is already saved), "adopt" an existing copy
+// (the one running, else the oldest still waiting), or "queue" a new job. Pure, for the tests.
+function stepPlan(prompt, tasks, fileThere) {
+  if (fileThere) return { act: "advance" };
+  const mine = (tasks || []).filter(t => t && t.source === "recipe" && String(t.prompt || "").startsWith(prompt));
+  const open = mine.filter(t => t.status === "queued" || t.status === "running").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  if (open.length) return { act: "adopt", id: open.find(t => t.status === "running")?.id || open[0].id };
+  return { act: "queue" };
+}
+F.stepPlan = stepPlan; F.stepPrompt = stepPrompt;
+// Queued copies of a playbook step that the run doesn't own: closed, so the copies the loop made don't run.
+// A copy names the step's own file (unique to the run). Pure, for the tests.
+function stepExtras(runs, tasks) {
+  const out = [];
+  for (const run of runs || []) {
+    if (!run || (run.status !== "running" && run.status !== "done")) continue;
+    const cur = run.status === "done" ? (run.steps || []).length : run.current;
+    (run.steps || []).forEach((st, j) => {
+      if (!st || !st.file) return;
+      const mark = `"${st.file}"`, mine = (tasks || []).filter(t => t && t.source === "recipe" && t.status === "queued" && String(t.prompt || "").includes(mark));
+      const keep = j > cur ? null : st.taskId || (j === cur ? (mine.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0] || {}).id : null);
+      for (const t of mine) if (t.id !== keep && j <= cur) out.push({ id: t.id, why: j < cur ? `a copy of playbook step ${j + 1} of "${run.name}", which is already done` : `a duplicate of playbook step ${j + 1} of "${run.name}"` });
+    });
+  }
+  return out;
+}
+F.stepExtras = stepExtras;
+async function closeExtras(runs) {
+  const { db } = P(); if (!db) return 0;
+  let n = 0;
+  for (const x of stepExtras(runs, tasksArr()).slice(0, 25)) {
+    const t = tasksArr().find(y => y.id === x.id); if (!t) continue;
+    try { await db.doc("tasks/" + t.id).update({ status: "skipped", result: `[Skipped: closed by the playbook runner: ${x.why}.]`, finishedAt: Date.now(), skippedBy: "Playbooks" }); n++; } catch {}
+  }
+  if (n) try { await post("Playbooks", `Closed ${n} duplicate playbook job${n === 1 ? "" : "s"} that a repeat bug had queued. Each step now keeps one job.`, "status"); } catch {}
+  return n;
+}
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
   if (!force && F.runs && Date.now() - (F.runsAt || 0) < 30000) return F.runs;
-  try { const snap = await db.collection("playbooks").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...d.data() })); F.runsAt = Date.now(); } catch {}
+  try { const snap = await db.collection("playbooks").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...thaw(d.data()) })); F.runsAt = Date.now(); } catch {}
   return F.runs || [];
 }
 async function saveRun(run) {
@@ -7199,11 +7286,23 @@ async function recipeTick() {
       const st = run.steps[run.current];
       if (!st) { run.status = "done"; await saveRun(run); continue; }
       if (!st.taskId) {
+        const prompt = stepPrompt(run, run.current), plan = stepPlan(prompt, tasksArr(), st.file ? await fileSaved(st.file) : false);
+        if (plan.act === "advance") {   // the step's own file already exists: the work is done, move on
+          st.status = "done"; st.note = "file already saved"; run.current++;
+          if (run.current >= run.steps.length) run.status = "done";
+          await saveRun(run); continue;
+        }
+        if (plan.act === "adopt") { const t = tasksArr().find(x => x.id === plan.id); st.taskId = plan.id; st.agent = t?.agent || st.agent; st.status = "queued"; await saveRun(run); continue; }
         const ag = pickAgent(st.dept); if (!ag) continue;
-        st.taskId = await addTask(ag, stepPrompt(run, run.current), "recipe"); st.agent = ag.name; st.status = "queued";
+        st.taskId = await addTask(ag, prompt, "recipe"); st.agent = ag.name; st.status = "queued";
         await saveRun(run); continue;
       }
       const t = tasksArr().find(x => x.id === st.taskId); if (!t) continue;
+      if (t.status === "skipped" && !st.retried) {   // a copy closed as a duplicate: carry on with the copy that's left, if any
+        const plan = stepPlan(stepPrompt(run, run.current), tasksArr().filter(x => x.id !== t.id), st.file ? await fileSaved(st.file) : false);
+        if (plan.act === "advance") { st.status = "done"; st.note = "file already saved"; run.current++; if (run.current >= run.steps.length) run.status = "done"; await saveRun(run); continue; }
+        if (plan.act === "adopt") { st.taskId = plan.id; await saveRun(run); continue; }
+      }
       if (t.status === "done" && !(await fileSaved(st.file))) {
         if (!st.retried) {
           const ag = agentsArr().find(a => a.id === t.agentId) || pickAgent(st.dept); if (!ag) continue;
@@ -7227,6 +7326,7 @@ async function recipeTick() {
         try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
     }
+    await closeExtras(F.runs || []);
   } catch (e) { console.warn("recipes", e); }
   finally { F._rBusy = false; }
 }
@@ -7426,7 +7526,7 @@ if (CX.render && typeof CX.render.tick === "function" && !CX.render._followWrapp
 
 /* ---------- 7 Backup and restore ---------- */
 const BACKUP = ["agents", "tasks", "reports", "answers", "approvals", "knowledge", "memory", "skills", "fileindex", "files", "board", "suggestions",
-  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings", "supercrew"];
+  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings", "supercrew", "foreman"];
 const SECRET = /(key|token|secret|password|passwd|credential|cookie|session)/i;
 const REMOVED = "[removed]";
 function scrub(v, depth = 0) {
@@ -11493,6 +11593,7 @@ M.render = function render(force) {
   if (!V.built || force) {
     root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
       <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
+      <section class="lv-boss" id="lvBoss" aria-label="The Foreman"></section>
       <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
         <div class="lv-cursor" id="lvCursor" aria-live="polite"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.5-5 1.2-2.4 4.8z"/></svg><span id="lvSay"></span></div>
         <div class="lv-toast" id="lvToast" hidden></div>
@@ -11520,6 +11621,7 @@ M.render = function render(force) {
   const pb = document.getElementById("lvPause"); if (pb) { pb.classList.toggle("paused", !!V.paused); pb.setAttribute("aria-label", V.paused ? "Play" : "Pause"); }
   const treeKey = crew.map(c => [c.id, c.working, c.waiting, c.queued, c.bubble, c.id === V.sel ? c.v?.say : ""].join(":")).join("|");
   set("lvTree", treeKey, treeHtml(crew));
+  try { CX.boss && CX.boss.paint && CX.boss.paint(); } catch {}
   const feedKey = (st.myc || []).filter(m => m && m.kind !== "now").slice(0, 12).map(m => m.id + m.status + (m.round || "")).join(",") + Math.floor(now / 60e3);
   set("lvFeed", feedKey, feedHtml(st, now));
   // toasts: a finished round, all checks passed (this page's flash, or a quality-check record another device updated)
@@ -11581,6 +11683,366 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   () => ({ kind: "Action", label: "Live: watch the crew work, with what each agent is doing", run: () => document.querySelector('#nav button[data-tab="live"]')?.click() }),
 ]);
 } catch (e) { console.warn("CX module 89-mycelium.js failed to load", e); } })();
+/* 90-boss.js */
+;(function () { try {
+// 90-boss.js: the Foreman (v55). A boss bot that ranks above Atlas and forces production.
+//
+// Tyler, 9 Dec 2026: "I am sick of this stupid round and round. Make a bot higher than Atlas that forces production or
+// fires the bots." The Foreman is not an AI: it is a set of plain rules that run in the owner's open page every minute,
+// so it costs nothing and can never loop itself. It:
+//   - scores every agent on what it SHIPPED, not on how busy it was: a finished job counts only when it saved a file,
+//     gave a quality-check verdict or asked the owner for a decision. Reports and board posts alone count as nothing;
+//   - gives strikes: 1 = warned, 2 = benched for 3 hours (its jobs wait), 3 = fired (out of the rota, its waiting jobs
+//     go to a teammate, and a fresh agent is hired when a department would be left empty). Shipping clears strikes;
+//   - closes duplicate jobs in the queue and stops new duplicates at the door (CX.boss.twinOf, called by addTask);
+//   - caps work in progress: an agent can't be handed more than WIP jobs at once;
+//   - orders Atlas to ship one finished deliverable when the whole crew ran jobs for hours and shipped nothing.
+// Every firing, benching, hiring and closing is logged in the "foreman" collection, shown in the Live tab, and can be
+// undone by the owner. It never touches approvals: publishing, prices, spending and connecting tools stay the owner's.
+//
+// Pure helpers (norm, outputsOf, score, verdicts, dupes, twinOf, note, orderWanted) take their data as arguments so
+// tests/test_live_boss.py runs them in node. The glue (tick, undo, paint) reads the page's globals when called.
+const CX = window.CX = window.CX || {};
+const B = CX.boss = CX.boss || {};
+const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const ago = (t, now) => { if (!t) return ""; const s = Math.max(0, (now - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.round(s / 3600) + "h ago" : Math.round(s / 86400) + "d ago"; };
+
+B.NAME = "Foreman";
+B.SHIFT = 6 * 3600e3;        // how far back a score looks
+B.EMPTY_RUNS = 3;            // finished jobs with nothing shipped (since the last strike) that earn a strike
+B.EMPTY_RUNS_LEAD = 5;       // leads hand work out, so they get a little more room
+B.STRIKE_GAP = 2 * 3600e3;   // at most one strike per agent this often
+B.BENCH = 3 * 3600e3;        // how long a bench lasts
+B.BENCH_SHARE = 0.34;        // never bench or fire past a third of the crew at once
+B.FIRE_GAP = 3600e3;         // at most one firing an hour
+B.WIP = 6;                   // jobs one agent can have waiting from teammates' hand-offs
+B.ORDER_GAP = 6 * 3600e3;    // production orders to Atlas, at most this often
+B.ORDER_RUNS = 6;            // crew jobs finished with nothing shipped before an order
+B.TICK = 60e3;
+const SYSTEM_ASKS = /^(repeat|budget|checkpoint)$/;   // approvals the page raises by itself: not an agent's output
+
+/* ---------- the job itself, without the wrappers the runner adds ---------- */
+B.norm = p => String(p || "").replace(/^\[[^\]]{0,300}\]\n/, "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "")
+  .replace(/^SCHEDULED JOB \([^)]*\):\s*/i, "").replace(/\nCHECK FAILED on your last run:[^\n]*/i, "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 900);
+const ownerJob = t => /^owner/.test(String(t.source || ""));
+
+/* ---------- what one finished job shipped ---------- */
+// files: [{ name, agent, createdAt }], approvals: [{ agentId, kind, createdAt }], qa: mycelium qa records.
+B.outputsOf = function outputsOf(t, d) {
+  if (!t || t.status !== "done") return [];
+  const from = (t.startedAt || t.createdAt || 0) - 2000, to = (t.finishedAt || t.startedAt || t.createdAt || 0) + 8000, out = [];
+  for (const f of d.files || []) if (f && f.agent === t.agent && (f.createdAt || 0) >= from && (f.createdAt || 0) <= to) out.push("file " + f.name);
+  for (const a of d.approvals || []) if (a && a.agentId === t.agentId && !SYSTEM_ASKS.test(a.kind || "") && (a.createdAt || 0) >= from && (a.createdAt || 0) <= to) out.push("ask " + (a.kind || "approval"));
+  if (t.qaId && /^qa:/.test(String(t.source || ""))) { const q = (d.qa || []).find(x => x && x.id === t.qaId); if (q && (q.status !== "checking" || q.taskId !== t.id)) out.push("verdict"); }
+  return out;
+};
+
+/* ---------- the scoreboard ---------- */
+// -> one row per agent: { id, name, ran, shipped, empty, emptySince, failed, looping, score, state, strikes, until }
+B.score = function score(d) {
+  const now = d.now, since = now - (d.shift || B.SHIFT), rows = [];
+  for (const a of d.agents || []) {
+    const fm = a.foreman || {}, mine = (d.tasks || []).filter(t => t && t.agentId === a.id);
+    const done = mine.filter(t => t.status === "done" && (t.finishedAt || 0) > since).sort((x, y) => (y.finishedAt || 0) - (x.finishedAt || 0));
+    const shippedJobs = done.filter(t => B.outputsOf(t, d).length);
+    const after = Math.max(since, fm.lastStrikeAt || 0, fm.pardonedAt || 0, fm.benchEnds || 0);
+    const emptySince = done.filter(t => (t.finishedAt || 0) > after && !B.outputsOf(t, d).length).length;
+    const last3 = mine.filter(t => t.status === "done" && (t.finishedAt || 0) > now - 864e5 && !ownerJob(t)).sort((x, y) => (y.finishedAt || 0) - (x.finishedAt || 0)).slice(0, 3);
+    const looping = last3.length === 3 && last3.every(t => B.norm(t.prompt) === B.norm(last3[0].prompt) && !B.outputsOf(t, d).length) && (last3[0].finishedAt || 0) > after;
+    const failed = mine.filter(t => /^(error|failed)$/.test(t.status || "") && (t.finishedAt || 0) > since).length;
+    const state = fm.state === "fired" ? "fired" : fm.state === "benched" && (fm.until || 0) > now ? "benched" : (fm.strikes || 0) > 0 ? "warned" : "ok";
+    rows.push({ id: a.id, name: a.name, apex: a.tier === "apex", lead: !!a.lead, ran: done.length, shipped: shippedJobs.length, empty: done.length - shippedJobs.length,
+      emptySince, failed, looping, score: shippedJobs.length * 3 - (done.length - shippedJobs.length) - failed, state, strikes: fm.strikes || 0, until: fm.until || 0 });
+  }
+  return rows.sort((x, y) => y.score - x.score || y.shipped - x.shipped || x.name.localeCompare(y.name));
+};
+
+/* ---------- strikes ---------- */
+// -> [{ type: "warn" | "bench" | "fire" | "clear" | "return", id, name, why, strikes, hire? }]
+B.verdicts = function verdicts(rows, d) {
+  const now = d.now, out = [], byId = Object.fromEntries((d.agents || []).map(a => [a.id, a]));
+  const live = rows.filter(r => r.state !== "fired" && !(byId[r.id] || {}).ownerPaused);
+  let outNow = rows.filter(r => r.state === "benched" || r.state === "fired").length;
+  const room = () => outNow + 1 <= Math.floor(rows.length * B.BENCH_SHARE);
+  const lastFire = Math.max(0, ...(d.events || []).filter(e => e && e.type === "fire" && !e.undone).map(e => e.at || 0));
+  let fired = now - lastFire < B.FIRE_GAP;
+  for (const r of live) {
+    const a = byId[r.id] || {}, fm = a.foreman || {};
+    if (r.state === "benched") continue;
+    if (fm.state === "benched" && (fm.until || 0) <= now) { out.push({ type: "return", id: r.id, name: r.name, why: "the bench is over: one more empty shift and it's fired", strikes: r.strikes }); continue; }
+    if (d.protect && d.protect.has && d.protect.has(r.id)) continue;   // the owner said hands off
+    const need = r.lead ? B.EMPTY_RUNS_LEAD : B.EMPTY_RUNS;
+    const bad = r.looping || r.emptySince >= need;
+    if (!bad) { if (r.strikes > 0 && r.shipped >= 2) out.push({ type: "clear", id: r.id, name: r.name, why: `shipped ${r.shipped} things this shift`, strikes: 0 }); continue; }
+    if (now - (fm.lastStrikeAt || 0) < B.STRIKE_GAP) continue;
+    const why = r.looping ? "ran the same job 3 times and shipped nothing" : `${r.emptySince} jobs in a row with nothing shipped`;
+    let s = r.strikes + 1, type = s >= 3 ? "fire" : s === 2 ? "bench" : "warn";
+    if (r.apex) type = "warn";                                      // Atlas keeps the crew moving: warned, never benched
+    if (type !== "warn" && !room()) type = "warn";                  // never empty the crew
+    if (type === "fire" && (fired || d.noFire)) type = d.noFire ? "bench" : "warn";
+    if (type === "bench" && !room()) type = "warn";
+    if (type === "fire") { fired = true; outNow++; }
+    else if (type === "bench") outNow++;
+    const act = { type, id: r.id, name: r.name, why, strikes: type === "warn" && r.apex ? Math.min(s, 2) : s };
+    if (type === "fire") {   // a department left without anyone working gets a fresh hire
+      const dept = d.deptOf ? d.deptOf(a) : a.department;
+      const left = live.filter(x => x.id !== r.id && x.state !== "benched" && (d.deptOf ? d.deptOf(byId[x.id] || {}) : (byId[x.id] || {}).department) === dept && !x.apex);
+      if (!left.length) act.hire = { dept, listing: a.listing, boss: a.boss || null, replaces: a.name };
+    }
+    out.push(act);
+  }
+  return out;
+};
+
+/* ---------- duplicates in the queue ---------- */
+// The same job for the same agent waiting twice: keep the oldest (or none, if it's already running); close the rest.
+// The owner's own jobs and jobs a playbook step owns are never closed. -> [{ id, why, keep }]
+B.dupes = function dupes(tasks, protect) {
+  const groups = new Map(), out = [], keepSet = protect || new Set();
+  for (const t of tasks || []) {
+    if (!t || (t.status !== "queued" && t.status !== "running")) continue;
+    const k = t.agentId + "|" + B.norm(t.prompt); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((x, y) => (x.status === "running" ? -1 : 0) - (y.status === "running" ? -1 : 0) || (x.createdAt || 0) - (y.createdAt || 0));
+    const keep = list.find(t => keepSet.has(t.id)) || list[0];
+    for (const t of list) if (t !== keep && t.status === "queued" && !ownerJob(t) && !keepSet.has(t.id)) out.push({ id: t.id, keep: keep.id, why: `a copy of a job ${t.agent || "this agent"} already has ${keep.status === "running" ? "running" : "waiting"}` });
+  }
+  return out;
+};
+// At the door: the same job for the same agent already waiting or running -> that task (addTask returns its id).
+B.twinOf = function twinOf(tasks, agentId, prompt, source) {
+  if (/^owner/.test(String(source || "")) || /^Finish your last job/i.test(String(prompt || ""))) return null;
+  const k = B.norm(prompt);
+  return (tasks || []).find(t => t && t.agentId === agentId && (t.status === "queued" || t.status === "running") && B.norm(t.prompt) === k) || null;
+};
+// Work in progress: how many jobs teammates have queued for this agent. Over the cap, hand-offs are refused.
+B.wipFull = function wipFull(tasks, agentId, source) {
+  if (!/^agent:/.test(String(source || ""))) return false;
+  return (tasks || []).filter(t => t && t.agentId === agentId && t.status === "queued" && !ownerJob(t)).length >= B.WIP;
+};
+
+/* ---------- what each agent is told ---------- */
+B.note = function note(row) {
+  if (!row) return "";
+  const st = row.strikes ? ` Strikes: ${row.strikes} of 3 (2 = benched for 3 hours, 3 = fired).` : "";
+  return `\nTHE FOREMAN (ranks above Atlas; scores output, not activity): a run counts only when it ends with something shipped: a file saved with save_file, a quality-check verdict, or an approval request for the owner. Reports, board posts and research notes alone count as nothing. Don't redo work that's already saved: read it and build the next piece. Your shift: ${row.ran} run${row.ran === 1 ? "" : "s"}, ${row.shipped} shipped.${st}`;
+};
+
+/* ---------- production orders ---------- */
+B.orderWanted = function orderWanted(rows, d) {
+  const ran = rows.reduce((n, r) => n + r.ran, 0), shipped = rows.reduce((n, r) => n + r.shipped, 0);
+  if (shipped > 0 || ran < B.ORDER_RUNS) return null;
+  if ((d.tasks || []).some(t => t && t.source === "foreman" && (t.status === "queued" || t.status === "running"))) return null;
+  const last = Math.max(0, ...(d.events || []).filter(e => e && e.type === "order").map(e => e.at || 0));
+  if (d.now - last < B.ORDER_GAP) return null;
+  return { ran, shipped };
+};
+B.orderPrompt = (o, focus) => `FOREMAN ORDER (the Foreman ranks above you and scores output, not activity).
+The crew finished ${o.ran} jobs in the last 6 hours and shipped nothing: no saved file, no passed check, no decision for the owner.
+Stop the round and round. In this run:
+1. Pick ONE deliverable that is closest to a first sale${focus ? ` (the owner's focus: ${focus})` : ""}. Read what's already saved first: don't start over.
+2. Hand it to the one agent who can finish it in a single run, with the exact file name to save. Close or skip any job that repeats work already saved.
+3. Report to the owner in 3 lines: the deliverable, who finishes it, and the file name.
+No new research, no status posts, no meetings. Publishing, prices, spending and connecting tools still wait for the owner's approval.`;
+
+/* ---------- a portrait for the Live tab: a crowned, armoured boss ---------- */
+const crown = () => { const h = CX.myc && CX.myc.SPRITES && CX.myc.SPRITES.HATS; if (h && !h.Warlord) h.Warlord = { 0: "..A.A..A.A..", 1: "..AAAAAAAA..", 2: "..KMMMMMMK..", 3: ".KMMMMMMMMK.", 4: "..KMSSSSMK..", 5: "..KMESSEMK..", 8: ".KKCCCCCCKK.", 9: "MKCCCAACCCKM", 10: "MKCCCAACCCKM" }; };
+
+/* ---------- glue: reads the page's globals when called ---------- */
+const G = () => { try { return { S, db }; } catch { return { S: null, db: null }; } };
+const say = m => { try { toast(m); } catch {} };
+const dOf = a => { try { return deptOf(a); } catch { return a.department || ""; } };
+const leadOf = a => { try { return isLead(a); } catch { return false; } };
+B.cfg = () => { const st = G().S; return { on: true, fire: true, ...((st && st.foremanCfg) || {}) }; };
+B.rows = function rows(st, now) {
+  st = st || G().S; if (!st) return [];
+  const qa = (st.myc || []).filter(m => m && m.kind === "qa");
+  const agents = (st.agents || []).filter(a => !a.retired).map(a => ({ ...a, lead: leadOf(a), ownerPaused: a.status === "paused" || a.status === "offline" }));
+  return B.score({ now: now || Date.now(), agents, tasks: st.tasks || [], files: st.files || [], approvals: st.approvals || [], qa });
+};
+B.rowOf = (agent, now) => B.rows(null, now).find(r => r.id === (agent && agent.id)) || null;
+// Why the Foreman keeps this agent out of the rota, or "" (the page's unavailable() asks this).
+B.away = function away(a, now) {
+  const fm = a && a.foreman; if (!fm || B.cfg().on === false) return "";
+  now = now || Date.now();
+  if (fm.state === "fired") return `fired by the Foreman (${fm.why || "no output"})`;
+  if (fm.state === "benched" && (fm.until || 0) > now) return `benched by the Foreman until ${new Date(fm.until).toTimeString().slice(0, 5)} (${fm.why || "no output"})`;
+  return "";
+};
+B.promptNote = function promptNote(agent) { try { return B.cfg().on === false ? "" : B.note(B.rowOf(agent)); } catch { return ""; } };
+
+async function logEvent(ev) {
+  const { db } = G(); if (!db) return null;
+  try { const r = await db.collection("foreman").add({ ...ev, by: B.NAME, at: Date.now(), undone: false }); return r.id; } catch { return null; }
+}
+// owner-paused or offline agents can't take moved jobs (the page's own unavailable() knows; the Foreman's bench is checked separately)
+const paused = a => { try { return typeof unavailable === "function" && !!unavailable(a); } catch { return false; } };
+const boardPost = async (body) => { try { await post(B.NAME, body, "status"); } catch {} };
+async function setState(a, patch) {
+  const { db } = G(); if (!db) return;
+  const fm = { ...(a.foreman || {}), ...patch };
+  await db.doc("agents/" + a.id).update({ foreman: fm });
+}
+async function closeJob(t, why) {
+  try { if (typeof skipJob === "function") { await skipJob(t, why, B.NAME, false); return true; } } catch {}
+  try { await G().db.doc("tasks/" + t.id).update({ status: "skipped", result: `[Skipped: ${why}.]`, finishedAt: Date.now(), skippedBy: B.NAME }); return true; } catch { return false; }
+}
+async function hire(spec) {
+  const { S: st, db } = G(); if (!st || !db || !spec || !spec.listing) return null;
+  let name; try { name = freeName(); } catch { name = "Agent " + Date.now().toString(36).slice(-4); }
+  let id; try { id = slugId(name); } catch { id = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
+  let tier = "worker"; try { tier = LISTINGS[spec.listing].tier; } catch {}
+  await db.collection("agents").doc(id).set({ name, listing: spec.listing, tier, department: spec.dept, boss: spec.boss, custom: {}, createdAt: Date.now(), hiredBy: B.NAME, replaces: spec.replaces });
+  return { id, name };
+}
+// A fired agent's waiting jobs go to a teammate in the same department who is working, or wait for the owner.
+async function moveJobs(from, to) {
+  const { S: st, db } = G(); if (!st || !db || !to) return [];
+  const moved = [];
+  for (const t of (st.tasks || []).filter(x => x.agentId === from.id && x.status === "queued")) {
+    try { await db.doc("tasks/" + t.id).update({ agentId: to.id, agent: to.name, movedFrom: from.name }); moved.push(t.id); } catch {}
+  }
+  return moved;
+}
+
+const tabId = Math.random().toString(36).slice(2);
+async function lease() {   // one open page acts at a time, so two tabs never fire the same agent twice
+  const { db } = G(); if (!db) return false;
+  try {
+    const d = await db.doc("settings/foremanLease").get(), v = d.exists ? d.data() : null;
+    if (v && v.tab !== tabId && (v.until || 0) > Date.now()) return false;
+    await db.doc("settings/foremanLease").set({ tab: tabId, until: Date.now() + 3 * B.TICK });
+    return true;
+  } catch { return false; }
+}
+
+B.tick = async function tick() {
+  const { S: st, db } = G(); if (!st || !db || !st.canWrite || !st.loaded || B._busy) return null;
+  if (B.cfg().on === false) return null;
+  B._busy = true;
+  const report = { closed: 0, actions: [] };
+  try {
+    if (!(await lease())) return null;
+    const now = Date.now();
+    // 1 duplicates: close copies of a job that's already waiting or running (playbook-owned jobs are kept)
+    const protect = new Set(); try { for (const r of (CX.features && CX.features.runs) || []) for (const s of r.steps || []) if (s && s.taskId) protect.add(s.taskId); } catch {}
+    // the page only keeps the newest 150 jobs, so the whole waiting queue is read from the database
+    let pool = st.tasks || [];
+    try { const q = (await db.collection("tasks").where("status", "==", "queued").limit(400).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+      const seen = new Set(q.map(t => t.id)); pool = [...q, ...pool.filter(t => !seen.has(t.id))]; } catch {}
+    const dup = B.dupes(pool, protect).slice(0, 40), closed = [];
+    for (const x of dup) { const t = pool.find(y => y.id === x.id); if (t && await closeJob(t, "closed by the Foreman: " + x.why)) closed.push(x.id); }
+    if (closed.length) { report.closed = closed.length; await logEvent({ type: "close", ids: closed, count: closed.length, why: "duplicate jobs in the queue" }); await boardPost(`Closed ${closed.length} duplicate job${closed.length === 1 ? "" : "s"} in the queue. One copy of each stays.`); }
+    // 2 strikes: warn, bench, fire, hire
+    const rows = B.rows(st, now), byId = Object.fromEntries((st.agents || []).map(a => [a.id, a]));
+    const acts = B.verdicts(rows, { now, agents: (st.agents || []).filter(a => !a.retired).map(a => ({ ...a, lead: leadOf(a), ownerPaused: a.status === "paused" || a.status === "offline" })),
+      events: st.foreman || [], deptOf: dOf, noFire: B.cfg().fire === false });
+    for (const act of acts) {
+      const a = byId[act.id]; if (!a) continue;
+      if (act.type === "clear") { await setState(a, { strikes: 0, state: "ok", why: "", clearedAt: now }); await logEvent({ type: "clear", agentId: a.id, agent: a.name, why: act.why }); continue; }
+      if (act.type === "return") { await setState(a, { state: "warned", benchEnds: now, why: act.why }); await logEvent({ type: "return", agentId: a.id, agent: a.name, why: act.why }); continue; }
+      const prev = { ...(a.foreman || {}) };
+      const patch = { strikes: act.strikes, lastStrikeAt: now, why: act.why, state: act.type === "fire" ? "fired" : act.type === "bench" ? "benched" : "warned" };
+      if (act.type === "bench") patch.until = now + B.BENCH;
+      await setState(a, patch);
+      const ev = { type: act.type, agentId: a.id, agent: a.name, why: act.why, strikes: act.strikes, prev };
+      if (act.type === "fire") {
+        let to = null;
+        if (act.hire) { const h = await hire(act.hire); if (h) { ev.hired = h; to = { id: h.id, name: h.name }; await logEvent({ type: "hire", agentId: h.id, agent: h.name, why: `replaces ${a.name} in ${act.hire.dept}` }); } }
+        if (!to) { const mate = (st.agents || []).find(x => x.id !== a.id && dOf(x) === dOf(a) && !x.retired && !B.away(x, now) && x.tier !== "apex" && !paused(x)); if (mate) to = mate; }
+        ev.moved = await moveJobs(a, to); ev.movedTo = to ? to.name : null;
+      }
+      await logEvent(ev); report.actions.push(act);
+      const line = act.type === "warn" ? `Warning for ${a.name}: ${act.why}. Strike ${act.strikes} of 3. Ship a saved file next run.`
+        : act.type === "bench" ? `${a.name} is benched for 3 hours: ${act.why}. Its waiting jobs hold until then. Strike 2 of 3.`
+        : `${a.name} is fired: ${act.why}, after a warning and a bench.${ev.movedTo ? ` Its waiting jobs go to ${ev.movedTo}.` : ""}${ev.hired ? ` Hired ${ev.hired.name} to replace it.` : ""} The owner can undo this in the Live tab.`;
+      await boardPost(line);
+      if (act.type !== "warn") say(`Foreman: ${line}`);
+    }
+    // 3 production order: the crew is busy but shipping nothing
+    const o = B.orderWanted(rows, { now, tasks: st.tasks || [], events: st.foreman || [] });
+    if (o) {
+      const atlas = (st.agents || []).find(a => a.tier === "apex" && !a.retired);
+      if (atlas) { try { const tid = await addTask(atlas, B.orderPrompt(o, st.ops && (st.ops.objective || st.ops.mission)), "foreman"); await logEvent({ type: "order", agentId: atlas.id, agent: atlas.name, task: tid, why: `${o.ran} jobs in 6 hours, nothing shipped` }); report.order = true; } catch {} }
+    }
+  } catch (e) { console.warn("foreman", e); }
+  finally { B._busy = false; }
+  return report;
+};
+
+// Undo one of the Foreman's moves (owner only): un-fire or un-bench (strikes back to 0, jobs moved back), let a
+// hire go, re-open closed jobs.
+B.undo = async function undo(id) {
+  const { S: st, db } = G(); if (!st || !db || !st.canWrite) return false;
+  const ev = (st.foreman || []).find(e => e.id === id); if (!ev || ev.undone) return false;
+  const a = (st.agents || []).find(x => x.id === ev.agentId);
+  if ((ev.type === "fire" || ev.type === "bench" || ev.type === "warn") && a) {
+    await db.doc("agents/" + a.id).update({ foreman: { strikes: 0, state: "ok", why: "", pardonedAt: Date.now() } });
+    for (const tid of ev.moved || []) try { await db.doc("tasks/" + tid).update({ agentId: a.id, agent: a.name, movedFrom: null }); } catch {}
+    if (ev.hired) try { await db.doc("agents/" + ev.hired.id).update({ retired: true, retiredBy: "owner (undid the Foreman's hire)" }); } catch {}
+  }
+  if (ev.type === "hire") try { await db.doc("agents/" + ev.agentId).update({ retired: true, retiredBy: "owner (undid the Foreman's hire)" }); } catch {}
+  if (ev.type === "close") for (const tid of ev.ids || []) try { await db.doc("tasks/" + tid).update({ status: "queued", result: "", finishedAt: null, skippedBy: null }); } catch {}
+  await db.doc("foreman/" + id).update({ undone: true, undoneAt: Date.now() });
+  try { await post("owner", `Undid the Foreman: ${ev.type === "close" ? `re-opened ${ev.count} closed jobs` : `${ev.agent} is back${ev.type === "fire" ? " on the crew" : ""}`}.`, "status"); } catch {}
+  say("Undone."); return true;
+};
+B.setCfg = async function setCfg(patch) {
+  const { S: st, db } = G(); if (!st || !db || !st.canWrite) return;
+  st.foremanCfg = { ...B.cfg(), ...patch };
+  try { await db.doc("settings/foreman").set({ ...st.foremanCfg, updatedAt: Date.now() }); } catch {}
+};
+async function loadCfg() { const { S: st, db } = G(); if (!st || !db) return; try { const d = await db.doc("settings/foreman").get(); st.foremanCfg = d.exists ? d.data() : {}; } catch {} }
+
+/* ---------- the Live tab panel ---------- */
+const VERB = { warn: "warned", bench: "benched", fire: "fired", hire: "hired", close: "closed duplicates", clear: "cleared", return: "back from the bench", order: "ordered" };
+B.panel = function panel(st, now) {
+  crown();
+  const rows = B.rows(st, now), cfg = B.cfg(), can = st.canWrite !== false;
+  const ran = rows.reduce((n, r) => n + r.ran, 0), shipped = rows.reduce((n, r) => n + r.shipped, 0);
+  const out = rows.filter(r => r.state === "benched" || r.state === "fired").length;
+  const evs = (st.foreman || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 8);
+  const por = CX.myc && CX.myc.sprite ? CX.myc.sprite("Warlord", "#b3261e", "Foreman") : "";
+  // trouble first (fired, benched, warned), then who worked by shipped count; idle agents fold into one line
+  const rank = { fired: 0, benched: 1, warned: 2 };
+  const busy = rows.filter(r => r.ran || r.state in rank).sort((a, b) => ((rank[a.state] ?? 3) - (rank[b.state] ?? 3)) || (b.shipped - a.shipped) || (b.ran - a.ran));
+  const shown = busy.slice(0, 12), idle = rows.length - shown.length;
+  const chip = r => r.state === "fired" ? "Fired" : r.state === "benched" ? "Benched" : r.strikes ? `Strike ${r.strikes}` : r.shipped ? "Good" : r.ran ? "No output" : "Idle";
+  const line = !cfg.on ? "I'm off. The crew runs without me." : out ? `${out} agent${out === 1 ? " is" : "s are"} out of the rota. Ship, or you're next.`
+    : ran && !shipped ? `${ran} jobs, nothing shipped. That ends now.` : shipped ? `${shipped} shipped this shift. Keep it coming.` : "Waiting for the crew to ship something.";
+  return `<div class="fm-in"><div class="fm-who"><span class="fm-por">${por}</span><div><p class="fm-kick">◆ Ranks above Atlas</p><h3>The Foreman</h3><p class="fm-line">“${H(line)}”</p>
+      <p class="fm-stat">Last 6 hours: <b>${shipped}</b> shipped of <b>${ran}</b> jobs</p></div>
+      <div class="fm-ctl"><button class="lv-full" data-fm="on" ${can ? "" : "disabled"} aria-pressed="${cfg.on ? "true" : "false"}">${cfg.on ? "Foreman: on" : "Foreman: off"}</button>
+        <button class="lv-full" data-fm="fire" ${can && cfg.on ? "" : "disabled"} aria-pressed="${cfg.fire ? "true" : "false"}">${cfg.fire ? "Firing: on" : "Firing: off (bench only)"}</button></div></div>
+    <div class="fm-cols"><div><h4>Production board</h4>${shown.length ? `<ol class="fm-board">${shown.map(r => `<li class="fm-${H(r.state)}"><b>${H(r.name)}</b><span>${r.shipped}/${r.ran} shipped${r.looping ? " · looping" : ""}</span><em>${H(chip(r))}</em></li>`).join("")}</ol>` : `<p class="lv-empty">${rows.length ? "Nobody has run a job this shift." : "No crew yet."}</p>`}${idle && shown.length ? `<p class="fm-idle">+ ${idle} idle this shift</p>` : ""}</div>
+      <div><h4>Foreman's log</h4>${evs.length ? `<ol class="fm-log">${evs.map(e => `<li class="fm-e-${H(e.type)}${e.undone ? " undone" : ""}"><div><b>${e.type === "close" ? `Closed ${H(e.count)} duplicate jobs` : `${H(e.agent)} ${H(VERB[e.type] || e.type)}`}</b>${e.type === "fire" && e.hired ? ` · hired ${H(e.hired.name)}` : ""}${e.movedTo ? ` · jobs to ${H(e.movedTo)}` : ""}</div>
+          <small>${H(clip(e.why, 110))} · ${H(ago(e.at, now))}${e.undone ? " · undone" : ""}</small>${can && !e.undone && /^(fire|bench|warn|hire|close)$/.test(e.type) ? `<button class="fm-undo" data-fmundo="${H(e.id)}">Undo</button>` : ""}</li>`).join("")}</ol>`
+        : `<p class="lv-empty">Nothing yet. I check the crew every minute: one strike for ${B.EMPTY_RUNS} empty jobs in a row, benched at two, fired at three.</p>`}</div></div></div>`;
+};
+B.paint = function paint() {
+  const el = document.getElementById("lvBoss"); if (!el) return;
+  const { S: st } = G(); if (!st || !st.loaded) return;
+  const now = Date.now(), html = B.panel(st, now), key = html.length + "|" + html.slice(0, 200) + Math.floor(now / 30e3) + JSON.stringify((st.foreman || []).map(e => e.id + e.undone));
+  if (B._key === key) return; B._key = key; el.innerHTML = html;
+};
+
+B.init = function init() {
+  if (B._inited) return; B._inited = true;
+  document.addEventListener("click", async e => {
+    const u = e.target.closest && e.target.closest("[data-fmundo]"); if (u) { u.disabled = true; await B.undo(u.dataset.fmundo); B._key = ""; B.paint(); return; }
+    const c = e.target.closest && e.target.closest("[data-fm]"); if (c) { const k = c.dataset.fm, cur = B.cfg(); await B.setCfg({ [k]: !cur[k] }); B._key = ""; B.paint();
+      say(k === "on" ? (cur.on ? "The Foreman is off." : "The Foreman is on: it scores output every minute.") : (cur.fire ? "Firing is off: the Foreman benches at most." : "Firing is on: three strikes and an agent is out.")); }
+  });
+  setTimeout(loadCfg, 3000); setInterval(loadCfg, 60000);
+  setTimeout(() => B.tick().catch(() => {}), 20000); setInterval(() => B.tick().catch(() => {}), B.TICK);
+};
+if (typeof document !== "undefined" && document.addEventListener) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => B.init(), { once: true }); else B.init();
+}
+} catch (e) { console.warn("CX module 90-boss.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -12064,6 +12526,7 @@ function unavailable(a) {
   if (!a) return "gone";
   if (a.status === "paused") return "paused by the owner";
   if (a.status === "offline") return "offline";
+  { const fm = window.CX?.boss?.away?.(a); if (fm) return fm; }   // v55: benched or fired by the Foreman
   if (!tierAllows(a)) return "off in Survival mode";
   if (!inHours(a)) { const h = opsOf(a).hours; return `outside working hours (${h.start}–${h.end})`; }
   { const c = capOf(a); if (c.limited && c.left <= 0) return `at its limit of ${c.limit} jobs today`; }
@@ -12203,7 +12666,7 @@ function renderStation() {
     ${queued.length ? `<div class="section"><div class="card" style="border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">
       <h3>${queued.length} task${queued.length > 1 ? "s" : ""} waiting in the queue</h3>
       <div class="small muted">Agents handed these to each other. Run them to keep the work moving.</div>
-      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)} · ${esc(jobAge(t).label)}${staleReason(t) ? ` <span class="chip" title="${esc(staleReason(t))}">stale</span>` : ""}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
+      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)} · ${esc(jobAge(t).label)}${brainChip(t)}${staleReason(t) ? ` <span class="chip" title="${esc(staleReason(t))}">stale</span>` : ""}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
         <td><button class="ghost" data-runq="${t.id}" ${S.canWrite && sample ? "" : "disabled"}>Run</button> <button class="ghost" data-doneq="${t.id}" ${S.canWrite ? "" : "disabled"}>Mark done</button></td></tr>`).join("")}</table></div>
       <div class="row"><button class="act" id="runAll" ${S.canWrite && sample ? "" : "disabled"}>Run the next ${Math.min(5, queued.length)}</button></div>
     </div></div>` : ""}
@@ -12212,13 +12675,19 @@ function renderStation() {
       ${S.agentView === "roster" ? rosterHTML(agents) : `<div class="grid">${agents.map(agentCard).join("")}</div>`}</div>
     <div class="section"><h2>Workshop</h2><p class="muted small" style="margin:-6px 0 0">Build your own agents and skills, and package the whole factory to back it up or sell it.</p>
       <div class="grid">${hireCard()}${skillCard()}${blueprintCard()}</div></div>
-    <div class="section"><h2>Recent tasks</h2><div class="card"><div class="table-wrap"><table>
-      <tr><th>#</th><th>Agent</th><th>From</th><th>Status</th><th>When</th></tr>
+    <div class="section"><h2>Recent tasks</h2><div class="card">${brainMixLine()}<div class="table-wrap"><table>
+      <tr><th>#</th><th>Agent</th><th>From</th><th>Brain</th><th>Status</th><th>When</th></tr>
       ${S.tasks.slice(0, 15).map(t => `<tr><td>${esc(t.id.slice(-4))}</td><td>${esc(t.agent)}</td><td class="muted">${esc(t.source)}</td>
-        <td><span class="status ${esc(t.status)}">${esc(t.status)}</span></td><td class="muted">${ago(t.createdAt)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No tasks yet. Send Atlas its first one above.</td></tr>`}
+        <td class="muted" title="${esc(t.brainWhy || "")}">${esc(BRAIN_LABEL[t.brain] || "")}</td>
+        <td><span class="status ${esc(t.status)}">${esc(t.status)}</span></td><td class="muted">${ago(t.createdAt)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No tasks yet. Send Atlas its first one above.</td></tr>`}
     </table></div></div></div>`;
 }
 
+function brainMixLine() {   // the last day's runs by brain, and roughly what that saved against all-Standard
+  const m = brainMix(S.tasks, now()); if (!m.runs) return "";
+  const saved = m.ifStandard - m.spent;
+  return `<div class="small muted" style="margin-bottom:8px" title="Rough: a typical run is about 40K tokens in and 4K out, at API list prices (Haiku 5.5, Sonnet 5.5, Opus 5.5). Hover a row's brain to see why it got it.">Brains, last 24h: ${m.n.quick} Quick · ${m.n.default} Standard · ${m.n.complex} Advanced. About $${m.spent.toFixed(2)} at API prices${saved > 0.005 ? `, $${saved.toFixed(2)} less than running all of them on Standard` : saved < -0.005 ? `, $${(-saved).toFixed(2)} more than all-Standard (hard jobs got the deepest brain)` : ""}.</div>`;
+}
 function agentCard(a) {
   const L = LISTINGS[a.listing] || {};
   const busy = S.running[a.id];
@@ -13242,6 +13711,11 @@ async function addTask(agent, prompt, source, depth = 0) {
   if (String(source).startsWith("agent:") && S.tasks.filter(t => t.status === "queued").length >= QUEUE_CAP)
     { raiseAlert("warn", "Queue full", `${QUEUE_CAP} jobs are waiting. Agents can't hand out more until some finish.`, "queue-full");
       throw new Error(`The team's queue is full (${QUEUE_CAP} jobs waiting). Finish, combine or drop work before handing out more.`); }
+  { const B = window.CX?.boss;   // v55 the Foreman: the same job already waiting or running isn't queued twice, and hand-offs stop at a full desk
+    if (B && B.cfg?.().on !== false) {
+      const twin = B.twinOf?.(S.tasks, agent.id, prompt, source); if (twin) return twin.id;
+      if (B.wipFull?.(S.tasks, agent.id, source)) throw new Error(`The Foreman: ${agent.name} already has ${B.WIP} jobs waiting. Let them finish, or do it yourself.`);
+    } }
   const ref = db.collection("tasks").doc();
   await ref.set({ agentId: agent.id, agent: agent.name, prompt: String(prompt).slice(0, 20000), source, depth, status: "queued", result: "", createdAt: now() });
   return ref.id;
@@ -13922,6 +14396,74 @@ function mixNote(st, leadsFor) {
 const MISSING_TOOL_RE = /(not (available|connected|enabled|switched on|installed|supported)|no such tool|unknown tool|tool .{0,30}(off|missing)|isn't (on|available|connected)|requires? (an? )?(ability|connector|access|api key|account)|no access|permission|forbidden|unauthori[sz]ed|\b40[13]\b|api key|sign[- ]?in|log[- ]?in required|blocked by|can'?t reach)/i;
 const missingTool = err => MISSING_TOOL_RE.test(String(err || ""));
 /* crewmix:end */
+/* jobroute:start: match each job to the brain it needs, so cheap work never runs on an expensive model.
+   Brains: quick = Claude Haiku 5.5, default (Standard) = Claude Sonnet 5.5, complex (Advanced) = Claude Opus 5.5
+   (the Carcass server's mapping; claude.ai picks its own model per tier). API list prices, Dec 2026, $ per million tokens
+   in/out: Haiku 5.5 0.10/0.50 (0.50/2.50 past 100K-token prompts), Sonnet 5.5 2/10, Opus 5.5 4/20.
+   Pure helpers (no page state), tested in tests/test_live_jobroute.py. */
+const BRAIN_LEVELS = ["quick", "default", "complex"];
+const BRAIN_LABEL = { quick: "Quick", default: "Standard", complex: "Advanced" };
+const BRAIN_PRICE = { quick: [0.10, 0.50], default: [2, 10], complex: [4, 20] };
+// Jobs that only pass a message along, wander, or skim: never worth more than the quick brain.
+const QUICK_SRC = /^(owner:approval|lead:answer|wander|curiosity|trends|webscout)$/;
+// Jobs where a wrong answer costs the most: diagnosing failures and finding new directions for the business.
+const HARD_SRC = /^(stuck:|issue:|avenues$)/;
+// Planning and combining jobs: Standard, even when the brief says "check-in" (Atlas plans the next steps from it).
+const MID_SRC = /^(autopilot|tooling:|team:|chain$)/;
+// Light work: pass along, tidy, list, sum up, check in. Hard work: strategy, code, money, law, diagnosis.
+const LIGHT_JOB = /\b(status|check[- ]?in|stand-?up|summar(y|ies|ise|ize)|recap|digest|to-?do list|checklist|tidy|clean ?up|rename|re-?format|format (it|the)|proof-?read|spell-?check|typos?|translate|tag(s|ging)?|sort|file (it|them) away|log (it|this)|note (it|this)|acknowledge|thank|reply|post (one|a short|a) line|update the tracker|tick off|check off|carry on|look up|fetch|copy (it|them) into|extract|convert|rewrite (the )?(title|headline|caption)|captions?|hashtags?|alt text)\b/i;
+const HARD_JOB = /\b(strateg(y|ic|ies)|business plan|architect(ure)?|debug|root cause|diagnos(e|is)|refactor|security|vulnerab|audit|legal|contract|terms of (service|sale)|privacy policy|compliance|tax(es)?|financial model|forecast|valuation|cash ?flow|unit economics|pricing strateg|negotiat|portfolio|trad(e|ing) (plan|strategy|decision)|(build|code|program|write|ship|fix) (a |an |the |its |our |this )?(\w+ ){0,2}(app|game|website|site|web ?app|tool|bot|extension|plugin|api|backend|engine|program|code)|full (business|launch|product) plan|go-to-market|investor|pitch deck|multi-?step plan|trade-?offs?)\b/i;
+// Words that mean the job makes or decides something; a brief full of them isn't light, whatever its last line says.
+const MAKE_JOB = /\b(write|draft|build|make|create|design|fix|finish|launch|publish|price|sell|pitch|record|film|paint|ship|test|research|find|compare|calculate|plan|close|decide|deliverable|verify|analy[sz]e|produce|edit|rewrite|improve)\b/i;
+const brainRank = b => Math.max(0, BRAIN_LEVELS.indexOf(b));
+const brainAt = r => BRAIN_LEVELS[Math.max(0, Math.min(2, r))];
+// What a job is, from where it came from and what it asks. t: { source, prompt, infra, cont }.
+function jobBrain(t) {
+  const src = String(t?.source || ""), p = String(t?.prompt || "");
+  if (t?.infra) return { brain: "quick", why: "building from a survey" };
+  if (t?.cont) return { brain: "default", why: "finishing a job that was cut short (a step up, so it gets done)" };
+  if (QUICK_SRC.test(src)) return { brain: "quick", why: "a hand-off or quick look" };
+  if (HARD_SRC.test(src)) return { brain: "complex", why: src === "avenues" ? "finding new directions for the business" : "diagnosing a failure" };
+  if (MID_SRC.test(src)) return { brain: "default", why: "planning or combining the team's work" };
+  const head = p.replace(/^(Brief from [^\n:]{1,60}:|SCHEDULED JOB \([^)]*\):)\s*/i, "").slice(0, 1500);
+  const count = re => (head.match(new RegExp(re.source, "gi")) || []).length;
+  const hard = count(HARD_JOB), light = count(LIGHT_JOB), make = count(MAKE_JOB);
+  if (hard) return { brain: "complex", why: "hard work (" + clipWord(head.match(HARD_JOB)[0]) + ")" };
+  if (light && light > make && head.length < 700) return { brain: "quick", why: "light work (" + clipWord(head.match(LIGHT_JOB)[0]) + ")" };
+  return { brain: "default", why: "regular work" };
+}
+function clipWord(s) { s = String(s || "").toLowerCase().trim(); return s.length > 30 ? s.slice(0, 30) + "…" : s; }
+// The brain a run gets. o: { owner (the owner's pick for this agent, or ""), mode ("survival"/"momentum"/"dominion"),
+// lean, apex, lead, worker, beacon (the Signal Tower stands) }. Returns { brain, why, stepDown }.
+function routeBrain(t, o) {
+  o = o || {};
+  if (BRAIN_LEVELS.includes(o.owner)) return { brain: o.owner, why: "your pick for this agent" };
+  const j = jobBrain(t); let r = brainRank(j.brain), why = j.why, stepDown = false;
+  if (o.worker && r > 1) { r = 1; why += "; workers do pieces, so Standard at most"; }
+  if (o.beacon && r === 1 && !o.apex && o.worker && String(t?.prompt || "").length < 600 && !t?.cont) { r = 0; stepDown = true; why += "; short worker job (Signal Tower)"; }
+  if (o.mode === "survival" || o.lean) {   // the cheapest mode: Atlas gets Standard at most, everyone else Quick
+    const cap = o.apex ? 1 : 0; if (r > cap) { r = cap; why += "; capped by " + (o.lean ? "lean mode" : "Survival mode"); } }
+  else if (o.mode === "dominion" && (o.apex || o.lead) && r === 1) { r = 2; why += "; Dominion gives leads the deepest brain"; }
+  return { brain: brainAt(r), why, stepDown };
+}
+// Effort follows the brain unless the owner set it: quick jobs think briefly, hard jobs at least medium.
+function routeEffort(brain, base, ownerSet) {
+  if (ownerSet) return base;
+  if (brain === "quick") return "low";
+  if (brain === "complex" && (base || "low") === "low") return "medium";
+  return base || "low";
+}
+// What the last day's runs cost against running all of them on Standard, from rough per-run token sizes.
+// tasks: [{ brain, startedAt }]. inTok/outTok: a typical run's tokens. Returns { n: {quick, default, complex}, spent, ifStandard }.
+function brainMix(tasks, nowMs, inTok = 40000, outTok = 4000) {
+  const since = nowMs - 24 * 3600e3, n = { quick: 0, default: 0, complex: 0 };
+  for (const x of tasks || []) if (BRAIN_LEVELS.includes(x.brain) && (x.startedAt || 0) > since) n[x.brain]++;
+  const cost = b => (BRAIN_PRICE[b][0] * inTok + BRAIN_PRICE[b][1] * outTok) / 1e6;
+  const runs = n.quick + n.default + n.complex;
+  const spent = BRAIN_LEVELS.reduce((s, b) => s + n[b] * cost(b), 0);
+  return { n, runs, spent: Math.round(spent * 100) / 100, ifStandard: Math.round(runs * cost("default") * 100) / 100 };
+}
+/* jobroute:end */
 const mixArea = a => !a || a.support ? "" : a.rank === "manager" ? a.orgArea : (orgSpec(deptOf(a))?.m.area || (DEPTS[deptOf(a)] || [deptOf(a)])[0]);
 const mixIsCmd = a => isCommandAgent(a, deptOf(a));
 const mixIsCmdId = id => mixIsCmd(S.agents.find(a => a.id === id));
@@ -14807,8 +15349,6 @@ async function runListing(p, agent, note) {
   if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the file and puts it on sale. Don't propose it again. When it's live, help it sell: a launch post, pins or emails for the owner to send.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
   toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
 }
-const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
-  if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return "default"; };   // v48: Advanced only when the owner picks it, or in Dominion
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
@@ -15687,7 +16227,7 @@ ${RULES}
 
 ${S.ops.mission ? `COMPANY MISSION (set by the owner; every job should move it forward): ${clip(S.ops.mission, 600)}
 ` : ""}COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
-${lifeWhere(agent)}${(() => { try { return window.CX?.library?.note?.(agent, offered.map(x => x.name), tools.map(x => x.name)) || ""; } catch { return ""; } })()}
+${lifeWhere(agent)}${(() => { try { return window.CX?.library?.note?.(agent, offered.map(x => x.name), tools.map(x => x.name)) || ""; } catch { return ""; } })()}${(() => { try { return window.CX?.boss?.promptNote?.(agent) || ""; } catch { return ""; } })()}
 YOUR SKILLS:
 ${mySkills.length ? mySkills.map(s => `- ${skillName(s)}: ${skillText(s)}`).join("\n") : "(none switched on: work from your role)"}
 
@@ -15717,13 +16257,15 @@ ${briefBoard()}
 TASK (from ${t.source}, queued ${jobAge(t).label}):${jobAge(t).runs >= 5 && !ownersOwn(t) ? "\n(This brief is older than the team's latest work. If newer owner decisions, files or reports have overtaken it, don't redo old work: say so in your report and do the most valuable current step instead.)" : ""}
 ${t.prompt}`;
 
+  const route = routeFor(agent, t);   // cheap jobs on the quick brain, hard ones on the deepest
+  db.doc("tasks/" + t.id).update({ brain: route.brain, brainWhy: route.why }).catch(() => {});
   const ctl = controllers[agent.id] = new AbortController();
   let status = "done", result = "", timedOut = false, errCode = "";
   const killer = setTimeout(() => { timedOut = true; ctl.abort(); }, RUN_TIMEOUT_MS);
   try {
     const r = await sample(prompt, {
       tools: trimToolDocs(tools), signal: ctl.signal,
-      modelTier: tierFor(agent, t), effort: opsEffort(agent),
+      modelTier: route.brain, effort: routeEffort(route.brain, opsEffort(agent), !!cust(agent).effort),
       onText: ({ text }) => { S.live[agent.id] = text; renderLive(agent.id); },
     });
     result = r.text + (r.truncated ? "\n\n[Cut short. Ask for less at a time.]" : "");
@@ -16018,8 +16560,8 @@ const INFRA = {
     does: "Web lookups are kept for 7 days and shared: a repeat search or page read by anyone comes from the Archive instead of the web." },
   granary: { name: "Granary", w: 10, d: 10, h: 9, col: "#e0b354", short: "memory goes into prompts compactly",
     does: `Memory goes into prompts compactly: the ${MEM_SHOW} newest notes, each cut to ${MEM_CLIP} characters, instead of every note in full; read_memory finds the rest.` },
-  beacon: { name: "Signal Tower", w: 6, d: 6, h: 22, col: "#22d3ee", short: "follow-ups and short worker jobs use the quick brain",
-    does: "Quick lane: finishing a cut-off job and short worker jobs run on the quick brain, unless the owner set that agent's brain." },
+  beacon: { name: "Signal Tower", w: 6, d: 6, h: 22, col: "#22d3ee", short: "short worker jobs use the quick brain",
+    does: "Quick lane: short worker jobs run on the quick brain, unless the owner set that agent's brain." },
   courier: { name: "Courier Post", w: 8, d: 8, h: 5, col: "#ff9a3c", short: "prompts carry a shorter board",
     does: "Shorter briefings: prompts carry the 10 newest board posts instead of 25 (read_board still shows more)." },
   watchtower: { name: "Watchtower", w: 7, d: 7, h: 16, col: "#f87171", short: "stops repeated lookups and endless retries",
@@ -16061,12 +16603,17 @@ function briefBoard() {
   if (!infraOn("courier")) return boardDigest(25);
   const short = boardDigest(10); bumpInfra("boardChars", Math.max(0, boardDigest(25).length - short.length)); return short;
 }
-function tierFor(agent, t) {   // which brain this run gets
-  const brain = brainOf(agent); if (cust(agent).brain) return brain;   // the owner's choice always wins
-  if (t.infra) return "quick";   // building from a survey is simple work
-  if (brain !== "quick" && infraOn("beacon") && agent.tier !== "apex" && (t.cont || (LISTINGS[agent.listing]?.worker && String(t.prompt || "").length < 600))) {
-    bumpInfra("quickRuns"); return "quick"; }
-  return brain;
+const routeOpts = agent => ({ owner: cust(agent).brain || "", mode: opsTier(), lean: !!S.ops.lean, apex: agent.tier === "apex", lead: isLead(agent),
+  worker: !!LISTINGS[agent.listing]?.worker, beacon: infraOn("beacon") });
+function routeFor(agent, t) {   // which brain this run gets, and why (jobroute block)
+  const r = routeBrain(t, routeOpts(agent));
+  if (r.stepDown) bumpInfra("quickRuns");
+  return r;
+}
+function brainChip(t) {   // the brain a queued job will get, for the queue table
+  const a = S.agents.find(x => x.id === t.agentId); if (!a) return "";
+  const r = routeBrain(t, routeOpts(a));
+  return ` <span class="chip" title="${esc(r.why)}">${esc(BRAIN_LABEL[r.brain])}</span>`;
 }
 function cityLine(tools) {
   if (!tools.some(x => x.name === "city_planner") || S.ops.cityOff) return "";
@@ -17013,7 +17560,7 @@ function customizer(a) {
       <input type="time" id="cHStart" value="${esc(o.hours.start)}" style="max-width:120px" ${dis}><input type="time" id="cHEnd" value="${esc(o.hours.end)}" style="max-width:120px" ${dis}></div>
     <div class="row"><label class="small inline"><input type="checkbox" id="cPub" ${o.perms.publish !== false ? "checked" : ""} ${dis}> May ask you to publish</label>
       <label class="small inline"><input type="checkbox" id="cSpend" ${o.perms.spend !== false ? "checked" : ""} ${dis}> May ask to spend money</label></div>`; })()}
-    <div class="row"><label class="small">Brain <select id="cBrain" ${dis}>${[["", "Auto (" + brainOf({ ...a, custom: { ...cust(a), brain: "" } }) + ")"], ["quick", "Quick: fastest, lightest"], ["default", "Standard"], ["complex", "Advanced: deepest"]].map(([v, l]) => `<option value="${v}" ${(C.brain || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <div class="row"><label class="small">Brain <select id="cBrain" ${dis}>${[["", "Auto: matched to each job"], ["quick", "Quick: fastest, lightest"], ["default", "Standard"], ["complex", "Advanced: deepest"]].map(([v, l]) => `<option value="${v}" ${(C.brain || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
     <div class="row"><label class="small">Effort <select id="cEffort" ${dis}>${["", ...EFFORTS].map(e => `<option value="${e}" ${(C.effort || "") === e ? "selected" : ""}>${e || "default (" + (L.effort || "low") + ")"}</option>`).join("")}</select></label></div>
     <div class="small">Abilities</div>
     <div class="chips">${Object.entries(ABILITIES).map(([k, v]) => `<label class="chip" title="${esc(v.desc)}"><input type="checkbox" data-cabil="${k}" ${abilityOn(a, k) ? "checked" : ""} ${dis}> ${esc(v.label)}</label>`).join("")}</div>
@@ -17844,7 +18391,8 @@ render();
   sub(db.collection("skills"), "skillLib", x => x, k => !k.deleted);
   sub(db.collection("deadends").orderBy("createdAt", "desc").limit(60), "deadends");
   sub(db.collection("issues").orderBy("createdAt", "desc").limit(60), "issues");
-  sub(db.collection("mycelium").orderBy("createdAt", "desc").limit(80), "myc");   // the Mycelium: trails, handoffs, who is doing what (89-mycelium.js)
+  sub(db.collection("mycelium").orderBy("createdAt", "desc").limit(80), "myc");
+  sub(db.collection("foreman").orderBy("at", "desc").limit(40), "foreman");   // the Foreman's log: warnings, benches, firings, hires (90-boss.js)   // the Mycelium: trails, handoffs, who is doing what (89-mycelium.js)
   sub(db.collection("board").orderBy("createdAt", "desc").limit(80), "board");
   sub(db.collection("approvals").orderBy("createdAt", "desc").limit(60), "approvals");
   setTimeout(() => { try { window.CX?.desktop?.start?.(use); } catch {} }, 3000);   // desktop app: install button, or tray, badge and pings (86-desktop.js)
