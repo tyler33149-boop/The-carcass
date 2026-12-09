@@ -7151,10 +7151,53 @@ function stepPrompt(run, i) {
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
     (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
+// v54.3 root fix for the playbook repeats. The station's database hands back deep-frozen data, and this file runs in
+// sloppy mode, so `st.taskId = id` on a step that came from the database did nothing at all: the run was saved with
+// the step still empty, and every 8-second tick queued the same step again (about 140 copies on 9 Dec). Runs are now
+// thawed into plain objects when they're loaded, and a step that has no job yet first looks for one it already has.
+const thaw = v => JSON.parse(JSON.stringify(v == null ? null : v));
+F.thaw = thaw;
+// What to do with a step that has no job recorded: "advance" (its file is already saved), "adopt" an existing copy
+// (the one running, else the oldest still waiting), or "queue" a new job. Pure, for the tests.
+function stepPlan(prompt, tasks, fileThere) {
+  if (fileThere) return { act: "advance" };
+  const mine = (tasks || []).filter(t => t && t.source === "recipe" && String(t.prompt || "").startsWith(prompt));
+  const open = mine.filter(t => t.status === "queued" || t.status === "running").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  if (open.length) return { act: "adopt", id: open.find(t => t.status === "running")?.id || open[0].id };
+  return { act: "queue" };
+}
+F.stepPlan = stepPlan; F.stepPrompt = stepPrompt;
+// Queued copies of a playbook step that the run doesn't own: closed, so the copies the loop made don't run.
+// A copy names the step's own file (unique to the run). Pure, for the tests.
+function stepExtras(runs, tasks) {
+  const out = [];
+  for (const run of runs || []) {
+    if (!run || (run.status !== "running" && run.status !== "done")) continue;
+    const cur = run.status === "done" ? (run.steps || []).length : run.current;
+    (run.steps || []).forEach((st, j) => {
+      if (!st || !st.file) return;
+      const mark = `"${st.file}"`, mine = (tasks || []).filter(t => t && t.source === "recipe" && t.status === "queued" && String(t.prompt || "").includes(mark));
+      const keep = j > cur ? null : st.taskId || (j === cur ? (mine.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0] || {}).id : null);
+      for (const t of mine) if (t.id !== keep && j <= cur) out.push({ id: t.id, why: j < cur ? `a copy of playbook step ${j + 1} of "${run.name}", which is already done` : `a duplicate of playbook step ${j + 1} of "${run.name}"` });
+    });
+  }
+  return out;
+}
+F.stepExtras = stepExtras;
+async function closeExtras(runs) {
+  const { db } = P(); if (!db) return 0;
+  let n = 0;
+  for (const x of stepExtras(runs, tasksArr()).slice(0, 25)) {
+    const t = tasksArr().find(y => y.id === x.id); if (!t) continue;
+    try { await db.doc("tasks/" + t.id).update({ status: "skipped", result: `[Skipped: closed by the playbook runner: ${x.why}.]`, finishedAt: Date.now(), skippedBy: "Playbooks" }); n++; } catch {}
+  }
+  if (n) try { await post("Playbooks", `Closed ${n} duplicate playbook job${n === 1 ? "" : "s"} that a repeat bug had queued. Each step now keeps one job.`, "status"); } catch {}
+  return n;
+}
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
   if (!force && F.runs && Date.now() - (F.runsAt || 0) < 30000) return F.runs;
-  try { const snap = await db.collection("playbooks").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...d.data() })); F.runsAt = Date.now(); } catch {}
+  try { const snap = await db.collection("playbooks").orderBy("createdAt", "desc").limit(20).get(); F.runs = snap.docs.map(d => ({ id: d.id, ...thaw(d.data()) })); F.runsAt = Date.now(); } catch {}
   return F.runs || [];
 }
 async function saveRun(run) {
@@ -7199,11 +7242,23 @@ async function recipeTick() {
       const st = run.steps[run.current];
       if (!st) { run.status = "done"; await saveRun(run); continue; }
       if (!st.taskId) {
+        const prompt = stepPrompt(run, run.current), plan = stepPlan(prompt, tasksArr(), st.file ? await fileSaved(st.file) : false);
+        if (plan.act === "advance") {   // the step's own file already exists: the work is done, move on
+          st.status = "done"; st.note = "file already saved"; run.current++;
+          if (run.current >= run.steps.length) run.status = "done";
+          await saveRun(run); continue;
+        }
+        if (plan.act === "adopt") { const t = tasksArr().find(x => x.id === plan.id); st.taskId = plan.id; st.agent = t?.agent || st.agent; st.status = "queued"; await saveRun(run); continue; }
         const ag = pickAgent(st.dept); if (!ag) continue;
-        st.taskId = await addTask(ag, stepPrompt(run, run.current), "recipe"); st.agent = ag.name; st.status = "queued";
+        st.taskId = await addTask(ag, prompt, "recipe"); st.agent = ag.name; st.status = "queued";
         await saveRun(run); continue;
       }
       const t = tasksArr().find(x => x.id === st.taskId); if (!t) continue;
+      if (t.status === "skipped" && !st.retried) {   // a copy closed as a duplicate: carry on with the copy that's left, if any
+        const plan = stepPlan(stepPrompt(run, run.current), tasksArr().filter(x => x.id !== t.id), st.file ? await fileSaved(st.file) : false);
+        if (plan.act === "advance") { st.status = "done"; st.note = "file already saved"; run.current++; if (run.current >= run.steps.length) run.status = "done"; await saveRun(run); continue; }
+        if (plan.act === "adopt") { st.taskId = plan.id; await saveRun(run); continue; }
+      }
       if (t.status === "done" && !(await fileSaved(st.file))) {
         if (!st.retried) {
           const ag = agentsArr().find(a => a.id === t.agentId) || pickAgent(st.dept); if (!ag) continue;
@@ -7227,6 +7282,7 @@ async function recipeTick() {
         try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
     }
+    await closeExtras(F.runs || []);
   } catch (e) { console.warn("recipes", e); }
   finally { F._rBusy = false; }
 }
