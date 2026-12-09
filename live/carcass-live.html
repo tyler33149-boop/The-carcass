@@ -10537,7 +10537,7 @@ function missingGear(a) {
   if (WEB_LISTINGS.has(a.listing) || /\b(web|online|official pages?|look ?up|search the)\b/i.test(job)) {
     if (!abilityOn(a, "web")) out.push({ need: "web", text: "Web lookup is off" });
     else if (!mcp) out.push({ text: "the web connector isn't available in this view" });
-    else if (webProblem) out.push({ text: webProblem });
+    else if (webProblemNow()) out.push({ text: webProblemNow() });
   }
   if (/\.md\b|\bfiles?\b|tracker|kit-map/i.test(job) && !abilityOn(a, "files")) out.push({ need: "files", text: "Files are off" });
   if ((a.tier === "apex" || teamOf(a).length) && !abilityOn(a, "team")) out.push({ need: "team", text: "Teamwork is off, so it can't hand out work" });
@@ -11867,7 +11867,14 @@ const WEB_ALLOW = ["payhip.com", "gumroad.com", "lemonsqueezy.com", "stripe.com"
   "canada.ca", "gc.ca", "interac.ca", "sec.gov", "investor.gov", "finra.org", "nasdaq.com", "nyse.com", "tmx.com", "tsx.com", "stooq.com", "marketwatch.com",
   "finance.yahoo.com", "cnbc.com", "reuters.com", "morningstar.com", "morningstar.ca", "bankofcanada.ca", "federalreserve.gov", "treasury.gov", "osc.ca", "ciro.ca", "macrotrends.net", "ishares.com", "vanguard.com", "vanguard.ca", "circle.com", "coinbase.com", "kraken.com", "wise.com", "revenuquebec.ca", "priv.gc.ca"];
 const WEB_BLOCK_PATH = /\/(login|log-in|logon|signin|sign-in|signup|sign-up|register|checkout|cart|basket|auth|oauth|sso|password|reset-password|admin|dashboard|billing|settings|payment|payments|pay|compose|submit|inbox|messages|my-?account|wp-admin)(\/|$|\?|#)/i;
-let mcp = null, webProblem = "";
+let mcp = null;
+/* webstate:start: a web problem pauses lookups for a few minutes, not until the page is reloaded */
+const WEB_RETRY_MS = 5 * 60e3;
+const WEBP = { msg: "", at: 0 };
+function webProblemNow(t = Date.now()) { if (WEBP.msg && t - WEBP.at >= WEB_RETRY_MS) WEBP.msg = ""; return WEBP.msg; }
+function setWebProblem(msg, t = Date.now()) { WEBP.msg = msg; WEBP.at = t; }
+function webWorked() { WEBP.msg = ""; }
+/* webstate:end */
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ""; } };
 // Web reach: "open" = any public site, read-only (default); "approved" = only the vetted list above.
 const webFull = () => S.ops?.webReach === "full" && !!S.ops?.fullAck;
@@ -11892,15 +11899,15 @@ function webErr(e) {
     consent_required: "Web lookup needs the owner's OK. claude.ai asks the first time.", blocked_by_policy: "Web lookup is blocked by the account's policy.",
     not_granted: "Web lookup isn't available in this view.", capability_disabled: "Web lookup isn't available in this view.",
   }[e?.code];
-  if (msg && !["tool_error"].includes(e.code)) { webProblem = msg; raiseAlert("warn", "Web lookup problem", msg, "web-" + e.code); banner(msg + " Agents will mark facts \"needs checking online\" until it's fixed."); }
+  if (msg && !["tool_error"].includes(e.code)) { setWebProblem(msg); raiseAlert("warn", "Web lookup problem", msg, "web-" + e.code); banner(msg + " Agents will mark facts \"needs checking online\" until it's fixed."); }
   return new Error((msg || (e?.code === "tool_error" ? "The page couldn't be read: " + String(e.message || "").slice(0, 300) : "Web lookup failed (" + (e?.code || "error") + ").")) + " Mark the fact \"needs checking online\" and carry on.");
 }
 async function webCall(tool, input) {
   if (!mcp) throw new Error("Web lookup isn't available in this view. Mark the fact \"needs checking online\" and carry on.");
   const go = () => mcp.callTool("TinyFish", tool, input, { cache: false });
-  try { return await go(); }
+  try { const r = await go(); webWorked(); return r; }
   catch (e) {
-    if (e?.retryable) { await new Promise(r => setTimeout(r, Math.min(e.retryAfterMs || 0, 8000) + 800 + Math.random() * 1200)); try { return await go(); } catch (e2) { throw webErr(e2); } }
+    if (e?.retryable) { await new Promise(r => setTimeout(r, Math.min(e.retryAfterMs || 0, 8000) + 800 + Math.random() * 1200)); try { const r = await go(); webWorked(); return r; } catch (e2) { throw webErr(e2); } }
     throw webErr(e);
   }
 }
@@ -13479,6 +13486,14 @@ function labReport(kind, label, r) {
 }
 const labSecs = (kind, s) => Math.max(1, Math.min(kind === "python" ? 60 : 20, Number(s) || (kind === "python" ? 40 : 5)));
 
+/* turns:start: what happens when a run ends before the agent filed its report */
+// Only a run that was cut short or ran out of time gets a "finish your last job" follow-up. A run that used up its
+// tool turns already wrote its summary: the runner files that as the report (it's on the board too), so no run is
+// wasted re-doing the last lint and post, and nothing is lost when the follow-up would later be skipped.
+function needsFollowUp(status, result, contN) {
+  return (status === "timeout" || (status === "done" && /\[Cut short/.test(String(result || "")))) && (contN || 0) < 2;
+}
+/* turns:end */
 async function runTask(taskId) {
   const t = S.tasks.find(x => x.id === taskId); if (!t) return;
   const agent = S.agents.find(a => a.id === t.agentId); if (!agent) return;
@@ -13490,7 +13505,7 @@ async function runTask(taskId) {
   // Snapshot data is frozen: copy before changing it (this was the "readonly property" error).
   const notes = memSnap.exists ? [...(memSnap.data().notes || [])].map(String) : [];
   const logStep = s => { (S.logs[agent.id] ||= []).push(s); render(); };
-  const hasWeb = webOn(agent) && !!mcp && !webProblem;
+  const webProblem = webProblemNow(), hasWeb = webOn(agent) && !!mcp && !webProblem;
   let reported = false, walls = 0, vidiqUsed = 0;
   let sugThisRun = 0;   // suggestions this run
   const seenFiles = {}, runStart = now(), made = new Set();   // which version of each file this run has read or written; files this run wrote
@@ -14050,7 +14065,7 @@ ${t.prompt}`;
   }
   await db.doc("tasks/" + t.id).update({ status, result: result.slice(0, 50000), finishedAt: now() });
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
-  const unfinished = ((status === "done" && (!reported || /\[Cut short/.test(result))) || status === "timeout") && (t.contN || 0) < 2;
+  const unfinished = needsFollowUp(status, result, t.contN);
   const filesMade = made.size + (t.madeBefore || 0);   // a job cut short is paid once, when its follow-up finishes it
   if (status === "done" && !unfinished) { const e = earnFor(t, filesMade, walls); pay(null, agent, e.amount, `${e.why} · ${clip(stripBrief(t.prompt), 60)}`, "earn").catch(() => {});
     if (String(t.source).startsWith("team:") && Array.isArray(t.teamIds)) for (const id of t.teamIds) { const w = S.agents.find(a => a.id === id);

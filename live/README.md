@@ -92,6 +92,12 @@ The Python server in `carcass/` is a separate, older build of the same idea and 
   connects (approving gets you setup steps; you do the connecting, nothing is paid or signed up by the crew).
   `request_ability` "other" now goes to Wrench first. When the queue runs dry, Wrench sweeps for missing tools at
   most every 6 hours. Both are added once the crew exists; an agent you already named Floater takes the job.
+- **Web lookup recovers on its own.** A connector problem (a sign-in or OK prompt, a dropped link) pauses web lookup
+  for 5 minutes, then the next agent tries again; one good lookup clears it at once. Before, one hiccup left the whole
+  crew without the web until the page was reloaded. Block between `webstate:start` and `webstate:end`.
+- **No wasted "finish your last job" runs.** When an agent uses up its tool turns before filing its report, the runner
+  files the agent's own summary as the report (it's on the board too) and pays for the job. Only a run that was cut
+  short or ran out of time gets a follow-up job. Block between `turns:start` and `turns:end` (tests/test_live_runfix.py).
 - **Wallets never go below zero** when agents pay each other: a payer pays at most what it has.
 
 ## Updating
