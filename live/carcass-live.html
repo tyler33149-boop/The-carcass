@@ -11802,6 +11802,7 @@ document.addEventListener("click", async e => {
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
       await db.collection("sales").add({ amount, note, createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${note})`, "results");
+      const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${note}`, "sale-" + now());
       $("#lgAmt").value = ""; $("#lgNote").value = ""; b.blur(); toast("Sale logged."); return;
     }
@@ -13699,7 +13700,7 @@ function earnFor(t, files, walls = 0) {   // what a finished job pays under the 
 }
 const walletOf = a => typeof a?.wallet === "number" ? a.wallet : START_CR;
 /* ---------- the crew stock exchange: one stock per department, priced by its performance ---------- */
-const TICKERS = { command: "CMD", research: "RSCH", product: "PROD", marketing: "MKTG", finance: "FIN" }, STOCK_START = 10, COMMISSION = 0.10, CR_PER_DOLLAR = 10;
+const TICKERS = { command: "CMD", research: "RSCH", product: "PROD", marketing: "MKTG", finance: "FIN" }, STOCK_START = 10, COMMISSION = 0.04, CR_PER_DOLLAR = 10;   // Tyler, 2026-12-09: the crew earns 4% of each sale, as credits
 for (const [id, , tk] of MORE_DEPTS) TICKERS[id] = tk;
 const staffedDepts = () => Object.keys(DEPTS).filter(d => CORE_DEPTS.includes(d) || S.agents.some(a => deptOf(a) === d));
 const listedTickers = () => Object.fromEntries(staffedDepts().filter(d => TICKERS[d]).map(d => [d, TICKERS[d]]));   // a department lists on the exchange once it has staff
