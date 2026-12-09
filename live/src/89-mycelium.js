@@ -442,11 +442,61 @@ M.pageReport = function pageReport(name, r) {
 };
 
 /* ================= the Live view (section #live) ================= */
+/* v54.2: the RPG look. Every agent is a class with a pixel portrait and a level. The level uses the city's formula
+   (1 + floor(sqrt(jobs done))), so a job finished is experience earned. Pure helpers: classOf, level, sprite. */
+const CLASS = { command: "Knight", research: "Ranger", product: "Artificer", marketing: "Bard", finance: "Merchant", build: "Tinker" };
+M.classOf = function classOf(c) {
+  c = c || {};
+  if (c.apex) return "Guild Master";
+  if (c.support === "floater" || c.listing === "troubleshooter") return "Cleric";
+  if (c.support) return "Tinker";
+  if (CHECKERS.includes(c.listing)) return "Paladin";
+  const d = String(c.dept || "").toLowerCase(); if (!d) return "Adventurer";
+  if (CLASS[d]) return CLASS[d];
+  for (const [rx, k] of CLASS_RX) if (rx.test(d)) return k;
+  return CLASS_POOL[seedOf(d) % CLASS_POOL.length];   // any other district: a steady pick, so it never changes between visits
+};
+const CLASS_POOL = ["Knight", "Ranger", "Artificer", "Bard", "Merchant"];
+const CLASS_RX = [[/research|market|intel|scout|analy|insight|trend/, "Ranger"], [/design|art|game|studio|content|media|video|music|brand|story|writ|social/, "Bard"],
+  [/financ|sales|money|trade|shop|commerce|account|revenue|deal|bazaar/, "Merchant"], [/eng|build|dev|code|tech|data|product|tool|lab|craft/, "Artificer"],
+  [/ops|operat|logist|secur|legal|admin|people|hr\b|plan|strateg|command/, "Knight"]];
+M.level = function level(jobs) {
+  const j = Math.max(0, Number(jobs) || 0), lvl = 1 + Math.floor(Math.sqrt(j)), lo = (lvl - 1) ** 2, hi = lvl ** 2;
+  return { lvl, pct: Math.round((j - lo) / Math.max(1, hi - lo) * 100), toNext: hi - j };
+};
+// 12 x 12 portraits: K outline, S skin, H hair, E eyes, C class colour, A gold, M steel, W cloth, G lens. "." is empty.
+const BUST = ["............", "............", "...KKKKKK...", "..KHHHHHHK..", "..KSSSSSSK..", "..KSESSESK..", "..KSSSSSSK..",
+  "...KSSSSK...", "..KCCCCCCK..", ".KCCCAACCCK.", ".KCCCAACCCK.", ".KCCCCCCCCK."];
+const HATS = {
+  "Knight": { 0: ".....CC.....", 1: "....KCCK....", 2: "..KKMMMMKK..", 3: "..KMMMMMMK..", 4: "..KMMMMMMK..", 5: "..KMKKKKMK..", 6: "..KMMMMMMK..", 7: "...KMMMMK..." },
+  "Paladin": { 1: "....KAAK....", 2: "...KAAAAK...", 3: "..KAAAAAAK..", 4: "..KASSSSAK..", 5: "..KAESSEAK.." },
+  "Ranger": { 1: "....KKKK....", 2: "...KCCCCK...", 3: "..KCCCCCCK..", 4: "..KCHHHHCK..", 5: "..KCESSECK..", 6: "..KCSSSSCK..", 7: "...KCSSCK..." },
+  "Artificer": { 5: ".KKGWKKGWKK." },
+  "Bard": { 0: "........AA..", 1: "...KKKKKA...", 2: "..KCCCCCCK..", 3: ".KCCCCCCCCK.", 4: "..KHSSSSHK.." },
+  "Merchant": { 0: "...KKKKKK...", 1: "...KCCCCK...", 2: "...KAAAAK...", 3: ".KKKKKKKKKK.", 6: "..KSHHHHSK.." },
+  "Guild Master": { 0: "...A.AA.A...", 1: "...AAAAAA...", 2: "..KAAAAAAK..", 6: "..KWSSSSWK..", 7: "...KWWWWK..." },
+  "Cleric": { 1: "....KKKK....", 2: "...KWWWWK...", 3: "..KWWAAWWK..", 4: "..KWSSSSWK..", 5: "..KWESSEWK..", 6: "..KWSSSSWK..", 7: "...KWSSWK...",
+    8: "..KWWWWWWK..", 9: ".KWWWAAWWWK.", 10: ".KWWAAAAWWK.", 11: ".KWWWAAWWWK." },
+  "Tinker": { 3: "..KGWKKGWK.." },
+};
+const SKINS = ["#f2c9a0", "#e0a878", "#b87a4b", "#7a4a2a"], HAIRS = ["#3a2618", "#6b3e1f", "#c9a227", "#20202a", "#a33b2b", "#d8d8e0"];
+const seedOf = s => { let h = 7; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+M.SPRITES = { BUST, HATS };
+M.sprite = function sprite(cls, colour, seed) {
+  const h = seedOf(seed), rows = BUST.slice(), hat = HATS[cls] || {};
+  for (const k in hat) rows[k] = hat[k];
+  const pal = { K: "#1a1222", E: "#1a1222", S: SKINS[h % SKINS.length], H: HAIRS[(h >>> 3) % HAIRS.length], C: /^#[0-9a-f]{3,8}$/i.test(colour || "") ? colour : "#7aa7ff",
+    A: "#f5c542", M: "#c9d1dc", W: "#f4f1e6", G: "#7fe3ff" };
+  let out = "";
+  rows.forEach((r, y) => { let x = 0; while (x < 12) { const ch = r[x]; let n = 1; while (x + n < 12 && r[x + n] === ch) n++;
+    if (pal[ch]) out += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${pal[ch]}"/>`; x += n; } });
+  return `<svg class="lv-px" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
+};
+
 const V = M.view = M.view || { sel: null, paused: false, flip: 0, built: false, keys: {}, sheet: null };
 const APPN = { browser: "Browser", editor: "Editor", terminal: "Code lab", chat: "Team chat", mail: "To you", office: "Office", notes: "Notes", think: "Thinking", page: "Preview" };
 const BRAIN = { quick: "Haiku", standard: "Sonnet", advanced: "Opus", haiku: "Haiku", sonnet: "Sonnet", opus: "Opus" };
 const FILES_ID = "__files";
-const face = dept => { let h = 0; for (const ch of String(dept || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "f" + (h % 4); };
 
 /* the work-in-progress card: "4 of 7 ready", like a build's pages list. Pure: tasks, files, qas -> { items, ready, total } */
 M.board = function board(tasks, files, qas, now) {
@@ -469,6 +519,7 @@ M.board = function board(tasks, files, qas, now) {
 function crewNow(st, now) {
   const nowRecs = Object.fromEntries((st.myc || []).filter(m => m && m.kind === "now").map(m => [m.agentId, m]));
   const pend = new Set((st.approvals || []).filter(a => a && a.status === "pending").map(a => a.agentId));
+  const jobs = {}; for (const x of st.tasks || []) if (x && x.status === "done") jobs[x.agentId] = (jobs[x.agentId] || 0) + 1;
   return (st.agents || []).map(a => {
     const t = (st.tasks || []).find(x => x.agentId === a.id && x.status === "running");
     const N = nowRecs[a.id], remoteWorking = N && !N.done && now - (N.at || 0) < 90e3;
@@ -479,7 +530,8 @@ function crewNow(st, now) {
     const D = M.done[a.id] || (N && N.done && now - (N.at || 0) < M.LIVE_KEEP ? { text: N.say, at: N.at } : null);
     const q = last && last.qaId ? (st.myc || []).find(m => m && m.id === last.qaId) : null;
     let dept = "", colour = "#7aa7ff", lead = false, bossId = null; try { dept = deptOf(a); colour = DEPTS[dept][1]; lead = isLead(a); bossId = bossOf(a)?.id || null; } catch {}
-    return { a, id: a.id, name: a.name, dept, dname: dname(a), colour, lead, bossId, apex: a.tier === "apex" || a.listing === "business-architect",
+    const apex = a.tier === "apex" || a.listing === "business-architect", cls = M.classOf({ apex, support: a.support, listing: a.listing, dept });
+    return { a, id: a.id, name: a.name, dept, dname: dname(a), colour, lead, bossId, apex, cls, jobs: jobs[a.id] || 0, lv: M.level(jobs[a.id] || 0),
       working, queued, waiting: pend.has(a.id), v, t, last, qa: q, qaKind: last ? (/^qa:/.test(last.source || "") ? "check" : /^qa-fix:/.test(last.source || "") ? "fix" : "") : "",
       bubble: D && now - D.at < M.LIVE_KEEP ? D.text : "" };
   });
@@ -532,12 +584,12 @@ function screen(c) {
 
 function card(c, now) {
   const sc = screen(c), v = c.v || {}, q = c.qa;
-  const kick = c.qaKind === "check" ? "Quality checks" : c.qaKind === "fix" ? "Fixes" : (c.dname || "Crew");
+  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Quest";
   const round = q && c.qaKind ? `Round ${q.round || 1}/${M.QA_ROUNDS}` : "";
-  const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Step " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
+  const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Turn " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
   const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
   return `<div class="lv-card" style="--who:${H(c.colour)}">
-    <div class="lv-ch"><span class="lv-kick">${H(kick)} · ${H(c.name)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
+    <div class="lv-ch"><span class="lv-kick">◆ ${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
       ${sc.code ? `<button class="lv-full" data-lvcode="${H(c.id)}">View code</button>` : ""}<button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${H(right)}</span></div>
     <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar">${pill}${sc.out ? `<span class="lv-addr lv-outside">🌐 Outside your station · ${H(host(c.v.target))}</span>` : `<span class="lv-addr">${H(clip(sc.addr, 90))}</span>`}
       ${!c.working && c.last ? `<button class="lv-details" data-goto="inbox">View details ›</button>` : `<span class="lv-appn">${H(APPN[sc.app] || "")}</span>`}</div>
@@ -547,17 +599,17 @@ function card(c, now) {
 function filesCard(st, now) {
   const b = M.board(st.tasks, st.files, (st.myc || []).filter(m => m && m.kind === "qa"), now);
   const label = { working: "Working", queued: "Queued", checking: "Being checked", fixing: "Fixing", "needs work": "Needs work", ready: "Ready", checked: "Checked ✓" };
-  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">Work in progress</span><b>${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
-    <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}"${i === 0 ? " data-focus" : ""}><span class="lv-fn">${x.job ? "" : "📄 "}${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
+  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">◆ Inventory</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
+    <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}${x.job ? " job" : ""}"${i === 0 ? " data-focus" : ""}><span class="lv-fn${x.job ? " job" : ""}">${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
       : `<div class="lv-think"><p data-focus>Nothing in progress. Files the crew makes show up here, then go through quality checks.</p></div>`}</div></div></div>`;
 }
 
 function node(c, size, sel) {
   const st = c.working ? "working" : c.waiting ? "waiting" : c.queued ? "queued" : "idle";
-  const tip = `${c.name} · ${c.dname || "Crew"} · ${c.working ? "Working" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
+  const tip = `${c.name} · Lv ${c.lv ? c.lv.lvl : 1} ${c.cls || ""} · ${c.working ? "On a quest" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
   return `<button class="lv-node ${size} ${st}${sel ? " sel" : ""}" data-lvsel="${H(c.id)}" style="--who:${H(c.colour)}" title="${H(tip)}" aria-label="${H(tip)}">
-    <span class="lv-bot ${face(c.dept)}"><i></i><i></i></span>${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
-    ${sel ? `<span class="lv-tip"><b>${H(c.name)} · ${H(c.dname || "Crew")}</b><small>${H(c.working ? (c.v?.say || "Working") : c.waiting ? "Waiting for you" : c.queued ? `${c.queued} in line` : "Free")}</small></span>` : ""}
+    <span class="lv-bot">${M.sprite(c.cls, c.colour, c.name)}<em class="lv-lvl">${c.lv ? c.lv.lvl : 1}</em></span>${size !== "small" ? `<span class="lv-nm">${H(c.name)}</span>` : ""}${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
+    ${""/* v54.2: the text box under the screen names the selected agent, so no tip here */}
     ${c.bubble && !sel ? `<span class="lv-bub"><b>${H(c.name)} · ${H(c.qaKind === "check" ? "QA" : c.dname || "")}</b>${H(c.bubble)}</span>` : ""}</button>`;
 }
 
@@ -580,11 +632,11 @@ function feedHtml(st, now) {
   const QS = { checking: "Checking", fixing: "Fixing", passed: "All checks passed", failed: "Needs work", unclear: "No verdict" };
   return `<ol class="lv-feed">${items.map(m => m.kind === "qa"
     ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
-        <p>${H((m.files || []).join(", "))}</p><small>Quality checks · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
+        <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
     : m.kind === "spore"
-    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> → <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Picked up by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
+    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> posted a quest for <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
         <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`
-    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> left a trail<span class="lv-pill">${H(m.status === "done" ? "Finished" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
+    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "completed a quest" : "left a trail"}<span class="lv-pill">${H(m.status === "done" ? "+1 XP" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
         <small>${m.files?.length ? H("Files: " + m.files.slice(0, 3).join(", ")) + " · " : ""}${H(ago(m.createdAt, now))}</small></li>`).join("")}</ol>`;
 }
 
@@ -615,25 +667,28 @@ M.render = function render(force) {
   const queued = (st.tasks || []).filter(x => x.status === "queued").length, open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open").length;
   const qaOn = (st.mycCfg || {}).qa !== false;
   if (!V.built || force) {
-    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live</p><h2>Crew at work</h2><p class="lv-sum" id="lvSum"></p></div>
+    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
       <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
       <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
         <div class="lv-cursor" id="lvCursor" aria-live="polite"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.5-5 1.2-2.4 4.8z"/></svg><span id="lvSay"></span></div>
         <div class="lv-toast" id="lvToast" hidden></div>
+        <div class="lv-dlg" id="lvDlg" hidden><span class="lv-dpor" id="lvDpor"></span><div class="lv-dbody"><div class="lv-np" id="lvNp"></div><p class="lv-line" id="lvLine" aria-live="polite"></p><i class="lv-more" aria-hidden="true">▼</i></div></div>
         <div class="lv-nav"><div id="lvDots" class="lv-pips"></div><button class="lv-pause" id="lvPause" aria-label="Pause"></button></div></section>
       <section class="lv-org" aria-label="The crew"><div id="lvTree"></div></section>
-      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Mycelium</h3><span>How work flows between the crew</span></div><div id="lvFeed"></div></section></div>
+      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Quest log</h3><span>Mycelium: how work flows between the crew</span></div><div id="lvFeed"></div></section></div>
       <div class="lv-sheet" id="lvSheet" hidden></div></div>`;
     V.built = true; V.keys = {};
   }
   const set = (id, key, html) => { if (V.keys[id] === key) return false; V.keys[id] = key; const el = document.getElementById(id); if (el) el.innerHTML = html; return true; };
-  const sum = `${working.length} working · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
+  const sum = `${working.length} on a quest · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
   set("lvSum", sum, H(sum));
   const qb = document.getElementById("lvQa"); if (qb) { const t = qaOn ? "Quality checks: on" : "Quality checks: off"; if (qb.textContent !== t) qb.textContent = t; qb.setAttribute("aria-pressed", String(qaOn)); qb.classList.toggle("off", !qaOn); qb.disabled = st.canWrite === false; }
   const cardHtml = cur ? card(cur, now) : filesCard(st, now);
   const moved = set("lvCard", V.sel + "|" + cardHtml.length + "|" + cardHtml.slice(0, 400) + cardHtml.slice(-2000), cardHtml);
-  const say = cur ? (cur.working ? `${cur.name} · ${cur.v?.say || "Thinking"}` : cur.bubble ? `${cur.name} · ${cur.bubble}` : `${cur.name} · ${cur.waiting ? "Waiting for you" : "Free"}`) : "";
+  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new quest") : "";
+  const say = cur ? cur.name : "";
   const sEl = document.getElementById("lvSay"); if (sEl && sEl.textContent !== say) sEl.textContent = say;
+  dialogue(cur, line);
   const cEl = document.getElementById("lvCursor"); if (cEl) { cEl.style.setProperty("--who", cur?.colour || "#7aa7ff"); cEl.hidden = !cur; }
   if (moved) requestAnimationFrame(() => { fitPages(); place(document.querySelector("#lvCard .lv-view")); });
   const names = Object.fromEntries(crew.map(c => [c.id, c.name]));
@@ -646,10 +701,29 @@ M.render = function render(force) {
   // toasts: a finished round, all checks passed (this page's flash, or a quality-check record another device updated)
   const lastQa = (st.myc || []).filter(m => m && m.kind === "qa" && now - (m.updatedAt || 0) < 6000).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   const flash = M.flash && now - M.flash.at < 6000 ? M.flash : lastQa ? { text: lastQa.status === "passed" ? "All checks passed" : "The tester finished this round", ok: lastQa.status === "passed" } : null;
+  V.lv = V.lv || {};
+  for (const c of crew) { const was = V.lv[c.id]; V.lv[c.id] = c.lv.lvl; if (was && c.lv.lvl > was) M.flash = { text: `Level up! ${c.name} reached Lv ${c.lv.lvl}`, ok: true, at: now, up: true }; }
   const fin = crew.filter(c => M.done[c.id] && now - M.done[c.id].at < 4500).sort((a, b) => M.done[b.id].at - M.done[a.id].at)[0];
   const tEl = document.getElementById("lvToast");
-  if (tEl) { const txt = flash ? flash.text : fin ? `${fin.name} finished this round` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); }
+  if (tEl) { const txt = flash ? flash.text : fin ? `Quest complete: ${fin.name}` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
 };
+
+function dialogue(cur, line) {   // the RPG text box under the screen: portrait, name plate with level and XP, and the line typed out
+  const box = document.getElementById("lvDlg"); if (!box) return;
+  box.hidden = !cur; if (!cur) { V.line = ""; return; }
+  box.style.setProperty("--who", cur.colour);
+  const pk = cur.id + cur.cls + cur.colour;
+  if (V.dpor !== pk) { V.dpor = pk; const p = document.getElementById("lvDpor"); if (p) p.innerHTML = M.sprite(cur.cls, cur.colour, cur.name); }
+  const np = `<b>${H(cur.name)}</b><span>Lv ${cur.lv.lvl} ${H(cur.cls)}${cur.dname ? " · " + H(cur.dname) : ""}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
+  const n = document.getElementById("lvNp"); if (n && V.np !== np) { V.np = np; n.innerHTML = np; }
+  box.classList.toggle("on", !!cur.working);
+  const el = document.getElementById("lvLine"); if (!el || V.line === cur.id + "|" + line) return;
+  V.line = cur.id + "|" + line; clearInterval(V.typer);
+  const full = line, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (still) { el.textContent = full; return; }
+  let i = 0; el.textContent = "";
+  V.typer = setInterval(() => { i = Math.min(full.length, i + 2); el.textContent = full.slice(0, i); if (i >= full.length) clearInterval(V.typer); }, 24);
+}
 
 function openCode(id) {
   const sh = document.getElementById("lvSheet"); if (!sh) return;

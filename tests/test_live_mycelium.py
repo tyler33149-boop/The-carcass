@@ -192,3 +192,30 @@ def test_work_in_progress_card_counts_ready_files():
         [{ files: ["prices.csv"], status: "passed", round: 2, updatedAt: NOW }], NOW)""")
     assert out["total"] == 4 and out["ready"] == 2
     assert [(i["name"], i["state"]) for i in out["items"]] == [("write the FAQ", "working"), ("check", "queued"), ("guide.md", "ready"), ("Prices.csv", "checked")]
+
+
+@needs_node
+def test_rpg_classes_levels_and_pixel_portraits():
+    out = run("""(() => { const M = CX.myc;
+      const classes = [M.classOf({ apex: true, dept: "command" }), M.classOf({ support: "floater", dept: "command" }), M.classOf({ support: "toolsmith" }),
+        M.classOf({ listing: "checker", dept: "product" }), M.classOf({ dept: "research" }), M.classOf({ dept: "marketing" }), M.classOf({ dept: "finance" }),
+        M.classOf({ dept: "product" }), M.classOf({ dept: "command" }), M.classOf({ dept: "game-design" }), M.classOf({ dept: "operations" }), M.classOf({ dept: "" }), M.classOf(null)];
+      const other = [M.classOf({ dept: "zzqx" }), M.classOf({ dept: "zzqx" })];
+      const levels = [0, 1, 3, 4, 9, 10].map(M.level);
+      const rows = [...M.SPRITES.BUST, ...Object.values(M.SPRITES.HATS).flatMap(h => Object.values(h))];
+      const a = M.sprite("Knight", "#ff7a1a", "Atlas"), b = M.sprite("Knight", "#ff7a1a", "Atlas"), bad = M.sprite("Bard", "red;}<x", "Nova");
+      return { classes, other, levels, widths: [...new Set(rows.map(r => r.length))], same: a === b, svg: a.startsWith("<svg") && a.includes("crispEdges") && a.includes("#ff7a1a"),
+        safe: !bad.includes("<x") && bad.includes("#7aa7ff"), rects: (a.match(/<rect/g) || []).length }; })()""")
+    assert out["classes"] == ["Guild Master", "Cleric", "Tinker", "Paladin", "Ranger", "Bard", "Merchant", "Artificer", "Knight", "Bard", "Knight", "Adventurer", "Adventurer"]
+    assert out["other"][0] == out["other"][1] and out["other"][0] in ["Knight", "Ranger", "Artificer", "Bard", "Merchant"]
+    # the city's formula: 1 + floor(sqrt(jobs)), with progress to the next level
+    assert [l["lvl"] for l in out["levels"]] == [1, 2, 2, 3, 4, 4]
+    assert out["levels"][0] == {"lvl": 1, "pct": 0, "toNext": 1} and out["levels"][5]["toNext"] == 6
+    assert out["widths"] == [12] and out["same"] and out["svg"] and out["safe"]
+    assert 20 < out["rects"] < 120   # runs of one colour are merged into one rect
+
+
+def test_page_has_the_rpg_live_view():
+    page = PAGE.read_text()
+    for bit in ['id="lvDlg"', "Quest log", "◆ Inventory", "Level up!", "M.sprite(c.cls"]:
+        assert bit in page, bit
