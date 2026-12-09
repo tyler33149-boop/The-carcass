@@ -1224,6 +1224,294 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .td-line p{margin:0;font-size:12.5px;color:var(--muted,#97a1ad)}.td-line p b{color:var(--accent,#f0a14a);font-weight:600}
 .td-line button{justify-self:start}
 @media (max-width:899.98px){.td-lines{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.td-line{padding:12px}.td-lnum b{font-size:22px}.td-line button{justify-self:stretch}}
+/* 89-mycelium.css */
+/* 89-mycelium.css: the Live view (89-mycelium.js). A screen share of the selected agent with a narrating cursor, the
+   crew as an org tree, and the Mycelium feed of trails and handoffs. Uses the theme variables. */
+#live[hidden]{display:none}
+.lv{display:grid;gap:16px;padding-top:6px}
+.lv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.lv-head h2{margin:0;font:700 28px/1.15 var(--display,inherit)}
+.lv-date{margin:0 0 2px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#97a1ad)}
+.lv-sum{margin:6px 0 0;font-size:14.5px;color:var(--muted,#97a1ad)}
+.lv-empty{margin:0;color:var(--muted,#97a1ad);font-size:13.5px}
+.lv-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-areas:"stage org" "stage myc";gap:16px;align-items:start}
+.lv-stage{grid-area:stage;position:relative;min-width:0}
+.lv-org{grid-area:org;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:16px;padding:18px 12px 14px;min-width:0}
+.lv-myc{grid-area:myc;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:16px;padding:16px;min-width:0}
+/* the stage card: a framed screen like a shared browser tab */
+.lv-card{background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:18px;padding:12px;display:grid;gap:10px}
+.lv-ch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 4px 0}
+.lv-kick{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--who,#7aa7ff) 70%,var(--muted,#97a1ad))}
+.lv-ch b{flex:1 1 220px;min-width:0;font-size:14px;font-weight:600;line-height:1.35}
+.lv-step{font-size:12px;color:var(--muted,#97a1ad);white-space:nowrap}
+.lv-full{appearance:none;border:1px solid var(--line,#252c35);background:none;color:var(--muted,#97a1ad);font:inherit;font-size:11.5px;padding:4px 8px;border-radius:999px;cursor:pointer}
+.lv-full:hover{color:var(--text,#e8ecf1)}
+.lv-scr{border-radius:12px;overflow:hidden;background:#0c0f14;border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 8%,transparent)}
+.lv-bar{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#161b23;border-bottom:1px solid #222a35}
+.lv-livepill{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#1d2430;color:#9aa4b2;white-space:nowrap}
+.lv-livepill.on{color:#5aa8ff;background:color-mix(in srgb,#2f7cf6 18%,#161b23)}
+.lv-addr{flex:1;min-width:0;font:12.5px ui-monospace,Menlo,monospace;color:#c5cedb;background:#0f141b;border-radius:999px;padding:5px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.lv-appn{font-size:11px;color:#7c8798;white-space:nowrap}
+.lv-view{position:relative;height:min(52vh,430px);min-height:280px;overflow:hidden;padding:14px 16px}
+.lv-web{display:grid;gap:12px}
+.lv-webhead{font:700 18px/1.3 var(--display,inherit);color:#eef2f7}
+.lv-webtext p{margin:0 0 6px;font-size:13px;line-height:1.5;color:#c3ccd8}
+.lv-skel{display:grid;gap:10px}.lv-skel i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#1b222c,#242d3a,#1b222c);background-size:200% 100%;animation:lvShimmer 1.6s linear infinite}
+.lv-skel i:nth-child(2){width:86%}.lv-skel i:nth-child(3){width:64%}.lv-skel i:nth-child(4){width:78%}
+@keyframes lvShimmer{to{background-position:-200% 0}}
+.lv-code{font:12.5px/1.7 ui-monospace,Menlo,monospace;color:#d6deeb}
+.lv-code div{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;white-space:pre;overflow:hidden}
+.lv-code em{font-style:normal;color:#4b5568;text-align:right}
+.lv-code code{overflow:hidden;text-overflow:ellipsis}
+.lv-code.terminal{color:#7ee2a8}
+.lv-out{margin-top:10px;padding:8px 10px;border-radius:8px;background:#06120b;color:#a7f3c6;white-space:pre-wrap;font-size:12px}
+.lv-chat{display:grid;gap:10px;align-content:end;height:100%}
+.lv-msg{max-width:88%;font-size:13.5px;line-height:1.45;padding:9px 12px;border-radius:12px;background:#171d27;color:#c5cedb}
+.lv-msg.sys{font-size:12.5px;color:#8a95a6;background:none;padding:2px 0}
+.lv-msg.me{justify-self:end;background:color-mix(in srgb,var(--who,#7aa7ff) 22%,#141a24);color:#eef2f7}
+.lv-msg b{display:block;font-size:11.5px;margin-bottom:3px;color:color-mix(in srgb,var(--who,#7aa7ff) 75%,#fff)}
+.lv-doc{background:#f6f7f9;color:#1f2937;border-radius:8px;padding:18px 20px;height:100%;overflow:hidden}
+.lv-doc h4{margin:0 0 10px;font:700 18px var(--display,inherit)}
+.lv-doc p{margin:0;font-size:13.5px;line-height:1.6;color:#374151}
+.lv-doc .lv-skel i{background:#e5e7eb}
+.lv-think p{margin:0;font-size:14px;line-height:1.6;color:#c9d2de;white-space:pre-wrap}
+/* the narrating cursor */
+.lv-cursor{position:absolute;left:0;top:0;z-index:3;display:flex;align-items:flex-start;gap:2px;pointer-events:none;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
+.lv-cursor[hidden]{display:none}
+.lv-cursor svg{width:18px;height:18px;fill:#0b0f15;stroke:#fff;stroke-width:1.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.lv-cursor span{margin-top:12px;max-width:min(62vw,360px);font-size:12.5px;font-weight:600;line-height:1.3;color:#fff;background:#2f7cf6;padding:5px 10px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.lv-toast{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);z-index:4;background:#0b0f15;color:#fff;font-size:13.5px;font-weight:600;padding:9px 16px;border-radius:12px;border:1px solid #2a3240;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.lv-toast[hidden]{display:none}
+.lv-nav{display:flex;justify-content:center;align-items:center;gap:14px;padding:12px 0 2px}
+.lv-pips{display:flex;gap:8px;align-items:center}
+.lv-pip{appearance:none;border:0;width:7px;height:7px;border-radius:99px;background:color-mix(in srgb,var(--text,#e8ecf1) 30%,transparent);cursor:pointer;padding:0;transition:width .3s}
+.lv-pip.on{width:26px;background:var(--text,#e8ecf1)}
+.lv-pause{appearance:none;border:0;background:none;width:22px;height:22px;cursor:pointer;position:relative;color:var(--muted,#97a1ad)}
+.lv-pause::before,.lv-pause::after{content:"";position:absolute;top:6px;width:3px;height:10px;background:currentColor;border-radius:1px}
+.lv-pause::before{left:7px}.lv-pause::after{left:12px}
+.lv-pause.paused::before{left:8px;top:5px;width:0;height:0;background:none;border-left:9px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.lv-pause.paused::after{display:none}
+/* the org tree */
+.lv-tree{display:grid;justify-items:center;gap:0}
+.lv-root{position:relative;padding:8px 0 22px}
+.lv-root::after{content:"";position:absolute;left:50%;bottom:0;height:22px;border-left:1px solid #39424f}
+.lv-branches{--gap:16px;display:flex;justify-content:center;gap:var(--gap);position:relative;padding-top:18px;flex-wrap:nowrap;max-width:100%}
+.lv-br{position:relative;display:grid;justify-items:center;gap:8px;min-width:0}
+.lv-br::before{content:"";position:absolute;top:-18px;left:50%;height:18px;border-left:1px solid #39424f}
+.lv-br::after{content:"";position:absolute;top:-18px;left:calc(var(--gap) / -2);right:calc(var(--gap) / -2);border-top:1px solid #39424f}
+.lv-br:first-child::after{left:50%}.lv-br:last-child::after{right:50%}.lv-br:only-child::after{display:none}
+.lv-sub{display:grid;grid-template-columns:repeat(var(--cols,1),auto);gap:6px;justify-items:center}
+.lv-loose{font-size:11px;color:var(--muted,#97a1ad);padding-top:10px}
+.lv-node{appearance:none;border:0;background:none;padding:0;position:relative;display:grid;justify-items:center;cursor:pointer;color:inherit}
+.lv-bot{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:30%;background:var(--who,#7aa7ff);box-shadow:0 0 0 2px #0b0d10,0 0 0 3px color-mix(in srgb,var(--who,#7aa7ff) 0%,transparent);transition:box-shadow .3s,opacity .3s}
+.lv-bot i{display:block;background:#0b0d10;border-radius:2px}
+.lv-node.big .lv-bot{width:46px;height:46px}.lv-node.big .lv-bot i{width:7px;height:10px}
+.lv-node.mid .lv-bot{width:34px;height:34px;gap:4px}.lv-node.mid .lv-bot i{width:5px;height:8px}
+.lv-node.small .lv-bot{width:22px;height:22px;gap:3px}.lv-node.small .lv-bot i{width:3px;height:5px}
+.lv-node.idle .lv-bot{opacity:.55}
+.lv-node.queued .lv-bot{box-shadow:0 0 0 2px #0b0d10,0 0 0 4px #5aa8ff}
+.lv-node.waiting .lv-bot{box-shadow:0 0 0 2px #0b0d10,0 0 0 4px var(--accent,#f0a14a)}
+.lv-node.working .lv-bot{animation:lvPulse 1.6s ease-in-out infinite}
+.lv-node.sel .lv-bot{box-shadow:0 0 0 2px #0b0d10,0 0 0 4px #fff}
+@keyframes lvPulse{50%{box-shadow:0 0 0 2px #0b0d10,0 0 0 7px color-mix(in srgb,var(--who,#7aa7ff) 35%,transparent)}}
+.lv-dots3{display:flex;gap:3px;margin-top:4px}.lv-dots3 i{width:3px;height:3px;border-radius:50%;background:var(--muted,#97a1ad);animation:lvDot 1.2s infinite}
+.lv-dots3 i:nth-child(2){animation-delay:.2s}.lv-dots3 i:nth-child(3){animation-delay:.4s}
+@keyframes lvDot{50%{opacity:.25}}
+.lv-tip,.lv-bub{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:5;display:grid;gap:2px;text-align:left;white-space:nowrap;
+  font-size:12.5px;line-height:1.3;padding:7px 11px;border-radius:10px;background:#1b212b;color:#eef2f7;border:1px solid #2c3440;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.lv-tip small{color:#97a1ad;font-size:12px;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.lv-bub{background:#fff;color:#111827;border-color:#fff;white-space:normal;width:max-content;max-width:200px;font-size:11.5px}
+.lv-bub b{font-size:10.5px;color:#4b5563;font-weight:600}
+.lv-bub::after,.lv-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#1b212b}
+.lv-bub::after{border-top-color:#fff}
+.lv-node.small .lv-tip,.lv-node.small .lv-bub{bottom:auto;top:calc(100% + 8px)}
+.lv-node.small .lv-bub::after,.lv-node.small .lv-tip::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#1b212b}
+.lv-node.small .lv-bub::after{border-bottom-color:#fff}
+/* the Mycelium feed */
+.lv-mh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.lv-mh h3{margin:0;font:700 16px var(--display,inherit)}
+.lv-mh span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.lv-feed{list-style:none;margin:0;padding:0 0 0 14px;display:grid;gap:10px;position:relative}
+.lv-feed::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:2px;border-radius:2px;background:linear-gradient(#3ecf8e,#c084fc 60%,transparent)}
+.lv-feed li{position:relative;display:grid;gap:3px;padding:10px 12px;border-radius:10px;background:var(--bg-2,#0f1216);border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 5%,transparent)}
+.lv-feed li::before{content:"";position:absolute;left:-14px;top:16px;width:10px;height:2px;background:#3a4452}
+.lv-feed li div{font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lv-feed p{margin:0;font-size:13px;line-height:1.4;color:color-mix(in srgb,var(--text,#e8ecf1) 85%,transparent)}
+.lv-feed small{font-size:11.5px;color:var(--muted,#97a1ad)}
+.lv-pill{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;border-radius:999px;color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
+.lv-feed .sp.open .lv-pill{color:#5aa8ff;background:color-mix(in srgb,#5aa8ff 14%,transparent)}
+.lv-feed .sp.taken .lv-pill{color:#c084fc;background:color-mix(in srgb,#c084fc 14%,transparent)}
+.lv-feed .sp.owner .lv-pill{color:var(--accent,#f0a14a);background:color-mix(in srgb,var(--accent,#f0a14a) 14%,transparent)}
+.lv-feed .tr.error .lv-pill{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,transparent)}
+@media (max-width:899.98px){
+  .lv-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "org" "myc"}
+  .lv-head h2{font-size:24px}
+  .lv-view{height:46vh;min-height:250px;padding:12px}
+  .lv-branches{--gap:8px}
+  .lv-node.mid .lv-bot{width:30px;height:30px}
+}
+@media (prefers-reduced-motion:reduce){.lv-cursor{transition:none}.lv-node.working .lv-bot,.lv-skel i,.lv-dots3 i{animation:none}}
+/* v54.1: what the reference recording had that the first pass didn't */
+.lv-qa{appearance:none;font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 12%,transparent);border:1px solid color-mix(in srgb,#3ecf8e 35%,transparent)}
+.lv-qa.off{color:var(--muted,#97a1ad);background:none;border-color:var(--line,#252c35)}
+.lv-details{appearance:none;border:0;background:none;font:inherit;font-size:12px;color:#c5cedb;cursor:pointer;white-space:nowrap;padding:0 2px}
+.lv-details:hover{color:#fff}
+.lv-outside{color:#c5cedb}
+.lv-page{position:absolute;inset:0;overflow:hidden;background:#fff}
+.lv-page iframe{border:0;width:calc(var(--vw) * 1px);height:calc(var(--vh) * 1px);transform:scale(var(--k,.6));transform-origin:0 0;pointer-events:none;background:#fff}
+.lv-hit{position:absolute;display:block;border-radius:6px;outline:2px solid #2f7cf6;outline-offset:2px;background:color-mix(in srgb,#2f7cf6 10%,transparent);transition:all .5s}
+.lv-hit.none{outline:0;background:none}
+.app-page .lv-view{padding:0}
+.lv-toast.ok{background:#0f3d2a;border-color:#1f7a52;color:#d7ffe9}
+.lv-toast b{color:#3ecf8e;margin-right:4px}
+.lv-sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.lv-sheet[hidden]{display:none}
+.lv-sheet-in{width:min(900px,100%);max-height:78vh;overflow:auto;background:#0f141b;border:1px solid #2a3240;border-radius:16px 16px 0 0;padding:16px 18px}
+.lv-sheet-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.lv-sheet-h b{font:600 15px ui-monospace,Menlo,monospace}.lv-sheet-h span{font-size:12px;color:#8a95a6;flex:1}
+.lv-fl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lv-fl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px;border-radius:10px;background:#141a23;border:1px solid #1f2632}
+.lv-fn{font-size:13.5px;color:#e6ebf2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-fl small{grid-column:1;font-size:11.5px;color:#7c8798}
+.lv-fl em{grid-row:1 / span 2;grid-column:2;align-self:center;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:3px 8px;border-radius:999px;color:#9aa4b2;background:#1d2430}
+.lv-fl .s-working em{color:#5aa8ff;background:color-mix(in srgb,#5aa8ff 15%,#141a23)}
+.lv-fl .s-checking em,.lv-fl .s-fixing em{color:#c084fc;background:color-mix(in srgb,#c084fc 15%,#141a23)}
+.lv-fl .s-ready em{color:#e6ebf2}.lv-fl .s-checked em{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,#141a23)}
+.lv-fl .s-needs-work em{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,#141a23)}
+.lv-feed .qa .lv-pill{color:#c084fc;background:color-mix(in srgb,#c084fc 14%,transparent)}
+.lv-feed .qa.passed .lv-pill{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
+.lv-feed .qa.failed .lv-pill{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,transparent)}
+/* bot faces: one look per department, like the reference's crew icons */
+.lv-bot{position:relative}
+.lv-bot.f1 i{border-radius:50%}
+.lv-bot.f2 i:first-child{width:62%!important;height:22%!important;border-radius:3px}.lv-bot.f2 i:nth-child(2){display:none}
+.lv-bot.f3::before{content:"";position:absolute;top:-22%;left:50%;width:2px;height:22%;background:var(--who,#7aa7ff);border-radius:2px}
+.lv-bot.f3::after{content:"";position:absolute;top:-34%;left:50%;width:6px;height:6px;margin-left:-2px;border-radius:50%;background:var(--who,#7aa7ff)}
+/* v54.2: the RPG look. Game windows with a gold trim, pixel portraits with levels, a text box that types out what the
+   selected agent is doing, an inventory, and a parchment quest log. Pixel fonts come from the page's own font link
+   (Pixelify Sans, VT323); without them it falls back to monospace. */
+#live{--px:"Pixelify Sans",ui-monospace,Menlo,monospace;--vt:"VT323",ui-monospace,Menlo,monospace;--rw:#1d1633;--rw2:#2a2050;--trim:#e9d8a6;--ink:#0b0814;--gold:#f5c542;--rt:#f3ecd8;--rm:#a99ec4}
+.lv{padding:18px;border-radius:4px;color:var(--rt);
+  background:radial-gradient(1200px 500px at 20% -10%,#3a2a6a55,transparent 60%),radial-gradient(900px 400px at 110% 10%,#1f5b5233,transparent 60%),
+  repeating-linear-gradient(0deg,#ffffff05 0 2px,transparent 2px 32px),repeating-linear-gradient(90deg,#ffffff05 0 2px,transparent 2px 32px),#110c1f;
+  box-shadow:inset 0 0 0 3px #2a2046}
+.lv-date{font:600 13px var(--px);letter-spacing:.14em;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
+#live .lv-head h2{font:700 30px/1.1 var(--px);letter-spacing:.02em;color:var(--rt);text-shadow:3px 3px 0 var(--ink)}
+.lv-sum{font:20px/1.1 var(--vt);color:var(--rm)}
+.lv-empty{color:var(--rm)}
+/* a game window */
+.lv-card,.lv-org,.lv-myc{background:linear-gradient(180deg,var(--rw2),var(--rw));border:3px solid var(--trim);border-radius:6px;
+  box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px #4a3a80,0 8px 0 3px #00000055}
+.lv-kick{font:700 13px/1 var(--px);letter-spacing:.1em;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
+.lv-ch b{font:600 15px/1.3 var(--px);color:var(--rt)}
+.lv-step{font:19px/1 var(--vt);color:var(--rm)}
+.lv-full,.lv-qa,.lv-details{font:600 12.5px/1 var(--px);border-radius:3px;border:2px solid var(--trim);background:var(--ink);color:var(--rt);padding:6px 10px;box-shadow:0 3px 0 #000}
+.lv-full:hover,.lv-details:hover{background:#2c2350;color:#fff}
+.lv-full:active,.lv-qa:active{transform:translateY(2px);box-shadow:0 1px 0 #000}
+.lv-qa{color:#7dffb3;border-color:#3ecf8e}.lv-qa.off{color:var(--rm);border-color:#5a4d86;background:var(--ink)}
+.lv-scr{border-radius:3px;border:2px solid #4a3a80;box-shadow:inset 0 0 0 2px var(--ink)}
+.lv-bar{background:#151027;border-bottom:2px solid #3a2e66}
+.lv-livepill{font:600 11.5px/1 var(--px);border-radius:3px;background:#2a2346;color:var(--rm);padding:4px 8px}
+.lv-livepill.on{color:#ff6b6b;background:#3a1626}
+.lv-addr{font:18px/1 var(--vt);border-radius:3px;background:#0a0716;color:#d7cff0}
+.lv-appn{font:17px/1 var(--vt);color:var(--rm)}
+/* the cursor is the agent's name tag */
+.lv-cursor svg{fill:var(--gold);stroke:var(--ink);stroke-width:1.6}
+.lv-cursor span{font:700 12px/1 var(--px);letter-spacing:.04em;border-radius:3px;background:var(--who,#7aa7ff);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 #00000088;padding:5px 8px}
+#live .lv-view{height:min(42vh,360px);min-height:240px}
+.lv-br,.lv-node{align-content:start}
+/* the text box */
+.lv-dlg{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;margin-top:12px;padding:12px 16px 14px 12px;
+  background:linear-gradient(180deg,#221a3f,#150f2a);border:3px solid var(--trim);border-radius:6px;box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px #4a3a80}
+.lv-dlg[hidden]{display:none}
+.lv-dpor{width:72px;height:72px;display:block;background:color-mix(in srgb,var(--who,#7aa7ff) 30%,#0b0814);border:3px solid var(--ink);box-shadow:0 0 0 2px var(--trim);image-rendering:pixelated}
+.lv-dpor .lv-px{width:100%;height:100%;display:block}
+.lv-dlg.on .lv-dpor .lv-px{animation:lvBob .9s steps(2) infinite}
+.lv-dbody{min-width:0;position:relative}
+.lv-np{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.lv-np b{font:700 16px/1 var(--px);color:var(--who,#7aa7ff);text-shadow:2px 2px 0 var(--ink)}
+.lv-np span{font:18px/1 var(--vt);color:var(--rm)}
+.lv-np small{font:17px/1 var(--vt);color:var(--gold)}
+.lv-xp{width:90px;height:8px;display:inline-block;background:var(--ink);border:2px solid #5a4d86;padding:0;position:relative}
+.lv-xp i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#ffe27a,#d9a21b);min-width:2px}
+.lv-line{margin:0;font:24px/1.15 var(--vt);color:var(--rt);min-height:1.15em;padding-right:18px;word-break:break-word}
+.lv-more{position:absolute;right:0;bottom:0;font-style:normal;font-size:12px;color:var(--gold);animation:lvBlink 1s steps(1) infinite}
+@keyframes lvBlink{50%{opacity:0}}
+@keyframes lvBob{50%{transform:translateY(-4%)}}
+/* portraits in the crew tree */
+.lv-bot{position:relative;border-radius:3px;background:color-mix(in srgb,var(--who,#7aa7ff) 28%,#0b0814);border:2px solid var(--ink);box-shadow:0 0 0 2px #5a4d86;padding:0;gap:0;image-rendering:pixelated}
+.lv-bot .lv-px{width:100%;height:100%;display:block}
+.lv-node.big .lv-bot{width:60px;height:60px}.lv-node.mid .lv-bot{width:44px;height:44px}.lv-node.small .lv-bot{width:30px;height:30px}
+.lv-lvl{position:absolute;right:-7px;bottom:-7px;min-width:15px;height:15px;padding:0 2px;box-sizing:border-box;font:700 10px/11px var(--px);font-style:normal;text-align:center;color:var(--ink);background:var(--gold);border:2px solid var(--ink)}
+.lv-node.small .lv-lvl{right:-6px;bottom:-6px;min-width:13px;height:13px;font-size:9px;line-height:9px}
+.lv-nm{margin-top:7px;font:600 11.5px/1 var(--px);color:var(--rt);text-shadow:1px 1px 0 var(--ink);max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-node.idle .lv-bot{opacity:.6;filter:saturate(.6)}
+.lv-node.queued .lv-bot{box-shadow:0 0 0 2px #5aa8ff}
+.lv-node.waiting .lv-bot{box-shadow:0 0 0 2px var(--gold)}
+.lv-node.working .lv-bot{animation:none;box-shadow:0 0 0 2px var(--who,#7aa7ff),0 0 12px 2px color-mix(in srgb,var(--who,#7aa7ff) 55%,transparent)}
+.lv-node.working .lv-px{animation:lvBob .9s steps(2) infinite}
+.lv-node.sel .lv-bot{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+.lv-root::after,.lv-br::before{border-left:2px solid #5a4d86}.lv-br::after{border-top:2px solid #5a4d86}
+.lv-dots3 i{border-radius:0;background:var(--gold)}
+.lv-tip,.lv-bub{border-radius:3px;border:2px solid var(--trim);background:var(--rw);color:var(--rt);box-shadow:0 0 0 2px var(--ink);font:19px/1.05 var(--vt)}
+.lv-tip b,.lv-bub b{font:600 11.5px/1.2 var(--px);color:var(--gold)}
+.lv-tip small{font:18px/1 var(--vt);color:var(--rm)}
+.lv-bub::after,.lv-tip::after{border-top-color:var(--trim)}
+.lv-node.small .lv-bub::after,.lv-node.small .lv-tip::after{border-top-color:transparent;border-bottom-color:var(--trim)}
+/* the quest log, on parchment */
+.lv-mh h3{font:700 18px var(--px);color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
+.lv-mh span{font:18px/1 var(--vt);color:var(--rm)}
+.lv-feed::before{background:repeating-linear-gradient(180deg,var(--trim) 0 6px,transparent 6px 10px);width:2px}
+.lv-feed li{border-radius:3px;background:linear-gradient(180deg,#f3e6c4,#e6d3a6);border:2px solid #7a5a2e;box-shadow:0 0 0 2px var(--ink),inset 0 0 18px #b08a4a44;color:#3b2a16}
+.lv-feed li::before{background:var(--trim)}
+.lv-feed li div{font:600 13.5px/1.2 var(--px);color:#2d1f0e}
+.lv-feed li div b{color:#5a2e0e}
+.lv-feed p{font:20px/1.05 var(--vt);color:#3b2a16}
+.lv-feed small{font:17px/1 var(--vt);color:#6f5733}
+.lv-pill{font:700 10.5px/1 var(--px);border-radius:3px;color:#1f5d36;background:#bfe7c3;border:2px solid #2d6b3f}
+.lv-feed .sp.open .lv-pill{color:#16407a;background:#c6dbf7;border-color:#2f5ea8}
+.lv-feed .sp.taken .lv-pill{color:#5a1f7a;background:#e3cdf3;border-color:#7a3fa8}
+.lv-feed .sp.owner .lv-pill{color:#7a3d00;background:#ffd99a;border-color:#b86a00}
+.lv-feed .tr.error .lv-pill,.lv-feed .qa.failed .lv-pill{color:#7a1010;background:#f7c4c4;border-color:#a82f2f}
+.lv-feed .tr.done .lv-pill{color:#5a4100;background:#ffe27a;border-color:#a87d00}
+/* the inventory */
+.lv-fl li{border-radius:3px;background:#140f26;border:2px solid #4a4a5a;grid-template-columns:auto minmax(0,1fr) auto}
+.lv-fl li::before{content:"";grid-row:1 / span 2;align-self:center;width:18px;height:22px;margin-right:4px;background:
+  linear-gradient(#0b0814,#0b0814) 4px 6px/10px 2px no-repeat,linear-gradient(#0b0814,#0b0814) 4px 11px/10px 2px no-repeat,linear-gradient(#0b0814,#0b0814) 4px 16px/7px 2px no-repeat,#e9d8a6;
+  box-shadow:0 0 0 2px #0b0814}
+.lv-fl li.job::before{width:14px;height:14px;margin:0 6px 0 2px;background:var(--gold);transform:rotate(45deg);box-shadow:0 0 0 2px #0b0814,inset -3px -3px 0 #b8860b}
+.lv-fl small,.lv-fl .lv-fn{grid-column:2}
+.lv-fl em{grid-column:3;font:600 11px/1 var(--px);border-radius:3px;border:2px solid currentColor;background:none}
+.lv-fn{font:600 13.5px var(--px);color:var(--rt)}
+.lv-fl small{font:17px/1 var(--vt);color:var(--rm)}
+.lv-fl .s-checked{border-color:#d9a21b;box-shadow:0 0 10px #f5c54233}.lv-fl .s-checked em{color:var(--gold)}
+.lv-fl .s-ready{border-color:#3ecf8e}.lv-fl .s-ready em{color:#7dffb3}
+.lv-fl .s-working,.lv-fl .s-checking{border-color:#5aa8ff;box-shadow:0 0 10px #5aa8ff33}.lv-fl .s-working em,.lv-fl .s-checking em{color:#8cc4ff;background:none}
+.lv-fl .s-needs-work{border-color:#ff6b6b}.lv-fl .s-needs-work em{color:#ff9b9b}
+.lv-fl .s-fixing em,.lv-fl .s-queued em{color:var(--rm)}
+/* toasts: quest complete and level up */
+.lv-toast{font:700 14px/1.2 var(--px);letter-spacing:.04em;border-radius:3px;border:3px solid var(--trim);background:var(--rw);color:var(--rt);box-shadow:0 0 0 3px var(--ink),0 6px 0 3px #00000066}
+.lv-toast.ok{background:#173a28;border-color:#7dffb3;color:#eafff2}
+.lv-toast.up{background:#3a2a06;border-color:var(--gold);color:#fff3c4;animation:lvUp .5s steps(3)}
+.lv-toast b{color:var(--gold)}
+@keyframes lvUp{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
+.lv-pip{border-radius:0;width:8px;height:8px;transform:rotate(45deg);background:#5a4d86}
+.lv-pip.on{width:8px;background:var(--gold);box-shadow:0 0 0 2px var(--ink)}
+.lv-pause{color:var(--gold)}
+.lv-sheet-in{border:3px solid var(--trim);border-bottom:0;border-radius:6px 6px 0 0;background:var(--rw)}
+.lv-think p{font:23px/1.15 var(--vt);color:var(--rt)}
+@media (max-width:899.98px){
+  .lv{padding:12px}
+  #live .lv-head h2{font-size:23px}
+  .lv-dpor{width:54px;height:54px}
+  .lv-line{font-size:21px}
+  .lv-node.mid .lv-bot{width:30px;height:30px}.lv-node.big .lv-bot{width:48px;height:48px}.lv-node.small .lv-bot{width:22px;height:22px}
+  .lv-node.small .lv-lvl{min-width:11px;height:11px;font-size:8px;line-height:7px;right:-5px;bottom:-5px}
+  .lv-branches{--gap:6px}.lv-sub{gap:7px}
+  .lv-org{overflow-x:auto}
+  .lv-nm{display:none}
+}
+@media (prefers-reduced-motion:reduce){.lv-node.working .lv-px,.lv-dlg.on .lv-dpor .lv-px,.lv-more,.lv-toast.up{animation:none}}
 </style>
 
 <div class="shell">
@@ -1240,6 +1528,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 <aside class="deck" aria-label="Sections">
   <nav role="tablist" id="nav">
     <button role="tab" data-tab="today" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75"/></svg><span class="lbl">Today</span> <span id="todayBadge" class="badge q" hidden></span></button>
+    <button role="tab" data-tab="live" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v11h-17zM8 20h8M12 16v4M6.5 13l2.5-3 2 2 3-4"/><circle cx="18" cy="8" r="1.6"/></svg><span class="lbl">Live</span></button>
     <button role="tab" data-tab="city" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13.5 10h2.5M13.5 14h2.5M7 12h1M7 16h1"/></svg><span class="lbl">City</span></button>
     <button role="tab" data-tab="discover" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span class="lbl">Discoveries</span></button>
     <button role="tab" data-tab="frontier" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span class="lbl">Frontier</span></button>
@@ -1261,6 +1550,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 <main class="wrap">
   <div id="banner" class="banner section" hidden></div>
   <section id="today" hidden></section>
+  <section id="live" hidden></section>
   <section id="city"></section>
   <section id="inbox" hidden></section>
   <section id="station" hidden></section>
@@ -6484,7 +6774,7 @@ BD.tick = function tick(HQ, t, dt) {
 /* 60-ui-menu.js */
 ;(function () { try {
 /* 60-ui-menu.js: the app menu. Four groups and the World view, with sub-tabs, replace the old 10-tab deck (v53):
-   Today [today] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
+   Today [today, live] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
    Money [money, insights, economy, golive] · World [city, discover, frontier].
    The page keeps its original tab buttons (#nav button[data-tab], inside the hidden aside.deck) and its own tab
    logic. This menu only clicks those buttons and mirrors their aria-selected state and their badges, so [data-goto]
@@ -6492,7 +6782,7 @@ BD.tick = function tick(HQ, t, dt) {
 const CX = window.CX = window.CX || {};
 
 const GROUPS = [
-  { id: "today", label: "Today", tabs: [["today", "Today"]] },
+  { id: "today", label: "Today", tabs: [["today", "Today"], ["live", "Live"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
   { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
@@ -10530,6 +10820,767 @@ L.init = function init() {
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => L.init(), { once: true }); else L.init();
 } catch (e) { console.warn("CX module 88-lines.js failed to load", e); } })();
+/* 89-mycelium.js */
+;(function () { try {
+// 89-mycelium.js: the Mycelium layer (v54). A shared network under the crew, like the threads under a forest floor:
+// every job leaves a trail (what it did, the files, the next step), an agent that stops with work left leaves a
+// handoff (a "spore") that the right teammate picks up, and every run starts by sensing what the rest of the crew is
+// doing right now. Work flows from one agent to the next without waiting for Atlas to plan it again.
+//
+// It also narrates: every tool call becomes a present-tense line ("Reading etsy.com", "Writing pricing.md") with the
+// screen that goes with it, which the Live view (the "Live" tab under Today) shows like a screen share with a
+// cursor, under an org tree of the crew.
+//
+// Rules it keeps: a handoff never runs a job the agent already finished (the page's work log checks every pick-up),
+// and a handoff whose next step is an owner step (publishing, pricing, spending, connecting a tool, contacting
+// people) is never routed to an agent: it waits for the owner, and the agent is told to use request_human_approval.
+//
+// Pure helpers (say, needsOwner, context, pickFor, tree, live) take their data as arguments so tests can run them in
+// node. The glue (tools, doing, saw, start, finish, route, render) reads the page's globals when called.
+const CX = window.CX = window.CX || {};
+const M = CX.myc = CX.myc || {};
+const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const ago = (t, now) => { if (!t) return ""; const s = Math.max(0, (now - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.round(s / 3600) + "h ago" : Math.round(s / 86400) + "d ago"; };
+const host = u => { try { return new URL(String(u)).hostname.replace(/^www\./, ""); } catch { return clip(u, 40); } };
+const core = p => String(p || "").replace(/^\[[^\]]{0,300}\]\n/, "").replace(/^Finish your last job[^\n]*\nJob: /i, "").replace(/^Brief from [^\n:]{1,60}:\s*/i, "")
+  .replace(/^SCHEDULED JOB \([^)]*\):\s*/i, "").replace(/^FREE TIME[^\n]*\n?/i, "");
+const words = s => new Set((String(s || "").toLowerCase().match(/[a-z0-9][a-z0-9.-]{2,}/g) || []).filter(w => !STOP.has(w)));
+const STOP = new Set("the and for with that this from your you are was were have has into what when then them they their about each make made more most only also just like need needs file files job jobs work brief task team agent owner".split(" "));
+
+M.HANDOFFS_A_RUN = 2;     // handoffs one run may leave
+M.TRIES = 2;              // times the router offers one handoff before it waits for Atlas or the owner
+M.FRESH = 36 * 3600e3;    // trails and handoffs older than this drop out of the prompt
+M.LIVE_KEEP = 25e3;       // how long a "Done with ..." bubble stays up
+
+/* ---------- owner steps: a handoff that needs one is never routed to an agent ---------- */
+const OWNER_RX = /\b(publish(es|ing)?|go(es)? live|post (it |them )?(publicly|live)|put (it |them )?on sale|list (it|them) for sale|set (the |a )?price|change (the )?price|spend(ing)?|purchase|buy (ads?|credits?|a domain)|pay for|subscribe|(connect|hook up|link)(s|ing)? ([\w.-]+ ){0,3}(tool|account|connector|store|app|wallet)|sign(ing)? ?up|open (an )?account|log ?in to|send (it |them )?to (customers?|buyers?|people|subscribers)|email (customers?|buyers?|people))\b/i;
+M.needsOwner = text => OWNER_RX.test(String(text || ""));
+
+/* ---------- narration: a tool call becomes a present-tense line and a screen ---------- */
+// -> { say, app, target, body }. app is one of browser, editor, terminal, chat, mail, office, notes, think.
+M.say = function say(tool, args) {
+  const a = args || {}, t = String(tool || "");
+  const q = s => `“${clip(s, 60)}”`, f = n => clip(n || "a file", 48);
+  switch (t) {
+    case "web_search": return { say: `Searching ${q(a.query)}`, app: "browser", target: "search: " + clip(a.query, 80), body: "" };
+    case "web_fetch": return { say: `Reading ${host(a.url)}`, app: "browser", target: clip(a.url, 120), body: "" };
+    case "deep_research": return { say: `Researching ${q(a.question || a.query || a.q)}`, app: "browser", target: "research: " + clip(a.question || a.query || a.q, 80), body: "" };
+    case "web_automation": return { say: `Using ${host(a.url)}: ${clip(a.goal, 50)}`, app: "browser", target: clip(a.url, 120), body: clip(a.goal, 300) };
+    case "check_site": return { say: `Checking the site ${f(a.name)}`, app: "browser", target: f(a.name), body: "" };
+    case "save_file": return { say: `Writing ${f(a.name)}`, app: "editor", target: f(a.name), body: String(a.content || "").slice(0, 4000) };
+    case "edit_file": return { say: `Editing ${f(a.name)}`, app: "editor", target: f(a.name), body: String(a.replace || a.new_text || a.content || "").slice(0, 4000) };
+    case "read_file": return { say: `Opening ${f(a.name)}`, app: "editor", target: f(a.name), body: "" };
+    case "list_files": return { say: "Looking through the files", app: "editor", target: "files", body: "" };
+    case "lint_file": return { say: `Checking ${f(a.name)}`, app: "terminal", target: f(a.name), body: "" };
+    case "run_code": return { say: "Running code", app: "terminal", target: "code lab", body: String(a.src || a.code || "").slice(0, 3000) };
+    case "post_to_board": return { say: `Posting in #${clip(a.channel || "general", 24)}`, app: "chat", target: "#" + clip(a.channel || "general", 24), body: String(a.body || "").slice(0, 1200) };
+    case "read_board": return { say: "Reading the board", app: "chat", target: "#board", body: "" };
+    case "delegate_task": return { say: `Handing a job to ${clip(a.agent_name, 24)}`, app: "chat", target: "@" + clip(a.agent_name, 24), body: String(a.brief || "").slice(0, 1200) };
+    case "team_status": return { say: "Checking who is free", app: "chat", target: "team", body: "" };
+    case "report_to_owner": return { say: "Writing the report for you", app: "mail", target: "Report to the owner", body: String(a.summary || "").slice(0, 1200) };
+    case "request_human_approval": return { say: "Asking you to approve a step", app: "mail", target: "Approval", body: String(a.summary || a.action || a.details || "").slice(0, 1200) };
+    case "ask_owner": return { say: "Talking a problem through with you", app: "mail", target: "Approvals", body: String(a.problem || a.summary || "").slice(0, 1200) };
+    case "report_issue": return { say: "Telling Floater about a problem", app: "mail", target: "Floater", body: String(a.problem || "").slice(0, 1200) };
+    case "request_ability": return { say: "Asking for a tool", app: "mail", target: "Approvals", body: String(a.why || "").slice(0, 600) };
+    case "ask_knowledge": return { say: `Checking the Knowledge Core for ${q(a.question || a.q || a.query)}`, app: "notes", target: "Knowledge Core", body: "" };
+    case "save_knowledge": return { say: "Adding to the Knowledge Core", app: "notes", target: "Knowledge Core", body: String(a.answer || a.a || "").slice(0, 1200) };
+    case "save_memory": return { say: "Saving a note for later", app: "notes", target: "My notes", body: String(a.note || "").slice(0, 1200) };
+    case "read_memory": return { say: "Reading my notes", app: "notes", target: "My notes", body: "" };
+    case "deliver": return { say: `Delivering ${f(a.name)}`, app: "editor", target: f(a.name), body: "" };
+    case "calculate": return { say: "Working out the numbers", app: "terminal", target: "calculator", body: String(a.expression || a.expr || "").slice(0, 600) };
+    case "mycelium": return { say: a.action === "handoff" ? `Leaving a handoff: ${clip(a.goal, 50)}` : a.action === "pick_up" ? "Picking up a handoff" : "Sensing what the crew is doing",
+      app: "chat", target: "Mycelium", body: String(a.next || a.goal || "").slice(0, 800) };
+    case "test_page": return { say: `Testing ${f(a.file)}`, app: "page", target: f(a.file), body: "" };
+    case "propose_listing": return { say: "Drafting a shop listing for you to price", app: "office", target: "Listing", body: String(a.title || "").slice(0, 300) };
+    case "city_planner": return { say: a.action === "build" ? `Building ${clip(a.name || a.kind, 30)}` : "Planning the city", app: "office", target: "City planner", body: "" };
+    case "market": return { say: "At the crew market", app: "office", target: "Market", body: "" };
+  }
+  if (/^make_/.test(t)) { const kind = t.slice(5).replace(/_/g, " "); return { say: `Making a ${kind}${a.name || a.title ? " " + clip(a.name || a.title, 40) : ""}`, app: "office", target: clip(a.name || a.title || kind, 60), body: clip(a.title || a.outline || "", 600) }; }
+  if (/trade|portfolio/.test(t)) return { say: "Looking at the markets", app: "office", target: "Trading", body: "" };
+  if (/drive/.test(t)) return { say: "Working in Google Drive", app: "office", target: "Drive", body: "" };
+  if (/video/.test(t)) return { say: "Researching videos", app: "browser", target: "vidIQ", body: "" };
+  return { say: `Using ${t.replace(/_/g, " ") || "a tool"}`, app: "think", target: t, body: "" };
+};
+
+/* ---------- what an agent senses at the start of a run ---------- */
+// d = { me: {id, name, dept}, task, tasks, myc, names: id -> {name, dept}, now, lean }
+M.context = function context(d) {
+  const now = d.now, me = d.me || {}, tasks = (d.tasks || []).filter(Boolean), myc = (d.myc || []).filter(Boolean), names = d.names || {};
+  const mine = words(core(d.task?.prompt)), rel = text => { let n = 0; for (const w of words(text)) if (mine.has(w)) n++; return n; };
+  const deptOf = id => (names[id] || {}).dept || "";
+  const max = d.lean ? 2 : 4;
+  // teammates working now: same department or overlapping work first
+  const now1 = tasks.filter(x => x.status === "running" && x.agentId !== me.id).map(x => ({ x, s: rel(x.prompt) * 2 + (deptOf(x.agentId) === me.dept ? 1 : 0) }))
+    .sort((a, b) => b.s - a.s).slice(0, max).map(({ x }) => `- ${x.agent || (names[x.agentId] || {}).name || "?"}: ${clip(core(x.prompt), 110)}`);
+  const trails = myc.filter(m => m.kind === "trail" && m.agentId !== me.id && now - (m.createdAt || 0) < M.FRESH)
+    .map(m => ({ m, s: rel(m.goal + " " + m.did + " " + (m.files || []).join(" ")) * 2 + (m.dept === me.dept ? 1 : 0) })).filter(x => x.s > 0)
+    .sort((a, b) => b.s - a.s || b.m.createdAt - a.m.createdAt).slice(0, max)
+    .map(({ m }) => `- ${m.agent}, ${ago(m.createdAt, now)}: ${clip(m.did || m.goal, 150)}${m.files?.length ? ` (files: ${m.files.slice(0, 3).join(", ")})` : ""}${m.next ? `. Next: ${clip(m.next, 100)}` : ""}`);
+  const spores = myc.filter(m => m.kind === "spore" && m.status === "open" && m.fromId !== me.id && now - (m.createdAt || 0) < M.FRESH * 2)
+    .filter(m => !m.to || m.to === me.name).filter(m => !m.dept || m.dept === me.dept || m.to === me.name || rel(m.goal + " " + m.next) > 1)
+    .sort((a, b) => (b.to === me.name) - (a.to === me.name) || rel(b.goal + " " + b.next) - rel(a.goal + " " + a.next)).slice(0, max)
+    .map(m => `- [${m.id}] from ${m.from}${m.to ? " to you" : ""}: ${clip(m.goal, 120)}. Next step: ${clip(m.next, 140)}${m.needsOwner ? " (needs the owner's OK first: use request_human_approval)" : ""}`);
+  const lines = ["MYCELIUM (the crew's shared network: who is doing what, and what teammates left for others):"];
+  lines.push(now1.length ? "Working right now:\n" + now1.join("\n") : "Working right now: nobody else.");
+  if (trails.length) lines.push("Fresh trails you can build on (finished work: don't redo it, take the next step):\n" + trails.join("\n"));
+  if (spores.length) lines.push("Open handoffs that fit you (mycelium action pick_up with the id takes one on in this run):\n" + spores.join("\n"));
+  lines.push("If a teammate is already doing your job, build on theirs and say so. If you stop with work left, leave a handoff (mycelium action handoff: what's done, the files, the exact next step) so the right teammate picks it up.");
+  return lines.join("\n");
+};
+
+/* ---------- the router: who should take an open handoff ---------- */
+// spore, agents = [{id, name, dept, lead, busy, queued, away}] -> the chosen agent's id, or null
+M.pickFor = function pickFor(spore, agents) {
+  if (!spore || spore.status !== "open" || spore.needsOwner || (spore.tries || 0) >= M.TRIES) return null;
+  const ok = (agents || []).filter(a => a && !a.away && a.id !== spore.fromId);
+  if (spore.to) { const a = ok.find(x => x.name.toLowerCase() === String(spore.to).toLowerCase()); return a && !a.busy && !a.queued ? a.id : null; }
+  const pool = ok.filter(a => !spore.dept || a.dept === spore.dept);
+  const free = pool.filter(a => !a.busy && !a.queued).sort((a, b) => (a.lead - b.lead) || a.name.localeCompare(b.name));   // workers before leads
+  return free[0]?.id || null;
+};
+
+/* ---------- the org tree for the Live view ---------- */
+// agents = [{id, name, bossId, dept, apex}] -> { top, groups: [{ lead, members }] }, at most one level of members per lead
+M.tree = function tree(agents) {
+  const list = (agents || []).filter(Boolean), byId = Object.fromEntries(list.map(a => [a.id, a]));
+  const top = list.find(a => a.apex) || list.find(a => !a.bossId || !byId[a.bossId]) || null;
+  if (!top) return { top: null, groups: [] };
+  const kids = id => list.filter(a => a.bossId === id && a.id !== top.id);
+  const groups = kids(top.id).map(lead => {
+    const members = [], seen = new Set([lead.id]); let edge = kids(lead.id);
+    while (edge.length && members.length < 12) { const next = []; for (const a of edge) if (!seen.has(a.id)) { seen.add(a.id); members.push(a); next.push(...kids(a.id)); } edge = next; }
+    return { lead, members };
+  });
+  const placed = new Set([top.id, ...groups.flatMap(g => [g.lead.id, ...g.members.map(m => m.id)])]);
+  const loose = list.filter(a => !placed.has(a.id));
+  if (loose.length) groups.push({ lead: null, members: loose });   // agents with no boss in the tree
+  return { top, groups };
+};
+
+/* ---------- state for one agent in the Live view ---------- */
+// L = this page's narration, N = the shared "now" record (from another device), t = running task -> what to show
+M.live = function live(L, N, t, now) {
+  const src = L && (!N || (L.at || 0) >= (N.at || 0)) ? L : N;
+  if (!src && !t) return null;
+  const s = src || {};
+  return { say: s.say || (t ? "Thinking it through" : ""), app: s.app || "think", target: s.target || "", body: s.body || "", out: s.out || "",
+    step: s.step || 0, at: s.at || 0, page: s.page || null, task: t ? clip(core(t.prompt), 140) : clip(s.task || "", 140), brain: t?.brain || s.brain || "" };
+};
+
+/* ================= glue: runs inside the page ================= */
+const G = () => { try { return { S, db }; } catch { return { S: null, db: null }; } };
+const nowMs = () => Date.now();
+M.L = M.L || {};          // agentId -> local narration { say, app, target, body, out, step, at, task }
+M.done = M.done || {};    // agentId -> { text, at } the last "Done with ..." bubble
+const lastWrite = {};
+const dname = a => { try { return DEPTS[deptOf(a)][0]; } catch { return ""; } };
+
+function share(agent, rec) {   // one shared "now" record per agent, at most every 4 s, so a phone can watch the desktop's crew
+  const { db } = G(); if (!db) return;
+  const t = nowMs(); if (t - (lastWrite[agent.id] || 0) < 4000 && !rec.final) return; lastWrite[agent.id] = t;
+  db.doc("mycelium/now-" + agent.id).set({ kind: "now", agentId: agent.id, agent: agent.name, say: rec.say || "", app: rec.app || "", target: clip(rec.target, 120),
+    body: String(rec.body || "").slice(0, 800), out: String(rec.out || "").slice(0, 600), step: rec.step || 0, task: clip(rec.task, 200), done: !!rec.final, at: t, createdAt: t }).catch(() => {});
+}
+
+M.start = function start(agent, t) {
+  M.L[agent.id] = { say: "Reading the brief", app: "think", target: "", body: clip(core(t.prompt), 600), out: "", step: 0, at: nowMs(), task: core(t.prompt) };
+  delete M.done[agent.id]; share(agent, M.L[agent.id]);
+};
+M.doing = function doing(agent, tool, args) {
+  const n = M.say(tool, args), cur = M.L[agent.id] || {};
+  M.L[agent.id] = { ...cur, ...n, out: "", step: (cur.step || 0) + 1, at: nowMs() };
+  share(agent, M.L[agent.id]);
+};
+M.saw = function saw(agent, tool, args, out) {
+  const cur = M.L[agent.id]; if (!cur || typeof out !== "string") return;
+  if (/^(web_|deep_research|read_file|run_code|lint_file|ask_knowledge|read_board|read_memory|team_status|list_files|calculate|check_site)/.test(tool)) cur.out = out.slice(0, 2500);
+};
+M.finish = async function finish(agent, t, status, result, files) {
+  const say = status === "done" ? `Done with “${clip(core(t.prompt), 60)}”` : status === "error" ? "Stopped on an error" : status === "timeout" ? "Ran out of time" : "Stopped";
+  M.done[agent.id] = { text: say, at: nowMs(), status };
+  const L = M.L[agent.id]; if (L) { L.say = say; L.at = nowMs(); }
+  share(agent, { ...(L || {}), say, final: true });
+  const { S: st, db } = G(); if (!db || !st) return;
+  // the trail: what this job did, the files and the next step, so nobody redoes it
+  const text = String(result || "");
+  const next = (text.match(/(?:^|\n)\s*(?:\*\*)?next(?: step| steps)?(?:\*\*)?\s*[:\-–]\s*(.+)/i) || [])[1] || "";
+  if (status === "done" || (files || []).length) await db.collection("mycelium").add({ kind: "trail", agentId: agent.id, agent: agent.name, dept: (() => { try { return deptOf(agent); } catch { return ""; } })(),
+    taskId: t.id, goal: clip(core(t.prompt), 240), did: clip(text.replace(/\[[^\]]{0,300}\]/g, ""), 320), files: (files || []).slice(0, 6), next: clip(next, 200), status, createdAt: nowMs() }).catch(() => {});
+  let unfinished = false; try { unfinished = !!needsFollowUp(status, result, t.contN); } catch {}
+  try { await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
+  // a handoff this job took on is done, or open again if the job failed
+  for (const m of (st.myc || [])) if (m && m.kind === "spore" && m.status === "taken" && m.taskId === t.id)
+    await db.doc("mycelium/" + m.id).update(status === "done" ? { status: "done", doneAt: nowMs() } : { status: "open", takenBy: "", taskId: "", tries: (m.tries || 0) + 1 }).catch(() => {});
+};
+
+const testerOk = (agent, t) => { try { return CHECKERS.includes(agent.listing) || /^qa(-fix)?:/.test(String(t.source || "")) || abilityOn(agent, "code"); } catch { return false; } };
+// the "mycelium" tool every agent gets
+M.tools = function tools(agent, t, logStep) {
+  let left = M.HANDOFFS_A_RUN;
+  return [{ name: "mycelium",
+    description: "The crew's shared network. In a quality-check job, action 'verdict' gives your result: pass true, or pass false with fixes (a numbered list). action 'sense': who is working on what right now, fresh trails (finished work to build on) and open handoffs. 'handoff': leave unfinished work for the right teammate (goal, done, next, files; optional to = an agent's name, or dept) and it is picked up automatically; owner steps (publishing, prices, spending, connecting tools, contacting people) wait for the owner instead. 'pick_up': take an open handoff on in this run (id). Returns what it did.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["sense", "handoff", "pick_up", "verdict"] }, pass: { type: "boolean" }, fixes: { type: "string" }, notes: { type: "string" }, goal: { type: "string" }, done: { type: "string", description: "what is finished so far" },
+      next: { type: "string", description: "the exact next step" }, files: { type: "array", items: { type: "string" } }, to: { type: "string" }, dept: { type: "string" }, id: { type: "string" } }, required: ["action"] },
+    execute: async ({ action, goal, done, next, files, to, dept, id, pass, fixes, notes }) => {
+      const { S: st, db } = G(); if (!st || !db) throw new Error("The Mycelium isn't reachable in this view.");
+      if (action === "sense") { logStep("sensed the Mycelium"); return M.promptFor(agent, t, false); }
+      if (action === "handoff") {
+        if (left <= 0) throw new Error(`That's ${M.HANDOFFS_A_RUN} handoffs this run. Finish what you can and report.`);
+        const g = clip(goal, 300), nx = clip(next, 400);
+        if (g.length < 10 || nx.length < 10) throw new Error("Give the goal and the exact next step (a sentence each).");
+        let target = null; if (to) { try { target = agentByName(to); } catch {} if (!target) throw new Error("No agent named " + to + "."); if (target.id === agent.id) throw new Error("A handoff goes to someone else."); }
+        const twin = (st.myc || []).find(m => m && m.kind === "spore" && (m.status === "open" || m.status === "taken") && words(m.goal).size && [...words(g)].filter(w => words(m.goal).has(w)).length >= Math.max(3, words(g).size * 0.7));
+        if (twin) return `There is already a handoff for this (${twin.id}, ${twin.status === "taken" ? "picked up by " + twin.takenBy : "open"}). Not added again.`;
+        const owner = M.needsOwner(nx);
+        const dp = target ? (() => { try { return deptOf(target); } catch { return ""; } })() : String(dept || "").toLowerCase().replace(/[^a-z_]/g, "");
+        const ref = await db.collection("mycelium").add({ kind: "spore", from: agent.name, fromId: agent.id, to: target ? target.name : "", dept: dp, goal: g, done: clip(done, 600), next: nx,
+          files: (Array.isArray(files) ? files : files ? [files] : []).map(x => clip(x, 80)).slice(0, 6), needsOwner: owner, status: "open", tries: 0, fromTask: t.id, createdAt: nowMs() });
+        left--; logStep(`left a handoff${target ? " for " + target.name : ""}`);
+        return owner ? `Left handoff ${ref.id}. Its next step is an owner step, so it waits for the owner: ask with request_human_approval if you haven't.`
+          : `Left handoff ${ref.id}. ${target ? target.name : "The right teammate"} picks it up when free. Carry on or report.`;
+      }
+      if (action === "pick_up") {
+        const snap = await db.doc("mycelium/" + String(id || "")).get().catch(() => null);
+        const m = snap && snap.exists ? { id: snap.id, ...snap.data() } : null;
+        if (!m || m.kind !== "spore") throw new Error("No handoff with that id. mycelium action sense lists the open ones.");
+        if (m.status !== "open") throw new Error(`That handoff is ${m.status === "taken" ? "already picked up by " + m.takenBy : m.status}.`);
+        if (m.to && m.to !== agent.name) throw new Error(`That handoff is for ${m.to}.`);
+        if (m.needsOwner) throw new Error("That handoff needs the owner's OK first. Ask with request_human_approval; don't do the owner step yourself.");
+        await db.doc("mycelium/" + m.id).update({ status: "taken", takenBy: agent.name, takenById: agent.id, taskId: t.id, takenAt: nowMs() });
+        logStep(`picked up ${m.from}'s handoff`);
+        return `Picked up. From ${m.from}:\nGoal: ${m.goal}\nDone so far: ${m.done || "(not given)"}\nFiles: ${(m.files || []).join(", ") || "(none)"}\nNext step: ${m.next}\nDo the next step in this run, then report.`;
+      }
+      if (action === "verdict") { const out = await M.qaVerdict(agent, t, pass === true || pass === "true", fixes, notes); logStep(pass === true || pass === "true" ? "passed the check" : "sent fixes back"); return out; }
+      throw new Error("action is sense, handoff, pick_up or verdict");
+    } }, ...(testerOk(agent, t) ? [{ name: "test_page",
+    description: "Test a saved .html page like a person would: it opens in a sandbox and does your steps with real clicks and typing, then tells you which steps passed, the page errors and console. The owner watches it live. steps: [{do:'click', target:'button text or CSS selector'}, {do:'type', target:'field placeholder, label or selector', text:'...'}, {do:'press', key:'Enter'}, {do:'expect', text:'words that should be on the page'}, {do:'wait', ms:500}]. inputs: saved files the page may read (readFile).",
+    inputSchema: { type: "object", properties: { file: { type: "string" }, steps: { type: "array", items: { type: "object" } }, inputs: { type: "array", items: { type: "string" } } }, required: ["file", "steps"] },
+    execute: async ({ file, steps, inputs }) => {
+      const f = await findFile(file, true); if (!/\.html?$/i.test(f.name)) throw new Error("test_page takes a saved .html page. Use run_code for other code.");
+      const list = (Array.isArray(steps) ? steps : []).slice(0, 25); if (!list.length) throw new Error("Give the steps: click, type, press, expect or wait.");
+      const fl = {}; for (const n of (Array.isArray(inputs) ? inputs : []).slice(0, 8)) { const x = await findFile(n, true); fl[String(x.name).split(/[\\/]/).pop()] = String(x.content || ""); }
+      const r = await M.runPage(f.content, list, fl, st => {
+        const cur = M.L[agent.id] || {}; M.L[agent.id] = { ...cur, say: st.say, app: "page", target: f.name, page: { html: st.html, rect: st.rect, vw: st.vw, vh: st.vh, ok: st.ok }, step: (cur.step || 0) + 1, at: nowMs() };
+        share(agent, { ...M.L[agent.id], body: "" });
+      });
+      logStep(`tested ${f.name}: ${r.steps.filter(x => x.ok).length} of ${r.steps.length} steps passed`);
+      return M.pageReport(f.name, r);
+    } }] : [])];
+};
+
+M.promptFor = function promptFor(agent, t, lean) {
+  const { S: st } = G(); if (!st) return "";
+  const names = {}; for (const a of st.agents || []) { let dp = ""; try { dp = deptOf(a); } catch {} names[a.id] = { name: a.name, dept: dp }; }
+  let dp = ""; try { dp = deptOf(agent); } catch {}
+  if (lean == null) { try { lean = leanOn(); } catch { lean = false; } }
+  return M.context({ me: { id: agent.id, name: agent.name, dept: dp }, task: t, tasks: st.tasks, myc: st.myc, names, now: nowMs(), lean });
+};
+
+// the queue is empty: open handoffs go to a free teammate before Atlas plans new work. true when it queued one.
+M.route = async function route() {
+  const { S: st, db } = G(); if (!st || !db || st.canWrite === false || M._routing) return false;
+  for (const m of (st.myc || [])) {   // a pick-up the runner skipped (stale, repeat, the work mix) is dropped, never retried in a loop
+    const tk = m && m.kind === "spore" && m.status === "taken" && m.taskId ? (st.tasks || []).find(x => x.id === m.taskId) : null;
+    if (tk && tk.status === "skipped") await db.doc("mycelium/" + m.id).update({ status: "dropped", note: clip(tk.result, 200) }).catch(() => {});
+  }
+  const open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open" && !m.needsOwner && (m.tries || 0) < M.TRIES && nowMs() - (m.createdAt || 0) < M.FRESH * 2)
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  if (!open.length) return false;
+  M._routing = true;
+  try {
+    const crew = (st.agents || []).map(a => { let dp = "", away = false, lead = false; try { dp = deptOf(a); away = !!unavailable(a); lead = isLead(a); } catch {}
+      return { id: a.id, name: a.name, dept: dp, lead, away, busy: !!(st.running || {})[a.id], queued: (st.tasks || []).some(x => x.agentId === a.id && x.status === "queued") }; });
+    for (const m of open) {
+      const id = M.pickFor(m, crew); if (!id) continue;
+      const who = st.agents.find(a => a.id === id); if (!who) continue;
+      const brief = `Brief from ${m.from} (Mycelium handoff):\n${m.goal}\nDone so far: ${m.done || "(not given)"}\nFiles: ${(m.files || []).join(", ") || "(none)"}\nYour step: ${m.next}`;
+      let prior = null; try { prior = doneBefore(st.tasks, id, brief, nowMs() - REDO_DAYS * 864e5)[0] || sameInFlight(st.tasks, id, brief); } catch {}
+      if (prior) { await db.doc("mycelium/" + m.id).update({ status: "done", doneAt: nowMs(), note: `${who.name} already did this` }).catch(() => {}); continue; }
+      const tid = await addTask(who, brief, "myc:" + m.from, 1);
+      await db.doc("mycelium/" + m.id).update({ status: "taken", takenBy: who.name, takenById: who.id, taskId: tid, takenAt: nowMs(), tries: (m.tries || 0) + 1 });
+      try { (S.logs[who.id] ||= []).push(`picked up ${m.from}'s handoff`); } catch {}
+      return true;
+    }
+    return false;
+  } finally { M._routing = false; }
+};
+
+
+/* ================= quality checks: a tester checks finished work in rounds ================= */
+// A job that made files gets a check by a tester (a Checker, QA engineer or code reviewer, else the department's
+// lead). The tester opens the files, clicks through any page with test_page, and gives a verdict. "Fix" sends a
+// numbered list back to the maker; the maker's fix is checked again, up to M.QA_ROUNDS rounds. Nothing here ever
+// publishes or contacts anyone; a check is an ordinary job, so the work log and the daily limits still apply.
+M.QA_ROUNDS = 3;
+M.QA_DAILY = 10;          // checks a day, so quality checks never eat the crew's runs
+const QA_EXT = /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i;
+const CHECKERS = ["checker", "qa-engineer", "code-reviewer"];
+// agents = [{id, name, dept, listing, lead, away, support}], maker = {id, dept} -> the tester's id, or null
+M.pickChecker = function pickChecker(maker, agents) {
+  const ok = (agents || []).filter(a => a && a.id !== maker.id && !a.away && !a.support);
+  const chk = a => CHECKERS.includes(a.listing);
+  return (ok.find(a => chk(a) && a.dept === maker.dept) || ok.find(chk) || ok.find(a => a.lead && a.dept === maker.dept) || {}).id || null;
+};
+// should this finished job get a check? qas = the quality-check records of the last day
+M.qaWanted = function qaWanted(t, status, files, unfinished, qas, now, on) {
+  if (on === false || status !== "done" || unfinished || !t) return false;
+  if (/^(qa|qa-fix|studio|webstudio|autopilot|chain|wander|curiosity):?/.test(String(t.source || ""))) return false;
+  const f = (files || []).filter(n => QA_EXT.test(n)); if (!f.length) return false;
+  const day = (qas || []).filter(q => q && now - (q.createdAt || 0) < 864e5);
+  if (day.length >= M.QA_DAILY) return false;
+  return !day.some(q => q.makerId === t.agentId && ["checking", "fixing"].includes(q.status) && f.some(n => (q.files || []).includes(n)));
+};
+M.qaPrompt = function qaPrompt(q) {
+  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}, for ${q.maker}'s work.
+The brief was: ${clip(q.brief, 700)}
+Files to check: ${(q.files || []).join(", ")}
+${q.round > 1 && q.fixes ? `Last round you asked for these fixes. Check each one was done:\n${clip(q.fixes, 1500)}\n` : ""}1. Open every file with read_file. Check it does what the brief asked, is complete (no placeholders), and that facts, numbers and prices are right or marked "needs checking".
+2. For an .html page, run test_page with real steps through its main flow: click its buttons and links, type into its fields, and expect the text that should appear.
+3. Finish with mycelium action verdict: pass true if it is ready, or pass false with a numbered list of exact fixes. Don't fix it yourself: the maker gets your list.
+Then report_to_owner in one or two sentences.`;
+};
+M.fixPrompt = function fixPrompt(q, checker, fixes) {
+  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}: ${checker} checked your work and found things to fix.
+Files: ${(q.files || []).join(", ")}
+Fix exactly these, save the files again (edit_file for small changes), and for an .html page run test_page once to see it works:
+${clip(fixes, 2000)}
+Then report_to_owner in one or two sentences. Don't start over.`;
+};
+
+function crewInfo(st) {
+  return (st.agents || []).map(a => { let dp = "", away = false, lead = false; try { dp = deptOf(a); away = !!unavailable(a); lead = isLead(a); } catch {}
+    return { id: a.id, name: a.name, dept: dp, listing: a.listing || "", lead, away, support: !!a.support }; });
+}
+async function qaCheck(q, checker, round) {   // queue a check of q by checker; returns the task id
+  const { db } = G();
+  const tid = await addTask(checker, M.qaPrompt({ ...q, round }), "qa:" + q.maker, 1);
+  await db.doc("tasks/" + tid).update({ qaId: q.id });
+  await db.doc("mycelium/" + q.id).update({ round, status: "checking", checker: checker.name, checkerId: checker.id, taskId: tid, updatedAt: nowMs() });
+  return tid;
+}
+M.qaStart = async function qaStart(agent, t, files) {
+  const { S: st, db } = G(); if (!st || !db) return null;
+  const crew = crewInfo(st), me = crew.find(x => x.id === agent.id) || { id: agent.id, dept: "" };
+  const cid = M.pickChecker(me, crew), checker = cid && st.agents.find(a => a.id === cid); if (!checker) return null;
+  const f = (files || []).filter(n => QA_EXT.test(n)).slice(0, 6);
+  const ref = await db.collection("mycelium").add({ kind: "qa", maker: agent.name, makerId: agent.id, files: f, brief: clip(core(t.prompt), 900), fromTask: t.id,
+    round: 1, status: "checking", fixes: "", createdAt: nowMs(), updatedAt: nowMs() });
+  await qaCheck({ id: ref.id, maker: agent.name, files: f, brief: clip(core(t.prompt), 900) }, checker, 1);
+  return ref.id;
+};
+M.qaVerdict = async function qaVerdict(agent, t, pass, fixes, notes) {
+  const { S: st, db } = G(); if (!st || !db) throw new Error("Quality checks aren't reachable in this view.");
+  if (!/^qa:/.test(String(t.source || "")) || !t.qaId) throw new Error("A verdict is only for a quality-check job.");
+  const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+  if (!q) throw new Error("That quality check is gone.");
+  if (q.status !== "checking" || q.taskId !== t.id) return `This round already has a verdict (${q.status}).`;
+  if (pass) {
+    await db.doc("mycelium/" + q.id).update({ status: "passed", notes: clip(notes, 600), doneAt: nowMs(), updatedAt: nowMs() });
+    M.done[agent.id] = { text: "Everything checks out.", at: nowMs(), status: "done" }; M.flash = { text: "All checks passed", ok: true, at: nowMs() };
+    return `Passed in round ${q.round}. ${q.maker}'s work is ready.`;
+  }
+  const fx = clip(fixes, 2000); if (fx.length < 10) throw new Error("List the exact fixes (numbered) so the maker can do them.");
+  if (q.round >= M.QA_ROUNDS) {
+    await db.doc("mycelium/" + q.id).update({ status: "failed", fixes: fx, doneAt: nowMs(), updatedAt: nowMs() });
+    try { await post(agent.name, `Quality checks: ${q.maker}'s ${(q.files || []).join(", ")} still needs work after ${M.QA_ROUNDS} rounds.\n${fx}`, "status"); } catch {}
+    return `That was the last round (${M.QA_ROUNDS}). It's flagged on the board as needing work; don't queue more checks.`;
+  }
+  const maker = st.agents.find(a => a.id === q.makerId); if (!maker) throw new Error(q.maker + " isn't in the crew any more.");
+  const tid = await addTask(maker, M.fixPrompt(q, agent.name, fx), "qa-fix:" + agent.name, 1);
+  await db.doc("tasks/" + tid).update({ qaId: q.id });
+  await db.doc("mycelium/" + q.id).update({ status: "fixing", fixes: fx, fixTask: tid, updatedAt: nowMs() });
+  M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
+  return `Sent ${q.maker} your fixes. Their fix gets checked again in round ${q.round + 1}/${M.QA_ROUNDS}.`;
+};
+async function qaAfter(agent, t, status, files, unfinished) {   // the quality-check part of a finished job
+  const { S: st, db } = G(); if (!st || !db) return;
+  const qas = (st.myc || []).filter(m => m && m.kind === "qa");
+  if (t.qaId && /^qa-fix:/.test(String(t.source || ""))) {   // a fix is done: check it again
+    if (status !== "done" || unfinished) return;
+    const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+    const checker = q && st.agents.find(a => a.id === q.checkerId);
+    if (q && q.status === "fixing" && checker) await qaCheck(q, checker, (q.round || 1) + 1);
+    return;
+  }
+  if (t.qaId && /^qa:/.test(String(t.source || ""))) {   // a check that ended without a verdict
+    const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+    if (q && q.status === "checking" && q.taskId === t.id && !unfinished) await db.doc("mycelium/" + q.id).update({ status: "unclear", notes: clip(t.result || "", 300), updatedAt: nowMs() });
+    M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
+    return;
+  }
+  let on = true; try { on = (st.mycCfg || {}).qa !== false; } catch {}
+  if (M.qaWanted(t, status, files, unfinished, qas, nowMs(), on)) await M.qaStart(agent, t, files);
+}
+
+/* ================= test_page: click through a page like a person, shown live ================= */
+// Runs the page in a hidden sandbox (scripts only, no access to Carcass), does each step with real DOM events, and
+// sends a snapshot of the page after every step so the Live view shows it with the cursor on the thing clicked.
+const STEP_JS = String.raw`(()=>{const STEPS=__STEPS__,P=__PAUSE__;
+const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const label=e=>String(e.innerText||e.value||e.placeholder||e.getAttribute("aria-label")||e.title||e.name||"").trim().replace(/\s+/g," ").slice(0,60);
+const find=(q,kinds)=>{if(!q)return null;try{const e=document.querySelector(q);if(e)return e}catch{}const l=String(q).toLowerCase(),all=[...document.querySelectorAll(kinds)].filter(vis);
+return all.find(e=>label(e).toLowerCase()===l)||all.find(e=>label(e).toLowerCase().includes(l))||all.find(e=>e.labels&&e.labels[0]&&e.labels[0].innerText.toLowerCase().includes(l))};
+const snap=()=>{const c=document.documentElement.cloneNode(true);c.querySelectorAll("script").forEach(x=>x.remove());const a=[...document.querySelectorAll("input,textarea,select")],b=[...c.querySelectorAll("input,textarea,select")];
+a.forEach((e,i)=>{const d=b[i];if(!d)return;if(e.tagName==="TEXTAREA")d.textContent=e.value;else if(e.type==="checkbox"||e.type==="radio"){if(e.checked)d.setAttribute("checked","")}else d.setAttribute("value",e.value)});return c.outerHTML.slice(0,250000)};
+const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+addEventListener("load",()=>setTimeout(async()=>{const res=[];for(let i=0;i<STEPS.length;i++){const s=STEPS[i]||{},act=String(s.do||s.action||"").toLowerCase(),q=s.target||s.text||s.selector;let e=null,ok=true,note="",say="";
+try{if(act==="click"){e=find(q,"button,a,[role=button],input[type=submit],input[type=button],summary,label,[onclick],[tabindex]");say="Clicking “"+(e?label(e)||q:q)+"”";if(!e)throw new Error("nothing clickable matches "+JSON.stringify(q));e.scrollIntoView({block:"center"});await sleep(40);e.click()}
+else if(act==="type"){e=find(s.target||s.into||s.selector,"input,textarea,[contenteditable]");say="Typing into “"+(e?e.placeholder||label(e)||s.target:s.target)+"”";if(!e)throw new Error("no field matches "+JSON.stringify(s.target||s.into));e.focus();if(e.isContentEditable)e.textContent=String(s.text??"");else e.value=String(s.text??"");e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}
+else if(act==="press"){const k=s.key||"Enter";e=document.activeElement;say="Pressing "+k;for(const ty of["keydown","keypress","keyup"])(e||document).dispatchEvent(new KeyboardEvent(ty,{key:k,bubbles:true}));if(k==="Enter"&&e&&e.form&&e.form.requestSubmit)try{e.form.requestSubmit()}catch{}}
+else if(act==="expect"){const t=String(s.text||"");say="Checking for “"+(t||q).slice(0,40)+"”";if(s.target&&!t){e=find(s.target,"*");ok=!!e}else{ok=document.body.innerText.toLowerCase().includes(t.toLowerCase());if(ok&&s.target)e=find(s.target,"*")}if(!ok)note="not on the page"}
+else if(act==="wait"){say="Waiting";await sleep(Math.min(3000,Number(s.ms)||500))}
+else throw new Error("unknown step "+JSON.stringify(act)+" (use click, type, press, expect or wait)")}catch(x){ok=false;note=String(x.message||x)}
+await sleep(P);__lab.send("qa-step",{i,say,ok,note,rect:box(e),vw:innerWidth,vh:innerHeight,html:snap()});res.push({i,say,ok,note})}
+__lab.done(JSON.stringify(res))},300))})()`;
+M.STEP_JS = STEP_JS;
+M.runPage = function runPage(html, steps, files, onStep, seconds) {
+  return new Promise(resolve => {
+    const id = "qa" + Math.random().toString(36).slice(2), out = { console: [], errors: [], steps: [], done: false, ms: 0 }, t0 = performance.now();
+    const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-forms"); f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.title = "page tester";
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:1024px;height:700px;opacity:0;pointer-events:none;border:0;z-index:-1";
+    let fin = false;
+    const finish = () => { if (fin) return; fin = true; removeEventListener("message", onMsg); clearTimeout(timer); f.remove(); out.ms = Math.round(performance.now() - t0); resolve(out); };
+    const onMsg = e => { const d = e.data; if (!d || d.lab !== id || e.source !== f.contentWindow) return;
+      if (d.k === "console") { if (out.console.length < 200) out.console.push(d.v); }
+      else if (d.k === "error") { if (out.errors.length < 40) out.errors.push(d.v); }
+      else if (d.k === "qa-step") { out.steps.push({ i: d.v.i, say: d.v.say, ok: d.v.ok, note: d.v.note }); try { onStep && onStep(d.v); } catch {} }
+      else if (d.k === "done") { out.done = true; finish(); } };
+    addEventListener("message", onMsg);
+    const timer = setTimeout(finish, Math.max(4, Math.min(40, Number(seconds) || 4 + steps.length * 1.5)) * 1000);
+    const runner = "<scr" + "ipt>" + STEP_JS.replace("__STEPS__", JSON.stringify(steps).replace(/</g, "\\u003c")).replace("__PAUSE__", "450") + "</scr" + "ipt>";
+    let inj = ""; try { inj = labHarness(id) + labFilesScript(files || {}); } catch {}
+    const src = String(html || "");
+    f.srcdoc = (/<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + inj) : inj + src) + runner;
+    document.body.appendChild(f);
+  });
+};
+M.pageReport = function pageReport(name, r) {
+  const bad = r.steps.filter(s => !s.ok), L = [`TESTED ${name} with ${r.steps.length} step${r.steps.length === 1 ? "" : "s"} (${(r.ms / 1000).toFixed(1)} s${r.done ? "" : ", stopped at the time limit"}).`];
+  L.push(r.steps.map(s => `${s.ok ? "PASS" : "FAIL"} ${s.i + 1}. ${s.say}${s.note ? ": " + s.note : ""}`).join("\n") || "No steps ran: the page may have failed before it loaded.");
+  L.push(r.errors.length ? `PAGE ERRORS (${r.errors.length}):\n` + r.errors.slice(0, 10).map(e => "- " + clip(e.t, 400)).join("\n") : "PAGE ERRORS: none");
+  if (r.console.length) L.push("CONSOLE (last 15):\n" + r.console.slice(-15).map(c => `[${c.m}] ${clip(c.t, 200)}`).join("\n"));
+  L.push(bad.length || r.errors.length ? `${bad.length} step${bad.length === 1 ? "" : "s"} failed. Put each in your fixes with what you expected.` : "Every step passed.");
+  return L.join("\n\n");
+};
+
+/* ================= the Live view (section #live) ================= */
+/* v54.2: the RPG look. Every agent is a class with a pixel portrait and a level. The level uses the city's formula
+   (1 + floor(sqrt(jobs done))), so a job finished is experience earned. Pure helpers: classOf, level, sprite. */
+const CLASS = { command: "Knight", research: "Ranger", product: "Artificer", marketing: "Bard", finance: "Merchant", build: "Tinker" };
+M.classOf = function classOf(c) {
+  c = c || {};
+  if (c.apex) return "Guild Master";
+  if (c.support === "floater" || c.listing === "troubleshooter") return "Cleric";
+  if (c.support) return "Tinker";
+  if (CHECKERS.includes(c.listing)) return "Paladin";
+  const d = String(c.dept || "").toLowerCase(); if (!d) return "Adventurer";
+  if (CLASS[d]) return CLASS[d];
+  for (const [rx, k] of CLASS_RX) if (rx.test(d)) return k;
+  return CLASS_POOL[seedOf(d) % CLASS_POOL.length];   // any other district: a steady pick, so it never changes between visits
+};
+const CLASS_POOL = ["Knight", "Ranger", "Artificer", "Bard", "Merchant"];
+const CLASS_RX = [[/research|market|intel|scout|analy|insight|trend/, "Ranger"], [/design|art|game|studio|content|media|video|music|brand|story|writ|social/, "Bard"],
+  [/financ|sales|money|trade|shop|commerce|account|revenue|deal|bazaar/, "Merchant"], [/eng|build|dev|code|tech|data|product|tool|lab|craft/, "Artificer"],
+  [/ops|operat|logist|secur|legal|admin|people|hr\b|plan|strateg|command/, "Knight"]];
+M.level = function level(jobs) {
+  const j = Math.max(0, Number(jobs) || 0), lvl = 1 + Math.floor(Math.sqrt(j)), lo = (lvl - 1) ** 2, hi = lvl ** 2;
+  return { lvl, pct: Math.round((j - lo) / Math.max(1, hi - lo) * 100), toNext: hi - j };
+};
+// 12 x 12 portraits: K outline, S skin, H hair, E eyes, C class colour, A gold, M steel, W cloth, G lens. "." is empty.
+const BUST = ["............", "............", "...KKKKKK...", "..KHHHHHHK..", "..KSSSSSSK..", "..KSESSESK..", "..KSSSSSSK..",
+  "...KSSSSK...", "..KCCCCCCK..", ".KCCCAACCCK.", ".KCCCAACCCK.", ".KCCCCCCCCK."];
+const HATS = {
+  "Knight": { 0: ".....CC.....", 1: "....KCCK....", 2: "..KKMMMMKK..", 3: "..KMMMMMMK..", 4: "..KMMMMMMK..", 5: "..KMKKKKMK..", 6: "..KMMMMMMK..", 7: "...KMMMMK..." },
+  "Paladin": { 1: "....KAAK....", 2: "...KAAAAK...", 3: "..KAAAAAAK..", 4: "..KASSSSAK..", 5: "..KAESSEAK.." },
+  "Ranger": { 1: "....KKKK....", 2: "...KCCCCK...", 3: "..KCCCCCCK..", 4: "..KCHHHHCK..", 5: "..KCESSECK..", 6: "..KCSSSSCK..", 7: "...KCSSCK..." },
+  "Artificer": { 5: ".KKGWKKGWKK." },
+  "Bard": { 0: "........AA..", 1: "...KKKKKA...", 2: "..KCCCCCCK..", 3: ".KCCCCCCCCK.", 4: "..KHSSSSHK.." },
+  "Merchant": { 0: "...KKKKKK...", 1: "...KCCCCK...", 2: "...KAAAAK...", 3: ".KKKKKKKKKK.", 6: "..KSHHHHSK.." },
+  "Guild Master": { 0: "...A.AA.A...", 1: "...AAAAAA...", 2: "..KAAAAAAK..", 6: "..KWSSSSWK..", 7: "...KWWWWK..." },
+  "Cleric": { 1: "....KKKK....", 2: "...KWWWWK...", 3: "..KWWAAWWK..", 4: "..KWSSSSWK..", 5: "..KWESSEWK..", 6: "..KWSSSSWK..", 7: "...KWSSWK...",
+    8: "..KWWWWWWK..", 9: ".KWWWAAWWWK.", 10: ".KWWAAAAWWK.", 11: ".KWWWAAWWWK." },
+  "Tinker": { 3: "..KGWKKGWK.." },
+};
+const SKINS = ["#f2c9a0", "#e0a878", "#b87a4b", "#7a4a2a"], HAIRS = ["#3a2618", "#6b3e1f", "#c9a227", "#20202a", "#a33b2b", "#d8d8e0"];
+const seedOf = s => { let h = 7; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+M.SPRITES = { BUST, HATS };
+M.sprite = function sprite(cls, colour, seed) {
+  const h = seedOf(seed), rows = BUST.slice(), hat = HATS[cls] || {};
+  for (const k in hat) rows[k] = hat[k];
+  const pal = { K: "#1a1222", E: "#1a1222", S: SKINS[h % SKINS.length], H: HAIRS[(h >>> 3) % HAIRS.length], C: /^#[0-9a-f]{3,8}$/i.test(colour || "") ? colour : "#7aa7ff",
+    A: "#f5c542", M: "#c9d1dc", W: "#f4f1e6", G: "#7fe3ff" };
+  let out = "";
+  rows.forEach((r, y) => { let x = 0; while (x < 12) { const ch = r[x]; let n = 1; while (x + n < 12 && r[x + n] === ch) n++;
+    if (pal[ch]) out += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${pal[ch]}"/>`; x += n; } });
+  return `<svg class="lv-px" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
+};
+
+const V = M.view = M.view || { sel: null, paused: false, flip: 0, built: false, keys: {}, sheet: null };
+const APPN = { browser: "Browser", editor: "Editor", terminal: "Code lab", chat: "Team chat", mail: "To you", office: "Office", notes: "Notes", think: "Thinking", page: "Preview" };
+const BRAIN = { quick: "Haiku", standard: "Sonnet", advanced: "Opus", haiku: "Haiku", sonnet: "Sonnet", opus: "Opus" };
+const FILES_ID = "__files";
+
+/* the work-in-progress card: "4 of 7 ready", like a build's pages list. Pure: tasks, files, qas -> { items, ready, total } */
+M.board = function board(tasks, files, qas, now) {
+  const since = now - 6 * 3600e3, items = [], seen = new Set();
+  const qaOf = name => (qas || []).filter(q => q && (q.files || []).includes(String(name).toLowerCase()) && now - (q.updatedAt || q.createdAt || 0) < 864e5)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  for (const f of (files || []).filter(f => f && (f.createdAt || 0) > since).slice(0, 10)) {
+    const k = String(f.name).toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+    const q = qaOf(f.name), st = !q ? "ready" : q.status === "passed" ? "checked" : q.status === "checking" ? "checking" : q.status === "fixing" ? "fixing" : q.status === "failed" ? "needs work" : "ready";
+    items.push({ name: f.name, who: f.agent || "", state: st, at: f.createdAt || 0, round: q ? q.round : 0 });
+  }
+  for (const t of (tasks || []).filter(t => t && (t.status === "running" || t.status === "queued")).slice(0, 8))
+    items.push({ name: clip(core(t.prompt), 60), who: t.agent || "", state: t.status === "running" ? "working" : "queued", at: t.createdAt || 0, job: true });
+  const order = { working: 0, checking: 1, fixing: 2, queued: 3, "needs work": 4, ready: 5, checked: 6 };
+  items.sort((a, b) => order[a.state] - order[b.state] || b.at - a.at);
+  const ready = items.filter(x => x.state === "ready" || x.state === "checked").length;
+  return { items: items.slice(0, 9), ready, total: items.length };
+};
+
+function crewNow(st, now) {
+  const nowRecs = Object.fromEntries((st.myc || []).filter(m => m && m.kind === "now").map(m => [m.agentId, m]));
+  const pend = new Set((st.approvals || []).filter(a => a && a.status === "pending").map(a => a.agentId));
+  const jobs = {}; for (const x of st.tasks || []) if (x && x.status === "done") jobs[x.agentId] = (jobs[x.agentId] || 0) + 1;
+  return (st.agents || []).map(a => {
+    const t = (st.tasks || []).find(x => x.agentId === a.id && x.status === "running");
+    const N = nowRecs[a.id], remoteWorking = N && !N.done && now - (N.at || 0) < 90e3;
+    const working = !!(st.running || {})[a.id] || (!!t && !!remoteWorking) || (!!t && !Object.keys(st.running || {}).length && now - (t.startedAt || 0) < 20 * 60e3);
+    const queued = (st.tasks || []).filter(x => x.agentId === a.id && x.status === "queued").length;
+    const last = t || (st.tasks || []).find(x => x.agentId === a.id && (x.status === "done" || x.status === "error"));
+    const v = M.live(M.L[a.id], N, t, now);
+    const D = M.done[a.id] || (N && N.done && now - (N.at || 0) < M.LIVE_KEEP ? { text: N.say, at: N.at } : null);
+    const q = last && last.qaId ? (st.myc || []).find(m => m && m.id === last.qaId) : null;
+    let dept = "", colour = "#7aa7ff", lead = false, bossId = null; try { dept = deptOf(a); colour = DEPTS[dept][1]; lead = isLead(a); bossId = bossOf(a)?.id || null; } catch {}
+    const apex = a.tier === "apex" || a.listing === "business-architect", cls = M.classOf({ apex, support: a.support, listing: a.listing, dept });
+    return { a, id: a.id, name: a.name, dept, dname: dname(a), colour, lead, bossId, apex, cls, jobs: jobs[a.id] || 0, lv: M.level(jobs[a.id] || 0),
+      working, queued, waiting: pend.has(a.id), v, t, last, qa: q, qaKind: last ? (/^qa:/.test(last.source || "") ? "check" : /^qa-fix:/.test(last.source || "") ? "fix" : "") : "",
+      bubble: D && now - D.at < M.LIVE_KEEP ? D.text : "" };
+  });
+}
+
+const inStation = n => /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i.test(String(n || ""));
+function pageFrame(html, rect, vw, vh) {   // a still of the page (no scripts run), scaled into the screen, and where the cursor goes
+  const W = 1024, Hh = 700, w = vw || W, h = vh || Hh;
+  const r = rect ? `<i class="lv-hit" data-focus style="left:${(rect.x / w * 100).toFixed(2)}%;top:${(rect.y / h * 100).toFixed(2)}%;width:${Math.max(1, rect.w / w * 100).toFixed(2)}%;height:${Math.max(1, rect.h / h * 100).toFixed(2)}%"></i>` : `<i class="lv-hit none" data-focus style="left:40%;top:30%;width:10%;height:5%"></i>`;
+  return `<div class="lv-page" style="--vw:${w};--vh:${h}"><iframe sandbox="" tabindex="-1" aria-label="Page preview" srcdoc="${H(String(html || "").replace(/<script[\s\S]*?<\/script>/gi, ""))}"></iframe>${r}</div>`;
+}
+function screen(c) {
+  const v = c.v || { say: "", app: "think", target: "", body: "", out: "" }; let app = v.app || "think";
+  let liveText = ""; try { liveText = String(S.live[c.id] || ""); } catch {}
+  const lines = (txt, n) => String(txt || "").split("\n").slice(-n);
+  let addr = "", inner = "", code = "", out = false;
+  if (app === "page" && v.page && v.page.html) {
+    addr = "🔒 / " + (v.target || "page");
+    inner = pageFrame(v.page.html, v.page.rect, v.page.vw, v.page.vh);
+  } else if (app === "editor" && /\.html?$/i.test(v.target) && /<[a-z!]/i.test(v.body || "")) {   // a page being written: show it
+    addr = "🔒 / " + v.target; app = "page"; code = v.body;
+    inner = pageFrame(v.body, null);
+  } else if (app === "browser") {
+    const search = /^(search|research): /.test(v.target);
+    out = !search && !!v.target && !inStation(v.target);
+    addr = search ? "🔍 " + v.target.replace(/^(search|research): /, "") : (v.target || "");
+    const o = String(v.out || "").replace(/\s+\n/g, "\n").trim();
+    inner = `<div class="lv-web"><div class="lv-webhead" data-focus>${H(search ? v.target.replace(/^(search|research): /, "") : host(v.target))}</div>
+      ${o ? `<div class="lv-webtext">${lines(o, 14).map(l => `<p>${H(clip(l, 160))}</p>`).join("")}</div>` : `<div class="lv-skel"><i></i><i></i><i></i><i></i></div>`}</div>`;
+  } else if (app === "editor" || app === "terminal") {
+    const src = String(v.body || v.out || "").trim() || (app === "terminal" ? "$ " + (v.target || "run") : "");
+    const ls = lines(src, 22), first = Math.max(1, src.split("\n").length - ls.length + 1);
+    addr = app === "terminal" ? ">_ " + (v.target || "code lab") : "🔒 / " + (v.target || "file"); code = app === "editor" ? v.body : "";
+    inner = `<div class="lv-code ${app}">${ls.map((l, i) => `<div${i === ls.length - 1 ? " data-focus" : ""}><em>${first + i}</em><code>${H(clip(l, 140)) || "&nbsp;"}</code></div>`).join("")}
+      ${app === "terminal" && v.out ? `<div class="lv-out">${H(clip(v.out, 400))}</div>` : ""}</div>`;
+  } else if (app === "chat" || app === "mail") {
+    addr = app === "mail" ? "✉ " + (v.target || "To you") : (v.target || "#board");
+    const steps = (() => { try { return (S.logs[c.id] || []).slice(-3); } catch { return []; } })();
+    inner = `<div class="lv-chat">${steps.map(s => `<div class="lv-msg sys">${H(clip(s, 120))}</div>`).join("")}
+      ${v.body ? `<div class="lv-msg me" data-focus><b>${H(c.name)}</b>${H(clip(v.body, 420))}</div>` : `<div class="lv-msg sys" data-focus>${H(v.say)}</div>`}</div>`;
+  } else if (app === "office" || app === "notes") {
+    addr = v.target || APPN[app];
+    inner = `<div class="lv-doc"><h4 data-focus>${H(clip(v.target || v.say, 60))}</h4>${(v.body || v.out) ? `<p>${H(clip(v.body || v.out, 700))}</p>` : `<div class="lv-skel"><i></i><i></i><i></i></div>`}</div>`;
+  } else {
+    addr = "Thinking"; app = "think";
+    inner = `<div class="lv-think"><p data-focus>${H(clip(liveText || v.body || v.say || "Waiting for the next job.", 900))}</p></div>`;
+  }
+  return { addr, inner, app, code, out };
+}
+
+function card(c, now) {
+  const sc = screen(c), v = c.v || {}, q = c.qa;
+  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Quest";
+  const round = q && c.qaKind ? `Round ${q.round || 1}/${M.QA_ROUNDS}` : "";
+  const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Turn " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
+  const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
+  return `<div class="lv-card" style="--who:${H(c.colour)}">
+    <div class="lv-ch"><span class="lv-kick">◆ ${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
+      ${sc.code ? `<button class="lv-full" data-lvcode="${H(c.id)}">View code</button>` : ""}<button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${H(right)}</span></div>
+    <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar">${pill}${sc.out ? `<span class="lv-addr lv-outside">🌐 Outside your station · ${H(host(c.v.target))}</span>` : `<span class="lv-addr">${H(clip(sc.addr, 90))}</span>`}
+      ${!c.working && c.last ? `<button class="lv-details" data-goto="inbox">View details ›</button>` : `<span class="lv-appn">${H(APPN[sc.app] || "")}</span>`}</div>
+      <div class="lv-view" data-view="${H(c.id)}">${sc.inner}</div></div></div>`;
+}
+
+function filesCard(st, now) {
+  const b = M.board(st.tasks, st.files, (st.myc || []).filter(m => m && m.kind === "qa"), now);
+  const label = { working: "Working", queued: "Queued", checking: "Being checked", fixing: "Fixing", "needs work": "Needs work", ready: "Ready", checked: "Checked ✓" };
+  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">◆ Inventory</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
+    <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}${x.job ? " job" : ""}"${i === 0 ? " data-focus" : ""}><span class="lv-fn${x.job ? " job" : ""}">${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
+      : `<div class="lv-think"><p data-focus>Nothing in progress. Files the crew makes show up here, then go through quality checks.</p></div>`}</div></div></div>`;
+}
+
+function node(c, size, sel) {
+  const st = c.working ? "working" : c.waiting ? "waiting" : c.queued ? "queued" : "idle";
+  const tip = `${c.name} · Lv ${c.lv ? c.lv.lvl : 1} ${c.cls || ""} · ${c.working ? "On a quest" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
+  return `<button class="lv-node ${size} ${st}${sel ? " sel" : ""}" data-lvsel="${H(c.id)}" style="--who:${H(c.colour)}" title="${H(tip)}" aria-label="${H(tip)}">
+    <span class="lv-bot">${M.sprite(c.cls, c.colour, c.name)}<em class="lv-lvl">${c.lv ? c.lv.lvl : 1}</em></span>${size !== "small" ? `<span class="lv-nm">${H(c.name)}</span>` : ""}${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
+    ${""/* v54.2: the text box under the screen names the selected agent, so no tip here */}
+    ${c.bubble && !sel ? `<span class="lv-bub"><b>${H(c.name)} · ${H(c.qaKind === "check" ? "QA" : c.dname || "")}</b>${H(c.bubble)}</span>` : ""}</button>`;
+}
+
+function treeHtml(crew) {
+  const newest = crew.filter(c => c.bubble && c.id !== V.sel).sort((a, b) => ((M.done[b.id] || {}).at || 0) - ((M.done[a.id] || {}).at || 0))[0];
+  crew = crew.map(c => c.bubble && c !== newest ? { ...c, bubble: "" } : c);   // one "Done with" bubble at a time, so they never stack
+  const by = Object.fromEntries(crew.map(c => [c.id, c]));
+  const tr = M.tree(crew.map(c => ({ id: c.id, name: c.name, bossId: c.bossId, dept: c.dept, apex: c.apex })));
+  if (!tr.top) return `<p class="lv-empty">No crew yet.</p>`;
+  return `<div class="lv-tree"><div class="lv-root">${node(by[tr.top.id], "big", V.sel === tr.top.id)}</div>
+    <div class="lv-branches">${tr.groups.map(g => `<div class="lv-br">${g.lead ? node(by[g.lead.id], "mid", V.sel === g.lead.id) : `<span class="lv-loose">Others</span>`}
+      ${g.members.length ? `<div class="lv-sub" style="--cols:${Math.min(3, Math.ceil(g.members.length / 4))}">${g.members.map(m => node(by[m.id], "small", V.sel === m.id)).join("")}</div>` : ""}</div>`).join("")}</div></div>`;
+}
+
+const deptName = id => { try { return (DEPTS[id] || [id])[0]; } catch { return id; } };
+function feedHtml(st, now) {
+  const items = (st.myc || []).filter(m => m && (m.kind === "spore" || m.kind === "trail" || m.kind === "qa") && now - (m.updatedAt || m.createdAt || 0) < 3 * 864e5)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 10);
+  if (!items.length) return `<p class="lv-empty">When an agent finishes or hands work on, it shows up here, and the next agent picks it up from here.</p>`;
+  const QS = { checking: "Checking", fixing: "Fixing", passed: "All checks passed", failed: "Needs work", unclear: "No verdict" };
+  return `<ol class="lv-feed">${items.map(m => m.kind === "qa"
+    ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
+        <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
+    : m.kind === "spore"
+    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> posted a quest for <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
+        <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`
+    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "completed a quest" : "left a trail"}<span class="lv-pill">${H(m.status === "done" ? "+1 XP" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
+        <small>${m.files?.length ? H("Files: " + m.files.slice(0, 3).join(", ")) + " · " : ""}${H(ago(m.createdAt, now))}</small></li>`).join("")}</ol>`;
+}
+
+function place(view) {   // move the cursor chip to the thing being worked on
+  const cur = document.getElementById("lvCursor"), f = view && view.querySelector("[data-focus]");
+  if (!cur || !view) return;
+  const vr = view.getBoundingClientRect(), fr = f ? f.getBoundingClientRect() : vr;
+  const x = Math.min(vr.width - Math.min(cur.offsetWidth || 40, vr.width - 16) - 8, Math.max(8, fr.left - vr.left + Math.min(fr.width * 0.6, 220)));
+  const y = Math.min(vr.height - 30, Math.max(8, fr.top - vr.top + Math.min(fr.height * 0.6, 18)));
+  cur.style.transform = `translate(${Math.round(view.offsetLeft + x)}px, ${Math.round(view.offsetTop + y)}px)`;
+}
+function fitPages() {   // scale page stills to the screen's width
+  for (const p of document.querySelectorAll("#live .lv-page")) { const w = p.clientWidth, vw = Number(getComputedStyle(p).getPropertyValue("--vw")) || 1024; p.style.setProperty("--k", String(w / vw)); }
+}
+
+async function loadCfg() { const { S: st, db } = G(); if (!st || !db) return; try { const d = await db.doc("settings/mycelium").get(); st.mycCfg = d.exists ? d.data() : {}; } catch {} }
+
+M.render = function render(force) {
+  const root = document.getElementById("live"); if (!root || root.hidden) return;
+  const { S: st } = G(); if (!st) return;
+  if (!st.loaded) { root.innerHTML = `<div class="lv"><p class="lv-empty">Loading your crew…</p></div>`; V.built = false; return; }
+  const now = nowMs(), crew = crewNow(st, now);
+  const working = crew.filter(c => c.working), shown = working.length ? working : crew.filter(c => c.v && c.v.at && now - c.v.at < 3600e3).sort((a, b) => b.v.at - a.v.at).slice(0, 1);
+  const pips = [FILES_ID, ...shown.map(c => c.id)];
+  if (!V.sel || (V.sel !== FILES_ID && !crew.some(c => c.id === V.sel))) V.sel = (working[0] || shown[0] || {}).id || FILES_ID;
+  if (!V.paused && pips.length > 1 && now - V.flip > 7000 && !V.pinned) { const i = pips.indexOf(V.sel); V.sel = pips[(i + 1) % pips.length]; V.flip = now; }
+  const cur = V.sel === FILES_ID ? null : crew.find(c => c.id === V.sel) || null;
+  const queued = (st.tasks || []).filter(x => x.status === "queued").length, open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open").length;
+  const qaOn = (st.mycCfg || {}).qa !== false;
+  if (!V.built || force) {
+    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
+      <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
+      <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
+        <div class="lv-cursor" id="lvCursor" aria-live="polite"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.5-5 1.2-2.4 4.8z"/></svg><span id="lvSay"></span></div>
+        <div class="lv-toast" id="lvToast" hidden></div>
+        <div class="lv-dlg" id="lvDlg" hidden><span class="lv-dpor" id="lvDpor"></span><div class="lv-dbody"><div class="lv-np" id="lvNp"></div><p class="lv-line" id="lvLine" aria-live="polite"></p><i class="lv-more" aria-hidden="true">▼</i></div></div>
+        <div class="lv-nav"><div id="lvDots" class="lv-pips"></div><button class="lv-pause" id="lvPause" aria-label="Pause"></button></div></section>
+      <section class="lv-org" aria-label="The crew"><div id="lvTree"></div></section>
+      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Quest log</h3><span>Mycelium: how work flows between the crew</span></div><div id="lvFeed"></div></section></div>
+      <div class="lv-sheet" id="lvSheet" hidden></div></div>`;
+    V.built = true; V.keys = {};
+  }
+  const set = (id, key, html) => { if (V.keys[id] === key) return false; V.keys[id] = key; const el = document.getElementById(id); if (el) el.innerHTML = html; return true; };
+  const sum = `${working.length} on a quest · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
+  set("lvSum", sum, H(sum));
+  const qb = document.getElementById("lvQa"); if (qb) { const t = qaOn ? "Quality checks: on" : "Quality checks: off"; if (qb.textContent !== t) qb.textContent = t; qb.setAttribute("aria-pressed", String(qaOn)); qb.classList.toggle("off", !qaOn); qb.disabled = st.canWrite === false; }
+  const cardHtml = cur ? card(cur, now) : filesCard(st, now);
+  const moved = set("lvCard", V.sel + "|" + cardHtml.length + "|" + cardHtml.slice(0, 400) + cardHtml.slice(-2000), cardHtml);
+  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new quest") : "";
+  const say = cur ? cur.name : "";
+  const sEl = document.getElementById("lvSay"); if (sEl && sEl.textContent !== say) sEl.textContent = say;
+  dialogue(cur, line);
+  const cEl = document.getElementById("lvCursor"); if (cEl) { cEl.style.setProperty("--who", cur?.colour || "#7aa7ff"); cEl.hidden = !cur; }
+  if (moved) requestAnimationFrame(() => { fitPages(); place(document.querySelector("#lvCard .lv-view")); });
+  const names = Object.fromEntries(crew.map(c => [c.id, c.name]));
+  set("lvDots", pips.join(",") + V.sel + V.paused, pips.map(id => `<button class="lv-pip${id === V.sel ? " on" : ""}" data-lvsel="${H(id)}" aria-label="${H(id === FILES_ID ? "Work in progress" : names[id])}"></button>`).join(""));
+  const pb = document.getElementById("lvPause"); if (pb) { pb.classList.toggle("paused", !!V.paused); pb.setAttribute("aria-label", V.paused ? "Play" : "Pause"); }
+  const treeKey = crew.map(c => [c.id, c.working, c.waiting, c.queued, c.bubble, c.id === V.sel ? c.v?.say : ""].join(":")).join("|");
+  set("lvTree", treeKey, treeHtml(crew));
+  const feedKey = (st.myc || []).filter(m => m && m.kind !== "now").slice(0, 12).map(m => m.id + m.status + (m.round || "")).join(",") + Math.floor(now / 60e3);
+  set("lvFeed", feedKey, feedHtml(st, now));
+  // toasts: a finished round, all checks passed (this page's flash, or a quality-check record another device updated)
+  const lastQa = (st.myc || []).filter(m => m && m.kind === "qa" && now - (m.updatedAt || 0) < 6000).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  const flash = M.flash && now - M.flash.at < 6000 ? M.flash : lastQa ? { text: lastQa.status === "passed" ? "All checks passed" : "The tester finished this round", ok: lastQa.status === "passed" } : null;
+  V.lv = V.lv || {};
+  for (const c of crew) { const was = V.lv[c.id]; V.lv[c.id] = c.lv.lvl; if (was && c.lv.lvl > was) M.flash = { text: `Level up! ${c.name} reached Lv ${c.lv.lvl}`, ok: true, at: now, up: true }; }
+  const fin = crew.filter(c => M.done[c.id] && now - M.done[c.id].at < 4500).sort((a, b) => M.done[b.id].at - M.done[a.id].at)[0];
+  const tEl = document.getElementById("lvToast");
+  if (tEl) { const txt = flash ? flash.text : fin ? `Quest complete: ${fin.name}` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
+};
+
+function dialogue(cur, line) {   // the RPG text box under the screen: portrait, name plate with level and XP, and the line typed out
+  const box = document.getElementById("lvDlg"); if (!box) return;
+  box.hidden = !cur; if (!cur) { V.line = ""; return; }
+  box.style.setProperty("--who", cur.colour);
+  const pk = cur.id + cur.cls + cur.colour;
+  if (V.dpor !== pk) { V.dpor = pk; const p = document.getElementById("lvDpor"); if (p) p.innerHTML = M.sprite(cur.cls, cur.colour, cur.name); }
+  const np = `<b>${H(cur.name)}</b><span>Lv ${cur.lv.lvl} ${H(cur.cls)}${cur.dname ? " · " + H(cur.dname) : ""}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
+  const n = document.getElementById("lvNp"); if (n && V.np !== np) { V.np = np; n.innerHTML = np; }
+  box.classList.toggle("on", !!cur.working);
+  const el = document.getElementById("lvLine"); if (!el || V.line === cur.id + "|" + line) return;
+  V.line = cur.id + "|" + line; clearInterval(V.typer);
+  const full = line, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (still) { el.textContent = full; return; }
+  let i = 0; el.textContent = "";
+  V.typer = setInterval(() => { i = Math.min(full.length, i + 2); el.textContent = full.slice(0, i); if (i >= full.length) clearInterval(V.typer); }, 24);
+}
+
+function openCode(id) {
+  const sh = document.getElementById("lvSheet"); if (!sh) return;
+  const c = (crewNow(G().S, nowMs())).find(x => x.id === id), v = c && c.v; if (!v) return;
+  const src = String(v.body || "");
+  sh.innerHTML = `<div class="lv-sheet-in" role="dialog" aria-label="Code"><div class="lv-sheet-h"><b>${H(v.target || "file")}</b><span>${H(c.name)} · ${H(v.say)}</span><button class="lv-full" data-lvclose>Close</button></div>
+    <div class="lv-code">${src.split("\n").slice(0, 800).map((l, i) => `<div><em>${i + 1}</em><code>${H(l) || "&nbsp;"}</code></div>`).join("")}</div></div>`;
+  sh.hidden = false;
+}
+
+M.init = function init() {
+  if (M._inited) return; M._inited = true;
+  const root = document.getElementById("live"), nav = document.getElementById("nav"); if (!root) return;
+  root.addEventListener("click", async e => {
+    const s = e.target.closest("[data-lvsel]"); if (s) { V.sel = s.dataset.lvsel; V.pinned = true; V.flip = nowMs(); clearTimeout(V.unpin); V.unpin = setTimeout(() => { V.pinned = false; }, 30000); M.render(); return; }
+    if (e.target.closest("#lvPause")) { V.paused = !V.paused; M.render(); return; }
+    const cb = e.target.closest("[data-lvcode]"); if (cb) { openCode(cb.dataset.lvcode); return; }
+    if (e.target.closest("[data-lvclose]") || e.target.id === "lvSheet") { const sh = document.getElementById("lvSheet"); if (sh) sh.hidden = true; return; }
+    if (e.target.closest("#lvQa")) { const { S: st, db } = G(); if (!st || !db) return; const on = (st.mycCfg || {}).qa === false;
+      st.mycCfg = { ...(st.mycCfg || {}), qa: on }; M.render();
+      try { await db.doc("settings/mycelium").set({ ...st.mycCfg, qa: on, updatedAt: nowMs() }); toast(on ? "Quality checks are on: finished files get checked by a tester." : "Quality checks are off."); } catch {} }
+  });
+  if (nav) nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="live"]')) setTimeout(() => M.render(true), 0); });
+  window.addEventListener("resize", () => { if (!root.hidden) { fitPages(); place(document.querySelector("#lvCard .lv-view")); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { const sh = document.getElementById("lvSheet"); if (sh) sh.hidden = true; } });
+  setInterval(() => M.render(), 900);
+  setTimeout(loadCfg, 4000); setInterval(loadCfg, 60000);
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => M.init(), { once: true }); else M.init();
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: "Live: watch the crew work, with what each agent is doing", run: () => document.querySelector('#nav button[data-tab="live"]')?.click() }),
+]);
+} catch (e) { console.warn("CX module 89-mycelium.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -11072,7 +12123,7 @@ const isCustom = a => { const c = cust(a); return !!(c.persona || c.instructions
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : new Date(t).toLocaleDateString(); };
-const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], issues: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
+const S = { agents: [], board: [], approvals: [], tasks: [], files: [], sales: [], weblog: [], reports: [], answers: [], trades: [], portfolio: null, skillLib: [], deadends: [], myc: [], issues: [], accounts: [], orders: [], tradeCfg: {}, acctOpen: null, ops: {}, alerts: [], insTab: "activity", agentView: (() => { try { return localStorage.getItem("carcass.agentView") || "cards"; } catch { return "cards"; } })(), actFilter: "all", actAgent: "", loaded: false, canWrite: true, running: {}, live: {}, logs: {}, drafts: {}, openFile: null };
 let db = null, sample = null, downloads = null, tab = "city";
 const use = n => (window.claude && window.claude.use) ? window.claude.use(n) : Promise.resolve(null);
 
@@ -13762,7 +14813,7 @@ const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
 const TOOL_RANK = ["report_to_owner", "request_human_approval", "ask_knowledge", "post_to_board", "save_file", "read_file", "edit_file", "lint_file", "list_files",
-  "team_status", "delegate_task", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "read_memory", "market", "calculate"];
+  "team_status", "delegate_task", "mycelium", "web_search", "web_fetch", "read_board", "request_ability", "report_issue", "deliver", "skills", "suggest", "save_memory", "read_memory", "market", "calculate"];
 const DEPT_TOOLS = { finance: ["portfolio_status", "paper_trade", "trading_accounts", "place_trade", "make_sheet", "make_chart"],
   research: ["deep_research", "make_sheet", "make_chart", "make_doc"], product: ["run_code", "make_doc", "make_sheet", "make_deck", "make_landing_page"],
   marketing: ["propose_listing", "make_captions", "make_landing_page", "make_deck", "make_voiceover", "video_keywords", "video_trending"],
@@ -13779,7 +14830,7 @@ function fitTools(list, agent, must = []) {
   if (list.length <= max) return list;
   if (must.length) { const top = list.filter(t => must.includes(t.name)), rest = fitTools(list.filter(t => !must.includes(t.name)), agent); return [...top, ...rest].slice(0, max); }
   if (codesFor(agent)) {   // the tool they can't work without goes near the top
-    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "report_issue", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
+    const order = ["report_to_owner", "request_human_approval", "save_file", "read_file", "edit_file", "run_code", "list_files", "lint_file", "deliver", "ask_knowledge", "post_to_board", "delegate_task", "mycelium", "record_decision", "steer", "team_status", "web_search", "web_fetch", "skills", "suggest", "request_ability", "report_issue", "save_memory", "read_board", ...deptTools(agent), "save_knowledge", "market", "calculate", "city_planner"];
     const rank = t => { const i = order.indexOf(t.name); return i < 0 ? order.length : i; };
     return [...list].sort((a, b) => rank(a) - rank(b)).slice(0, max);
   }
@@ -14127,6 +15178,7 @@ async function runTask(taskId) {
   if (S.running[agent.id]) { toast(`${agent.name} is already working.`); return; }
   const L = LISTINGS[agent.listing];
   S.running[agent.id] = true; S.live[agent.id] = "Thinking…"; S.logs[agent.id] = []; render();
+  try { window.CX?.myc?.start?.(agent, t); } catch {}   // the Live view narrates from here
   await db.doc("tasks/" + t.id).update({ status: "running", startedAt: now() });
   const memSnap = await db.doc("memory/" + agent.id).get();
   // Snapshot data is frozen: copy before changing it (this was the "readonly property" error).
@@ -14531,6 +15583,7 @@ async function runTask(taskId) {
         await pay(agent, target, CONTRACT_CR, "contract: " + clip(brief, 60), "contract").catch(() => {});
         return `Paid ${target.name} ${CONTRACT_CR} CR. Queued for ${target.name}${afterAgents.length ? `; it starts after ${afterAgents.map(x => x.name).join(", ")} finish their queued work` : ""}. It runs automatically.`;
       } },
+    ...((() => { try { return window.CX?.myc?.tools?.(agent, t, logStep) || []; } catch { return []; } })()),   // the Mycelium: sense, hand off, pick up
     { name: "city_planner", description: "Explore and shape the crew's city, laid out like a Roman camp (walls at x ±92 and z ±86, a gate in the middle of each side, open land outside up to ±230). action 'survey': every building, road, free plot and the costs. 'build': a new structure (kind, name, x, z; optional width, depth, height, rotation 0/90/180/270, purpose; for a statue, figure: cat, bird, dog, person, abstract or obelisk). 'move': move any building, including department buildings and landmarks (target = name or id from survey, x, z). 'road': lay a road from x,z to x2,z2 (through gates, not walls). 'demolish': remove something the crew built (target). 'explore': walk there next time you're idle (x, z or target). Outside the walls everything is free; inside, land costs credits from your wallet. Infrastructure kinds (archive, granary, beacon, courier, watchtower) save the crew credits on every run while they stand; survey shows which are missing.",
       inputSchema: { type: "object", properties: { action: { type: "string", enum: ["survey", "build", "move", "road", "demolish", "explore"] }, kind: { type: "string", enum: Object.keys(BUILD_KINDS) }, name: { type: "string" }, target: { type: "string" }, x: { type: "number" }, z: { type: "number" }, x2: { type: "number" }, z2: { type: "number" }, width: { type: "number" }, depth: { type: "number" }, height: { type: "number" }, rotation: { type: "number" }, purpose: { type: "string" }, figure: { type: "string", enum: ["cat", "bird", "dog", "person", "abstract", "obelisk"] } }, required: ["action"] },
       execute: async a => cityPlanner(agent, a, logStep) },
@@ -14611,7 +15664,8 @@ async function runTask(taskId) {
       if (guard && walls >= 4 && !WRAPUP_TOOLS.has(tl.name)) { bumpInfra("loopsStopped");
         throw new Error("Watchtower: 4 tool calls failed this run. Stop trying new calls. Save what you have, then call report_to_owner with what you found, what blocked you and what should happen next."); }
       if (key && memo.has(key)) { bumpInfra("repeatsServed"); return "[Watchtower: you already made this exact call this run. Same result as before:]\n" + memo.get(key); }
-      try { HQ.visit?.(agent.id, tl.name); const out = await tl.execute(args || {}); if (key && typeof out === "string") memo.set(key, out); return out; }
+      try { HQ.visit?.(agent.id, tl.name); try { window.CX?.myc?.doing?.(agent, tl.name, args || {}); } catch {}
+        const out = await tl.execute(args || {}); if (key && typeof out === "string") memo.set(key, out); try { window.CX?.myc?.saw?.(agent, tl.name, args || {}, out); } catch {} return out; }
       catch (err) {
         walls++;
         const msg = String(err?.message || err || "failed");
@@ -14651,6 +15705,8 @@ THINGS THAT DIDN'T WORK RECENTLY (yours and your department's; don't repeat them
 ${deadEndText(agent)}
 
 ${progressContext(agent, t.id, t, shownQs)}
+
+${(() => { try { return window.CX?.myc?.promptFor?.(agent, t) || ""; } catch { return ""; } })()}
 
 MESSAGES FOR YOU (mentions, your department's channel, and the owner; act on these first):
 ${messagesFor(agent)}
@@ -14695,6 +15751,7 @@ ${t.prompt}`;
     S.live[agent.id] = "Paused: " + result.slice(-160); render(); return "requeued";
   }
   await db.doc("tasks/" + t.id).update({ status, result: result.slice(0, 50000), finishedAt: now() });
+  try { await window.CX?.myc?.finish?.(agent, t, status, result, [...made]); } catch {}   // leave a trail; settle a handoff this job took
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
   const unfinished = needsFollowUp(status, result, t.contN);
   const filesMade = made.size + (t.madeBefore || 0);   // a job cut short is paid once, when its follow-up finishes it
@@ -16452,6 +17509,7 @@ function flow(budget = 12) {
           if (until > now()) { await sleep(Math.min(5000, until - now() + 200)); continue; }
           await sleep(1500); if (!pick()) live.forEach(x => x.afterIds = []); continue;   // stale dependency: release it
         }
+        try { if (await window.CX?.myc?.route?.()) continue; } catch {}   // open handoffs go to a free teammate before Atlas plans more
         if (await nudgeAtlas()) continue;
         return;
       }
@@ -16786,6 +17844,7 @@ render();
   sub(db.collection("skills"), "skillLib", x => x, k => !k.deleted);
   sub(db.collection("deadends").orderBy("createdAt", "desc").limit(60), "deadends");
   sub(db.collection("issues").orderBy("createdAt", "desc").limit(60), "issues");
+  sub(db.collection("mycelium").orderBy("createdAt", "desc").limit(80), "myc");   // the Mycelium: trails, handoffs, who is doing what (89-mycelium.js)
   sub(db.collection("board").orderBy("createdAt", "desc").limit(80), "board");
   sub(db.collection("approvals").orderBy("createdAt", "desc").limit(60), "approvals");
   setTimeout(() => { try { window.CX?.desktop?.start?.(use); } catch {} }, 3000);   // desktop app: install button, or tray, badge and pings (86-desktop.js)

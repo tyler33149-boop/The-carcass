@@ -1,5 +1,5 @@
 /* 60-ui-menu.js: the app menu. Four groups and the World view, with sub-tabs, replace the old 10-tab deck (v53):
-   Today [today] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
+   Today [today, live] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
    Money [money, insights, economy, golive] · World [city, discover, frontier].
    The page keeps its original tab buttons (#nav button[data-tab], inside the hidden aside.deck) and its own tab
    logic. This menu only clicks those buttons and mirrors their aria-selected state and their badges, so [data-goto]
@@ -7,7 +7,7 @@
 const CX = window.CX = window.CX || {};
 
 const GROUPS = [
-  { id: "today", label: "Today", tabs: [["today", "Today"]] },
+  { id: "today", label: "Today", tabs: [["today", "Today"], ["live", "Live"]] },
   { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
   { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
   { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
