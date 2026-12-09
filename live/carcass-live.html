@@ -10786,7 +10786,7 @@ function renderStation() {
     ${queued.length ? `<div class="section"><div class="card" style="border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">
       <h3>${queued.length} task${queued.length > 1 ? "s" : ""} waiting in the queue</h3>
       <div class="small muted">Agents handed these to each other. Run them to keep the work moving.</div>
-      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)} · ${esc(jobAge(t).label)}${staleReason(t) ? ` <span class="chip" title="${esc(staleReason(t))}">stale</span>` : ""}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
+      <div class="table-wrap"><table>${queued.slice(0, 8).map(t => `<tr><td><b>${esc(t.agent)}</b></td><td class="muted">${esc(t.source)} · ${esc(jobAge(t).label)}${brainChip(t)}${staleReason(t) ? ` <span class="chip" title="${esc(staleReason(t))}">stale</span>` : ""}</td><td>${esc(t.prompt.slice(0, 120))}${t.prompt.length > 120 ? "…" : ""}</td>
         <td><button class="ghost" data-runq="${t.id}" ${S.canWrite && sample ? "" : "disabled"}>Run</button> <button class="ghost" data-doneq="${t.id}" ${S.canWrite ? "" : "disabled"}>Mark done</button></td></tr>`).join("")}</table></div>
       <div class="row"><button class="act" id="runAll" ${S.canWrite && sample ? "" : "disabled"}>Run the next ${Math.min(5, queued.length)}</button></div>
     </div></div>` : ""}
@@ -10795,13 +10795,19 @@ function renderStation() {
       ${S.agentView === "roster" ? rosterHTML(agents) : `<div class="grid">${agents.map(agentCard).join("")}</div>`}</div>
     <div class="section"><h2>Workshop</h2><p class="muted small" style="margin:-6px 0 0">Build your own agents and skills, and package the whole factory to back it up or sell it.</p>
       <div class="grid">${hireCard()}${skillCard()}${blueprintCard()}</div></div>
-    <div class="section"><h2>Recent tasks</h2><div class="card"><div class="table-wrap"><table>
-      <tr><th>#</th><th>Agent</th><th>From</th><th>Status</th><th>When</th></tr>
+    <div class="section"><h2>Recent tasks</h2><div class="card">${brainMixLine()}<div class="table-wrap"><table>
+      <tr><th>#</th><th>Agent</th><th>From</th><th>Brain</th><th>Status</th><th>When</th></tr>
       ${S.tasks.slice(0, 15).map(t => `<tr><td>${esc(t.id.slice(-4))}</td><td>${esc(t.agent)}</td><td class="muted">${esc(t.source)}</td>
-        <td><span class="status ${esc(t.status)}">${esc(t.status)}</span></td><td class="muted">${ago(t.createdAt)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No tasks yet. Send Atlas its first one above.</td></tr>`}
+        <td class="muted" title="${esc(t.brainWhy || "")}">${esc(BRAIN_LABEL[t.brain] || "")}</td>
+        <td><span class="status ${esc(t.status)}">${esc(t.status)}</span></td><td class="muted">${ago(t.createdAt)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No tasks yet. Send Atlas its first one above.</td></tr>`}
     </table></div></div></div>`;
 }
 
+function brainMixLine() {   // the last day's runs by brain, and roughly what that saved against all-Standard
+  const m = brainMix(S.tasks, now()); if (!m.runs) return "";
+  const saved = m.ifStandard - m.spent;
+  return `<div class="small muted" style="margin-bottom:8px" title="Rough: a typical run is about 40K tokens in and 4K out, at API list prices (Haiku 5.5, Sonnet 5.5, Opus 5.5). Hover a row's brain to see why it got it.">Brains, last 24h: ${m.n.quick} Quick · ${m.n.default} Standard · ${m.n.complex} Advanced. About $${m.spent.toFixed(2)} at API prices${saved > 0.005 ? `, $${saved.toFixed(2)} less than running all of them on Standard` : saved < -0.005 ? `, $${(-saved).toFixed(2)} more than all-Standard (hard jobs got the deepest brain)` : ""}.</div>`;
+}
 function agentCard(a) {
   const L = LISTINGS[a.listing] || {};
   const busy = S.running[a.id];
@@ -12504,6 +12510,74 @@ function mixNote(st, leadsFor) {
 const MISSING_TOOL_RE = /(not (available|connected|enabled|switched on|installed|supported)|no such tool|unknown tool|tool .{0,30}(off|missing)|isn't (on|available|connected)|requires? (an? )?(ability|connector|access|api key|account)|no access|permission|forbidden|unauthori[sz]ed|\b40[13]\b|api key|sign[- ]?in|log[- ]?in required|blocked by|can'?t reach)/i;
 const missingTool = err => MISSING_TOOL_RE.test(String(err || ""));
 /* crewmix:end */
+/* jobroute:start: match each job to the brain it needs, so cheap work never runs on an expensive model.
+   Brains: quick = Claude Haiku 5.5, default (Standard) = Claude Sonnet 5.5, complex (Advanced) = Claude Opus 5.5
+   (the Carcass server's mapping; claude.ai picks its own model per tier). API list prices, Dec 2026, $ per million tokens
+   in/out: Haiku 5.5 0.10/0.50 (0.50/2.50 past 100K-token prompts), Sonnet 5.5 2/10, Opus 5.5 4/20.
+   Pure helpers (no page state), tested in tests/test_live_jobroute.py. */
+const BRAIN_LEVELS = ["quick", "default", "complex"];
+const BRAIN_LABEL = { quick: "Quick", default: "Standard", complex: "Advanced" };
+const BRAIN_PRICE = { quick: [0.10, 0.50], default: [2, 10], complex: [4, 20] };
+// Jobs that only pass a message along, wander, or skim: never worth more than the quick brain.
+const QUICK_SRC = /^(owner:approval|lead:answer|wander|curiosity|trends|webscout)$/;
+// Jobs where a wrong answer costs the most: diagnosing failures and finding new directions for the business.
+const HARD_SRC = /^(stuck:|issue:|avenues$)/;
+// Planning and combining jobs: Standard, even when the brief says "check-in" (Atlas plans the next steps from it).
+const MID_SRC = /^(autopilot|tooling:|team:|chain$)/;
+// Light work: pass along, tidy, list, sum up, check in. Hard work: strategy, code, money, law, diagnosis.
+const LIGHT_JOB = /\b(status|check[- ]?in|stand-?up|summar(y|ies|ise|ize)|recap|digest|to-?do list|checklist|tidy|clean ?up|rename|re-?format|format (it|the)|proof-?read|spell-?check|typos?|translate|tag(s|ging)?|sort|file (it|them) away|log (it|this)|note (it|this)|acknowledge|thank|reply|post (one|a short|a) line|update the tracker|tick off|check off|carry on|look up|fetch|copy (it|them) into|extract|convert|rewrite (the )?(title|headline|caption)|captions?|hashtags?|alt text)\b/i;
+const HARD_JOB = /\b(strateg(y|ic|ies)|business plan|architect(ure)?|debug|root cause|diagnos(e|is)|refactor|security|vulnerab|audit|legal|contract|terms of (service|sale)|privacy policy|compliance|tax(es)?|financial model|forecast|valuation|cash ?flow|unit economics|pricing strateg|negotiat|portfolio|trad(e|ing) (plan|strategy|decision)|(build|code|program|write|ship|fix) (a |an |the |its |our |this )?(\w+ ){0,2}(app|game|website|site|web ?app|tool|bot|extension|plugin|api|backend|engine|program|code)|full (business|launch|product) plan|go-to-market|investor|pitch deck|multi-?step plan|trade-?offs?)\b/i;
+// Words that mean the job makes or decides something; a brief full of them isn't light, whatever its last line says.
+const MAKE_JOB = /\b(write|draft|build|make|create|design|fix|finish|launch|publish|price|sell|pitch|record|film|paint|ship|test|research|find|compare|calculate|plan|close|decide|deliverable|verify|analy[sz]e|produce|edit|rewrite|improve)\b/i;
+const brainRank = b => Math.max(0, BRAIN_LEVELS.indexOf(b));
+const brainAt = r => BRAIN_LEVELS[Math.max(0, Math.min(2, r))];
+// What a job is, from where it came from and what it asks. t: { source, prompt, infra, cont }.
+function jobBrain(t) {
+  const src = String(t?.source || ""), p = String(t?.prompt || "");
+  if (t?.infra) return { brain: "quick", why: "building from a survey" };
+  if (t?.cont) return { brain: "default", why: "finishing a job that was cut short (a step up, so it gets done)" };
+  if (QUICK_SRC.test(src)) return { brain: "quick", why: "a hand-off or quick look" };
+  if (HARD_SRC.test(src)) return { brain: "complex", why: src === "avenues" ? "finding new directions for the business" : "diagnosing a failure" };
+  if (MID_SRC.test(src)) return { brain: "default", why: "planning or combining the team's work" };
+  const head = p.replace(/^(Brief from [^\n:]{1,60}:|SCHEDULED JOB \([^)]*\):)\s*/i, "").slice(0, 1500);
+  const count = re => (head.match(new RegExp(re.source, "gi")) || []).length;
+  const hard = count(HARD_JOB), light = count(LIGHT_JOB), make = count(MAKE_JOB);
+  if (hard) return { brain: "complex", why: "hard work (" + clipWord(head.match(HARD_JOB)[0]) + ")" };
+  if (light && light > make && head.length < 700) return { brain: "quick", why: "light work (" + clipWord(head.match(LIGHT_JOB)[0]) + ")" };
+  return { brain: "default", why: "regular work" };
+}
+function clipWord(s) { s = String(s || "").toLowerCase().trim(); return s.length > 30 ? s.slice(0, 30) + "…" : s; }
+// The brain a run gets. o: { owner (the owner's pick for this agent, or ""), mode ("survival"/"momentum"/"dominion"),
+// lean, apex, lead, worker, beacon (the Signal Tower stands) }. Returns { brain, why, stepDown }.
+function routeBrain(t, o) {
+  o = o || {};
+  if (BRAIN_LEVELS.includes(o.owner)) return { brain: o.owner, why: "your pick for this agent" };
+  const j = jobBrain(t); let r = brainRank(j.brain), why = j.why, stepDown = false;
+  if (o.worker && r > 1) { r = 1; why += "; workers do pieces, so Standard at most"; }
+  if (o.beacon && r === 1 && !o.apex && o.worker && String(t?.prompt || "").length < 600 && !t?.cont) { r = 0; stepDown = true; why += "; short worker job (Signal Tower)"; }
+  if (o.mode === "survival" || o.lean) {   // the cheapest mode: Atlas gets Standard at most, everyone else Quick
+    const cap = o.apex ? 1 : 0; if (r > cap) { r = cap; why += "; capped by " + (o.lean ? "lean mode" : "Survival mode"); } }
+  else if (o.mode === "dominion" && (o.apex || o.lead) && r === 1) { r = 2; why += "; Dominion gives leads the deepest brain"; }
+  return { brain: brainAt(r), why, stepDown };
+}
+// Effort follows the brain unless the owner set it: quick jobs think briefly, hard jobs at least medium.
+function routeEffort(brain, base, ownerSet) {
+  if (ownerSet) return base;
+  if (brain === "quick") return "low";
+  if (brain === "complex" && (base || "low") === "low") return "medium";
+  return base || "low";
+}
+// What the last day's runs cost against running all of them on Standard, from rough per-run token sizes.
+// tasks: [{ brain, startedAt }]. inTok/outTok: a typical run's tokens. Returns { n: {quick, default, complex}, spent, ifStandard }.
+function brainMix(tasks, nowMs, inTok = 40000, outTok = 4000) {
+  const since = nowMs - 24 * 3600e3, n = { quick: 0, default: 0, complex: 0 };
+  for (const x of tasks || []) if (BRAIN_LEVELS.includes(x.brain) && (x.startedAt || 0) > since) n[x.brain]++;
+  const cost = b => (BRAIN_PRICE[b][0] * inTok + BRAIN_PRICE[b][1] * outTok) / 1e6;
+  const runs = n.quick + n.default + n.complex;
+  const spent = BRAIN_LEVELS.reduce((s, b) => s + n[b] * cost(b), 0);
+  return { n, runs, spent: Math.round(spent * 100) / 100, ifStandard: Math.round(runs * cost("default") * 100) / 100 };
+}
+/* jobroute:end */
 const mixArea = a => !a || a.support ? "" : a.rank === "manager" ? a.orgArea : (orgSpec(deptOf(a))?.m.area || (DEPTS[deptOf(a)] || [deptOf(a)])[0]);
 const mixIsCmd = a => isCommandAgent(a, deptOf(a));
 const mixIsCmdId = id => mixIsCmd(S.agents.find(a => a.id === id));
@@ -13389,8 +13463,6 @@ async function runListing(p, agent, note) {
   if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the file and puts it on sale. Don't propose it again. When it's live, help it sell: a launch post, pins or emails for the owner to send.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
   toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
 }
-const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
-  if (t === "survival" || S.ops.lean) return a.tier === "apex" ? "default" : "quick"; if (t === "dominion" && (a.tier === "apex" || isLead(a))) return "complex"; return "default"; };   // v48: Advanced only when the owner picks it, or in Dominion
 const leanOn = () => opsTier() === "survival" || !!S.ops.lean;
 
 // claude.ai caps how many tools one call may offer. Keep the ones this agent's job needs most.
@@ -14294,13 +14366,15 @@ ${briefBoard()}
 TASK (from ${t.source}, queued ${jobAge(t).label}):${jobAge(t).runs >= 5 && !ownersOwn(t) ? "\n(This brief is older than the team's latest work. If newer owner decisions, files or reports have overtaken it, don't redo old work: say so in your report and do the most valuable current step instead.)" : ""}
 ${t.prompt}`;
 
+  const route = routeFor(agent, t);   // cheap jobs on the quick brain, hard ones on the deepest
+  db.doc("tasks/" + t.id).update({ brain: route.brain, brainWhy: route.why }).catch(() => {});
   const ctl = controllers[agent.id] = new AbortController();
   let status = "done", result = "", timedOut = false, errCode = "";
   const killer = setTimeout(() => { timedOut = true; ctl.abort(); }, RUN_TIMEOUT_MS);
   try {
     const r = await sample(prompt, {
       tools: trimToolDocs(tools), signal: ctl.signal,
-      modelTier: tierFor(agent, t), effort: opsEffort(agent),
+      modelTier: route.brain, effort: routeEffort(route.brain, opsEffort(agent), !!cust(agent).effort),
       onText: ({ text }) => { S.live[agent.id] = text; renderLive(agent.id); },
     });
     result = r.text + (r.truncated ? "\n\n[Cut short. Ask for less at a time.]" : "");
@@ -14594,8 +14668,8 @@ const INFRA = {
     does: "Web lookups are kept for 7 days and shared: a repeat search or page read by anyone comes from the Archive instead of the web." },
   granary: { name: "Granary", w: 10, d: 10, h: 9, col: "#e0b354", short: "memory goes into prompts compactly",
     does: `Memory goes into prompts compactly: the ${MEM_SHOW} newest notes, each cut to ${MEM_CLIP} characters, instead of every note in full; read_memory finds the rest.` },
-  beacon: { name: "Signal Tower", w: 6, d: 6, h: 22, col: "#22d3ee", short: "follow-ups and short worker jobs use the quick brain",
-    does: "Quick lane: finishing a cut-off job and short worker jobs run on the quick brain, unless the owner set that agent's brain." },
+  beacon: { name: "Signal Tower", w: 6, d: 6, h: 22, col: "#22d3ee", short: "short worker jobs use the quick brain",
+    does: "Quick lane: short worker jobs run on the quick brain, unless the owner set that agent's brain." },
   courier: { name: "Courier Post", w: 8, d: 8, h: 5, col: "#ff9a3c", short: "prompts carry a shorter board",
     does: "Shorter briefings: prompts carry the 10 newest board posts instead of 25 (read_board still shows more)." },
   watchtower: { name: "Watchtower", w: 7, d: 7, h: 16, col: "#f87171", short: "stops repeated lookups and endless retries",
@@ -14637,12 +14711,17 @@ function briefBoard() {
   if (!infraOn("courier")) return boardDigest(25);
   const short = boardDigest(10); bumpInfra("boardChars", Math.max(0, boardDigest(25).length - short.length)); return short;
 }
-function tierFor(agent, t) {   // which brain this run gets
-  const brain = brainOf(agent); if (cust(agent).brain) return brain;   // the owner's choice always wins
-  if (t.infra) return "quick";   // building from a survey is simple work
-  if (brain !== "quick" && infraOn("beacon") && agent.tier !== "apex" && (t.cont || (LISTINGS[agent.listing]?.worker && String(t.prompt || "").length < 600))) {
-    bumpInfra("quickRuns"); return "quick"; }
-  return brain;
+const routeOpts = agent => ({ owner: cust(agent).brain || "", mode: opsTier(), lean: !!S.ops.lean, apex: agent.tier === "apex", lead: isLead(agent),
+  worker: !!LISTINGS[agent.listing]?.worker, beacon: infraOn("beacon") });
+function routeFor(agent, t) {   // which brain this run gets, and why (jobroute block)
+  const r = routeBrain(t, routeOpts(agent));
+  if (r.stepDown) bumpInfra("quickRuns");
+  return r;
+}
+function brainChip(t) {   // the brain a queued job will get, for the queue table
+  const a = S.agents.find(x => x.id === t.agentId); if (!a) return "";
+  const r = routeBrain(t, routeOpts(a));
+  return ` <span class="chip" title="${esc(r.why)}">${esc(BRAIN_LABEL[r.brain])}</span>`;
 }
 function cityLine(tools) {
   if (!tools.some(x => x.name === "city_planner") || S.ops.cityOff) return "";
@@ -15589,7 +15668,7 @@ function customizer(a) {
       <input type="time" id="cHStart" value="${esc(o.hours.start)}" style="max-width:120px" ${dis}><input type="time" id="cHEnd" value="${esc(o.hours.end)}" style="max-width:120px" ${dis}></div>
     <div class="row"><label class="small inline"><input type="checkbox" id="cPub" ${o.perms.publish !== false ? "checked" : ""} ${dis}> May ask you to publish</label>
       <label class="small inline"><input type="checkbox" id="cSpend" ${o.perms.spend !== false ? "checked" : ""} ${dis}> May ask to spend money</label></div>`; })()}
-    <div class="row"><label class="small">Brain <select id="cBrain" ${dis}>${[["", "Auto (" + brainOf({ ...a, custom: { ...cust(a), brain: "" } }) + ")"], ["quick", "Quick: fastest, lightest"], ["default", "Standard"], ["complex", "Advanced: deepest"]].map(([v, l]) => `<option value="${v}" ${(C.brain || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <div class="row"><label class="small">Brain <select id="cBrain" ${dis}>${[["", "Auto: matched to each job"], ["quick", "Quick: fastest, lightest"], ["default", "Standard"], ["complex", "Advanced: deepest"]].map(([v, l]) => `<option value="${v}" ${(C.brain || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
     <div class="row"><label class="small">Effort <select id="cEffort" ${dis}>${["", ...EFFORTS].map(e => `<option value="${e}" ${(C.effort || "") === e ? "selected" : ""}>${e || "default (" + (L.effort || "low") + ")"}</option>`).join("")}</select></label></div>
     <div class="small">Abilities</div>
     <div class="chips">${Object.entries(ABILITIES).map(([k, v]) => `<label class="chip" title="${esc(v.desc)}"><input type="checkbox" data-cabil="${k}" ${abilityOn(a, k) ? "checked" : ""} ${dis}> ${esc(v.label)}</label>`).join("")}</div>
