@@ -4,6 +4,9 @@
    - tools: what's in this run, what was left out (one call can carry only so many tools), and which abilities are off.
    - borrow / return: a library card keeps up to 6 left-out tools at the front of the agent's next runs.
      A tool behind an ability that's off can't be borrowed: the desk says to ask the owner with request_ability.
+   - request (tool, why) (v53): ask for a tool the agent doesn't have. It goes to Wrench, the toolsmith, who finds the
+     best way and proposes it in the owner's Approvals (propose_tool); nothing is switched on or connected without the
+     owner. With no Wrench on the crew it goes straight to Approvals. Recent asks: agents/<id>.libraryRequests.
    - note(): one line in a run's prompt when tools were left out, so the agent knows why and where to get them.
    State: agents/<id>.libraryCard = { tools: [...], at }. Exports CX.library. Uses page globals (S, db, LIB_SKILLS,
    ABILITIES, TOOL_ABILITY, abilityOn, kbSearch, kbLine, post) only when called, and never throws into the page. */
@@ -55,7 +58,7 @@
     if ((ctx.inRun || []).includes(t)) return "in your bag this run";
     if ((ctx.offered || []).includes(t)) return LIB.cardOf(agent).includes(t) ? "on your library card (it comes first next run)" : "yours, but left out of this run: borrow it with skills action borrow";
     const ab = abilityFor(t); if (ab && !isOn(agent, ab)) return `needs the ${abilities()[ab]?.label || ab} ability, which is off: ask the owner with request_ability (ability "${ab}")`;
-    return "not available to you right now";
+    return "not available to you right now: ask for it with skills action request (tool, why)";
   }
 
   LIB.howto = function howto(agent, q, ctx = {}) {
@@ -63,7 +66,7 @@
     if (sk.length) out.push("FROM THE SKILL LIBRARY:\n" + sk.map(([k, v]) => `- ${v.n} [${k}]: ${v.d}\n${clip(v.t || "", 900)}`).join("\n"));
     try { const hits = kbSearch(q, 3); if (hits.length) out.push("WHAT THE CREW HAS LEARNED:\n" + hits.map(kbLine).join("\n")); } catch {}
     if (tl.length) out.push("TOOLS FOR IT:\n" + tl.map(t => `- ${t}: ${where(t, ctx, agent)}`).join("\n"));
-    if (!out.length) return `The Library has nothing on "${clip(q, 80)}" yet. Try other words, skills action list, or work it out and save the method for everyone with save_knowledge (topic starting "How to").`;
+    if (!out.length) return `The Library has nothing on "${clip(q, 80)}" yet. Try other words, skills action list, or work it out and save the method for everyone with save_knowledge (topic starting "How to"). If the job needs a tool the crew doesn't have, ask for it with skills action request (tool, why).`;
     return `THE LIBRARY ON "${clip(q, 80)}":\n\n${out.join("\n\n")}\n\nIf you work out a better way, save it with save_knowledge (topic starting "How to") so the next person finds it here.`;
   };
 
@@ -73,7 +76,8 @@
     return [`IN YOUR BAG THIS RUN (${inRun.length}): ${inRun.join(", ") || "none"}.`,
       left.length ? `LEFT OUT OF THIS RUN (one call can carry only so many tools): ${left.join(", ")}. Borrow up to ${CARD} with skills action borrow and they come first in your next runs.` : "Nothing was left out this run.",
       `YOUR LIBRARY CARD (${card.length}/${CARD}): ${card.join(", ") || "empty"}.${card.length >= CARD ? " Return one with skills action return before borrowing another." : ""}`,
-      off.length ? `ABILITIES THAT ARE OFF FOR YOU: ${off.join("; ")}. If a job needs one, ask the owner with request_ability.` : "Every ability is on for you."].join("\n");
+      off.length ? `ABILITIES THAT ARE OFF FOR YOU: ${off.join("; ")}. If a job needs one, ask the owner with request_ability.` : "Every ability is on for you.",
+      "MISSING A TOOL THE CREW DOESN'T HAVE? skills action request (tool, why): Wrench finds the best option and the owner approves it."].join("\n");
   };
 
   async function saveCard(agent, list) {
@@ -103,6 +107,49 @@
     return `Returned ${t}. Card: ${card.filter(x => x !== t).join(", ") || "empty"}.`;
   };
 
+  // Asking for a tool the agent doesn't have. Pure part: what kind of ask it is, or why it isn't needed.
+  const REQ_DAYS = 7, REQ_KEEP = 8;
+  LIB.reqKind = function reqKind(agent, tool, why, ctx = {}, nowAt = nowMs()) {
+    const t = String(tool || "").trim(), key = t.toLowerCase();
+    if (t.length < 2) return { error: "Say which tool you need (a built-in tool name, or the app, connector or service)." };
+    if (String(why || "").trim().length < 8) return { error: "Say what the tool is for: the job, and what you can't do without it." };
+    if ((ctx.inRun || []).includes(key)) return { have: `You already have ${key} in this run. Use it.` };
+    if ((ctx.offered || []).includes(key)) return { have: `${key} is already yours; it was left out of this run. Borrow it with skills action borrow so it comes first next run.` };
+    const dup = (Array.isArray(agent?.libraryRequests) ? agent.libraryRequests : []).find(r => r && String(r.tool).toLowerCase() === key && nowAt - (r.at || 0) < REQ_DAYS * 86400e3);
+    if (dup) return { have: `You already asked for ${t} (${new Date(dup.at).toISOString().slice(0, 10)}). It's with ${dup.to || "the owner"}; keep going with what you have.` };
+    const ab = abilityFor(key);
+    if (ab && !isOn(agent, ab)) return { tool: t, ability: ab, detail: `Built-in tool ${key}, behind the ${abilities()[ab]?.label || ab} ability, which is off for ${agent?.name || "this agent"}.` };
+    if (ab) return { have: `${key} needs the ${abilities()[ab]?.label || ab} ability and it's on for you. Borrow it with skills action borrow.` };
+    return { tool: t, ability: "other", detail: `New tool wanted: ${t}.` };
+  };
+  LIB.request = async function request(agent, tool, why, ctx = {}) {
+    const k = LIB.reqKind(agent, tool, why, ctx);
+    if (k.error) throw new Error(k.error);
+    if (k.have) return k.have;
+    const w = String(why).trim().slice(0, 400), detail = `${k.detail} What for: ${w}`;
+    let to = "", src = "tooling:" + agent.name;
+    const queued = (() => { try { return S.tasks.find(x => x.source === src && x.status === "queued"); } catch { return null; } })();
+    if (queued) {   // Wrench already has a queued ask from this agent: add this one to it rather than lose it
+      await db.doc("tasks/" + queued.id).update({ prompt: String(queued.prompt).slice(0, 16000) + `\n\nALSO FROM THE LIBRARY (${agent.name}): ${clip(detail, 500)}` });
+      to = queued.agent || "Wrench";
+    } else {
+      let ws = null; try { ws = await toWrench(agent, w, k.detail + " (asked at the Library desk)"); } catch {}
+      if (ws) to = ws.name;
+      else {          // no toolsmith on the crew: straight to the owner's Approvals, as request_ability does
+        const pend = (() => { try { return S.approvals.some(p => p.kind === "ability" && p.agentId === agent.id && p.ability === k.ability && p.status === "pending" && (k.ability !== "other" || String(p.details || "").includes(k.tool))); } catch { return false; } })();
+        if (!pend) await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, by: agent.name, kind: "ability", ability: k.ability,
+          summary: k.ability === "other" ? `New tool wanted: ${clip(k.tool, 140)}` : `Switch on ${abilities()[k.ability]?.label || k.ability} for ${agent.name}`,
+          details: `${w}\n\n${k.detail}\n\n(asked at the Library desk)`.slice(0, 2000), status: "pending", note: "", createdAt: nowMs() });
+        to = "the owner's Approvals";
+      }
+    }
+    const list = [...(Array.isArray(agent.libraryRequests) ? agent.libraryRequests : []), { tool: k.tool, why: clip(w, 200), at: nowMs(), to }].slice(-REQ_KEEP);
+    await db.doc("agents/" + agent.id).update({ libraryRequests: list }).catch(() => {});
+    agent.libraryRequests = list;
+    try { await post(agent.name, `Asked the Library for a tool: ${clip(k.tool, 80)} (${clip(w, 120)}). It's with ${to}.`, "general"); } catch {}
+    return `Asked for ${k.tool}. It's with ${to}${to === "the owner's Approvals" ? "" : ", who finds the best way to get it and asks the owner before anything is switched on or connected"}. Nothing is paid or signed up by the crew. Keep going with what you have now.`;
+  };
+
   // the skills tool's new actions land here
   LIB.act = async function act(agent, a = {}, ctx = {}) {
     const log = ctx.logStep || (() => {});
@@ -110,7 +157,8 @@
     if (a.action === "tools") { log("checked their tools at the Library"); return LIB.tools(agent, ctx); }
     if (a.action === "borrow") { const r = await LIB.borrow(agent, a.tool || a.id, ctx); log(`borrowed ${a.tool || a.id} from the Library`); return r; }
     if (a.action === "return") { const r = await LIB.giveBack(agent, a.tool || a.id); log(`returned ${a.tool || a.id} to the Library`); return r; }
-    throw new Error("Actions: list, read, howto, tools, borrow, return.");
+    if (a.action === "request") { const r = await LIB.request(agent, a.tool || a.id, a.why || a.question, ctx); log(`asked the Library for ${clip(a.tool || a.id, 30)}`); return r; }
+    throw new Error("Actions: list, read, howto, tools, borrow, return, request.");
   };
 
   // one line in a run's prompt when tools were left out

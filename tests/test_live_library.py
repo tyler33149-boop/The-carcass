@@ -20,7 +20,7 @@ def test_module_follows_the_contract():
 
 def test_page_hooks():
     assert "CX.library = CX.library || {}" in PAGE  # inlined by tools/build_live.py
-    assert 'enum: ["list", "read", "howto", "tools", "borrow", "return"]' in PAGE
+    assert 'enum: ["list", "read", "howto", "tools", "borrow", "return", "request"]' in PAGE
     assert "window.CX.library.act(agent, { action, filter, id, question, tool }, { offered: offered.map(x => x.name), inRun: tools.map(x => x.name), logStep })" in PAGE
     assert "window.CX?.library?.note?.(agent, offered.map(x => x.name), tools.map(x => x.name))" in PAGE
     assert "window.CX?.library?.must?.(agent, offered, t?.prompt)" in PAGE
@@ -119,3 +119,33 @@ def test_runs_keep_named_tools_then_the_card_then_the_desk(run):
     assert run["must"] == ["report_to_owner", "save_knowledge", "save_memory", "read_memory", "make_chart", "save_file", "skills"]
     assert "LEFT OUT OF THIS RUN (one call can carry only 3 tools)" in run["note"] and "skills action borrow" in run["note"]
     assert run["noteNone"] == ""
+
+
+# v53: asking the Library for a tool the agent doesn't have
+def _req(expr):
+    import json as _j, subprocess as _sp, shutil as _sh, pathlib as _pl
+    src = (_pl.Path(__file__).resolve().parent.parent / "live" / "src" / "82-library.js").read_text()
+    js = ("globalThis.window = {}; const TOOL_ABILITY = {make_voiceover: 'voice', web_fetch: 'web'};"
+          "const ABILITIES = {voice: {label: 'Voiceovers', tools: ['make_voiceover']}, web: {label: 'Web lookup', tools: ['web_fetch']}};"
+          "const abilityOn = (a, k) => (a.on || []).includes(k);\n" + src + f"\nconst LIB = window.CX.library; process.stdout.write(JSON.stringify({expr}));")
+    return _j.loads(_sp.run([_sh.which("node"), "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+def test_request_needs_a_reason():
+    assert "error" in _req('LIB.reqKind({name: "Muse"}, "Etsy API", "need")')
+
+
+def test_request_for_a_new_outside_tool_goes_as_other():
+    k = _req('LIB.reqKind({name: "Harbor"}, "Etsy API", "list the Valentine set and read shop stats")')
+    assert k["ability"] == "other" and k["tool"] == "Etsy API"
+
+
+def test_request_for_a_tool_behind_an_off_ability_names_the_ability():
+    assert _req('LIB.reqKind({name: "Muse", on: []}, "make_voiceover", "narrate the product video")')["ability"] == "voice"
+
+
+def test_no_request_when_the_agent_already_has_it_or_asked_this_week():
+    assert "have" in _req('LIB.reqKind({name: "Vega"}, "web_fetch", "read a page in full", {inRun: ["web_fetch"]})')
+    assert "borrow" in _req('LIB.reqKind({name: "Vega", on: ["web"]}, "web_fetch", "read a page in full")')["have"]
+    asked = '{name: "Harbor", libraryRequests: [{tool: "Etsy API", at: 1000, to: "Wrench"}]}'
+    assert "already asked" in _req(f'LIB.reqKind({asked}, "etsy api", "list the Valentine set", {{}}, 2000)')["have"]
