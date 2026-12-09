@@ -237,3 +237,12 @@ It wraps `CX.life.where` at call time to add one "THE WORLD:" sentence to every 
 Expeditions are tasks with source `"expedition"`; `tick()` charts a region when its task is done, counts done wanders and
 curious breaks once each, moves the era and unlocks wonders, which it adds to `cityplan` as builds with `byId: "frontier"`.
 Page hooks: the `frontier` nav button and section, the `frontier:` entry in `render()`, and the City menu's Frontier tab.
+
+## 82-library (v52): the Library desk
+Exports `CX.library`: `act(agent, {action, question, tool}, {offered, inRun, logStep})`, `howto`, `tools`, `borrow`, `giveBack`,
+`note(agent, offered, inRun)`, `must(agent, offered, prompt)`, `cardOf(agent)`, `toolsFor(q)`, `skillsFor(q)`.
+The page's `skills` tool gains actions howto, tools, borrow and return and hands them to `CX.library.act` (no new tool, so no
+extra slot in a run). `fitTools` keeps `CX.library.must(...)` first: tools the task names, then the agent's library card
+(`agents/<id>.libraryCard = {tools, at}`, up to 6), then `skills`. Each run's prompt gets `CX.library.note(...)`: one line
+listing the tools left out of that run and how to borrow them. A tool behind an ability that's off is never lent: the desk
+points to `request_ability`, so the owner still decides.

@@ -199,3 +199,10 @@ Expeditions (a small AI run each, default 3 a day, owner's switch) chart one reg
 behind it; the agent saves one real fact to the Knowledge Core, makes a map or note, and reports a "Discovery:".
 Every find (expeditions, wanders, breaks) adds to seven fields of knowledge; the city moves through eras and unlocks
 wonders that are built in the 3D city by themselves. Every run sees the world in one sentence. Points only, never money.
+
+## The Library desk (v52)
+The Library teaches and lends. Through the skills tool an agent can ask `howto` ("how do I...": matching skills, what the
+crew has learned, and which tools do it), see its `tools` (in this run, left out of this run, abilities that are off),
+`borrow` a left-out tool so it comes first in its next runs (a library card of up to 6), and `return` it. Tools behind an
+ability that's off can't be borrowed: the agent is told to ask you with request_ability. Library breaks and wanders to the
+Library now start at the desk, and every run that had tools left out says which ones and where to get them.

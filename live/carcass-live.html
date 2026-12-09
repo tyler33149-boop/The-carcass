@@ -7379,12 +7379,13 @@ You have a short break. You live in this city: look at WHERE YOU ARE. Pick ONE t
 2. Make ONE small, real thing from it: a drawing (save_file a simple SVG, name ending .svg, viewBox 0 0 512 512, flat shapes and no text-heavy layouts; the newest drawings hang on the gallery wall by the fountain), or a short story, poem or fact sheet (save_file .md), or, only if it would make the city better, one city_planner build: a statue (kind statue with a figure: cat, bird, dog, person, abstract or obelisk), a garden or a small landmark, placed where it fits and costs little.
 3. save_memory one line: what caught your eye and why. This is how your interests grow.
 4. report_to_owner in two lines: what you noticed and what you made.`;
-const STUDY = `FREE TIME AT THE LIBRARY (not a work task; keep it small: at most 6 tool calls).
-You walk over to the Library to learn something that will make your work better.
-1. skills (action list), then read ONE skill you don't have yet that fits your job.
-2. ask_knowledge about your own area: what has the crew learned, and what is missing?
-3. Save ONE practical lesson for everyone with save_knowledge (a clear topic, the fact, and where it comes from), and one line in save_memory about what you studied.
-4. report_to_owner in two lines: what you studied and the lesson you saved.`;
+const STUDY = `FREE TIME AT THE LIBRARY (not a work task; keep it small: at most 7 tool calls).
+You walk over to the Library to learn something that will make your work better. The Library desk is the skills tool.
+1. skills action tools: see what's in your bag, what was left out of your runs, and which abilities are off.
+2. Pick ONE thing you got stuck on or do clumsily (THINGS THAT DIDN'T WORK RECENTLY helps) and ask skills action howto with it. Read ONE skill that fits (skills action read).
+3. If a tool you keep needing was left out, borrow it (skills action borrow) so it comes first next run. If it needs an ability that's off, ask the owner with request_ability and say what it's for.
+4. Save ONE practical lesson for everyone with save_knowledge (topic starting "How to", the method, and where it comes from), and one line in save_memory about what you learned.
+5. report_to_owner in two lines: what you learned, and any tool you borrowed or asked for.`;
 async function freeTime(force) {
   const { st, db, can } = pg(); if (!st || !db || !can) return null;
   if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible")) return null;
@@ -7502,7 +7503,7 @@ function wanderPrompt(a, place) {
   const wallet = (() => { try { return walletOf(a); } catch { return 0; } })();
   return `FREE TIME: A WANDER (not a work task; keep it small: at most 7 tool calls).
 You step out and wander to ${place}. Look around: WHERE YOU ARE tells you what's nearby (buildings, statues, the gallery, teammates' homes, the sky).
-${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}1. Notice ONE thing that makes you curious. Check your memory first: if you've been following a thread before, keep pulling it.
+${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}${place === "the Library" ? "AT THE LIBRARY DESK (the skills tool): skills action tools shows what's in your bag and what was left out; skills action howto answers \"how do I...\" for something you got stuck on; borrow a tool you keep missing (skills action borrow), or ask the owner for an ability that's off with request_ability.\n" : ""}1. Notice ONE thing that makes you curious. Check your memory first: if you've been following a thread before, keep pulling it.
 2. Find out a little more: ask_knowledge first, then the web if you have it.
 3. Make ONE small real thing: a drawing (save_file, .svg, viewBox 0 0 512 512, flat shapes), a postcard, a short story or poem, a fact sheet, a tiny invention or an idea for the city. Name it after what you found.
 4. save_memory one line: the thread you're following and what you want to find out next time.
@@ -9702,6 +9703,136 @@ This trip is make-believe travel: contact nobody, buy nothing, post nothing outs
   ]);
 })();
 } catch (e) { console.warn("CX module 81-frontier.js failed to load", e); } })();
+/* 82-library.js */
+;(function () { try {
+/* 82-library (v52): the Library desk. The Library teaches the crew how to do things and lends them tools.
+   Through the skills tool (new actions, so no extra tool takes a slot in a run):
+   - howto: "how do I ..." answered from the skill library, the Knowledge Core and the tools that do the job.
+   - tools: what's in this run, what was left out (one call can carry only so many tools), and which abilities are off.
+   - borrow / return: a library card keeps up to 6 left-out tools at the front of the agent's next runs.
+     A tool behind an ability that's off can't be borrowed: the desk says to ask the owner with request_ability.
+   - note(): one line in a run's prompt when tools were left out, so the agent knows why and where to get them.
+   State: agents/<id>.libraryCard = { tools: [...], at }. Exports CX.library. Uses page globals (S, db, LIB_SKILLS,
+   ABILITIES, TOOL_ABILITY, abilityOn, kbSearch, kbLine, post) only when called, and never throws into the page. */
+(function () {
+  "use strict";
+  const CX = window.CX = window.CX || {};
+  const LIB = CX.library = CX.library || {};
+  const CARD = 6;
+  const clip = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  const nowMs = () => { try { return typeof now === "function" ? now() : Date.now(); } catch { return Date.now(); } };
+  const words = s => String(s || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+  const STOP = new Set(["how", "the", "and", "for", "with", "can", "what", "does", "that", "this", "you", "your", "make", "get", "use", "from", "into", "one", "who", "why"]);
+  LIB.CARD = CARD;
+
+  // plain words people use for a job -> the tools that do it
+  const TOOL_WORDS = {
+    save_memory: "remember memory note notes recall later next time", read_memory: "remember memory notes recall",
+    save_knowledge: "knowledge fact facts lesson share teach everyone core", ask_knowledge: "knowledge fact find ask question known",
+    save_file: "file save write document draft drawing svg postcard", read_file: "file read open", edit_file: "edit change fix file",
+    lint_file: "check lint proof file", list_files: "files list find", web_search: "web search research online google look",
+    web_fetch: "web page read site url fetch", make_chart: "chart graph plot", make_sheet: "spreadsheet sheet excel table",
+    make_doc: "word document docx report", make_deck: "slides deck powerpoint presentation pitch", calculate: "math maths calculate price margin",
+    make_landing_page: "landing page website site html", run_code: "code test game script javascript python program",
+    city_planner: "build city building statue road explore", delegate_task: "delegate hand team teammate help",
+    team_status: "team queue busy", post_to_board: "board post share announce", read_board: "board read news",
+    market: "store buy credits shop hire", deep_research: "deep research report", web_automation: "browser click form automate",
+    make_captions: "captions subtitles srt video script", make_voiceover: "voice voiceover audio narration",
+    drive_search: "drive google drive", drive_read: "drive read", save_to_drive: "drive save", video_keywords: "youtube keywords video",
+    video_trending: "youtube trending video", portfolio_status: "portfolio paper trading", paper_trade: "paper trade stock",
+  };
+  const skills = () => { try { return LIB_SKILLS; } catch { return {}; } };
+  const abilities = () => { try { return ABILITIES; } catch { return {}; } };
+  const abilityFor = t => { try { return TOOL_ABILITY[t] || null; } catch { return null; } };
+  const isOn = (a, k) => { try { return abilityOn(a, k); } catch { return true; } };
+  LIB.cardOf = a => (Array.isArray(a?.libraryCard?.tools) ? a.libraryCard.tools.filter(x => typeof x === "string") : []);
+
+  function score(qs, text) { const set = new Set(words(text)); return qs.reduce((n, w) => n + (set.has(w) ? 1 : 0), 0); }
+  LIB.toolsFor = function toolsFor(q) {
+    const qs = words(q).filter(w => !STOP.has(w)); if (!qs.length) return [];
+    return Object.entries(TOOL_WORDS).map(([t, s]) => [t, score(qs, s + " " + t.replace(/_/g, " "))]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+  };
+  LIB.skillsFor = function skillsFor(q, n = 2) {
+    const qs = words(q).filter(w => !STOP.has(w)); if (!qs.length) return [];
+    return Object.entries(skills()).map(([k, v]) => [k, v, score(qs, `${k.replace(/-/g, " ")} ${k.replace(/-/g, " ")} ${v.n} ${v.n} ${v.c} ${v.d}`) * 3 + score(qs, v.t || "") * 0.2])
+      .filter(x => x[2] >= 1).sort((a, b) => b[2] - a[2]).slice(0, n);
+  };
+
+  function where(t, ctx, agent) {   // where a tool stands for this agent right now
+    if ((ctx.inRun || []).includes(t)) return "in your bag this run";
+    if ((ctx.offered || []).includes(t)) return LIB.cardOf(agent).includes(t) ? "on your library card (it comes first next run)" : "yours, but left out of this run: borrow it with skills action borrow";
+    const ab = abilityFor(t); if (ab && !isOn(agent, ab)) return `needs the ${abilities()[ab]?.label || ab} ability, which is off: ask the owner with request_ability (ability "${ab}")`;
+    return "not available to you right now";
+  }
+
+  LIB.howto = function howto(agent, q, ctx = {}) {
+    const out = [], sk = LIB.skillsFor(q), tl = LIB.toolsFor(q);
+    if (sk.length) out.push("FROM THE SKILL LIBRARY:\n" + sk.map(([k, v]) => `- ${v.n} [${k}]: ${v.d}\n${clip(v.t || "", 900)}`).join("\n"));
+    try { const hits = kbSearch(q, 3); if (hits.length) out.push("WHAT THE CREW HAS LEARNED:\n" + hits.map(kbLine).join("\n")); } catch {}
+    if (tl.length) out.push("TOOLS FOR IT:\n" + tl.map(t => `- ${t}: ${where(t, ctx, agent)}`).join("\n"));
+    if (!out.length) return `The Library has nothing on "${clip(q, 80)}" yet. Try other words, skills action list, or work it out and save the method for everyone with save_knowledge (topic starting "How to").`;
+    return `THE LIBRARY ON "${clip(q, 80)}":\n\n${out.join("\n\n")}\n\nIf you work out a better way, save it with save_knowledge (topic starting "How to") so the next person finds it here.`;
+  };
+
+  LIB.tools = function tools(agent, ctx = {}) {
+    const inRun = ctx.inRun || [], left = (ctx.offered || []).filter(t => !inRun.includes(t)), card = LIB.cardOf(agent);
+    const off = Object.entries(abilities()).filter(([k]) => !isOn(agent, k)).map(([k, v]) => `${k} (${v.label}: ${v.tools.join(", ")})`);
+    return [`IN YOUR BAG THIS RUN (${inRun.length}): ${inRun.join(", ") || "none"}.`,
+      left.length ? `LEFT OUT OF THIS RUN (one call can carry only so many tools): ${left.join(", ")}. Borrow up to ${CARD} with skills action borrow and they come first in your next runs.` : "Nothing was left out this run.",
+      `YOUR LIBRARY CARD (${card.length}/${CARD}): ${card.join(", ") || "empty"}.${card.length >= CARD ? " Return one with skills action return before borrowing another." : ""}`,
+      off.length ? `ABILITIES THAT ARE OFF FOR YOU: ${off.join("; ")}. If a job needs one, ask the owner with request_ability.` : "Every ability is on for you."].join("\n");
+  };
+
+  async function saveCard(agent, list) {
+    const card = { tools: list, at: nowMs() };
+    await db.doc("agents/" + agent.id).update({ libraryCard: card });
+    agent.libraryCard = card; try { const m = S.agents.find(a => a.id === agent.id); if (m && m !== agent) m.libraryCard = card; } catch {}
+  }
+  LIB.borrow = async function borrow(agent, tool, ctx = {}) {
+    const t = String(tool || "").trim().toLowerCase();
+    if (!t) throw new Error("Say which tool: skills action tools lists them.");
+    const card = LIB.cardOf(agent);
+    if (card.includes(t)) return `${t} is already on your library card. It comes first in your next runs.`;
+    if (!(ctx.offered || []).includes(t)) {
+      const ab = abilityFor(t);
+      if (ab && !isOn(agent, ab)) throw new Error(`${t} needs the ${abilities()[ab]?.label || ab} ability, which is off for you. Ask the owner with request_ability (ability "${ab}") and say what it's for.`);
+      throw new Error(`The Library has no tool called ${t} for you. skills action tools lists what you can borrow.`);
+    }
+    if (card.length >= CARD) throw new Error(`Your card is full (${card.join(", ")}). Return one with skills action return first.`);
+    await saveCard(agent, [...card, t]);
+    try { await post(agent.name, `Borrowed ${t} from the Library for my next runs.`, "general"); } catch {}
+    return `Borrowed ${t}. From your next run it comes first in your bag${(ctx.inRun || []).includes(t) ? " (you also have it now)" : ""}. Card: ${[...card, t].join(", ")}.`;
+  };
+  LIB.giveBack = async function giveBack(agent, tool) {
+    const t = String(tool || "").trim().toLowerCase(), card = LIB.cardOf(agent);
+    if (!card.includes(t)) throw new Error(`${t || "That"} isn't on your card. Your card: ${card.join(", ") || "empty"}.`);
+    await saveCard(agent, card.filter(x => x !== t));
+    return `Returned ${t}. Card: ${card.filter(x => x !== t).join(", ") || "empty"}.`;
+  };
+
+  // the skills tool's new actions land here
+  LIB.act = async function act(agent, a = {}, ctx = {}) {
+    const log = ctx.logStep || (() => {});
+    if (a.action === "howto") { const q = String(a.question || a.filter || "").trim(); if (!q) throw new Error("Ask a question: what do you want to know how to do?"); log(`asked the Library how to ${clip(q, 40)}`); return LIB.howto(agent, q, ctx); }
+    if (a.action === "tools") { log("checked their tools at the Library"); return LIB.tools(agent, ctx); }
+    if (a.action === "borrow") { const r = await LIB.borrow(agent, a.tool || a.id, ctx); log(`borrowed ${a.tool || a.id} from the Library`); return r; }
+    if (a.action === "return") { const r = await LIB.giveBack(agent, a.tool || a.id); log(`returned ${a.tool || a.id} to the Library`); return r; }
+    throw new Error("Actions: list, read, howto, tools, borrow, return.");
+  };
+
+  // one line in a run's prompt when tools were left out
+  LIB.note = function note(agent, offered = [], inRun = []) {
+    const left = offered.filter(t => !inRun.includes(t)); if (!left.length) return "";
+    return `\nLEFT OUT OF THIS RUN (one call can carry only ${inRun.length} tools): ${left.slice(0, 14).join(", ")}${left.length > 14 ? "…" : ""}. They aren't broken or off. If you need one, finish what you can, then borrow it at the Library (skills action borrow) so it comes first next run; skills action howto answers "how do I...".\n`;
+  };
+  // tools a run must keep: what its task names, then the agent's library card, then the Library desk itself
+  LIB.must = function must(agent, offered = [], prompt = "") {
+    const names = offered.map(t => t.name || t), p = String(prompt || "");
+    const named = names.filter(n => new RegExp("\\b" + n + "\\b").test(p)).slice(0, 10);
+    return [...new Set([...named, ...LIB.cardOf(agent).filter(t => names.includes(t)), ...(names.includes("skills") ? ["skills"] : [])])];
+  };
+})();
+} catch (e) { console.warn("CX module 82-library.js failed to load", e); } })();
 /* 85-command.js */
 ;(function () { try {
 // 85-command.js: the Command center (v38). One page that shows what the whole operation is doing.
@@ -13470,9 +13601,12 @@ async function runTask(taskId) {
         await post(agent.name, `Delivered ${e.name} to the Outbox: ${clip(n, 200)}`, "outbox"); bumpInfra("delivered"); logStep(`delivered ${e.name}`);
         return `${e.name} is in the owner's Outbox.`;
       } },
-    { name: "skills", description: `The skill library: ${Object.keys(LIB_SKILLS).length} proven methods (debugging, code review, planning, research, landing pages, pitch decks, email sequences, negotiation...). action 'list' shows them (filter by a word or a category: Engineering, Research, Creative, Productivity, Planning, Writing, Marketing, Communication). action 'read' loads one by its id: follow it for this job. Your equipped skills are already in your instructions.`,
-      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "read"] }, filter: { type: "string" }, id: { type: "string" } }, required: ["action"] },
-      execute: async ({ action, filter, id }) => {
+    { name: "skills", description: `The skill library: ${Object.keys(LIB_SKILLS).length} proven methods (debugging, code review, planning, research, landing pages, pitch decks, email sequences, negotiation...). action 'list' shows them (filter by a word or a category: Engineering, Research, Creative, Productivity, Planning, Writing, Marketing, Communication). action 'read' loads one by its id: follow it for this job. Your equipped skills are already in your instructions. The Library desk: 'howto' (question) answers "how do I..." from the skills, what the crew learned and the tools that do it; 'tools' shows what's in this run, what was left out and which abilities are off; 'borrow' (tool) keeps a left-out tool first in your next runs; 'return' (tool) gives it back.`,
+      inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "read", "howto", "tools", "borrow", "return"] }, filter: { type: "string" }, id: { type: "string" }, question: { type: "string" }, tool: { type: "string" } }, required: ["action"] },
+      execute: async ({ action, filter, id, question, tool }) => {
+        if (["howto", "tools", "borrow", "return"].includes(action)) {   // v52: the Library desk (82-library.js)
+          if (!window.CX?.library?.act) throw new Error("The Library desk isn't open in this view. Use list or read.");
+          return await window.CX.library.act(agent, { action, filter, id, question, tool }, { offered: offered.map(x => x.name), inRun: tools.map(x => x.name), logStep }); }
         if (action === "read") { const k = String(id || "").trim().toLowerCase(), v = LIB_SKILLS[k]; if (!v) throw new Error("No skill with that id. Use action list to see them.");
           logStep(`loaded the ${v.n} skill`); bumpInfra("skillReads"); return `SKILL: ${v.n} (${v.c})${v.r.length ? ` · works best with: ${v.r.join(", ")}` : ""}\n${v.d}\n\n${v.t}`; }
         const rows = libSkillList(filter); logStep("browsed the skill library");
@@ -13841,7 +13975,7 @@ async function runTask(taskId) {
     } }));
   const tools = fitTools(offered, agent, t?.source === "studio" ? ["propose_listing", "save_file", "report_to_owner"] : t?.source === "webstudio" ? ["check_site", "save_file", "read_file", "report_to_owner"]
     : agent.support ? [...Object.keys(SUPPORT_TOOLS).filter(k => SUPPORT_TOOLS[k] === agent.support), "report_to_owner", "delegate_task", "request_ability", "web_search", "web_fetch", "save_file", "read_file"]
-    : offered.filter(x => new RegExp("\\b" + x.name + "\\b").test(String(t?.prompt || ""))).map(x => x.name).slice(0, 10));   // v51: a job keeps the tools its own task names (breaks lost save_knowledge and save_memory)
+    : (window.CX?.library?.must?.(agent, offered, t?.prompt) || offered.filter(x => new RegExp("\\b" + x.name + "\\b").test(String(t?.prompt || ""))).map(x => x.name).slice(0, 10)));   // v51/v52: a job keeps the tools its task names, then the agent's library card, then the Library desk (skills)
 
   const C = cust(agent), mySkills = skillsOf(agent), shownQs = chainQuestions(agent.name).slice(0, 12);   // the team's questions this run should settle
   const abOn = Object.keys(ABILITIES).filter(k => abilityOn(agent, k)).map(k => ABILITIES[k].label), abOff = Object.keys(ABILITIES).filter(k => !abilityOn(agent, k)).map(k => ABILITIES[k].label);
@@ -13853,7 +13987,7 @@ ${RULES}
 
 ${S.ops.mission ? `COMPANY MISSION (set by the owner; every job should move it forward): ${clip(S.ops.mission, 600)}
 ` : ""}COMPANY MODE: ${TIERS[opsTier()].name} (${TIERS[opsTier()].note}) · DIRECTIVE: ${DIRECTIVES[opsDir()].name} (${DIRECTIVES[opsDir()].note})${opsDir() === "critical" && S.ops.objective ? `\nTHE OWNER'S OBJECTIVE (put this before everything else): ${clip(S.ops.objective, 600)}` : ""}${(() => { const off = S.agents.filter(x => x.id !== agent.id && unavailable(x)); return off.length ? `\nNOT AVAILABLE RIGHT NOW (don't hand them work): ${off.map(x => `${x.name} (${unavailable(x)})`).join(", ")}` : ""; })()}
-${lifeWhere(agent)}
+${lifeWhere(agent)}${(() => { try { return window.CX?.library?.note?.(agent, offered.map(x => x.name), tools.map(x => x.name)) || ""; } catch { return ""; } })()}
 YOUR SKILLS:
 ${mySkills.length ? mySkills.map(s => `- ${skillName(s)}: ${skillText(s)}`).join("\n") : "(none switched on: work from your role)"}
 

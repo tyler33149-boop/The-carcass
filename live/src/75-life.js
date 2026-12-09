@@ -181,12 +181,13 @@ You have a short break. You live in this city: look at WHERE YOU ARE. Pick ONE t
 2. Make ONE small, real thing from it: a drawing (save_file a simple SVG, name ending .svg, viewBox 0 0 512 512, flat shapes and no text-heavy layouts; the newest drawings hang on the gallery wall by the fountain), or a short story, poem or fact sheet (save_file .md), or, only if it would make the city better, one city_planner build: a statue (kind statue with a figure: cat, bird, dog, person, abstract or obelisk), a garden or a small landmark, placed where it fits and costs little.
 3. save_memory one line: what caught your eye and why. This is how your interests grow.
 4. report_to_owner in two lines: what you noticed and what you made.`;
-const STUDY = `FREE TIME AT THE LIBRARY (not a work task; keep it small: at most 6 tool calls).
-You walk over to the Library to learn something that will make your work better.
-1. skills (action list), then read ONE skill you don't have yet that fits your job.
-2. ask_knowledge about your own area: what has the crew learned, and what is missing?
-3. Save ONE practical lesson for everyone with save_knowledge (a clear topic, the fact, and where it comes from), and one line in save_memory about what you studied.
-4. report_to_owner in two lines: what you studied and the lesson you saved.`;
+const STUDY = `FREE TIME AT THE LIBRARY (not a work task; keep it small: at most 7 tool calls).
+You walk over to the Library to learn something that will make your work better. The Library desk is the skills tool.
+1. skills action tools: see what's in your bag, what was left out of your runs, and which abilities are off.
+2. Pick ONE thing you got stuck on or do clumsily (THINGS THAT DIDN'T WORK RECENTLY helps) and ask skills action howto with it. Read ONE skill that fits (skills action read).
+3. If a tool you keep needing was left out, borrow it (skills action borrow) so it comes first next run. If it needs an ability that's off, ask the owner with request_ability and say what it's for.
+4. Save ONE practical lesson for everyone with save_knowledge (topic starting "How to", the method, and where it comes from), and one line in save_memory about what you learned.
+5. report_to_owner in two lines: what you learned, and any tool you borrowed or asked for.`;
 async function freeTime(force) {
   const { st, db, can } = pg(); if (!st || !db || !can) return null;
   if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible")) return null;

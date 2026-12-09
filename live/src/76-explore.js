@@ -66,7 +66,7 @@ function wanderPrompt(a, place) {
   const wallet = (() => { try { return walletOf(a); } catch { return 0; } })();
   return `FREE TIME: A WANDER (not a work task; keep it small: at most 7 tool calls).
 You step out and wander to ${place}. Look around: WHERE YOU ARE tells you what's nearby (buildings, statues, the gallery, teammates' homes, the sky).
-${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}1. Notice ONE thing that makes you curious. Check your memory first: if you've been following a thread before, keep pulling it.
+${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}${place === "the Library" ? "AT THE LIBRARY DESK (the skills tool): skills action tools shows what's in your bag and what was left out; skills action howto answers \"how do I...\" for something you got stuck on; borrow a tool you keep missing (skills action borrow), or ask the owner for an ability that's off with request_ability.\n" : ""}1. Notice ONE thing that makes you curious. Check your memory first: if you've been following a thread before, keep pulling it.
 2. Find out a little more: ask_knowledge first, then the web if you have it.
 3. Make ONE small real thing: a drawing (save_file, .svg, viewBox 0 0 512 512, flat shapes), a postcard, a short story or poem, a fact sheet, a tiny invention or an idea for the city. Name it after what you found.
 4. save_memory one line: the thread you're following and what you want to find out next time.
