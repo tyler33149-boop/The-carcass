@@ -7,8 +7,11 @@ const CX = window.CX = window.CX || {};
 const L = CX.lines = CX.lines || {};
 const DAY = 864e5;
 
-// Order matters: XMR Bazaar printables are not art prints, and an art print post is still Art prints.
+// Order matters: a game gear pack is Game gear wherever it sells, XMR Bazaar printables are not art prints, and an
+// art print post is still Art prints.
 const LINES = [
+  { id: "gear", name: "Game gear", where: "Shopify downloads, XMR Bazaar", playbook: "line-gear",
+    test: /\b(game ?gear|game assets?|asset packs?|sprites?|sprite ?sheets?|tilesets?|godot|gdscript|unity|item packs?|loot tables?|weapon packs?|rpg items?|icon sheets?)\b/i },
   { id: "bazaar", name: "XMR Bazaar", where: "xmrbazaar.com, listed by hand", playbook: "line-bazaar",
     test: /\b(xmr|monero|bazaar|xmrbazaar|printables?)\b/i },
   { id: "art", name: "Art prints", where: "Shopify store, Art prints collection", playbook: "line-art",
@@ -17,7 +20,7 @@ const LINES = [
     test: /\b(posts?|clips?|videos?|captions?|reels?|shorts|youtube|tiktok|instagram|thumbnails?|voiceovers?|content)\b/i },
 ];
 L.LINES = LINES;
-L.ORDER = ["art", "content", "bazaar"];   // how Tyler named them, and how the Today screen shows them
+L.ORDER = ["art", "content", "bazaar", "gear"];   // how Tyler named them (Game gear added 2026-12-09), and how Today shows them
 L.byId = id => LINES.find(l => l.id === id) || null;
 L.lineOf = text => { const t = String(text || ""); for (const l of LINES) if (l.test.test(t)) return l.id; return ""; };
 L.saleLine = s => (s && L.byId(s.line) ? s.line : L.lineOf(s && s.note));
@@ -40,7 +43,7 @@ L.stats = function stats(S, now) {
   }
   for (const a of (S && S.approvals) || []) {
     if (!a || a.status !== "pending") continue;
-    const k = a.kind === "listing" && !/xmr|bazaar|monero/i.test(`${a.summary} ${a.details}`) ? "art" : L.lineOf(`${a.summary || ""} ${a.details || ""}`);
+    const said = L.lineOf(`${a.summary || ""} ${a.details || ""}`), k = said || (a.kind === "listing" ? "art" : "");
     if (k) out[k].waiting++;
   }
   return L.ORDER.map(id => out[id]);
@@ -61,6 +64,15 @@ L.PLAYBOOKS = [
     ["marketing", "Write the XMR Bazaar listing for the item: title, description that says it is AI-made, price in XMR with the USD value, delivery by the site's messenger, and 3 answers to likely buyer questions. Save it as {file}.", "md"],
     ["command", "Report to the owner: the item and listing files, the price, and the exact steps to paste the listing on XMR Bazaar by hand. The owner lists it; the crew never posts.", "none"]] },
 ];
+
+L.PLAYBOOKS.push(
+  { id: "line-gear", line: "gear", name: "Make a game gear pack", note: "Game gear line: research, item data, a drop-in script, an icon sheet, then a listing for you to approve.", ask: "What kind of gear? (e.g. fantasy weapons for Godot 4)", steps: [
+    ["research", "Read itch.io's game asset top sellers and 10 packs like {topic}: price, what is inside, engine and version, license, and whether they are marked AI-made. itch.io makes sellers disclose AI and lets buyers filter it out, so note what a code-made pack can win on (clean data, working scripts, fair price). Save it as {file}.", "md"],
+    ["product", "Design the gear for {topic}: 16 to 24 items, each with id, name, type, rarity, stats, value and a one-line description, as JSON a game can load. Save it as {file}.", "json"],
+    ["product", "Write a drop-in Godot 4 script that loads the item JSON from the earlier step: inventory add and remove, stacking, and a random loot roll by rarity. Check the logic with run_code (port it to Python or JS to test). Save it as {file}.", "gd"],
+    ["product", "Draw an icon sheet for every item in the JSON: one SVG, a grid of 64 by 64 cells in the same order, clean flat shapes drawn by code, each cell labelled with the item id in a comment. Save it as {file}.", "svg"],
+    ["marketing", "Write the listing: title, what is inside (item count, engine and version, files), how to use it in 3 steps, license (commercial use allowed, no resale of the pack itself), and a clear line that it was made with AI. Suggest a price from the research. Save it as {file}.", "md"],
+    ["marketing", "Use propose_listing to bundle the item JSON, the script and the icon sheet from this playbook for the owner's Shopify store, with the listing text and price. It only asks; the owner approves. Report what you proposed.", "none"]] });
 
 L.init = function init() {
   if (L._inited) return; L._inited = true;

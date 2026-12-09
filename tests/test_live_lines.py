@@ -1,6 +1,7 @@
 """Money lines (live/src/88-lines.js) and the playbook "done when" check (live/src/70-features.js)."""
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -25,8 +26,9 @@ def run(expr: str, *mods: str, pre: str = ""):
 @needs_node
 def test_line_of_text():
     out = run("""["Sold the harbour art print on Shopify", "XMR Bazaar: Monero privacy guide", "3 printables for the bazaar",
-                  "Wrote 7 TikTok captions", "Fixed the landing page bug", "Budget planner printables", ""].map(CX.lines.lineOf)""", "88-lines.js")
-    assert out == ["art", "bazaar", "bazaar", "content", "", "bazaar", ""]
+                  "Wrote 7 TikTok captions", "Fixed the landing page bug", "Budget planner printables", "",
+                  "Fantasy weapon pack for Godot 4", "List the sprite sheet on XMR Bazaar"].map(CX.lines.lineOf)""", "88-lines.js")
+    assert out == ["art", "bazaar", "bazaar", "content", "", "bazaar", "", "gear", "gear"]
 
 
 @needs_node
@@ -47,7 +49,7 @@ def test_stats_per_line():
                     { status: "approved", kind: "listing", summary: "old" }],
       }, NOW)""", "88-lines.js")
     by = {x["id"]: x for x in out}
-    assert [x["id"] for x in out] == ["art", "content", "bazaar"]
+    assert [x["id"] for x in out] == ["art", "content", "bazaar", "gear"]
     assert by["art"]["monthIn"] == 38 and by["art"]["allIn"] == 137 and by["art"]["sales"] == 1 and by["art"]["waiting"] == 1 and by["art"]["jobs"] == 0
     assert by["bazaar"]["monthIn"] == 12 and by["bazaar"]["running"] == 1 and by["bazaar"]["waiting"] == 1
     assert by["content"]["jobs"] == 1 and by["content"]["monthIn"] == 0
@@ -58,15 +60,15 @@ def test_line_playbooks_join_the_playbook_list_once():
     out = run("""(() => { CX.lines.init(); CX.lines.init(); const P = CX.features.PLAYBOOKS;
         return { ids: P.map(r => r.id), content: P.find(r => r.id === "content").line, lines: P.filter(r => r.line).map(r => r.line) }; })()""",
               "70-features.js", "88-lines.js")
-    assert out["ids"].count("line-art") == 1 and out["ids"].count("line-bazaar") == 1
-    assert out["content"] == "content" and sorted(out["lines"]) == ["art", "bazaar", "content"]
+    assert all(out["ids"].count(i) == 1 for i in ("line-art", "line-bazaar", "line-gear"))
+    assert out["content"] == "content" and sorted(out["lines"]) == ["art", "bazaar", "content", "gear"]
 
 
 @needs_node
 def test_every_line_has_a_playbook_that_exists():
     out = run("""(() => { CX.lines.init(); const ids = CX.features.PLAYBOOKS.map(r => r.id); return CX.lines.LINES.map(l => ids.includes(l.playbook)); })()""",
               "70-features.js", "88-lines.js")
-    assert out == [True, True, True]
+    assert out == [True, True, True, True]
 
 
 @needs_node
@@ -98,3 +100,20 @@ def test_sales_keep_their_line_and_the_module_is_built_in():
     assert page.count('line: window.CX?.lines?.pick?.(') == 2
     assert 'select?.("saleLine")' in page and 'select?.("lgLine")' in page
     assert "/* 88-lines.js */" in page
+
+
+@needs_node
+def test_game_gear_playbook_saves_data_script_and_icons_and_says_it_is_ai_made():
+    out = run("CX.lines.PLAYBOOKS.find(r => r.id === 'line-gear')", "88-lines.js")
+    assert [s[2] for s in out["steps"]] == ["md", "json", "gd", "svg", "md", "none"]
+    text = " ".join(s[1] for s in out["steps"]).lower()
+    assert "made with ai" in text and "propose_listing" in text and "only asks" in text
+
+
+def test_the_shop_takes_game_gear_files_but_still_blocks_trading_tools():
+    page = PAGE.read_text()
+    ext = re.search(r"const SHOP_EXT = /(.*?)/i", page).group(1)
+    for name in ("items.json", "inventory.gd", "Loot.cs", "drops.lua", "icons.svg", "harbour.paint.json"):
+        assert re.search(ext, name, re.I), name
+    for name in ("bot.mq5", "strategy.pine", "run.exe", "pack.zip"):
+        assert not re.search(ext, name, re.I), name

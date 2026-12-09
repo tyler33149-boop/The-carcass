@@ -1216,14 +1216,14 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .td-ev li.bad span{color:#ff8a7a}
 @media (max-width:899.98px){.td-grid{grid-template-columns:minmax(0,1fr)}.td-head h2{font-size:24px}}
 @media (max-width:480px){.td-ev li{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.td-ev li span{grid-column:1/-1}}
-.td-lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.td-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
 .td-line{display:grid;gap:8px;align-content:start;padding:14px 16px;border-radius:14px;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-top:3px solid var(--lc,var(--accent,#f0a14a))}
-.td-l-art{--lc:#e98a5f}.td-l-content{--lc:#8ab4ff}.td-l-bazaar{--lc:#f0a14a}
+.td-l-art{--lc:#e98a5f}.td-l-content{--lc:#8ab4ff}.td-l-bazaar{--lc:#f0a14a}.td-l-gear{--lc:#3ecf8e}
 .td-lh{display:grid;gap:2px}.td-lh b{font:700 15px var(--display,inherit)}.td-lh small{font-size:12px;color:var(--muted,#97a1ad)}
 .td-lnum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.td-lnum b{font:700 26px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}.td-lnum span{font-size:12.5px;color:var(--muted,#97a1ad)}
 .td-line p{margin:0;font-size:12.5px;color:var(--muted,#97a1ad)}.td-line p b{color:var(--accent,#f0a14a);font-weight:600}
 .td-line button{justify-self:start}
-@media (max-width:899.98px){.td-lines{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:899.98px){.td-lines{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.td-line{padding:12px}.td-lnum b{font-size:22px}.td-line button{justify-self:stretch}}
 </style>
 
 <div class="shell">
@@ -10453,8 +10453,11 @@ const CX = window.CX = window.CX || {};
 const L = CX.lines = CX.lines || {};
 const DAY = 864e5;
 
-// Order matters: XMR Bazaar printables are not art prints, and an art print post is still Art prints.
+// Order matters: a game gear pack is Game gear wherever it sells, XMR Bazaar printables are not art prints, and an
+// art print post is still Art prints.
 const LINES = [
+  { id: "gear", name: "Game gear", where: "Shopify downloads, XMR Bazaar", playbook: "line-gear",
+    test: /\b(game ?gear|game assets?|asset packs?|sprites?|sprite ?sheets?|tilesets?|godot|gdscript|unity|item packs?|loot tables?|weapon packs?|rpg items?|icon sheets?)\b/i },
   { id: "bazaar", name: "XMR Bazaar", where: "xmrbazaar.com, listed by hand", playbook: "line-bazaar",
     test: /\b(xmr|monero|bazaar|xmrbazaar|printables?)\b/i },
   { id: "art", name: "Art prints", where: "Shopify store, Art prints collection", playbook: "line-art",
@@ -10463,7 +10466,7 @@ const LINES = [
     test: /\b(posts?|clips?|videos?|captions?|reels?|shorts|youtube|tiktok|instagram|thumbnails?|voiceovers?|content)\b/i },
 ];
 L.LINES = LINES;
-L.ORDER = ["art", "content", "bazaar"];   // how Tyler named them, and how the Today screen shows them
+L.ORDER = ["art", "content", "bazaar", "gear"];   // how Tyler named them (Game gear added 2026-12-09), and how Today shows them
 L.byId = id => LINES.find(l => l.id === id) || null;
 L.lineOf = text => { const t = String(text || ""); for (const l of LINES) if (l.test.test(t)) return l.id; return ""; };
 L.saleLine = s => (s && L.byId(s.line) ? s.line : L.lineOf(s && s.note));
@@ -10486,7 +10489,7 @@ L.stats = function stats(S, now) {
   }
   for (const a of (S && S.approvals) || []) {
     if (!a || a.status !== "pending") continue;
-    const k = a.kind === "listing" && !/xmr|bazaar|monero/i.test(`${a.summary} ${a.details}`) ? "art" : L.lineOf(`${a.summary || ""} ${a.details || ""}`);
+    const said = L.lineOf(`${a.summary || ""} ${a.details || ""}`), k = said || (a.kind === "listing" ? "art" : "");
     if (k) out[k].waiting++;
   }
   return L.ORDER.map(id => out[id]);
@@ -10507,6 +10510,15 @@ L.PLAYBOOKS = [
     ["marketing", "Write the XMR Bazaar listing for the item: title, description that says it is AI-made, price in XMR with the USD value, delivery by the site's messenger, and 3 answers to likely buyer questions. Save it as {file}.", "md"],
     ["command", "Report to the owner: the item and listing files, the price, and the exact steps to paste the listing on XMR Bazaar by hand. The owner lists it; the crew never posts.", "none"]] },
 ];
+
+L.PLAYBOOKS.push(
+  { id: "line-gear", line: "gear", name: "Make a game gear pack", note: "Game gear line: research, item data, a drop-in script, an icon sheet, then a listing for you to approve.", ask: "What kind of gear? (e.g. fantasy weapons for Godot 4)", steps: [
+    ["research", "Read itch.io's game asset top sellers and 10 packs like {topic}: price, what is inside, engine and version, license, and whether they are marked AI-made. itch.io makes sellers disclose AI and lets buyers filter it out, so note what a code-made pack can win on (clean data, working scripts, fair price). Save it as {file}.", "md"],
+    ["product", "Design the gear for {topic}: 16 to 24 items, each with id, name, type, rarity, stats, value and a one-line description, as JSON a game can load. Save it as {file}.", "json"],
+    ["product", "Write a drop-in Godot 4 script that loads the item JSON from the earlier step: inventory add and remove, stacking, and a random loot roll by rarity. Check the logic with run_code (port it to Python or JS to test). Save it as {file}.", "gd"],
+    ["product", "Draw an icon sheet for every item in the JSON: one SVG, a grid of 64 by 64 cells in the same order, clean flat shapes drawn by code, each cell labelled with the item id in a comment. Save it as {file}.", "svg"],
+    ["marketing", "Write the listing: title, what is inside (item count, engine and version, files), how to use it in 3 steps, license (commercial use allowed, no resale of the pack itself), and a clear line that it was made with AI. Suggest a price from the research. Save it as {file}.", "md"],
+    ["marketing", "Use propose_listing to bundle the item JSON, the script and the icon sheet from this playbook for the owner's Shopify store, with the listing text and price. It only asks; the owner approves. Report what you proposed.", "none"]] });
 
 L.init = function init() {
   if (L._inited) return; L._inited = true;
@@ -13634,7 +13646,7 @@ function shopNotePrice(note) {   // the owner can approve at another price by st
   const t = String(note || "").trim(), m = t.match(/^(?:CA)?\$\s*(\d+(?:\.\d{1,2})?)(?=$|[\s,;!]|\.(?!\d))/i) || t.match(/^(\d+(?:\.\d{1,2})?)\s*(?:CAD|dollars?)(?=$|[\s,.;!])/i);
   return m ? shopPrice(m[1]) : null;   // a bare number ("2 more like this") is not a price
 }
-const SHOP_EXT = /\.(paint\.json|svg|png|pdf|md|txt|csv|html)$/i, SHOP_MAX_FILES = 12;
+const SHOP_EXT = /\.(paint\.json|svg|png|pdf|md|txt|csv|html|json|gd|cs|lua)$/i, SHOP_MAX_FILES = 12;   // v53: game gear (.json item data, .gd/.cs/.lua scripts)
 function shopFiles(x) {   // the files a listing sells: files [..] or file, trimmed, no repeats
   const list = Array.isArray(x.files) && x.files.length ? x.files : x.file ? [x.file] : [];
   return [...new Set(list.map(f => String(f || "").trim()).filter(Boolean))];
@@ -13644,7 +13656,7 @@ function shopCheck(x) {   // what's wrong with a proposed listing, in plain word
   const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [], files = shopFiles(x);
   if (!files.length) out.push("say which file or files it sells (files: [...]): a painting (.paint.json), art (.svg or .png), or a printable, guide or template (.pdf, .md, .txt, .csv, .html)");
   else if (files.length > SHOP_MAX_FILES) out.push(`at most ${SHOP_MAX_FILES} files in one bundle`);
-  else { const bad = files.filter(f => !SHOP_EXT.test(f)); if (bad.length) out.push(`these can't be sold as downloads: ${bad.join(", ")} (use a painting .paint.json, art .svg or .png, or a .pdf, .md, .txt, .csv or .html file)`); }
+  else { const bad = files.filter(f => !SHOP_EXT.test(f)); if (bad.length) out.push(`these can't be sold as downloads: ${bad.join(", ")} (use a painting .paint.json, art .svg or .png, a .pdf, .md, .txt, .csv or .html file, or game gear: .json item data and .gd, .cs or .lua scripts)`); }
   if (/\b(trading|trader|forex|crypto|indicator|signals?|expert advisor|pine ?script|mql[45]?|stock (?:picks?|alerts?|market)|options trading)\b|\.mq[45]\b|\.pine\b/i.test(title + " " + desc + " " + files.join(" ")))
     out.push("trading and investing tools can't be listed in the shop: they wait for the owner's lawyer review");
   if (title.length < 3 || title.length > 140) out.push("title must be 3 to 140 characters");
@@ -14338,7 +14350,7 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
         const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
-    { name: "propose_listing", description: "Propose finished work for sale as a digital download in the owner's Shopify store: a painting (.paint.json), art (.svg/.png), or a printable, guide or template (.pdf/.md/.txt/.csv/.html). One file, or a bundle of up to 12 (files). It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner puts it on sale. Price in Canadian dollars. No trading or investing tools. Propose only finished, checked work, once per product.",
+    { name: "propose_listing", description: "Propose finished work for sale as a digital download in the owner's Shopify store: a painting (.paint.json), art (.svg/.png), a printable, guide or template (.pdf/.md/.txt/.csv/.html), or game gear (item data .json, Godot .gd, Unity .cs or Lua .lua scripts, with an .svg icon sheet). One file, or a bundle of up to 12 (files). Game gear must say it is AI-made. It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner puts it on sale. Price in Canadian dollars. No trading or investing tools. Propose only finished, checked work, once per product.",
       inputSchema: { type: "object", properties: { files: { type: "array", items: { type: "string" }, description: "the exact file names it sells" }, file: { type: "string", description: "or one file" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["title", "price_cad", "description"] },
       execute: async a => {
         if (!shopOn()) return "The owner has switched shop proposals off. Mention it in your report instead.";
