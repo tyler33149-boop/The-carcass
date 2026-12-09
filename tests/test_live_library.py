@@ -21,7 +21,7 @@ def test_module_follows_the_contract():
 def test_page_hooks():
     assert "CX.library = CX.library || {}" in PAGE  # inlined by tools/build_live.py
     assert 'enum: ["list", "read", "howto", "tools", "borrow", "return", "request"]' in PAGE
-    assert "window.CX.library.act(agent, { action, filter, id, question, tool }, { offered: offered.map(x => x.name), inRun: tools.map(x => x.name), logStep })" in PAGE
+    assert "window.CX.library.act(agent, { action, filter, id, question, tool, why }, { offered: offered.map(x => x.name), inRun: tools.map(x => x.name), logStep })" in PAGE
     assert "window.CX?.library?.note?.(agent, offered.map(x => x.name), tools.map(x => x.name))" in PAGE
     assert "window.CX?.library?.must?.(agent, offered, t?.prompt)" in PAGE
     # the Library break and a wander to the Library send them to the desk
