@@ -28,7 +28,8 @@ const deptOfA = a => { try { return deptOf(a); } catch { return a.department || 
 const leadOf = a => { try { return isLead(a); } catch { return false; } };
 const deptName = d => { try { return DEPTS[d][0]; } catch { return d; } };
 const atlas = () => agentsArr().find(a => a.tier === "apex") || agentsArr()[0];
-const pickAgent = dept => { const A = agentsArr(); return A.find(a => deptOfA(a) === dept && leadOf(a)) || A.find(a => deptOfA(a) === dept) || atlas(); };
+const up = a => { try { return !(typeof unavailable === "function" && unavailable(a)); } catch { return true; } };
+const pickAgent = dept => { const all = agentsArr(), A = all.filter(up).length ? all.filter(up) : all; return A.find(a => deptOfA(a) === dept && leadOf(a)) || A.find(a => deptOfA(a) === dept) || atlas(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- a small modal used by every feature ---------- */
@@ -473,7 +474,7 @@ if (CX.render && typeof CX.render.tick === "function" && !CX.render._followWrapp
 
 /* ---------- 7 Backup and restore ---------- */
 const BACKUP = ["agents", "tasks", "reports", "answers", "approvals", "knowledge", "memory", "skills", "fileindex", "files", "board", "suggestions",
-  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings", "supercrew"];
+  "alerts", "cityplan", "market", "sales", "orders", "offers", "portfolio", "trades", "stocks", "playbooks", "schedules", "settings", "supercrew", "foreman"];
 const SECRET = /(key|token|secret|password|passwd|credential|cookie|session)/i;
 const REMOVED = "[removed]";
 function scrub(v, depth = 0) {

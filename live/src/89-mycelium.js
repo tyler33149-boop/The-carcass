@@ -669,6 +669,7 @@ M.render = function render(force) {
   if (!V.built || force) {
     root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
       <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
+      <section class="lv-boss" id="lvBoss" aria-label="The Foreman"></section>
       <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
         <div class="lv-cursor" id="lvCursor" aria-live="polite"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.5-5 1.2-2.4 4.8z"/></svg><span id="lvSay"></span></div>
         <div class="lv-toast" id="lvToast" hidden></div>
@@ -696,6 +697,7 @@ M.render = function render(force) {
   const pb = document.getElementById("lvPause"); if (pb) { pb.classList.toggle("paused", !!V.paused); pb.setAttribute("aria-label", V.paused ? "Play" : "Pause"); }
   const treeKey = crew.map(c => [c.id, c.working, c.waiting, c.queued, c.bubble, c.id === V.sel ? c.v?.say : ""].join(":")).join("|");
   set("lvTree", treeKey, treeHtml(crew));
+  try { CX.boss && CX.boss.paint && CX.boss.paint(); } catch {}
   const feedKey = (st.myc || []).filter(m => m && m.kind !== "now").slice(0, 12).map(m => m.id + m.status + (m.round || "")).join(",") + Math.floor(now / 60e3);
   set("lvFeed", feedKey, feedHtml(st, now));
   // toasts: a finished round, all checks passed (this page's flash, or a quality-check record another device updated)
