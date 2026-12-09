@@ -40,6 +40,19 @@ CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 `tools/desktop.sh` gives you a virtual screen on this machine: `start`, `open <url>`, `run <app>`,
 `shot` (then view the PNG), `click x y`, `type`, `key`, `scroll`, `stop`. It is not the owner's own computer.
 
+## Claude Code plugins (installed for this repo)
+
+`.claude/settings.json` turns these on for every Claude Code session in this repo (checked 2026-12-09):
+
+| Plugin | Source | Use it for |
+|---|---|---|
+| `claude-code-setup` | Anthropic, `anthropics/claude-plugins-official` | Read-only scan that suggests hooks, skills, MCP servers and subagents for this repo. Changes no files. |
+| `ponytail` | `DietrichGebert/ponytail` (MIT) | Keeps code changes minimal: reuse what exists, standard library first, no extra abstractions. Hooks run locally; its webhook is off unless set. |
+| `unslop` | `heydamir/unslop` (CC BY 4.0) | Audit and fix generic, AI-looking UI (station page, Web Studio sites). Its snapshot scripts need Playwright. |
+| `egm` (Elephant-Goldfish Model) | `google/elephant-goldfish-model` (Apache 2.0, "not an officially supported Google product") | One agent drafts the spec with full context, fresh-context reviewers check it before building. `/egm:egm-draft`, `/egm:egm-review`. |
+
+Not installed: Agent Reach (`panniantong/agent-reach`). It copies browser logins into its own browser and scrapes social sites; the crew already reads the web through TinyFish.
+
 ## Rules you must keep
 
 1. **Humans approve real-world actions.** Agents never spend money, publish, post, contact people

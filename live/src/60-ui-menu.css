@@ -124,3 +124,13 @@ body.display .cx-groups, body.display .cx-subbar, body.display .cx-dock { displa
 @media (prefers-reduced-motion: reduce) {
   :root:not(.cx-menu-off) :is(.cx-g, .cx-s-in, .cx-d-ic), :root:not(.cx-menu-off) .cx-g::after { transition: none; }
 }
+
+/* v53: World (the city, Discoveries, Frontier) is a view, set a little apart from the four working groups */
+@media (min-width: 900px) {
+  :root:not(.cx-menu-off) .cx-g.cx-world { margin-left: 13px; }
+  :root:not(.cx-menu-off) .cx-g.cx-world::before { content: ""; position: absolute; left: -9px; top: 32%; bottom: 32%; width: 1px; background: var(--line); }
+  :root:not(.cx-menu-off) .top > .hdr-right { padding-left: 12px; }
+}
+/* the header stats give the World button room: none up to 1239 px, one up to 1439 px (Today shows them all) */
+@media (min-width: 900px) and (max-width: 1239.98px) { :root:not(.cx-menu-off) .stats { display: none; } }
+@media (min-width: 1240px) and (max-width: 1439.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+2) { display: none; } }

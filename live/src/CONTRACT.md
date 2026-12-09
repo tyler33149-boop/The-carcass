@@ -122,8 +122,18 @@ about r 250. Camera: fov 42-55, far plane 900, starts at (0, 120, 170) looking a
 - The page keeps its original tab buttons (`#nav button[data-tab]`, inside `aside.deck`) and its tab logic. The new
   menu drives them by calling `.click()` on those buttons, and mirrors their `aria-selected` and their badges
   (#inBadge, #moneyBadge, #apBadge, #fileBadge).
-- Groups: City [city] · Crew [station "Agents", armory "Armory"] · Work [inbox "Inbox", board "Board", approvals
-  "Approvals"] · Money [money "Money", insights "Insights"] · Launch [files "Downloads", golive "Go live"].
+- Groups (v53): Today [today] · Crew [station "Agents", command "Command center", armory "Armory"] · Work [approvals
+  "Approvals", inbox "Inbox", board "Board", files "Downloads"] · Money [money "Money", insights "Insights", economy
+  "Economy", golive "Go live"] · World [city "City", discover "Discoveries", frontier "Frontier"]. World is set apart
+  (`.cx-world`). The Today badge is #todayBadge, kept by 87-today.js.
+
+## CX.today: the home screen (87-today.js, 87-today.css)
+Waits for you (pending approvals, owner questions, trade orders, newest first; one-tap Approve/Deny for the kinds in
+`CX.today.QUICK`, using the page's own `data-ap`/`data-d` buttons; the rest open their section), Last 24 hours (real
+dollars, jobs finished and failed, files delivered), Connected (the page's `CONN.status`), Agent log (finished jobs).
+Pure helpers: `CX.today.waits(S, questions, now)`, `.day(S, now)`, `.log(S, now, n)`, `.summary(n, day)`. The app
+opens on Today unless the owner picked City (`localStorage` "carcass.home"), the page is in display mode, or the URL has
+`?world=`. It never writes to the database itself.
 - `CX.menu.init()` runs itself on DOMContentLoaded (or at once if the DOM is ready).
 - The default look is the desk preset "metro": `body.panel-slate.font-metro` and `:root[data-desk-vibe="metro"]`
   (graphite #0b0d10, amber #f0a14a, Sora headings, Inter body). Under metro the skin switches off the v29 Station
@@ -246,3 +256,11 @@ extra slot in a run). `fitTools` keeps `CX.library.must(...)` first: tools the t
 (`agents/<id>.libraryCard = {tools, at}`, up to 6), then `skills`. Each run's prompt gets `CX.library.note(...)`: one line
 listing the tools left out of that run and how to borrow them. A tool behind an ability that's off is never lent: the desk
 points to `request_ability`, so the owner still decides.
+
+## CX.lines: money lines (88-lines.js)
+The three ways the crew earns, as Tyler named them: Art prints (Shopify), Content (his channels), XMR Bazaar (listed by
+hand). `CX.lines.lineOf(text)`, `.saleLine(sale)`, `.taskLine(task)` (a `line` field wins, else the words decide),
+`.pick(chosen, note)`, `.stats(S, now)` (per line: real dollars this month, jobs done this week, in progress, waiting on
+the owner), `.select(id)` (the picker on both sale forms; sales store `line`). `.init()` adds the line playbooks
+("line-art", "line-bazaar"; Content uses "content") to `CX.features.PLAYBOOKS`. Playbook steps that name a file are
+done only when that file is saved (`CX.features.fileSaved`): one re-run with a note, then the run stops and says why.
