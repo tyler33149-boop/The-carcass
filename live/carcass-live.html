@@ -636,6 +636,16 @@ body.display .cx-groups, body.display .cx-subbar, body.display .cx-dock { displa
 @media (prefers-reduced-motion: reduce) {
   :root:not(.cx-menu-off) :is(.cx-g, .cx-s-in, .cx-d-ic), :root:not(.cx-menu-off) .cx-g::after { transition: none; }
 }
+
+/* v53: World (the city, Discoveries, Frontier) is a view, set a little apart from the four working groups */
+@media (min-width: 900px) {
+  :root:not(.cx-menu-off) .cx-g.cx-world { margin-left: 13px; }
+  :root:not(.cx-menu-off) .cx-g.cx-world::before { content: ""; position: absolute; left: -9px; top: 32%; bottom: 32%; width: 1px; background: var(--line); }
+  :root:not(.cx-menu-off) .top > .hdr-right { padding-left: 12px; }
+}
+/* the header stats give the World button room: none up to 1239 px, one up to 1439 px (Today shows them all) */
+@media (min-width: 900px) and (max-width: 1239.98px) { :root:not(.cx-menu-off) .stats { display: none; } }
+@media (min-width: 1240px) and (max-width: 1439.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+2) { display: none; } }
 /* 61-ui-skin.css */
 /* 61-ui-skin.css: the Metro look. Graphite surfaces, an amber accent, Sora headings, Inter text: a calm, crisp
    operations product. Everything is scoped to the metro preset, so the older looks keep their own style in Customize:
@@ -1152,6 +1162,68 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .cx-desk { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: min(640px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 10px; background: rgba(20, 24, 31, 0.95); color: #f3ead7; font-size: 13px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
 .cx-desk span { flex: 1 1 220px; }
 .cx-desk button { font-size: 13px; padding: 6px 12px; }
+/* 87-today.css */
+/* 87-today.css: the Today screen (87-today.js). Uses the theme variables. */
+#today[hidden]{display:none}
+.td{display:grid;gap:16px;padding-top:6px}
+.td-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.td-head h2{margin:0;font:700 28px/1.15 var(--display,inherit)}
+.td-date{margin:0 0 2px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#97a1ad)}
+.td-sum{margin:6px 0 0;font-size:15px;color:var(--text,#e8ecf1);max-width:60ch}
+.td-home{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-home select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;background:var(--panel,#14181d);color:var(--text,#e8ecf1);border:1px solid var(--line,#252c35)}
+.td-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+.td-side{display:grid;gap:16px;min-width:0}
+.td-log{grid-column:1/-1}
+.td-card{background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:14px;padding:16px;min-width:0}
+.td-ch{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.td-ch h3{margin:0;font:700 16px var(--display,inherit)}
+.td-ch>span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-ch>.linkish{margin-left:auto}
+.td .linkish{appearance:none;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--accent,#f0a14a);cursor:pointer}
+.td .linkish:hover{text-decoration:underline}
+.td-empty{margin:0;color:var(--muted,#97a1ad);font-size:13.5px}
+.td-more,.td-foot{margin:10px 0 0;font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-warn{margin:10px 0 0;font-size:12.5px;color:#ff8a7a}
+.td-wait{border-color:color-mix(in srgb,var(--accent,#f0a14a) 35%,var(--line,#252c35))}
+.td-ws{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.td-w{display:grid;gap:4px;padding:12px;border-radius:10px;background:var(--bg-2,#0f1216);border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 5%,transparent)}
+.td-wtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.td-wtop small{font-size:12px;color:var(--muted,#97a1ad)}
+.td-tag{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:999px;color:var(--accent,#f0a14a);background:color-mix(in srgb,var(--accent,#f0a14a) 14%,transparent)}
+.td-question .td-tag{color:#8ab4ff;background:color-mix(in srgb,#8ab4ff 14%,transparent)}
+.td-order .td-tag{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
+.td-w b{font-size:14px;font-weight:600;line-height:1.35}
+.td-w p{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted,#97a1ad)}
+.td-btns{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.td-btns button{min-height:34px}
+.td-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.td-tile{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--bg-2,#0f1216);border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 5%,transparent)}
+.td-tile b{font:700 24px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}
+.td-tile span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-tile small{font-size:11.5px;color:var(--muted,#97a1ad)}
+.td-tile.ok b{color:var(--ok,#3ecf8e)}.td-tile.bad b{color:#ff8a7a}
+.td-conn{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.td-conn li{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--text,#e8ecf1) 6%,transparent)}
+.td-conn li:last-child{border-bottom:0}
+.td-conn em{font-style:normal;font-size:12.5px;font-weight:600}
+.td-conn em.ok{color:var(--ok,#3ecf8e)}.td-conn em.warn{color:var(--accent,#f0a14a)}.td-conn em.bad{color:#ff8a7a}
+.td-ev{list-style:none;margin:0;padding:0;display:grid}
+.td-ev li{display:grid;grid-template-columns:72px minmax(70px,auto) minmax(0,1fr);gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--text,#e8ecf1) 6%,transparent);font-size:13.5px}
+.td-ev li:last-child{border-bottom:0}
+.td-ev time{white-space:nowrap;font-size:12px;color:var(--muted,#97a1ad);font-variant-numeric:tabular-nums}
+.td-ev span{color:color-mix(in srgb,var(--text,#e8ecf1) 82%,transparent);overflow-wrap:anywhere}
+.td-ev li.bad span{color:#ff8a7a}
+@media (max-width:899.98px){.td-grid{grid-template-columns:minmax(0,1fr)}.td-head h2{font-size:24px}}
+@media (max-width:480px){.td-ev li{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.td-ev li span{grid-column:1/-1}}
+.td-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.td-line{display:grid;gap:8px;align-content:start;padding:14px 16px;border-radius:14px;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-top:3px solid var(--lc,var(--accent,#f0a14a))}
+.td-l-art{--lc:#e98a5f}.td-l-content{--lc:#8ab4ff}.td-l-bazaar{--lc:#f0a14a}.td-l-gear{--lc:#3ecf8e}
+.td-lh{display:grid;gap:2px}.td-lh b{font:700 15px var(--display,inherit)}.td-lh small{font-size:12px;color:var(--muted,#97a1ad)}
+.td-lnum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.td-lnum b{font:700 26px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}.td-lnum span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-line p{margin:0;font-size:12.5px;color:var(--muted,#97a1ad)}.td-line p b{color:var(--accent,#f0a14a);font-weight:600}
+.td-line button{justify-self:start}
+@media (max-width:899.98px){.td-lines{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.td-line{padding:12px}.td-lnum b{font-size:22px}.td-line button{justify-self:stretch}}
 </style>
 
 <div class="shell">
@@ -1167,6 +1239,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 </header>
 <aside class="deck" aria-label="Sections">
   <nav role="tablist" id="nav">
+    <button role="tab" data-tab="today" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75"/></svg><span class="lbl">Today</span> <span id="todayBadge" class="badge q" hidden></span></button>
     <button role="tab" data-tab="city" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13.5 10h2.5M13.5 14h2.5M7 12h1M7 16h1"/></svg><span class="lbl">City</span></button>
     <button role="tab" data-tab="discover" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span class="lbl">Discoveries</span></button>
     <button role="tab" data-tab="frontier" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span class="lbl">Frontier</span></button>
@@ -1187,6 +1260,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 
 <main class="wrap">
   <div id="banner" class="banner section" hidden></div>
+  <section id="today" hidden></section>
   <section id="city"></section>
   <section id="inbox" hidden></section>
   <section id="station" hidden></section>
@@ -6409,27 +6483,30 @@ BD.tick = function tick(HQ, t, dt) {
 } catch (e) { console.warn("CX module 51-backdrop-terrain.js failed to load", e); } })();
 /* 60-ui-menu.js */
 ;(function () { try {
-/* 60-ui-menu.js: the app menu. Five groups with sub-tabs replace the old 10-tab deck:
-   City [city] · Crew [station, armory] · Work [inbox, board, approvals] · Money [money, insights] · Launch [files, golive].
+/* 60-ui-menu.js: the app menu. Four groups and the World view, with sub-tabs, replace the old 10-tab deck (v53):
+   Today [today] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
+   Money [money, insights, economy, golive] · World [city, discover, frontier].
    The page keeps its original tab buttons (#nav button[data-tab], inside the hidden aside.deck) and its own tab
    logic. This menu only clicks those buttons and mirrors their aria-selected state and their badges, so [data-goto]
    links and the page's own tab switches keep working. Layout: 60-ui-menu.css. Metro look: 61-ui-skin.css. */
 const CX = window.CX = window.CX || {};
 
 const GROUPS = [
-  { id: "city", label: "City", tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
-  { id: "command", label: "Command", tabs: [["command", "Command center"]] },
-  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
-  { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
-  { id: "money", label: "Money", tabs: [["money", "Money"], ["economy", "Economy"], ["insights", "Insights"]] },
-  { id: "launch", label: "Launch", tabs: [["files", "Downloads"], ["golive", "Go live"]] },
+  { id: "today", label: "Today", tabs: [["today", "Today"]] },
+  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
+  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
+  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
+  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
 ];
-// the page's own badge for each section (only these four sections carry one)
-const BADGE_OF = { inbox: "inBadge", approvals: "apBadge", money: "moneyBadge", files: "fileBadge" };
+// the page's own badge for each section (only these sections carry one). Today's badge counts everything waiting on the
+// owner, so the Work group leaves out the Downloads count (a file count is not a job for the owner).
+const BADGE_OF = { today: "todayBadge", inbox: "inBadge", approvals: "apBadge", money: "moneyBadge" };
 const STORE_KEY = "carcass.menu.v1";
 
 // simple stroked icons on a 24 x 24 grid (stroke, caps and joins come from the CSS)
 const ICONS = {
+  today: "M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75",
+  world: "M12 3.25a8.75 8.75 0 1 0 0 17.5 8.75 8.75 0 0 0 0-17.5zM3.5 12h17M12 3.25c2.4 2.4 3.6 5.3 3.6 8.75S14.4 18.35 12 20.75M12 3.25C9.6 5.65 8.4 8.55 8.4 12s1.2 6.35 3.6 8.75",
   command: "M3.5 5h17v10.5h-17zM8 19.5h8M12 15.5v4M7 12.5l3-3 2.25 2.25L16.5 7.5",
   city: "M3.5 20.5h17M6 20.5V11h4.5M10.5 20.5V5.5H18v15M13 9h2.5M13 12.5h2.5M13 16h2.5M7.75 14h1.25M7.75 17h1.25",
   crew: "M9.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5zM3.5 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5M15.5 4.8a3.25 3.25 0 0 1 0 6M17.6 14.7c1.6.7 2.6 2.2 2.9 4.8",
@@ -6496,7 +6573,7 @@ function arrowKeys(list) {   // roving focus inside a tablist: left/right arrows
 }
 
 function groupButton(g, cls) {   // cls "cx-g": a header tab (desktop); "cx-d": a phone tab bar tab
-  const b = el("button", { type: "button", role: "tab", class: cls, "data-cx-group": g.id, "aria-selected": "false", tabindex: "-1" },
+  const b = el("button", { type: "button", role: "tab", class: cls + (g.world ? " cx-world" : ""), "data-cx-group": g.id, "aria-selected": "false", tabindex: "-1" },
     cls === "cx-d"
       ? `<span class="cx-d-ic">${icon(g.id)}<span class="cx-badge" hidden></span></span><span class="cx-lbl">${g.label}</span>`
       : `${icon(g.id)}<span class="cx-lbl">${g.label}</span><span class="cx-badge" hidden></span>`);
@@ -6506,7 +6583,7 @@ function groupButton(g, cls) {   // cls "cx-g": a header tab (desktop); "cx-d": 
 }
 
 function build(header, top) {
-  // 1. the five groups, centred in the header row (desktop)
+  // 1. the groups, centred in the header row (desktop)
   const groups = el("div", { class: "cx-groups", role: "tablist", "aria-label": "Sections" });
   GROUPS.forEach(g => groups.appendChild(groupButton(g, "cx-g")));
   arrowKeys(groups);
@@ -6777,10 +6854,12 @@ const PLAYBOOKS = [
 F.PLAYBOOKS = PLAYBOOKS;
 function stepPrompt(run, i) {
   const s = run.steps[i], prev = run.steps.slice(0, i).map(x => x.file).filter(Boolean), topic = run.topic || "our business";
+  const line = run.line && window.CX?.lines?.byId?.(run.line);
   return `PLAYBOOK "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
+    (line ? `Money line: ${line.name} (${line.where}).\n` : "") +
     (prev.length ? `Earlier steps saved: ${prev.join(", ")}. Read them with read_file first and build on them.\n` : "") +
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
-    (s.file ? "\nWhen the file is saved, end your report with its name." : "");
+    (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
@@ -6800,7 +6879,7 @@ async function startRecipe(id, topic) {
   if (!agentsArr().length) { say("Hire the company first, then start a playbook."); return null; }
   const ref = db.collection("playbooks").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
   const slug = String(topic || R.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || R.id;
-  const run = { recipe: R.id, name: R.name, topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
+  const run = { recipe: R.id, name: R.name, line: R.line || "", topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
     steps: R.steps.map(([dept, text, ext], i) => ({ dept, text, file: ext === "none" ? null : `${slug}-${tag}-${i + 1}.${ext || "md"}`, taskId: null, agent: null, status: "waiting" })) };
   await ref.set(run); run.id = ref.id; F.runs = [run, ...(F.runs || [])];
   say(`Playbook started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);
@@ -6812,6 +6891,16 @@ async function stopRecipe(id) {
   const run = (F.runs || []).find(r => r.id === id); if (!run) return;
   run.status = "stopped"; await saveRun(run); say(`Stopped: ${run.name}`);
 }
+// v53 "done when" check: a step that names a file is finished only when that file exists. One re-run with a note,
+// then the playbook stops and says why, instead of moving on with nothing to build on.
+async function fileSaved(name) {
+  if (!name) return true;
+  const key = String(name).toLowerCase();
+  try { if ((S.files || []).some(f => String(f.name || "").toLowerCase() === key)) return true; } catch {}
+  try { if (typeof indexEntry === "function" && await indexEntry(name)) return true; } catch {}
+  return false;
+}
+F.fileSaved = fileSaved;
 async function recipeTick() {
   const { db, can } = P(); if (!db || !can || F._rBusy) return;
   F._rBusy = true;
@@ -6825,6 +6914,17 @@ async function recipeTick() {
         await saveRun(run); continue;
       }
       const t = tasksArr().find(x => x.id === st.taskId); if (!t) continue;
+      if (t.status === "done" && !(await fileSaved(st.file))) {
+        if (!st.retried) {
+          const ag = agentsArr().find(a => a.id === t.agentId) || pickAgent(st.dept); if (!ag) continue;
+          st.retried = true; st.status = "queued";
+          st.taskId = await addTask(ag, stepPrompt(run, run.current) + `\nCHECK FAILED on your last run: "${st.file}" was not saved. Save the complete file with save_file this time.`, "recipe");
+          await saveRun(run); continue;
+        }
+        st.status = "unchecked"; run.status = "failed"; await saveRun(run);
+        try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: "${st.file}" was never saved, even after a second try. Open Playbooks to start it again.`, "playbooks"); } catch {}
+        continue;
+      }
       if (t.status === "done") {
         st.status = "done"; run.current++;
         if (run.current >= run.steps.length) {
@@ -6832,7 +6932,7 @@ async function recipeTick() {
           try { await post("Playbooks", `Finished "${run.name}"${run.topic ? ` (${run.topic})` : ""}. Files: ${run.steps.map(s => s.file).filter(Boolean).join(", ") || "see the reports"}.`, "playbooks"); } catch {}
         }
         await saveRun(run);
-      } else if (["failed", "cancelled", "skipped"].includes(t.status)) {
+      } else if (["error", "failed", "cancelled", "skipped"].includes(t.status)) {
         st.status = t.status; run.status = "failed"; await saveRun(run);
         try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
@@ -6840,7 +6940,7 @@ async function recipeTick() {
   } catch (e) { console.warn("recipes", e); }
   finally { F._rBusy = false; }
 }
-async function openRecipes() {
+async function openRecipes(pre) {
   const { can } = P(), runs = (await loadRuns(true)).filter(r => r.status === "running");
   const body = modal("Playbooks", `
     <p class="muted small">One tap queues a chain of jobs across your departments; each step reads the files the steps before it saved. The jobs run when the factory is open or Autopilot is on.</p>
@@ -6857,6 +6957,7 @@ async function openRecipes() {
     else if (e.target.closest("[data-go]") && pick) { const topic = body.querySelector(".cxf-topic").value.trim(); closeModal(); await startRecipe(pick.id, topic); }
     else if (st) { await stopRecipe(st.dataset.stop); closeModal(); openRecipes(); }
   });
+  if (typeof pre === "string") body.querySelector(`[data-r="${pre.replace(/[^\w-]/g, "")}"]`)?.click();
 }
 
 /* ---------- 3 Schedules ---------- */
@@ -10164,6 +10265,271 @@ CX.desktop = {
   },
 };
 } catch (e) { console.warn("CX module 86-desktop.js failed to load", e); } })();
+/* 87-today.js */
+;(function () { try {
+// 87-today.js: the Today screen (v53), the app's home. One page that answers "what needs me, what came in, what did
+// the crew do, and are the tools working", the way the leading AI-employee apps open (Lindy, Sintra, n8n agents,
+// the SkillTree "company map" layouts): Waits for you, Last 24 hours, Agent log, Connected.
+// Reads the page's own state (S, AUTO, CONN, openQuestions). It writes nothing itself: Approve and Deny are the page's
+// own buttons (data-ap / data-d, handled by the page's click handler), and every "Open" button goes to the section
+// that owns the item. The 3D city moved under World; the owner can make it the start screen again here.
+const CX = window.CX = window.CX || {};
+const T = CX.today = CX.today || {};
+const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DAY = 864e5;
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const money = n => "$" + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-CA", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const ago = (t, now) => { if (!t) return ""; const s = Math.max(0, (now - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.round(s / 3600) + "h ago" : Math.round(s / 86400) + "d ago"; };
+const HOME_KEY = "carcass.home";
+
+// Approval kinds the owner can settle with one tap here. The rest need a written answer, a price or a file, so
+// "Open" takes them to Approvals, where the note box is.
+const QUICK = new Set(["budget", "repeat", "checkpoint", "ability", "tool", "voiceover"]);
+const KIND = { budget: "Daily job limit", repeat: "Run a job again?", checkpoint: "Autopilot check-in", listing: "Shop listing", issue: "A problem to talk through",
+  tool: "Hook up a tool", ability: "Turn on a tool", trade: "Trade", voiceover: "Voiceover", web_action: "Browser action" };
+T.QUICK = QUICK;
+
+/* ---------- what is waiting on the owner: approvals, questions, trade orders, newest first ---------- */
+T.waits = function waits(S, questions, now) {
+  const out = [];
+  for (const a of (S && S.approvals) || []) {
+    if (!a || a.status !== "pending") continue;
+    out.push({ type: "approval", id: a.id, label: KIND[a.kind] || (a.kind ? String(a.kind) : "Approval"), who: a.agent || "", text: a.summary || a.title || "Approval needed",
+      detail: a.details || "", at: a.createdAt || 0, quick: QUICK.has(a.kind), go: "approvals" });
+  }
+  for (const q of questions || []) {
+    if (!q) continue;
+    const r = ((S && S.reports) || []).find(x => x && x.id === q.reportId);
+    out.push({ type: "question", id: q.reportId + ":" + q.i, label: "Question", who: q.agent || "", text: q.q || q.text || "A question for you", detail: "", at: (r && r.createdAt) || 0, quick: false, go: "inbox" });
+  }
+  for (const o of (S && S.orders) || []) {
+    if (!o || o.status !== "awaiting_owner") continue;
+    out.push({ type: "order", id: o.id, label: "Trade order", who: o.agent || "", text: `${o.side || ""} ${o.symbol || ""}`.trim() || "Order waiting", detail: "", at: o.createdAt || 0, quick: false, go: "money" });
+  }
+  return out.sort((x, y) => (y.at || 0) - (x.at || 0));
+};
+
+/* ---------- the last 24 hours, in real dollars and finished work ---------- */
+T.day = function day(S, now) {
+  const since = now - DAY, d = new Date(now), monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const sales = ((S && S.sales) || []).filter(Boolean), tasks = ((S && S.tasks) || []).filter(Boolean), files = ((S && S.files) || []).filter(Boolean);
+  const sum = list => list.reduce((n, x) => n + (Number(x.amount) || 0), 0);
+  const fin = t => t.finishedAt || t.createdAt || 0;
+  return {
+    moneyIn: sum(sales.filter(x => (x.createdAt || 0) > since)),
+    salesIn: sales.filter(x => (x.createdAt || 0) > since).length,
+    monthIn: sum(sales.filter(x => (x.createdAt || 0) >= monthStart)),
+    allIn: sum(sales), salesAll: sales.length,
+    done: tasks.filter(t => t.status === "done" && fin(t) > since).length,
+    failed: tasks.filter(t => t.status === "error" && fin(t) > since).length,
+    files: files.filter(f => f.delivered && (f.deliveredAt || f.createdAt || 0) > since).length,
+    running: tasks.filter(t => t.status === "running").length,
+    queued: tasks.filter(t => t.status === "queued").length,
+  };
+};
+
+/* ---------- what the crew finished, newest first ---------- */
+T.log = function log(S, now, n = 8) {
+  const since = now - DAY;
+  return ((S && S.tasks) || []).filter(t => t && (t.status === "done" || t.status === "error") && (t.finishedAt || t.createdAt || 0) > since)
+    .sort((a, b) => (b.finishedAt || b.createdAt || 0) - (a.finishedAt || a.createdAt || 0)).slice(0, n);
+};
+
+/* ---------- one sentence for the top of the page ---------- */
+T.summary = function summary(nWait, d) {
+  const need = nWait ? `${nWait} thing${nWait === 1 ? "" : "s"} need${nWait === 1 ? "s" : ""} you.` : "Nothing needs you right now.";
+  const jobs = `${d.done} job${d.done === 1 ? "" : "s"} finished`;
+  return `${need} ${money(d.moneyIn)} came in and ${jobs} in the last 24 hours.`;
+};
+
+/* ---------- start screen: Today (default) or the city ---------- */
+T.home = () => { try { return window.localStorage.getItem(HOME_KEY) === "city" ? "city" : "today"; } catch { return "today"; } };
+T.setHome = v => { try { window.localStorage.setItem(HOME_KEY, v === "city" ? "city" : "today"); } catch {} };
+
+/* ---------- the page ---------- */
+const P = () => { try { return { S, auto: typeof AUTO !== "undefined" ? AUTO : null }; } catch { return { S: null, auto: null }; } };
+const qs = () => { try { return openQuestions(); } catch { return []; } };
+const canWrite = S => !S || S.canWrite !== false;
+let built = false, lastHtml = "";
+
+function connRows() {
+  let status = null, hasMcp = false, web = "";
+  try { hasMcp = !!mcp; } catch {}
+  try { if (hasMcp) loadConnStatus(); } catch {}
+  try { status = CONN.status; } catch {}
+  try { web = webProblemNow() || ""; } catch {}
+  if (!hasMcp) return { rows: [], note: "Tools work when this page is open in claude.ai or the desktop app.", web };
+  if (!status) return { rows: [], note: "Checking your tools…", web };
+  const label = v => v === "connected" ? ["Working", "ok"] : v === "needs_reauth" ? ["Sign in again", "bad"] : ["Asks the first time", "warn"];
+  const rows = Object.keys(status).sort().map(k => { const [t, c] = label(status[k]); return { name: k, text: t, cls: c }; });
+  return { rows, note: rows.length ? "" : "No tools are added to this page yet.", web };
+}
+
+function waitItem(w, S) {
+  const dis = canWrite(S) ? "" : "disabled";
+  const btns = w.type === "approval" && w.quick
+    ? `<button class="act tiny" data-ap="${H(w.id)}" data-d="approved" ${dis}>Approve</button><button class="ghost tiny" data-ap="${H(w.id)}" data-d="denied" ${dis}>Deny</button>`
+    : `<button class="ghost tiny" data-goto="${H(w.go)}">${w.type === "question" ? "Answer" : w.type === "approval" ? "Review" : "Open"}</button>`;
+  return `<li class="td-w td-${H(w.type)}"><div class="td-wtop"><span class="td-tag">${H(w.label)}</span><small>${H(w.who)}${w.who ? " · " : ""}${H(ago(w.at, Date.now()))}</small></div>
+    <b>${H(clip(w.text, 160))}</b>${w.detail ? `<p>${H(clip(w.detail, 220))}</p>` : ""}<div class="td-btns">${btns}</div></li>`;
+}
+
+T.render = function render(force) {
+  const root = document.getElementById("today"); if (!root) return;
+  const { S: st, auto } = P(), now = Date.now();
+  const waits = st ? T.waits(st, qs(), now) : [];
+  const badge = document.getElementById("todayBadge");
+  if (badge) { const t = waits.length ? String(waits.length) : ""; if (badge.textContent !== t) badge.textContent = t; if (badge.hidden !== !t) badge.hidden = !t; }
+  if (root.hidden) return;
+  if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your station…</p></div>`; return; }
+  const d = T.day(st, now), log = T.log(st, now), conn = connRows();
+  let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
+  const date = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const autoLine = auto ? (auto.on ? `Autopilot on, ${auto.left} runs left` : "Autopilot off") : "";
+  const crewLine = [autoLine, d.running ? `${d.running} running` : "", d.queued ? `${d.queued} queued` : ""].filter(Boolean).join(" · ");
+  const tiles = [["Money in", money(d.moneyIn), d.salesIn ? `${d.salesIn} sale${d.salesIn === 1 ? "" : "s"}` : "No sales", d.moneyIn > 0 ? "ok" : ""],
+    ["Jobs finished", d.done, "", d.done ? "ok" : ""], ["Files delivered", d.files, "", ""], ["Jobs failed", d.failed, d.failed ? "See Command center" : "", d.failed ? "bad" : ""]];
+  const html = `<div class="td">
+  <div class="td-head"><div><p class="td-date">${H(date)}</p><h2>Today</h2><p class="td-sum">${H(T.summary(waits.length, d))}</p></div>
+    <label class="td-home">Start on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Today</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
+  ${lines.length ? `<section class="td-lines" aria-label="Money lines">${lines.map(l => `<div class="td-line td-l-${H(l.id)}"><div class="td-lh"><b>${H(l.name)}</b><small>${H(l.where)}</small></div>
+    <div class="td-lnum"><b>${H(money(l.monthIn))}</b><span>this month${l.sales ? ` · ${l.sales} sale${l.sales === 1 ? "" : "s"}` : ""}</span></div>
+    <p>${l.jobs} job${l.jobs === 1 ? "" : "s"} done this week${l.running ? ` · ${l.running} in progress` : ""}${l.waiting ? ` · <b>${l.waiting} waiting for you</b>` : ""}</p>
+    <button class="ghost tiny" data-tdplay="${H(l.playbook)}">Start a playbook</button></div>`).join("")}</section>` : ""}
+  <div class="td-grid">
+    <section class="td-card td-wait" aria-labelledby="tdWaitH"><div class="td-ch"><h3 id="tdWaitH">Waits for you</h3><span>${waits.length ? `${waits.length} waiting` : "All clear"}</span></div>
+      ${waits.length ? `<ul class="td-ws">${waits.slice(0, 12).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 12 ? `<p class="td-more">${waits.length - 12} more in <button class="linkish" data-goto="approvals">Approvals</button> and <button class="linkish" data-goto="inbox">Inbox</button></p>` : ""}`
+        : `<p class="td-empty">Nothing needs you. The crew asks here before anything touches money, accounts or the public.</p>`}</section>
+    <div class="td-side">
+      <section class="td-card" aria-labelledby="tdDayH"><div class="td-ch"><h3 id="tdDayH">Last 24 hours</h3><button class="linkish" data-goto="money">Money</button></div>
+        <div class="td-tiles">${tiles.map(([l, v, s, c]) => `<div class="td-tile ${c}"><b>${H(v)}</b><span>${H(l)}</span>${s ? `<small>${H(s)}</small>` : ""}</div>`).join("")}</div>
+        <p class="td-foot">${d.salesAll ? `This month ${H(money(d.monthIn))} · all time ${H(money(d.allIn))} from ${d.salesAll} sale${d.salesAll === 1 ? "" : "s"}` : "No sales logged yet. Log one in Money when it comes in."}</p></section>
+      <section class="td-card" aria-labelledby="tdConnH"><div class="td-ch"><h3 id="tdConnH">Connected</h3><button class="linkish" data-goto="armory">Armory</button></div>
+        ${conn.rows.length ? `<ul class="td-conn">${conn.rows.map(r => `<li><span>${H(r.name)}</span><em class="${r.cls}">${H(r.text)}</em></li>`).join("")}</ul>` : ""}
+        ${conn.note ? `<p class="td-empty">${H(conn.note)}</p>` : ""}${conn.web ? `<p class="td-warn">Web search paused: ${H(clip(conn.web, 140))}</p>` : ""}
+        <p class="td-foot">The crew works while this page or the desktop app is open.</p></section>
+    </div>
+    <section class="td-card td-log" aria-labelledby="tdLogH"><div class="td-ch"><h3 id="tdLogH">Agent log</h3><span>${H(crewLine)}</span><button class="linkish" data-goto="command">Full log</button></div>
+      ${log.length ? `<ol class="td-ev">${log.map(t => `<li class="${t.status === "error" ? "bad" : ""}"><time>${H(new Date(t.finishedAt || t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</time><b>${H(t.agent || "?")}</b><span>${H(clip(t.status === "error" ? "Failed: " + (t.result || t.error || t.prompt) : (t.result || t.prompt), 150))}</span></li>`).join("")}</ol>`
+        : `<p class="td-empty">No finished jobs in the last 24 hours. Give the crew an order in Crew, or turn on Autopilot.</p>`}</section>
+  </div></div>`;
+  if (!force && html === lastHtml) return;
+  // keep a focused control (the start-screen picker) from being yanked away mid-choice
+  if (!force && root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+  lastHtml = html; root.innerHTML = html; built = true;
+};
+
+T.init = function init() {
+  if (T._inited) return; T._inited = true;
+  const root = document.getElementById("today"), nav = document.getElementById("nav");
+  if (!root || !nav) return;
+  root.addEventListener("change", e => { if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Today."); } catch {} } });
+  // Approve or Deny here: the page's own handler does the work; redraw soon after so the item leaves the list
+  root.addEventListener("click", e => {
+    if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600);
+    const pb = e.target.closest("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay); } catch {} }
+  });
+  nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
+  setInterval(() => T.render(), 3000);
+  // open on Today unless the owner picked the City, the page is a TV display, or a preview link names a world
+  let world = false; try { world = new URLSearchParams(location.search).has("world"); } catch {}
+  const onCity = () => { const b = nav.querySelector('button[data-tab][aria-selected="true"]'); return !b || b.dataset.tab === "city"; };
+  if (T.home() === "today" && !world && !document.body.classList.contains("display") && onCity()) nav.querySelector('button[data-tab="today"]')?.click();
+  T.render(true);
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => T.init(), { once: true }); else T.init();
+(CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
+  () => ({ kind: "Action", label: "Today: what needs you, what came in, what the crew did", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
+]);
+} catch (e) { console.warn("CX module 87-today.js failed to load", e); } })();
+/* 88-lines.js */
+;(function () { try {
+// 88-lines.js: money lines (v53). The crew's work is grouped into the three ways it earns, as Tyler set them
+// (2026-12-09): Art prints (Shopify store), Content (his channels) and XMR Bazaar. Each line has one number on the
+// Today screen (real dollars this month), a playbook with a "done when" check per step (70-features.js), and a line tag
+// on sales. Jobs and sales without a tag are sorted by their words. Nothing here spends, posts or lists: listings still
+// go through the owner's Approvals.
+const CX = window.CX = window.CX || {};
+const L = CX.lines = CX.lines || {};
+const DAY = 864e5;
+
+// Order matters: a game gear pack is Game gear wherever it sells, XMR Bazaar printables are not art prints, and an
+// art print post is still Art prints.
+const LINES = [
+  { id: "gear", name: "Game gear", where: "Shopify downloads, XMR Bazaar", playbook: "line-gear",
+    test: /\b(game ?gear|game assets?|asset packs?|sprites?|sprite ?sheets?|tilesets?|godot|gdscript|unity|item packs?|loot tables?|weapon packs?|rpg items?|icon sheets?)\b/i },
+  { id: "bazaar", name: "XMR Bazaar", where: "xmrbazaar.com, listed by hand", playbook: "line-bazaar",
+    test: /\b(xmr|monero|bazaar|xmrbazaar|printables?)\b/i },
+  { id: "art", name: "Art prints", where: "Shopify store, Art prints collection", playbook: "line-art",
+    test: /\b(art ?prints?|paintings?|art studio|canvas|gicl[eé]e|mockups?|wall art|shopify)\b/i },
+  { id: "content", name: "Content", where: "Tyler's channels", playbook: "content",
+    test: /\b(posts?|clips?|videos?|captions?|reels?|shorts|youtube|tiktok|instagram|thumbnails?|voiceovers?|content)\b/i },
+];
+L.LINES = LINES;
+L.ORDER = ["art", "content", "bazaar", "gear"];   // how Tyler named them (Game gear added 2026-12-09), and how Today shows them
+L.byId = id => LINES.find(l => l.id === id) || null;
+L.lineOf = text => { const t = String(text || ""); for (const l of LINES) if (l.test.test(t)) return l.id; return ""; };
+L.saleLine = s => (s && L.byId(s.line) ? s.line : L.lineOf(s && s.note));
+L.taskLine = t => (t && L.byId(t.line) ? t.line : L.lineOf(t && `${t.prompt || ""} ${t.result || ""}`));
+L.pick = (chosen, note) => (L.byId(chosen) ? chosen : L.lineOf(note));
+
+/* ---------- each line's numbers ---------- */
+L.stats = function stats(S, now) {
+  const d = new Date(now), monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), week = now - 7 * DAY;
+  const out = Object.fromEntries(LINES.map(l => [l.id, { id: l.id, name: l.name, where: l.where, playbook: l.playbook, monthIn: 0, sales: 0, allIn: 0, jobs: 0, waiting: 0, running: 0 }]));
+  for (const s of (S && S.sales) || []) {
+    const k = s && L.saleLine(s); if (!k) continue;
+    const amt = Number(s.amount) || 0; out[k].allIn += amt;
+    if ((s.createdAt || 0) >= monthStart) { out[k].monthIn += amt; out[k].sales++; }
+  }
+  for (const t of (S && S.tasks) || []) {
+    const k = t && L.taskLine(t); if (!k) continue;
+    if (t.status === "done" && (t.finishedAt || t.createdAt || 0) > week) out[k].jobs++;
+    if (t.status === "running" || t.status === "queued") out[k].running++;
+  }
+  for (const a of (S && S.approvals) || []) {
+    if (!a || a.status !== "pending") continue;
+    const said = L.lineOf(`${a.summary || ""} ${a.details || ""}`), k = said || (a.kind === "listing" ? "art" : "");
+    if (k) out[k].waiting++;
+  }
+  return L.ORDER.map(id => out[id]);
+};
+
+/* ---------- the line picker on the sale forms ---------- */
+L.select = id => `<select id="${String(id).replace(/[^\w-]/g, "")}" aria-label="Money line" style="max-width:150px"><option value="">Line: guess from note</option>${LINES.map(l => `<option value="${l.id}">${l.name}</option>`).join("")}</select>`;
+
+/* ---------- the line playbooks (added to the Playbooks list) ---------- */
+L.PLAYBOOKS = [
+  { id: "line-art", line: "art", name: "Sell an art print", note: "Art prints line: research, listing pack, then a listing for you to approve.", ask: "What subject or style? (optional)", steps: [
+    ["research", "Find what wall-art prints sell right now for {topic}: 10 subjects or styles, sizes and prices from real shop pages, with URLs. Save it as {file}.", "md"],
+    ["product", "From the research, write a listing pack for one Art Studio painting: title (under 70 characters), description, 13 tags, size, a price with the 3 comparable prices behind it, and 3 mockup ideas. Mark it as AI-made art. Save it as {file}.", "md"],
+    ["marketing", "Read the listing pack, then use propose_listing so the owner can approve the Shopify listing and its price. Report what you proposed and the price you suggest.", "none"]] },
+  { id: "line-bazaar", line: "bazaar", name: "List on XMR Bazaar", note: "XMR Bazaar line: research, make the item, write the listing for you to paste.", ask: "What kind of item? (e.g. a Monero privacy guide)", steps: [
+    ["research", "Read xmrbazaar.com listings for {topic} (web_fetch works there): 10 comparable listings with price in XMR and USD, what buyers ask, and what is banned. Save it as {file}.", "md"],
+    ["product", "Make the item itself for {topic}, complete and ready to deliver (a guide, template or pack), from the research. Nothing pirated, no accounts, nothing about real people. Save it as {file}.", "md"],
+    ["marketing", "Write the XMR Bazaar listing for the item: title, description that says it is AI-made, price in XMR with the USD value, delivery by the site's messenger, and 3 answers to likely buyer questions. Save it as {file}.", "md"],
+    ["command", "Report to the owner: the item and listing files, the price, and the exact steps to paste the listing on XMR Bazaar by hand. The owner lists it; the crew never posts.", "none"]] },
+];
+
+L.PLAYBOOKS.push(
+  { id: "line-gear", line: "gear", name: "Make a game gear pack", note: "Game gear line: research, item data, a drop-in script, an icon sheet, then a listing for you to approve.", ask: "What kind of gear? (e.g. fantasy weapons for Godot 4)", steps: [
+    ["research", "Read itch.io's game asset top sellers and 10 packs like {topic}: price, what is inside, engine and version, license, and whether they are marked AI-made. itch.io makes sellers disclose AI and lets buyers filter it out, so note what a code-made pack can win on (clean data, working scripts, fair price). Save it as {file}.", "md"],
+    ["product", "Design the gear for {topic}: 16 to 24 items, each with id, name, type, rarity, stats, value and a one-line description, as JSON a game can load. Save it as {file}.", "json"],
+    ["product", "Write a drop-in Godot 4 script that loads the item JSON from the earlier step: inventory add and remove, stacking, and a random loot roll by rarity. Check the logic with run_code (port it to Python or JS to test). Save it as {file}.", "gd"],
+    ["product", "Draw an icon sheet for every item in the JSON: one SVG, a grid of 64 by 64 cells in the same order, clean flat shapes drawn by code, each cell labelled with the item id in a comment. Save it as {file}.", "svg"],
+    ["marketing", "Write the listing: title, what is inside (item count, engine and version, files), how to use it in 3 steps, license (commercial use allowed, no resale of the pack itself), and a clear line that it was made with AI. Suggest a price from the research. Save it as {file}.", "md"],
+    ["marketing", "Use propose_listing to bundle the item JSON, the script and the icon sheet from this playbook for the owner's Shopify store, with the listing text and price. It only asks; the owner approves. Report what you proposed.", "none"]] });
+
+L.init = function init() {
+  if (L._inited) return; L._inited = true;
+  const P = CX.features && CX.features.PLAYBOOKS;
+  if (Array.isArray(P)) {
+    for (const r of L.PLAYBOOKS) if (!P.some(x => x.id === r.id)) P.push(r);
+    const c = P.find(x => x.id === "content"); if (c && !c.line) c.line = "content";   // the existing Content week runs the Content line
+  }
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => L.init(), { once: true }); else L.init();
+} catch (e) { console.warn("CX module 88-lines.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -11522,7 +11888,7 @@ function ledgerHTML() {
   return `<div class="kpis wide"><div><b>${money(total)}</b><span>revenue</span></div><div><b>${list.length}</b><span>sales</span></div>
       <div><b>${money(list.length ? total / list.length : 0)}</b><span>average sale</span></div><div><b>${money(month)}</b><span>this month</span></div></div>
     <div class="card" style="margin-top:14px"><h3>Log a sale</h3><div class="small muted">Only real money in. Logging one lights up the skyline and every agent sees it.</div>
-      <div class="row"><input id="lgNote" placeholder="What sold, where" maxlength="120" style="flex:1;min-width:160px" ${dis}><input id="lgAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:140px" ${dis}>
+      <div class="row"><input id="lgNote" placeholder="What sold, where" maxlength="120" style="flex:1;min-width:160px" ${dis}>${window.CX?.lines?.select?.("lgLine") || ""}<input id="lgAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:140px" ${dis}>
         <button class="act" id="lgAdd" ${dis}>Log sale</button><button class="ghost" id="lgCsv" ${downloads && list.length ? "" : "disabled"}>Export CSV</button></div></div>
     <div class="card" style="margin-top:14px"><h3>Sales</h3>${list.map(x => `<div class="trade row" style="justify-content:space-between"><div><div>${esc(x.note || "Sale")}</div><div class="small muted">${new Date(x.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div></div><b class="pos">+${money(Number(x.amount) || 0)}</b></div>`).join("") || `<div class="muted">No sales yet. Log your first one above.</div>`}</div>`;
 }
@@ -11568,8 +11934,9 @@ document.addEventListener("click", async e => {
     if (b.id === "lgAdd") {
       const amount = parseFloat($("#lgAmt").value), note = $("#lgNote").value.trim().slice(0, 120) || "Sale";
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
-      await db.collection("sales").add({ amount, note, createdAt: now() });
+      await db.collection("sales").add({ amount, note, line: window.CX?.lines?.pick?.($("#lgLine")?.value, note) || "", createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${note})`, "results");
+      const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${note}`, "sale-" + now());
       $("#lgAmt").value = ""; $("#lgNote").value = ""; b.blur(); toast("Sale logged."); return;
     }
@@ -13353,7 +13720,7 @@ function shopNotePrice(note) {   // the owner can approve at another price by st
   const t = String(note || "").trim(), m = t.match(/^(?:CA)?\$\s*(\d+(?:\.\d{1,2})?)(?=$|[\s,;!]|\.(?!\d))/i) || t.match(/^(\d+(?:\.\d{1,2})?)\s*(?:CAD|dollars?)(?=$|[\s,.;!])/i);
   return m ? shopPrice(m[1]) : null;   // a bare number ("2 more like this") is not a price
 }
-const SHOP_EXT = /\.(paint\.json|svg|png|pdf|md|txt|csv|html)$/i, SHOP_MAX_FILES = 12;
+const SHOP_EXT = /\.(paint\.json|svg|png|pdf|md|txt|csv|html|json|gd|cs|lua)$/i, SHOP_MAX_FILES = 12;   // v53: game gear (.json item data, .gd/.cs/.lua scripts)
 function shopFiles(x) {   // the files a listing sells: files [..] or file, trimmed, no repeats
   const list = Array.isArray(x.files) && x.files.length ? x.files : x.file ? [x.file] : [];
   return [...new Set(list.map(f => String(f || "").trim()).filter(Boolean))];
@@ -13363,7 +13730,7 @@ function shopCheck(x) {   // what's wrong with a proposed listing, in plain word
   const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [], files = shopFiles(x);
   if (!files.length) out.push("say which file or files it sells (files: [...]): a painting (.paint.json), art (.svg or .png), or a printable, guide or template (.pdf, .md, .txt, .csv, .html)");
   else if (files.length > SHOP_MAX_FILES) out.push(`at most ${SHOP_MAX_FILES} files in one bundle`);
-  else { const bad = files.filter(f => !SHOP_EXT.test(f)); if (bad.length) out.push(`these can't be sold as downloads: ${bad.join(", ")} (use a painting .paint.json, art .svg or .png, or a .pdf, .md, .txt, .csv or .html file)`); }
+  else { const bad = files.filter(f => !SHOP_EXT.test(f)); if (bad.length) out.push(`these can't be sold as downloads: ${bad.join(", ")} (use a painting .paint.json, art .svg or .png, a .pdf, .md, .txt, .csv or .html file, or game gear: .json item data and .gd, .cs or .lua scripts)`); }
   if (/\b(trading|trader|forex|crypto|indicator|signals?|expert advisor|pine ?script|mql[45]?|stock (?:picks?|alerts?|market)|options trading)\b|\.mq[45]\b|\.pine\b/i.test(title + " " + desc + " " + files.join(" ")))
     out.push("trading and investing tools can't be listed in the shop: they wait for the owner's lawyer review");
   if (title.length < 3 || title.length > 140) out.push("title must be 3 to 140 characters");
@@ -13533,7 +13900,7 @@ function earnFor(t, files, walls = 0) {   // what a finished job pays under the 
 }
 const walletOf = a => typeof a?.wallet === "number" ? a.wallet : START_CR;
 /* ---------- the crew stock exchange: one stock per department, priced by its performance ---------- */
-const TICKERS = { command: "CMD", research: "RSCH", product: "PROD", marketing: "MKTG", finance: "FIN" }, STOCK_START = 10, COMMISSION = 0.10, CR_PER_DOLLAR = 10;
+const TICKERS = { command: "CMD", research: "RSCH", product: "PROD", marketing: "MKTG", finance: "FIN" }, STOCK_START = 10, COMMISSION = 0.04, CR_PER_DOLLAR = 10;   // Tyler, 2026-12-09: the crew earns 4% of each sale, as credits
 for (const [id, , tk] of MORE_DEPTS) TICKERS[id] = tk;
 const staffedDepts = () => Object.keys(DEPTS).filter(d => CORE_DEPTS.includes(d) || S.agents.some(a => deptOf(a) === d));
 const listedTickers = () => Object.fromEntries(staffedDepts().filter(d => TICKERS[d]).map(d => [d, TICKERS[d]]));   // a department lists on the exchange once it has staff
@@ -14055,7 +14422,7 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
         const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
-    { name: "propose_listing", description: "Propose finished work for sale as a digital download in the owner's Shopify store: a painting (.paint.json), art (.svg/.png), or a printable, guide or template (.pdf/.md/.txt/.csv/.html). One file, or a bundle of up to 12 (files). It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner puts it on sale. Price in Canadian dollars. No trading or investing tools. Propose only finished, checked work, once per product.",
+    { name: "propose_listing", description: "Propose finished work for sale as a digital download in the owner's Shopify store: a painting (.paint.json), art (.svg/.png), a printable, guide or template (.pdf/.md/.txt/.csv/.html), or game gear (item data .json, Godot .gd, Unity .cs or Lua .lua scripts, with an .svg icon sheet). One file, or a bundle of up to 12 (files). Game gear must say it is AI-made. It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner puts it on sale. Price in Canadian dollars. No trading or investing tools. Propose only finished, checked work, once per product.",
       inputSchema: { type: "object", properties: { files: { type: "array", items: { type: "string" }, description: "the exact file names it sells" }, file: { type: "string", description: "or one file" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["title", "price_cad", "description"] },
       execute: async a => {
         if (!shopOn()) return "The owner has switched shop proposals off. Mention it in your report instead.";
@@ -15962,7 +16329,7 @@ function renderCity() {
       <div id="cityDoor"></div><div id="dept"></div><div id="deptDir"></div><div id="marketPanel"></div><div id="cityPlanPanel"></div>
       <div class="section card sale-log"><h3>Log a sale</h3><div class="small muted">Made money? Log it and the whole city lights up.</div>
         <div class="row"><input id="saleAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:130px">
-        <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px"><button class="act" id="saleLog">Log sale</button></div></div>`;
+        <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px">${window.CX?.lines?.select?.("saleLine") || ""}<button class="act" id="saleLog">Log sale</button></div></div>`;
     if (!HQ.init($("#hq", el))) {  // no 3D on this device: fall back to the 2D skyline
       $("#hq", el).hidden = true; $("#hqHint", el).hidden = true; $("#displayBtn", el).hidden = true;
       const cv = $("#cityCanvas", el); cv.hidden = false; City.mount(cv);
@@ -16230,7 +16597,7 @@ document.addEventListener("click", async e => {
     if (e.target.id === "saleLog") {
       const amount = parseFloat($("#saleAmt").value);
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
-      await db.collection("sales").add({ amount, note: $("#saleNote").value.trim().slice(0, 120) || "Sale", createdAt: now() });
+      await db.collection("sales").add({ amount, note: $("#saleNote").value.trim().slice(0, 120) || "Sale", line: window.CX?.lines?.pick?.($("#saleLine")?.value, $("#saleNote").value) || "", createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${$("#saleNote").value.trim() || "sale"})`, "results");
       const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${$("#saleNote").value.trim() || "sale"}`, "sale-" + now());
