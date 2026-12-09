@@ -49,7 +49,7 @@
 .lv-doc .lv-skel i{background:#e5e7eb}
 .lv-think p{margin:0;font-size:14px;line-height:1.6;color:#c9d2de;white-space:pre-wrap}
 /* the narrating cursor */
-.lv-cursor{position:absolute;left:12px;top:104px;z-index:3;display:flex;align-items:flex-start;gap:2px;pointer-events:none;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
+.lv-cursor{position:absolute;left:0;top:0;z-index:3;display:flex;align-items:flex-start;gap:2px;pointer-events:none;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
 .lv-cursor[hidden]{display:none}
 .lv-cursor svg{width:18px;height:18px;fill:#0b0f15;stroke:#fff;stroke-width:1.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .lv-cursor span{margin-top:12px;max-width:min(62vw,360px);font-size:12.5px;font-weight:600;line-height:1.3;color:#fff;background:#2f7cf6;padding:5px 10px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -124,3 +124,39 @@
   .lv-node.mid .lv-bot{width:30px;height:30px}
 }
 @media (prefers-reduced-motion:reduce){.lv-cursor{transition:none}.lv-node.working .lv-bot,.lv-skel i,.lv-dots3 i{animation:none}}
+/* v54.1: what the reference recording had that the first pass didn't */
+.lv-qa{appearance:none;font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 12%,transparent);border:1px solid color-mix(in srgb,#3ecf8e 35%,transparent)}
+.lv-qa.off{color:var(--muted,#97a1ad);background:none;border-color:var(--line,#252c35)}
+.lv-details{appearance:none;border:0;background:none;font:inherit;font-size:12px;color:#c5cedb;cursor:pointer;white-space:nowrap;padding:0 2px}
+.lv-details:hover{color:#fff}
+.lv-outside{color:#c5cedb}
+.lv-page{position:absolute;inset:0;overflow:hidden;background:#fff}
+.lv-page iframe{border:0;width:calc(var(--vw) * 1px);height:calc(var(--vh) * 1px);transform:scale(var(--k,.6));transform-origin:0 0;pointer-events:none;background:#fff}
+.lv-hit{position:absolute;display:block;border-radius:6px;outline:2px solid #2f7cf6;outline-offset:2px;background:color-mix(in srgb,#2f7cf6 10%,transparent);transition:all .5s}
+.lv-hit.none{outline:0;background:none}
+.app-page .lv-view{padding:0}
+.lv-toast.ok{background:#0f3d2a;border-color:#1f7a52;color:#d7ffe9}
+.lv-toast b{color:#3ecf8e;margin-right:4px}
+.lv-sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.lv-sheet[hidden]{display:none}
+.lv-sheet-in{width:min(900px,100%);max-height:78vh;overflow:auto;background:#0f141b;border:1px solid #2a3240;border-radius:16px 16px 0 0;padding:16px 18px}
+.lv-sheet-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.lv-sheet-h b{font:600 15px ui-monospace,Menlo,monospace}.lv-sheet-h span{font-size:12px;color:#8a95a6;flex:1}
+.lv-fl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lv-fl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px;border-radius:10px;background:#141a23;border:1px solid #1f2632}
+.lv-fn{font-size:13.5px;color:#e6ebf2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-fl small{grid-column:1;font-size:11.5px;color:#7c8798}
+.lv-fl em{grid-row:1 / span 2;grid-column:2;align-self:center;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:3px 8px;border-radius:999px;color:#9aa4b2;background:#1d2430}
+.lv-fl .s-working em{color:#5aa8ff;background:color-mix(in srgb,#5aa8ff 15%,#141a23)}
+.lv-fl .s-checking em,.lv-fl .s-fixing em{color:#c084fc;background:color-mix(in srgb,#c084fc 15%,#141a23)}
+.lv-fl .s-ready em{color:#e6ebf2}.lv-fl .s-checked em{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,#141a23)}
+.lv-fl .s-needs-work em{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,#141a23)}
+.lv-feed .qa .lv-pill{color:#c084fc;background:color-mix(in srgb,#c084fc 14%,transparent)}
+.lv-feed .qa.passed .lv-pill{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
+.lv-feed .qa.failed .lv-pill{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,transparent)}
+/* bot faces: one look per department, like the reference's crew icons */
+.lv-bot{position:relative}
+.lv-bot.f1 i{border-radius:50%}
+.lv-bot.f2 i:first-child{width:62%!important;height:22%!important;border-radius:3px}.lv-bot.f2 i:nth-child(2){display:none}
+.lv-bot.f3::before{content:"";position:absolute;top:-22%;left:50%;width:2px;height:22%;background:var(--who,#7aa7ff);border-radius:2px}
+.lv-bot.f3::after{content:"";position:absolute;top:-34%;left:50%;width:6px;height:6px;margin-left:-2px;border-radius:50%;background:var(--who,#7aa7ff)}

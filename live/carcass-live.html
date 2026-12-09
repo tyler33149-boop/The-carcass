@@ -1276,7 +1276,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .lv-doc .lv-skel i{background:#e5e7eb}
 .lv-think p{margin:0;font-size:14px;line-height:1.6;color:#c9d2de;white-space:pre-wrap}
 /* the narrating cursor */
-.lv-cursor{position:absolute;left:12px;top:104px;z-index:3;display:flex;align-items:flex-start;gap:2px;pointer-events:none;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
+.lv-cursor{position:absolute;left:0;top:0;z-index:3;display:flex;align-items:flex-start;gap:2px;pointer-events:none;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
 .lv-cursor[hidden]{display:none}
 .lv-cursor svg{width:18px;height:18px;fill:#0b0f15;stroke:#fff;stroke-width:1.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .lv-cursor span{margin-top:12px;max-width:min(62vw,360px);font-size:12.5px;font-weight:600;line-height:1.3;color:#fff;background:#2f7cf6;padding:5px 10px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -1351,6 +1351,42 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
   .lv-node.mid .lv-bot{width:30px;height:30px}
 }
 @media (prefers-reduced-motion:reduce){.lv-cursor{transition:none}.lv-node.working .lv-bot,.lv-skel i,.lv-dots3 i{animation:none}}
+/* v54.1: what the reference recording had that the first pass didn't */
+.lv-qa{appearance:none;font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 12%,transparent);border:1px solid color-mix(in srgb,#3ecf8e 35%,transparent)}
+.lv-qa.off{color:var(--muted,#97a1ad);background:none;border-color:var(--line,#252c35)}
+.lv-details{appearance:none;border:0;background:none;font:inherit;font-size:12px;color:#c5cedb;cursor:pointer;white-space:nowrap;padding:0 2px}
+.lv-details:hover{color:#fff}
+.lv-outside{color:#c5cedb}
+.lv-page{position:absolute;inset:0;overflow:hidden;background:#fff}
+.lv-page iframe{border:0;width:calc(var(--vw) * 1px);height:calc(var(--vh) * 1px);transform:scale(var(--k,.6));transform-origin:0 0;pointer-events:none;background:#fff}
+.lv-hit{position:absolute;display:block;border-radius:6px;outline:2px solid #2f7cf6;outline-offset:2px;background:color-mix(in srgb,#2f7cf6 10%,transparent);transition:all .5s}
+.lv-hit.none{outline:0;background:none}
+.app-page .lv-view{padding:0}
+.lv-toast.ok{background:#0f3d2a;border-color:#1f7a52;color:#d7ffe9}
+.lv-toast b{color:#3ecf8e;margin-right:4px}
+.lv-sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.lv-sheet[hidden]{display:none}
+.lv-sheet-in{width:min(900px,100%);max-height:78vh;overflow:auto;background:#0f141b;border:1px solid #2a3240;border-radius:16px 16px 0 0;padding:16px 18px}
+.lv-sheet-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.lv-sheet-h b{font:600 15px ui-monospace,Menlo,monospace}.lv-sheet-h span{font-size:12px;color:#8a95a6;flex:1}
+.lv-fl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lv-fl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px;border-radius:10px;background:#141a23;border:1px solid #1f2632}
+.lv-fn{font-size:13.5px;color:#e6ebf2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-fl small{grid-column:1;font-size:11.5px;color:#7c8798}
+.lv-fl em{grid-row:1 / span 2;grid-column:2;align-self:center;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:3px 8px;border-radius:999px;color:#9aa4b2;background:#1d2430}
+.lv-fl .s-working em{color:#5aa8ff;background:color-mix(in srgb,#5aa8ff 15%,#141a23)}
+.lv-fl .s-checking em,.lv-fl .s-fixing em{color:#c084fc;background:color-mix(in srgb,#c084fc 15%,#141a23)}
+.lv-fl .s-ready em{color:#e6ebf2}.lv-fl .s-checked em{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,#141a23)}
+.lv-fl .s-needs-work em{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,#141a23)}
+.lv-feed .qa .lv-pill{color:#c084fc;background:color-mix(in srgb,#c084fc 14%,transparent)}
+.lv-feed .qa.passed .lv-pill{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
+.lv-feed .qa.failed .lv-pill{color:#ff8a7a;background:color-mix(in srgb,#ff8a7a 14%,transparent)}
+/* bot faces: one look per department, like the reference's crew icons */
+.lv-bot{position:relative}
+.lv-bot.f1 i{border-radius:50%}
+.lv-bot.f2 i:first-child{width:62%!important;height:22%!important;border-radius:3px}.lv-bot.f2 i:nth-child(2){display:none}
+.lv-bot.f3::before{content:"";position:absolute;top:-22%;left:50%;width:2px;height:22%;background:var(--who,#7aa7ff);border-radius:2px}
+.lv-bot.f3::after{content:"";position:absolute;top:-34%;left:50%;width:6px;height:6px;margin-left:-2px;border-radius:50%;background:var(--who,#7aa7ff)}
 </style>
 
 <div class="shell">
@@ -10730,6 +10766,7 @@ M.say = function say(tool, args) {
     case "calculate": return { say: "Working out the numbers", app: "terminal", target: "calculator", body: String(a.expression || a.expr || "").slice(0, 600) };
     case "mycelium": return { say: a.action === "handoff" ? `Leaving a handoff: ${clip(a.goal, 50)}` : a.action === "pick_up" ? "Picking up a handoff" : "Sensing what the crew is doing",
       app: "chat", target: "Mycelium", body: String(a.next || a.goal || "").slice(0, 800) };
+    case "test_page": return { say: `Testing ${f(a.file)}`, app: "page", target: f(a.file), body: "" };
     case "propose_listing": return { say: "Drafting a shop listing for you to price", app: "office", target: "Listing", body: String(a.title || "").slice(0, 300) };
     case "city_planner": return { say: a.action === "build" ? `Building ${clip(a.name || a.kind, 30)}` : "Planning the city", app: "office", target: "City planner", body: "" };
     case "market": return { say: "At the crew market", app: "office", target: "Market", body: "" };
@@ -10803,7 +10840,7 @@ M.live = function live(L, N, t, now) {
   if (!src && !t) return null;
   const s = src || {};
   return { say: s.say || (t ? "Thinking it through" : ""), app: s.app || "think", target: s.target || "", body: s.body || "", out: s.out || "",
-    step: s.step || 0, at: s.at || 0, task: t ? clip(core(t.prompt), 140) : clip(s.task || "", 140), brain: t?.brain || s.brain || "" };
+    step: s.step || 0, at: s.at || 0, page: s.page || null, task: t ? clip(core(t.prompt), 140) : clip(s.task || "", 140), brain: t?.brain || s.brain || "" };
 };
 
 /* ================= glue: runs inside the page ================= */
@@ -10845,19 +10882,22 @@ M.finish = async function finish(agent, t, status, result, files) {
   const next = (text.match(/(?:^|\n)\s*(?:\*\*)?next(?: step| steps)?(?:\*\*)?\s*[:\-–]\s*(.+)/i) || [])[1] || "";
   if (status === "done" || (files || []).length) await db.collection("mycelium").add({ kind: "trail", agentId: agent.id, agent: agent.name, dept: (() => { try { return deptOf(agent); } catch { return ""; } })(),
     taskId: t.id, goal: clip(core(t.prompt), 240), did: clip(text.replace(/\[[^\]]{0,300}\]/g, ""), 320), files: (files || []).slice(0, 6), next: clip(next, 200), status, createdAt: nowMs() }).catch(() => {});
+  let unfinished = false; try { unfinished = !!needsFollowUp(status, result, t.contN); } catch {}
+  try { await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
   // a handoff this job took on is done, or open again if the job failed
   for (const m of (st.myc || [])) if (m && m.kind === "spore" && m.status === "taken" && m.taskId === t.id)
     await db.doc("mycelium/" + m.id).update(status === "done" ? { status: "done", doneAt: nowMs() } : { status: "open", takenBy: "", taskId: "", tries: (m.tries || 0) + 1 }).catch(() => {});
 };
 
+const testerOk = (agent, t) => { try { return CHECKERS.includes(agent.listing) || /^qa(-fix)?:/.test(String(t.source || "")) || abilityOn(agent, "code"); } catch { return false; } };
 // the "mycelium" tool every agent gets
 M.tools = function tools(agent, t, logStep) {
   let left = M.HANDOFFS_A_RUN;
   return [{ name: "mycelium",
-    description: "The crew's shared network. action 'sense': who is working on what right now, fresh trails (finished work to build on) and open handoffs. 'handoff': leave unfinished work for the right teammate (goal, done, next, files; optional to = an agent's name, or dept) and it is picked up automatically; owner steps (publishing, prices, spending, connecting tools, contacting people) wait for the owner instead. 'pick_up': take an open handoff on in this run (id). Returns what it did.",
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["sense", "handoff", "pick_up"] }, goal: { type: "string" }, done: { type: "string", description: "what is finished so far" },
+    description: "The crew's shared network. In a quality-check job, action 'verdict' gives your result: pass true, or pass false with fixes (a numbered list). action 'sense': who is working on what right now, fresh trails (finished work to build on) and open handoffs. 'handoff': leave unfinished work for the right teammate (goal, done, next, files; optional to = an agent's name, or dept) and it is picked up automatically; owner steps (publishing, prices, spending, connecting tools, contacting people) wait for the owner instead. 'pick_up': take an open handoff on in this run (id). Returns what it did.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["sense", "handoff", "pick_up", "verdict"] }, pass: { type: "boolean" }, fixes: { type: "string" }, notes: { type: "string" }, goal: { type: "string" }, done: { type: "string", description: "what is finished so far" },
       next: { type: "string", description: "the exact next step" }, files: { type: "array", items: { type: "string" } }, to: { type: "string" }, dept: { type: "string" }, id: { type: "string" } }, required: ["action"] },
-    execute: async ({ action, goal, done, next, files, to, dept, id }) => {
+    execute: async ({ action, goal, done, next, files, to, dept, id, pass, fixes, notes }) => {
       const { S: st, db } = G(); if (!st || !db) throw new Error("The Mycelium isn't reachable in this view.");
       if (action === "sense") { logStep("sensed the Mycelium"); return M.promptFor(agent, t, false); }
       if (action === "handoff") {
@@ -10886,8 +10926,22 @@ M.tools = function tools(agent, t, logStep) {
         logStep(`picked up ${m.from}'s handoff`);
         return `Picked up. From ${m.from}:\nGoal: ${m.goal}\nDone so far: ${m.done || "(not given)"}\nFiles: ${(m.files || []).join(", ") || "(none)"}\nNext step: ${m.next}\nDo the next step in this run, then report.`;
       }
-      throw new Error("action is sense, handoff or pick_up");
-    } }];
+      if (action === "verdict") { const out = await M.qaVerdict(agent, t, pass === true || pass === "true", fixes, notes); logStep(pass === true || pass === "true" ? "passed the check" : "sent fixes back"); return out; }
+      throw new Error("action is sense, handoff, pick_up or verdict");
+    } }, ...(testerOk(agent, t) ? [{ name: "test_page",
+    description: "Test a saved .html page like a person would: it opens in a sandbox and does your steps with real clicks and typing, then tells you which steps passed, the page errors and console. The owner watches it live. steps: [{do:'click', target:'button text or CSS selector'}, {do:'type', target:'field placeholder, label or selector', text:'...'}, {do:'press', key:'Enter'}, {do:'expect', text:'words that should be on the page'}, {do:'wait', ms:500}]. inputs: saved files the page may read (readFile).",
+    inputSchema: { type: "object", properties: { file: { type: "string" }, steps: { type: "array", items: { type: "object" } }, inputs: { type: "array", items: { type: "string" } } }, required: ["file", "steps"] },
+    execute: async ({ file, steps, inputs }) => {
+      const f = await findFile(file, true); if (!/\.html?$/i.test(f.name)) throw new Error("test_page takes a saved .html page. Use run_code for other code.");
+      const list = (Array.isArray(steps) ? steps : []).slice(0, 25); if (!list.length) throw new Error("Give the steps: click, type, press, expect or wait.");
+      const fl = {}; for (const n of (Array.isArray(inputs) ? inputs : []).slice(0, 8)) { const x = await findFile(n, true); fl[String(x.name).split(/[\\/]/).pop()] = String(x.content || ""); }
+      const r = await M.runPage(f.content, list, fl, st => {
+        const cur = M.L[agent.id] || {}; M.L[agent.id] = { ...cur, say: st.say, app: "page", target: f.name, page: { html: st.html, rect: st.rect, vw: st.vw, vh: st.vh, ok: st.ok }, step: (cur.step || 0) + 1, at: nowMs() };
+        share(agent, { ...M.L[agent.id], body: "" });
+      });
+      logStep(`tested ${f.name}: ${r.steps.filter(x => x.ok).length} of ${r.steps.length} steps passed`);
+      return M.pageReport(f.name, r);
+    } }] : [])];
 };
 
 M.promptFor = function promptFor(agent, t, lean) {
@@ -10927,10 +10981,189 @@ M.route = async function route() {
   } finally { M._routing = false; }
 };
 
+
+/* ================= quality checks: a tester checks finished work in rounds ================= */
+// A job that made files gets a check by a tester (a Checker, QA engineer or code reviewer, else the department's
+// lead). The tester opens the files, clicks through any page with test_page, and gives a verdict. "Fix" sends a
+// numbered list back to the maker; the maker's fix is checked again, up to M.QA_ROUNDS rounds. Nothing here ever
+// publishes or contacts anyone; a check is an ordinary job, so the work log and the daily limits still apply.
+M.QA_ROUNDS = 3;
+M.QA_DAILY = 10;          // checks a day, so quality checks never eat the crew's runs
+const QA_EXT = /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i;
+const CHECKERS = ["checker", "qa-engineer", "code-reviewer"];
+// agents = [{id, name, dept, listing, lead, away, support}], maker = {id, dept} -> the tester's id, or null
+M.pickChecker = function pickChecker(maker, agents) {
+  const ok = (agents || []).filter(a => a && a.id !== maker.id && !a.away && !a.support);
+  const chk = a => CHECKERS.includes(a.listing);
+  return (ok.find(a => chk(a) && a.dept === maker.dept) || ok.find(chk) || ok.find(a => a.lead && a.dept === maker.dept) || {}).id || null;
+};
+// should this finished job get a check? qas = the quality-check records of the last day
+M.qaWanted = function qaWanted(t, status, files, unfinished, qas, now, on) {
+  if (on === false || status !== "done" || unfinished || !t) return false;
+  if (/^(qa|qa-fix|studio|webstudio|autopilot|chain|wander|curiosity):?/.test(String(t.source || ""))) return false;
+  const f = (files || []).filter(n => QA_EXT.test(n)); if (!f.length) return false;
+  const day = (qas || []).filter(q => q && now - (q.createdAt || 0) < 864e5);
+  if (day.length >= M.QA_DAILY) return false;
+  return !day.some(q => q.makerId === t.agentId && ["checking", "fixing"].includes(q.status) && f.some(n => (q.files || []).includes(n)));
+};
+M.qaPrompt = function qaPrompt(q) {
+  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}, for ${q.maker}'s work.
+The brief was: ${clip(q.brief, 700)}
+Files to check: ${(q.files || []).join(", ")}
+${q.round > 1 && q.fixes ? `Last round you asked for these fixes. Check each one was done:\n${clip(q.fixes, 1500)}\n` : ""}1. Open every file with read_file. Check it does what the brief asked, is complete (no placeholders), and that facts, numbers and prices are right or marked "needs checking".
+2. For an .html page, run test_page with real steps through its main flow: click its buttons and links, type into its fields, and expect the text that should appear.
+3. Finish with mycelium action verdict: pass true if it is ready, or pass false with a numbered list of exact fixes. Don't fix it yourself: the maker gets your list.
+Then report_to_owner in one or two sentences.`;
+};
+M.fixPrompt = function fixPrompt(q, checker, fixes) {
+  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}: ${checker} checked your work and found things to fix.
+Files: ${(q.files || []).join(", ")}
+Fix exactly these, save the files again (edit_file for small changes), and for an .html page run test_page once to see it works:
+${clip(fixes, 2000)}
+Then report_to_owner in one or two sentences. Don't start over.`;
+};
+
+function crewInfo(st) {
+  return (st.agents || []).map(a => { let dp = "", away = false, lead = false; try { dp = deptOf(a); away = !!unavailable(a); lead = isLead(a); } catch {}
+    return { id: a.id, name: a.name, dept: dp, listing: a.listing || "", lead, away, support: !!a.support }; });
+}
+async function qaCheck(q, checker, round) {   // queue a check of q by checker; returns the task id
+  const { db } = G();
+  const tid = await addTask(checker, M.qaPrompt({ ...q, round }), "qa:" + q.maker, 1);
+  await db.doc("tasks/" + tid).update({ qaId: q.id });
+  await db.doc("mycelium/" + q.id).update({ round, status: "checking", checker: checker.name, checkerId: checker.id, taskId: tid, updatedAt: nowMs() });
+  return tid;
+}
+M.qaStart = async function qaStart(agent, t, files) {
+  const { S: st, db } = G(); if (!st || !db) return null;
+  const crew = crewInfo(st), me = crew.find(x => x.id === agent.id) || { id: agent.id, dept: "" };
+  const cid = M.pickChecker(me, crew), checker = cid && st.agents.find(a => a.id === cid); if (!checker) return null;
+  const f = (files || []).filter(n => QA_EXT.test(n)).slice(0, 6);
+  const ref = await db.collection("mycelium").add({ kind: "qa", maker: agent.name, makerId: agent.id, files: f, brief: clip(core(t.prompt), 900), fromTask: t.id,
+    round: 1, status: "checking", fixes: "", createdAt: nowMs(), updatedAt: nowMs() });
+  await qaCheck({ id: ref.id, maker: agent.name, files: f, brief: clip(core(t.prompt), 900) }, checker, 1);
+  return ref.id;
+};
+M.qaVerdict = async function qaVerdict(agent, t, pass, fixes, notes) {
+  const { S: st, db } = G(); if (!st || !db) throw new Error("Quality checks aren't reachable in this view.");
+  if (!/^qa:/.test(String(t.source || "")) || !t.qaId) throw new Error("A verdict is only for a quality-check job.");
+  const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+  if (!q) throw new Error("That quality check is gone.");
+  if (q.status !== "checking" || q.taskId !== t.id) return `This round already has a verdict (${q.status}).`;
+  if (pass) {
+    await db.doc("mycelium/" + q.id).update({ status: "passed", notes: clip(notes, 600), doneAt: nowMs(), updatedAt: nowMs() });
+    M.done[agent.id] = { text: "Everything checks out.", at: nowMs(), status: "done" }; M.flash = { text: "All checks passed", ok: true, at: nowMs() };
+    return `Passed in round ${q.round}. ${q.maker}'s work is ready.`;
+  }
+  const fx = clip(fixes, 2000); if (fx.length < 10) throw new Error("List the exact fixes (numbered) so the maker can do them.");
+  if (q.round >= M.QA_ROUNDS) {
+    await db.doc("mycelium/" + q.id).update({ status: "failed", fixes: fx, doneAt: nowMs(), updatedAt: nowMs() });
+    try { await post(agent.name, `Quality checks: ${q.maker}'s ${(q.files || []).join(", ")} still needs work after ${M.QA_ROUNDS} rounds.\n${fx}`, "status"); } catch {}
+    return `That was the last round (${M.QA_ROUNDS}). It's flagged on the board as needing work; don't queue more checks.`;
+  }
+  const maker = st.agents.find(a => a.id === q.makerId); if (!maker) throw new Error(q.maker + " isn't in the crew any more.");
+  const tid = await addTask(maker, M.fixPrompt(q, agent.name, fx), "qa-fix:" + agent.name, 1);
+  await db.doc("tasks/" + tid).update({ qaId: q.id });
+  await db.doc("mycelium/" + q.id).update({ status: "fixing", fixes: fx, fixTask: tid, updatedAt: nowMs() });
+  M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
+  return `Sent ${q.maker} your fixes. Their fix gets checked again in round ${q.round + 1}/${M.QA_ROUNDS}.`;
+};
+async function qaAfter(agent, t, status, files, unfinished) {   // the quality-check part of a finished job
+  const { S: st, db } = G(); if (!st || !db) return;
+  const qas = (st.myc || []).filter(m => m && m.kind === "qa");
+  if (t.qaId && /^qa-fix:/.test(String(t.source || ""))) {   // a fix is done: check it again
+    if (status !== "done" || unfinished) return;
+    const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+    const checker = q && st.agents.find(a => a.id === q.checkerId);
+    if (q && q.status === "fixing" && checker) await qaCheck(q, checker, (q.round || 1) + 1);
+    return;
+  }
+  if (t.qaId && /^qa:/.test(String(t.source || ""))) {   // a check that ended without a verdict
+    const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
+    if (q && q.status === "checking" && q.taskId === t.id && !unfinished) await db.doc("mycelium/" + q.id).update({ status: "unclear", notes: clip(t.result || "", 300), updatedAt: nowMs() });
+    M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
+    return;
+  }
+  let on = true; try { on = (st.mycCfg || {}).qa !== false; } catch {}
+  if (M.qaWanted(t, status, files, unfinished, qas, nowMs(), on)) await M.qaStart(agent, t, files);
+}
+
+/* ================= test_page: click through a page like a person, shown live ================= */
+// Runs the page in a hidden sandbox (scripts only, no access to Carcass), does each step with real DOM events, and
+// sends a snapshot of the page after every step so the Live view shows it with the cursor on the thing clicked.
+const STEP_JS = String.raw`(()=>{const STEPS=__STEPS__,P=__PAUSE__;
+const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const label=e=>String(e.innerText||e.value||e.placeholder||e.getAttribute("aria-label")||e.title||e.name||"").trim().replace(/\s+/g," ").slice(0,60);
+const find=(q,kinds)=>{if(!q)return null;try{const e=document.querySelector(q);if(e)return e}catch{}const l=String(q).toLowerCase(),all=[...document.querySelectorAll(kinds)].filter(vis);
+return all.find(e=>label(e).toLowerCase()===l)||all.find(e=>label(e).toLowerCase().includes(l))||all.find(e=>e.labels&&e.labels[0]&&e.labels[0].innerText.toLowerCase().includes(l))};
+const snap=()=>{const c=document.documentElement.cloneNode(true);c.querySelectorAll("script").forEach(x=>x.remove());const a=[...document.querySelectorAll("input,textarea,select")],b=[...c.querySelectorAll("input,textarea,select")];
+a.forEach((e,i)=>{const d=b[i];if(!d)return;if(e.tagName==="TEXTAREA")d.textContent=e.value;else if(e.type==="checkbox"||e.type==="radio"){if(e.checked)d.setAttribute("checked","")}else d.setAttribute("value",e.value)});return c.outerHTML.slice(0,250000)};
+const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+addEventListener("load",()=>setTimeout(async()=>{const res=[];for(let i=0;i<STEPS.length;i++){const s=STEPS[i]||{},act=String(s.do||s.action||"").toLowerCase(),q=s.target||s.text||s.selector;let e=null,ok=true,note="",say="";
+try{if(act==="click"){e=find(q,"button,a,[role=button],input[type=submit],input[type=button],summary,label,[onclick],[tabindex]");say="Clicking “"+(e?label(e)||q:q)+"”";if(!e)throw new Error("nothing clickable matches "+JSON.stringify(q));e.scrollIntoView({block:"center"});await sleep(40);e.click()}
+else if(act==="type"){e=find(s.target||s.into||s.selector,"input,textarea,[contenteditable]");say="Typing into “"+(e?e.placeholder||label(e)||s.target:s.target)+"”";if(!e)throw new Error("no field matches "+JSON.stringify(s.target||s.into));e.focus();if(e.isContentEditable)e.textContent=String(s.text??"");else e.value=String(s.text??"");e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}
+else if(act==="press"){const k=s.key||"Enter";e=document.activeElement;say="Pressing "+k;for(const ty of["keydown","keypress","keyup"])(e||document).dispatchEvent(new KeyboardEvent(ty,{key:k,bubbles:true}));if(k==="Enter"&&e&&e.form&&e.form.requestSubmit)try{e.form.requestSubmit()}catch{}}
+else if(act==="expect"){const t=String(s.text||"");say="Checking for “"+(t||q).slice(0,40)+"”";if(s.target&&!t){e=find(s.target,"*");ok=!!e}else{ok=document.body.innerText.toLowerCase().includes(t.toLowerCase());if(ok&&s.target)e=find(s.target,"*")}if(!ok)note="not on the page"}
+else if(act==="wait"){say="Waiting";await sleep(Math.min(3000,Number(s.ms)||500))}
+else throw new Error("unknown step "+JSON.stringify(act)+" (use click, type, press, expect or wait)")}catch(x){ok=false;note=String(x.message||x)}
+await sleep(P);__lab.send("qa-step",{i,say,ok,note,rect:box(e),vw:innerWidth,vh:innerHeight,html:snap()});res.push({i,say,ok,note})}
+__lab.done(JSON.stringify(res))},300))})()`;
+M.STEP_JS = STEP_JS;
+M.runPage = function runPage(html, steps, files, onStep, seconds) {
+  return new Promise(resolve => {
+    const id = "qa" + Math.random().toString(36).slice(2), out = { console: [], errors: [], steps: [], done: false, ms: 0 }, t0 = performance.now();
+    const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-forms"); f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.title = "page tester";
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:1024px;height:700px;opacity:0;pointer-events:none;border:0;z-index:-1";
+    let fin = false;
+    const finish = () => { if (fin) return; fin = true; removeEventListener("message", onMsg); clearTimeout(timer); f.remove(); out.ms = Math.round(performance.now() - t0); resolve(out); };
+    const onMsg = e => { const d = e.data; if (!d || d.lab !== id || e.source !== f.contentWindow) return;
+      if (d.k === "console") { if (out.console.length < 200) out.console.push(d.v); }
+      else if (d.k === "error") { if (out.errors.length < 40) out.errors.push(d.v); }
+      else if (d.k === "qa-step") { out.steps.push({ i: d.v.i, say: d.v.say, ok: d.v.ok, note: d.v.note }); try { onStep && onStep(d.v); } catch {} }
+      else if (d.k === "done") { out.done = true; finish(); } };
+    addEventListener("message", onMsg);
+    const timer = setTimeout(finish, Math.max(4, Math.min(40, Number(seconds) || 4 + steps.length * 1.5)) * 1000);
+    const runner = "<scr" + "ipt>" + STEP_JS.replace("__STEPS__", JSON.stringify(steps).replace(/</g, "\\u003c")).replace("__PAUSE__", "450") + "</scr" + "ipt>";
+    let inj = ""; try { inj = labHarness(id) + labFilesScript(files || {}); } catch {}
+    const src = String(html || "");
+    f.srcdoc = (/<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + inj) : inj + src) + runner;
+    document.body.appendChild(f);
+  });
+};
+M.pageReport = function pageReport(name, r) {
+  const bad = r.steps.filter(s => !s.ok), L = [`TESTED ${name} with ${r.steps.length} step${r.steps.length === 1 ? "" : "s"} (${(r.ms / 1000).toFixed(1)} s${r.done ? "" : ", stopped at the time limit"}).`];
+  L.push(r.steps.map(s => `${s.ok ? "PASS" : "FAIL"} ${s.i + 1}. ${s.say}${s.note ? ": " + s.note : ""}`).join("\n") || "No steps ran: the page may have failed before it loaded.");
+  L.push(r.errors.length ? `PAGE ERRORS (${r.errors.length}):\n` + r.errors.slice(0, 10).map(e => "- " + clip(e.t, 400)).join("\n") : "PAGE ERRORS: none");
+  if (r.console.length) L.push("CONSOLE (last 15):\n" + r.console.slice(-15).map(c => `[${c.m}] ${clip(c.t, 200)}`).join("\n"));
+  L.push(bad.length || r.errors.length ? `${bad.length} step${bad.length === 1 ? "" : "s"} failed. Put each in your fixes with what you expected.` : "Every step passed.");
+  return L.join("\n\n");
+};
+
 /* ================= the Live view (section #live) ================= */
-const V = M.view = M.view || { sel: null, paused: false, flip: 0, built: false, keys: {} };
-const APPN = { browser: "Browser", editor: "Editor", terminal: "Code lab", chat: "Team chat", mail: "To you", office: "Office", notes: "Notes", think: "Thinking" };
+const V = M.view = M.view || { sel: null, paused: false, flip: 0, built: false, keys: {}, sheet: null };
+const APPN = { browser: "Browser", editor: "Editor", terminal: "Code lab", chat: "Team chat", mail: "To you", office: "Office", notes: "Notes", think: "Thinking", page: "Preview" };
 const BRAIN = { quick: "Haiku", standard: "Sonnet", advanced: "Opus", haiku: "Haiku", sonnet: "Sonnet", opus: "Opus" };
+const FILES_ID = "__files";
+const face = dept => { let h = 0; for (const ch of String(dept || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "f" + (h % 4); };
+
+/* the work-in-progress card: "4 of 7 ready", like a build's pages list. Pure: tasks, files, qas -> { items, ready, total } */
+M.board = function board(tasks, files, qas, now) {
+  const since = now - 6 * 3600e3, items = [], seen = new Set();
+  const qaOf = name => (qas || []).filter(q => q && (q.files || []).includes(String(name).toLowerCase()) && now - (q.updatedAt || q.createdAt || 0) < 864e5)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  for (const f of (files || []).filter(f => f && (f.createdAt || 0) > since).slice(0, 10)) {
+    const k = String(f.name).toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+    const q = qaOf(f.name), st = !q ? "ready" : q.status === "passed" ? "checked" : q.status === "checking" ? "checking" : q.status === "fixing" ? "fixing" : q.status === "failed" ? "needs work" : "ready";
+    items.push({ name: f.name, who: f.agent || "", state: st, at: f.createdAt || 0, round: q ? q.round : 0 });
+  }
+  for (const t of (tasks || []).filter(t => t && (t.status === "running" || t.status === "queued")).slice(0, 8))
+    items.push({ name: clip(core(t.prompt), 60), who: t.agent || "", state: t.status === "running" ? "working" : "queued", at: t.createdAt || 0, job: true });
+  const order = { working: 0, checking: 1, fixing: 2, queued: 3, "needs work": 4, ready: 5, checked: 6 };
+  items.sort((a, b) => order[a.state] - order[b.state] || b.at - a.at);
+  const ready = items.filter(x => x.state === "ready" || x.state === "checked").length;
+  return { items: items.slice(0, 9), ready, total: items.length };
+};
 
 function crewNow(st, now) {
   const nowRecs = Object.fromEntries((st.myc || []).filter(m => m && m.kind === "now").map(m => [m.agentId, m]));
@@ -10940,29 +11173,45 @@ function crewNow(st, now) {
     const N = nowRecs[a.id], remoteWorking = N && !N.done && now - (N.at || 0) < 90e3;
     const working = !!(st.running || {})[a.id] || (!!t && !!remoteWorking) || (!!t && !Object.keys(st.running || {}).length && now - (t.startedAt || 0) < 20 * 60e3);
     const queued = (st.tasks || []).filter(x => x.agentId === a.id && x.status === "queued").length;
+    const last = t || (st.tasks || []).find(x => x.agentId === a.id && (x.status === "done" || x.status === "error"));
     const v = M.live(M.L[a.id], N, t, now);
     const D = M.done[a.id] || (N && N.done && now - (N.at || 0) < M.LIVE_KEEP ? { text: N.say, at: N.at } : null);
+    const q = last && last.qaId ? (st.myc || []).find(m => m && m.id === last.qaId) : null;
     let dept = "", colour = "#7aa7ff", lead = false, bossId = null; try { dept = deptOf(a); colour = DEPTS[dept][1]; lead = isLead(a); bossId = bossOf(a)?.id || null; } catch {}
     return { a, id: a.id, name: a.name, dept, dname: dname(a), colour, lead, bossId, apex: a.tier === "apex" || a.listing === "business-architect",
-      working, queued, waiting: pend.has(a.id), v, t, bubble: D && now - D.at < M.LIVE_KEEP ? D.text : "" };
+      working, queued, waiting: pend.has(a.id), v, t, last, qa: q, qaKind: last ? (/^qa:/.test(last.source || "") ? "check" : /^qa-fix:/.test(last.source || "") ? "fix" : "") : "",
+      bubble: D && now - D.at < M.LIVE_KEEP ? D.text : "" };
   });
 }
 
+const inStation = n => /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i.test(String(n || ""));
+function pageFrame(html, rect, vw, vh) {   // a still of the page (no scripts run), scaled into the screen, and where the cursor goes
+  const W = 1024, Hh = 700, w = vw || W, h = vh || Hh;
+  const r = rect ? `<i class="lv-hit" data-focus style="left:${(rect.x / w * 100).toFixed(2)}%;top:${(rect.y / h * 100).toFixed(2)}%;width:${Math.max(1, rect.w / w * 100).toFixed(2)}%;height:${Math.max(1, rect.h / h * 100).toFixed(2)}%"></i>` : `<i class="lv-hit none" data-focus style="left:40%;top:30%;width:10%;height:5%"></i>`;
+  return `<div class="lv-page" style="--vw:${w};--vh:${h}"><iframe sandbox="" tabindex="-1" aria-label="Page preview" srcdoc="${H(String(html || "").replace(/<script[\s\S]*?<\/script>/gi, ""))}"></iframe>${r}</div>`;
+}
 function screen(c) {
-  const v = c.v || { say: "", app: "think", target: "", body: "", out: "" }, app = v.app || "think";
+  const v = c.v || { say: "", app: "think", target: "", body: "", out: "" }; let app = v.app || "think";
   let liveText = ""; try { liveText = String(S.live[c.id] || ""); } catch {}
   const lines = (txt, n) => String(txt || "").split("\n").slice(-n);
-  let addr = "", inner = "";
-  if (app === "browser") {
+  let addr = "", inner = "", code = "", out = false;
+  if (app === "page" && v.page && v.page.html) {
+    addr = "🔒 / " + (v.target || "page");
+    inner = pageFrame(v.page.html, v.page.rect, v.page.vw, v.page.vh);
+  } else if (app === "editor" && /\.html?$/i.test(v.target) && /<[a-z!]/i.test(v.body || "")) {   // a page being written: show it
+    addr = "🔒 / " + v.target; app = "page"; code = v.body;
+    inner = pageFrame(v.body, null);
+  } else if (app === "browser") {
     const search = /^(search|research): /.test(v.target);
-    addr = search ? "🔍 " + v.target.replace(/^(search|research): /, "") : "🔒 " + (v.target || "");
-    const out = String(v.out || "").replace(/\s+\n/g, "\n").trim();
+    out = !search && !!v.target && !inStation(v.target);
+    addr = search ? "🔍 " + v.target.replace(/^(search|research): /, "") : (v.target || "");
+    const o = String(v.out || "").replace(/\s+\n/g, "\n").trim();
     inner = `<div class="lv-web"><div class="lv-webhead" data-focus>${H(search ? v.target.replace(/^(search|research): /, "") : host(v.target))}</div>
-      ${out ? `<div class="lv-webtext">${lines(out, 14).map(l => `<p>${H(clip(l, 160))}</p>`).join("")}</div>` : `<div class="lv-skel"><i></i><i></i><i></i><i></i></div>`}</div>`;
+      ${o ? `<div class="lv-webtext">${lines(o, 14).map(l => `<p>${H(clip(l, 160))}</p>`).join("")}</div>` : `<div class="lv-skel"><i></i><i></i><i></i><i></i></div>`}</div>`;
   } else if (app === "editor" || app === "terminal") {
     const src = String(v.body || v.out || "").trim() || (app === "terminal" ? "$ " + (v.target || "run") : "");
     const ls = lines(src, 22), first = Math.max(1, src.split("\n").length - ls.length + 1);
-    addr = app === "terminal" ? ">_ " + (v.target || "code lab") : v.target || "file";
+    addr = app === "terminal" ? ">_ " + (v.target || "code lab") : "🔒 / " + (v.target || "file"); code = app === "editor" ? v.body : "";
     inner = `<div class="lv-code ${app}">${ls.map((l, i) => `<div${i === ls.length - 1 ? " data-focus" : ""}><em>${first + i}</em><code>${H(clip(l, 140)) || "&nbsp;"}</code></div>`).join("")}
       ${app === "terminal" && v.out ? `<div class="lv-out">${H(clip(v.out, 400))}</div>` : ""}</div>`;
   } else if (app === "chat" || app === "mail") {
@@ -10974,28 +11223,41 @@ function screen(c) {
     addr = v.target || APPN[app];
     inner = `<div class="lv-doc"><h4 data-focus>${H(clip(v.target || v.say, 60))}</h4>${(v.body || v.out) ? `<p>${H(clip(v.body || v.out, 700))}</p>` : `<div class="lv-skel"><i></i><i></i><i></i></div>`}</div>`;
   } else {
-    addr = "Thinking";
+    addr = "Thinking"; app = "think";
     inner = `<div class="lv-think"><p data-focus>${H(clip(liveText || v.body || v.say || "Waiting for the next job.", 900))}</p></div>`;
   }
-  return { addr, inner, app };
+  return { addr, inner, app, code, out };
 }
 
 function card(c, now) {
-  const sc = screen(c), v = c.v || {};
+  const sc = screen(c), v = c.v || {}, q = c.qa;
+  const kick = c.qaKind === "check" ? "Quality checks" : c.qaKind === "fix" ? "Fixes" : (c.dname || "Crew");
+  const round = q && c.qaKind ? `Round ${q.round || 1}/${M.QA_ROUNDS}` : "";
+  const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Step " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
+  const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
   return `<div class="lv-card" style="--who:${H(c.colour)}">
-    <div class="lv-ch"><span class="lv-kick">${H(c.dname || "Crew")} · ${H(c.name)}</span><b>${H(clip(v.task || (c.t && c.t.prompt) || "No job right now", 90))}</b>
-      <button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${v.brain ? H(BRAIN[v.brain] || v.brain) + " · " : ""}${v.step ? "Step " + v.step : c.working ? "Starting" : ""}</span></div>
-    <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar"><span class="lv-livepill ${c.working ? "on" : ""}">${c.working ? "● Live" : "Finished"}</span><span class="lv-addr">${H(clip(sc.addr, 90))}</span><span class="lv-appn">${H(APPN[sc.app] || "")}</span></div>
+    <div class="lv-ch"><span class="lv-kick">${H(kick)} · ${H(c.name)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
+      ${sc.code ? `<button class="lv-full" data-lvcode="${H(c.id)}">View code</button>` : ""}<button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${H(right)}</span></div>
+    <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar">${pill}${sc.out ? `<span class="lv-addr lv-outside">🌐 Outside your station · ${H(host(c.v.target))}</span>` : `<span class="lv-addr">${H(clip(sc.addr, 90))}</span>`}
+      ${!c.working && c.last ? `<button class="lv-details" data-goto="inbox">View details ›</button>` : `<span class="lv-appn">${H(APPN[sc.app] || "")}</span>`}</div>
       <div class="lv-view" data-view="${H(c.id)}">${sc.inner}</div></div></div>`;
+}
+
+function filesCard(st, now) {
+  const b = M.board(st.tasks, st.files, (st.myc || []).filter(m => m && m.kind === "qa"), now);
+  const label = { working: "Working", queued: "Queued", checking: "Being checked", fixing: "Fixing", "needs work": "Needs work", ready: "Ready", checked: "Checked ✓" };
+  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">Work in progress</span><b>${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
+    <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}"${i === 0 ? " data-focus" : ""}><span class="lv-fn">${x.job ? "" : "📄 "}${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
+      : `<div class="lv-think"><p data-focus>Nothing in progress. Files the crew makes show up here, then go through quality checks.</p></div>`}</div></div></div>`;
 }
 
 function node(c, size, sel) {
   const st = c.working ? "working" : c.waiting ? "waiting" : c.queued ? "queued" : "idle";
   const tip = `${c.name} · ${c.dname || "Crew"} · ${c.working ? "Working" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
   return `<button class="lv-node ${size} ${st}${sel ? " sel" : ""}" data-lvsel="${H(c.id)}" style="--who:${H(c.colour)}" title="${H(tip)}" aria-label="${H(tip)}">
-    <span class="lv-bot"><i></i><i></i></span>${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
+    <span class="lv-bot ${face(c.dept)}"><i></i><i></i></span>${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
     ${sel ? `<span class="lv-tip"><b>${H(c.name)} · ${H(c.dname || "Crew")}</b><small>${H(c.working ? (c.v?.say || "Working") : c.waiting ? "Waiting for you" : c.queued ? `${c.queued} in line` : "Free")}</small></span>` : ""}
-    ${c.bubble && !sel ? `<span class="lv-bub"><b>${H(c.name)} · ${H(c.dname || "")}</b>${H(c.bubble)}</span>` : ""}</button>`;
+    ${c.bubble && !sel ? `<span class="lv-bub"><b>${H(c.name)} · ${H(c.qaKind === "check" ? "QA" : c.dname || "")}</b>${H(c.bubble)}</span>` : ""}</button>`;
 }
 
 function treeHtml(crew) {
@@ -11011,10 +11273,15 @@ function treeHtml(crew) {
 
 const deptName = id => { try { return (DEPTS[id] || [id])[0]; } catch { return id; } };
 function feedHtml(st, now) {
-  const items = (st.myc || []).filter(m => m && (m.kind === "spore" || m.kind === "trail") && now - (m.createdAt || 0) < 3 * 864e5).slice(0, 10);
+  const items = (st.myc || []).filter(m => m && (m.kind === "spore" || m.kind === "trail" || m.kind === "qa") && now - (m.updatedAt || m.createdAt || 0) < 3 * 864e5)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 10);
   if (!items.length) return `<p class="lv-empty">When an agent finishes or hands work on, it shows up here, and the next agent picks it up from here.</p>`;
-  return `<ol class="lv-feed">${items.map(m => m.kind === "spore"
-    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> → <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Picked up by " + m.takenBy : m.status === "done" ? "Done" : "Open")}</span></div>
+  const QS = { checking: "Checking", fixing: "Fixing", passed: "All checks passed", failed: "Needs work", unclear: "No verdict" };
+  return `<ol class="lv-feed">${items.map(m => m.kind === "qa"
+    ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
+        <p>${H((m.files || []).join(", "))}</p><small>Quality checks · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
+    : m.kind === "spore"
+    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> → <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Picked up by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
         <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`
     : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> left a trail<span class="lv-pill">${H(m.status === "done" ? "Finished" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
         <small>${m.files?.length ? H("Files: " + m.files.slice(0, 3).join(", ")) + " · " : ""}${H(ago(m.createdAt, now))}</small></li>`).join("")}</ol>`;
@@ -11026,8 +11293,13 @@ function place(view) {   // move the cursor chip to the thing being worked on
   const vr = view.getBoundingClientRect(), fr = f ? f.getBoundingClientRect() : vr;
   const x = Math.min(vr.width - Math.min(cur.offsetWidth || 40, vr.width - 16) - 8, Math.max(8, fr.left - vr.left + Math.min(fr.width * 0.6, 220)));
   const y = Math.min(vr.height - 30, Math.max(8, fr.top - vr.top + Math.min(fr.height * 0.6, 18)));
-  cur.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  cur.style.transform = `translate(${Math.round(view.offsetLeft + x)}px, ${Math.round(view.offsetTop + y)}px)`;
 }
+function fitPages() {   // scale page stills to the screen's width
+  for (const p of document.querySelectorAll("#live .lv-page")) { const w = p.clientWidth, vw = Number(getComputedStyle(p).getPropertyValue("--vw")) || 1024; p.style.setProperty("--k", String(w / vw)); }
+}
+
+async function loadCfg() { const { S: st, db } = G(); if (!st || !db) return; try { const d = await db.doc("settings/mycelium").get(); st.mycCfg = d.exists ? d.data() : {}; } catch {} }
 
 M.render = function render(force) {
   const root = document.getElementById("live"); if (!root || root.hidden) return;
@@ -11035,51 +11307,75 @@ M.render = function render(force) {
   if (!st.loaded) { root.innerHTML = `<div class="lv"><p class="lv-empty">Loading your crew…</p></div>`; V.built = false; return; }
   const now = nowMs(), crew = crewNow(st, now);
   const working = crew.filter(c => c.working), shown = working.length ? working : crew.filter(c => c.v && c.v.at && now - c.v.at < 3600e3).sort((a, b) => b.v.at - a.v.at).slice(0, 1);
-  if (!V.sel || !crew.some(c => c.id === V.sel)) V.sel = (working[0] || shown[0] || crew.find(c => c.apex) || crew[0] || {}).id || null;
-  if (!V.paused && working.length > 1 && now - V.flip > 7000 && !V.pinned) { const i = working.findIndex(c => c.id === V.sel); V.sel = working[(i + 1) % working.length].id; V.flip = now; }
-  const cur = crew.find(c => c.id === V.sel) || shown[0];
+  const pips = [FILES_ID, ...shown.map(c => c.id)];
+  if (!V.sel || (V.sel !== FILES_ID && !crew.some(c => c.id === V.sel))) V.sel = (working[0] || shown[0] || {}).id || FILES_ID;
+  if (!V.paused && pips.length > 1 && now - V.flip > 7000 && !V.pinned) { const i = pips.indexOf(V.sel); V.sel = pips[(i + 1) % pips.length]; V.flip = now; }
+  const cur = V.sel === FILES_ID ? null : crew.find(c => c.id === V.sel) || null;
   const queued = (st.tasks || []).filter(x => x.status === "queued").length, open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open").length;
+  const qaOn = (st.mycCfg || {}).qa !== false;
   if (!V.built || force) {
-    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live</p><h2>Crew at work</h2><p class="lv-sum" id="lvSum"></p></div></div>
-      <div class="lv-grid"><section class="lv-stage" aria-label="What the selected agent is doing"><div id="lvCard"></div>
+    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live</p><h2>Crew at work</h2><p class="lv-sum" id="lvSum"></p></div>
+      <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
+      <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
         <div class="lv-cursor" id="lvCursor" aria-live="polite"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.5-5 1.2-2.4 4.8z"/></svg><span id="lvSay"></span></div>
         <div class="lv-toast" id="lvToast" hidden></div>
         <div class="lv-nav"><div id="lvDots" class="lv-pips"></div><button class="lv-pause" id="lvPause" aria-label="Pause"></button></div></section>
       <section class="lv-org" aria-label="The crew"><div id="lvTree"></div></section>
-      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Mycelium</h3><span>How work flows between the crew</span></div><div id="lvFeed"></div></section></div></div>`;
+      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Mycelium</h3><span>How work flows between the crew</span></div><div id="lvFeed"></div></section></div>
+      <div class="lv-sheet" id="lvSheet" hidden></div></div>`;
     V.built = true; V.keys = {};
   }
   const set = (id, key, html) => { if (V.keys[id] === key) return false; V.keys[id] = key; const el = document.getElementById(id); if (el) el.innerHTML = html; return true; };
   const sum = `${working.length} working · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
   set("lvSum", sum, H(sum));
-  const cardHtml = cur ? card(cur, now) : `<div class="lv-card idle"><div class="lv-scr"><div class="lv-view"><div class="lv-think"><p data-focus>Nobody is working right now. Turn on Autopilot in Crew, or give an order.</p></div></div></div></div>`;
-  const moved = set("lvCard", cardHtml, cardHtml);
+  const qb = document.getElementById("lvQa"); if (qb) { const t = qaOn ? "Quality checks: on" : "Quality checks: off"; if (qb.textContent !== t) qb.textContent = t; qb.setAttribute("aria-pressed", String(qaOn)); qb.classList.toggle("off", !qaOn); qb.disabled = st.canWrite === false; }
+  const cardHtml = cur ? card(cur, now) : filesCard(st, now);
+  const moved = set("lvCard", V.sel + "|" + cardHtml.length + "|" + cardHtml.slice(0, 400) + cardHtml.slice(-2000), cardHtml);
   const say = cur ? (cur.working ? `${cur.name} · ${cur.v?.say || "Thinking"}` : cur.bubble ? `${cur.name} · ${cur.bubble}` : `${cur.name} · ${cur.waiting ? "Waiting for you" : "Free"}`) : "";
   const sEl = document.getElementById("lvSay"); if (sEl && sEl.textContent !== say) sEl.textContent = say;
   const cEl = document.getElementById("lvCursor"); if (cEl) { cEl.style.setProperty("--who", cur?.colour || "#7aa7ff"); cEl.hidden = !cur; }
-  if (moved) requestAnimationFrame(() => place(document.querySelector("#lvCard .lv-view")));
-  const dotsKey = (working.length ? working : shown).map(c => c.id + (c.id === V.sel ? "*" : "")).join(",") + V.paused;
-  set("lvDots", dotsKey, (working.length ? working : shown).map(c => `<button class="lv-pip${c.id === V.sel ? " on" : ""}" data-lvsel="${H(c.id)}" aria-label="${H(c.name)}"></button>`).join(""));
+  if (moved) requestAnimationFrame(() => { fitPages(); place(document.querySelector("#lvCard .lv-view")); });
+  const names = Object.fromEntries(crew.map(c => [c.id, c.name]));
+  set("lvDots", pips.join(",") + V.sel + V.paused, pips.map(id => `<button class="lv-pip${id === V.sel ? " on" : ""}" data-lvsel="${H(id)}" aria-label="${H(id === FILES_ID ? "Work in progress" : names[id])}"></button>`).join(""));
   const pb = document.getElementById("lvPause"); if (pb) { pb.classList.toggle("paused", !!V.paused); pb.setAttribute("aria-label", V.paused ? "Play" : "Pause"); }
   const treeKey = crew.map(c => [c.id, c.working, c.waiting, c.queued, c.bubble, c.id === V.sel ? c.v?.say : ""].join(":")).join("|");
   set("lvTree", treeKey, treeHtml(crew));
-  const feedKey = (st.myc || []).filter(m => m && m.kind !== "now").slice(0, 10).map(m => m.id + m.status).join(",") + Math.floor(now / 60e3);
+  const feedKey = (st.myc || []).filter(m => m && m.kind !== "now").slice(0, 12).map(m => m.id + m.status + (m.round || "")).join(",") + Math.floor(now / 60e3);
   set("lvFeed", feedKey, feedHtml(st, now));
-  // a short toast when someone finishes
+  // toasts: a finished round, all checks passed (this page's flash, or a quality-check record another device updated)
+  const lastQa = (st.myc || []).filter(m => m && m.kind === "qa" && now - (m.updatedAt || 0) < 6000).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  const flash = M.flash && now - M.flash.at < 6000 ? M.flash : lastQa ? { text: lastQa.status === "passed" ? "All checks passed" : "The tester finished this round", ok: lastQa.status === "passed" } : null;
   const fin = crew.filter(c => M.done[c.id] && now - M.done[c.id].at < 4500).sort((a, b) => M.done[b.id].at - M.done[a.id].at)[0];
-  const tEl = document.getElementById("lvToast"); if (tEl) { const txt = fin ? `${fin.name} finished this round` : ""; if (tEl.textContent !== txt) tEl.textContent = txt; tEl.hidden = !fin; }
+  const tEl = document.getElementById("lvToast");
+  if (tEl) { const txt = flash ? flash.text : fin ? `${fin.name} finished this round` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); }
 };
+
+function openCode(id) {
+  const sh = document.getElementById("lvSheet"); if (!sh) return;
+  const c = (crewNow(G().S, nowMs())).find(x => x.id === id), v = c && c.v; if (!v) return;
+  const src = String(v.body || "");
+  sh.innerHTML = `<div class="lv-sheet-in" role="dialog" aria-label="Code"><div class="lv-sheet-h"><b>${H(v.target || "file")}</b><span>${H(c.name)} · ${H(v.say)}</span><button class="lv-full" data-lvclose>Close</button></div>
+    <div class="lv-code">${src.split("\n").slice(0, 800).map((l, i) => `<div><em>${i + 1}</em><code>${H(l) || "&nbsp;"}</code></div>`).join("")}</div></div>`;
+  sh.hidden = false;
+}
 
 M.init = function init() {
   if (M._inited) return; M._inited = true;
   const root = document.getElementById("live"), nav = document.getElementById("nav"); if (!root) return;
-  root.addEventListener("click", e => {
+  root.addEventListener("click", async e => {
     const s = e.target.closest("[data-lvsel]"); if (s) { V.sel = s.dataset.lvsel; V.pinned = true; V.flip = nowMs(); clearTimeout(V.unpin); V.unpin = setTimeout(() => { V.pinned = false; }, 30000); M.render(); return; }
     if (e.target.closest("#lvPause")) { V.paused = !V.paused; M.render(); return; }
+    const cb = e.target.closest("[data-lvcode]"); if (cb) { openCode(cb.dataset.lvcode); return; }
+    if (e.target.closest("[data-lvclose]") || e.target.id === "lvSheet") { const sh = document.getElementById("lvSheet"); if (sh) sh.hidden = true; return; }
+    if (e.target.closest("#lvQa")) { const { S: st, db } = G(); if (!st || !db) return; const on = (st.mycCfg || {}).qa === false;
+      st.mycCfg = { ...(st.mycCfg || {}), qa: on }; M.render();
+      try { await db.doc("settings/mycelium").set({ ...st.mycCfg, qa: on, updatedAt: nowMs() }); toast(on ? "Quality checks are on: finished files get checked by a tester." : "Quality checks are off."); } catch {} }
   });
   if (nav) nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="live"]')) setTimeout(() => M.render(true), 0); });
-  window.addEventListener("resize", () => { if (!root.hidden) place(document.querySelector("#lvCard .lv-view")); });
+  window.addEventListener("resize", () => { if (!root.hidden) { fitPages(); place(document.querySelector("#lvCard .lv-view")); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { const sh = document.getElementById("lvSheet"); if (sh) sh.hidden = true; } });
   setInterval(() => M.render(), 900);
+  setTimeout(loadCfg, 4000); setInterval(loadCfg, 60000);
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => M.init(), { once: true }); else M.init();
 (CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([

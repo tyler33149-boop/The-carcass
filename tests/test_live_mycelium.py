@@ -20,6 +20,12 @@ def run(expr: str):
     return json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout)
 
 
+def run_async(expr: str):
+    js = ("globalThis.window = {}; globalThis.document = { readyState: 'loading', addEventListener() {} }; globalThis.performance = { now: () => Date.now() };\n"
+          + "(function () {\n" + MYC.read_text() + "\n})();" + f"\nconst CX = window.CX, NOW = {NOW}, H = {H};\n({expr}).then(v => process.stdout.write(JSON.stringify(v)));")
+    return json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 
 
@@ -117,3 +123,72 @@ def test_router_checks_the_work_log_before_queueing():
     route = src[src.index("M.route = async function route()"):src.index("/* ================= the Live view")]
     assert "doneBefore(" in route and "sameInFlight(" in route and route.index("doneBefore(") < route.index("addTask(")
     assert "needsOwner" in route and 'status: "dropped"' in route
+
+
+@needs_node
+def test_checker_is_a_tester_in_the_makers_department_first():
+    out = run("""(() => { const crew = [
+        { id: "m", name: "Forge", dept: "product", listing: "writer" }, { id: "g", name: "Gauge", dept: "product", listing: "checker" },
+        { id: "e", name: "Echo", dept: "marketing", listing: "checker" }, { id: "l", name: "Lyra", dept: "marketing", listing: "scribe", lead: true },
+        { id: "f", name: "Floater", dept: "command", listing: "checker", support: true } ];
+      return [CX.myc.pickChecker({ id: "m", dept: "product" }, crew), CX.myc.pickChecker({ id: "x", dept: "marketing" }, crew),
+              CX.myc.pickChecker({ id: "m", dept: "product" }, crew.map(a => a.id === "g" ? { ...a, away: true } : a)),
+              CX.myc.pickChecker({ id: "g", dept: "product" }, crew), CX.myc.pickChecker({ id: "q", dept: "research" }, [crew[0], crew[3]])]; })()""")
+    assert out == ["g", "e", "e", "e", None]
+
+
+@needs_node
+def test_only_finished_jobs_with_files_get_checked_and_never_in_a_loop():
+    out = run("""(() => { const t = { agentId: "m", source: "agent:Atlas" }, W = (x, st, f, u, q, on) => CX.myc.qaWanted(x, st, f, u, q || [], NOW, on);
+      const ten = Array.from({ length: 10 }, (_, i) => ({ makerId: "z" + i, status: "passed", files: [], createdAt: NOW - H }));
+      return [W(t, "done", ["guide.md"]), W(t, "error", ["guide.md"]), W(t, "done", []), W(t, "done", ["guide.md"], true), W(t, "done", ["logo.png"]),
+              W({ ...t, source: "qa:Forge" }, "done", ["a.md"]), W({ ...t, source: "qa-fix:Gauge" }, "done", ["a.md"]), W(t, "done", ["a.md"], false, ten),
+              W(t, "done", ["a.md"], false, [{ makerId: "m", status: "fixing", files: ["a.md"], createdAt: NOW - H }]), W(t, "done", ["a.md"], false, [], false)]; })()""")
+    assert out == [True, False, False, False, False, False, False, False, False, False]
+
+
+@needs_node
+def test_each_round_reads_as_a_different_job_to_the_work_log():
+    out = run("""[1, 2, 3].map(r => CX.myc.qaPrompt({ maker: "Forge", round: r, brief: "Write the guide", files: ["guide.md"], fixes: "1. Fix the price" }))""")
+    assert "round 1/3" in out[0] and "round 2/3" in out[1] and "round 3/3" in out[2]
+    assert "Last round you asked" not in out[0] and "1. Fix the price" in out[1]
+    assert all("test_page" in p and "mycelium action verdict" in p for p in out)
+
+
+@needs_node
+def test_quality_rounds_send_fixes_back_then_check_again_then_pass():
+    out = run_async("""(async () => {
+      const docs = {}, tasks = []; let n = 0;
+      const ref = id => ({ get: async () => ({ exists: !!docs[id], id, data: () => docs[id] }), update: async p => { docs[id] = { ...docs[id], ...p }; }, set: async p => { docs[id] = p; } });
+      globalThis.db = { doc: path => { const [c, id] = path.split("/"); return c === "tasks" ? { update: async p => { Object.assign(tasks.find(t => t.id === id), p); } } : ref(id); },
+        collection: () => ({ add: async d => { const id = "q" + (++n); docs[id] = d; return { id }; } }) };
+      globalThis.S = { agents: [{ id: "m", name: "Forge", listing: "writer" }, { id: "g", name: "Gauge", listing: "checker" }], tasks, myc: [], mycCfg: {}, running: {} };
+      globalThis.deptOf = () => "product"; globalThis.unavailable = () => ""; globalThis.isLead = () => false; globalThis.post = async () => {};
+      globalThis.needsFollowUp = () => false; globalThis.addTask = async (a, p, src) => { const id = "t" + tasks.length; tasks.push({ id, agentId: a.id, agent: a.name, prompt: p, source: src }); return id; };
+      const M = CX.myc, forge = S.agents[0], gauge = S.agents[1];
+      await M.finish(forge, { id: "job", agentId: "m", source: "agent:Atlas", prompt: "Brief from Atlas: write guide.md" }, "done", "Saved it.", ["guide.md"]);
+      const qa = Object.keys(docs).find(k => docs[k].kind === "qa"), check1 = tasks[0];
+      const r1 = await M.qaVerdict(gauge, check1, false, "1. Price says $0; use $18.");
+      const fix = tasks[1];
+      S.myc = Object.entries(docs).map(([id, d]) => ({ id, ...d }));
+      await M.finish(forge, fix, "done", "Fixed.", ["guide.md"]);
+      const check2 = tasks[2];
+      const r2 = await M.qaVerdict(gauge, check2, true, "", "Looks right");
+      const again = await M.qaVerdict(gauge, check2, true);
+      return { sources: tasks.map(t => t.source), rounds: [check1.prompt.includes("round 1/3"), check2.prompt.includes("round 2/3")], fixHas: fix.prompt.includes("$18"),
+        status: docs[qa].status, round: docs[qa].round, r1, r2, again, flash: M.flash.text, qaIds: tasks.every(t => t.qaId === qa) };
+    })()""")
+    assert out["sources"] == ["qa:Forge", "qa-fix:Gauge", "qa:Forge"]
+    assert out["rounds"] == [True, True] and out["fixHas"] and out["qaIds"]
+    assert out["status"] == "passed" and out["round"] == 2 and out["flash"] == "All checks passed"
+    assert "round 2/3" in out["r1"] and "already has a verdict" in out["again"]
+
+
+@needs_node
+def test_work_in_progress_card_counts_ready_files():
+    out = run("""CX.myc.board(
+        [{ status: "running", agent: "Forge", prompt: "Brief from Atlas: write the FAQ", createdAt: NOW }, { status: "queued", agent: "Echo", prompt: "check", createdAt: NOW }, { status: "done", prompt: "old" }],
+        [{ name: "guide.md", agent: "Forge", createdAt: NOW - H }, { name: "Prices.csv", agent: "Orion", createdAt: NOW - 2 * H }, { name: "old.md", createdAt: NOW - 30 * H }],
+        [{ files: ["prices.csv"], status: "passed", round: 2, updatedAt: NOW }], NOW)""")
+    assert out["total"] == 4 and out["ready"] == 2
+    assert [(i["name"], i["state"]) for i in out["items"]] == [("write the FAQ", "working"), ("check", "queued"), ("guide.md", "ready"), ("Prices.csv", "checked")]
