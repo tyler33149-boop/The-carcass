@@ -1216,6 +1216,14 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .td-ev li.bad span{color:#ff8a7a}
 @media (max-width:899.98px){.td-grid{grid-template-columns:minmax(0,1fr)}.td-head h2{font-size:24px}}
 @media (max-width:480px){.td-ev li{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.td-ev li span{grid-column:1/-1}}
+.td-lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.td-line{display:grid;gap:8px;align-content:start;padding:14px 16px;border-radius:14px;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-top:3px solid var(--lc,var(--accent,#f0a14a))}
+.td-l-art{--lc:#e98a5f}.td-l-content{--lc:#8ab4ff}.td-l-bazaar{--lc:#f0a14a}
+.td-lh{display:grid;gap:2px}.td-lh b{font:700 15px var(--display,inherit)}.td-lh small{font-size:12px;color:var(--muted,#97a1ad)}
+.td-lnum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.td-lnum b{font:700 26px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}.td-lnum span{font-size:12.5px;color:var(--muted,#97a1ad)}
+.td-line p{margin:0;font-size:12.5px;color:var(--muted,#97a1ad)}.td-line p b{color:var(--accent,#f0a14a);font-weight:600}
+.td-line button{justify-self:start}
+@media (max-width:899.98px){.td-lines{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 <div class="shell">
@@ -6846,10 +6854,12 @@ const PLAYBOOKS = [
 F.PLAYBOOKS = PLAYBOOKS;
 function stepPrompt(run, i) {
   const s = run.steps[i], prev = run.steps.slice(0, i).map(x => x.file).filter(Boolean), topic = run.topic || "our business";
+  const line = run.line && window.CX?.lines?.byId?.(run.line);
   return `PLAYBOOK "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
+    (line ? `Money line: ${line.name} (${line.where}).\n` : "") +
     (prev.length ? `Earlier steps saved: ${prev.join(", ")}. Read them with read_file first and build on them.\n` : "") +
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
-    (s.file ? "\nWhen the file is saved, end your report with its name." : "");
+    (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
@@ -6869,7 +6879,7 @@ async function startRecipe(id, topic) {
   if (!agentsArr().length) { say("Hire the company first, then start a playbook."); return null; }
   const ref = db.collection("playbooks").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
   const slug = String(topic || R.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || R.id;
-  const run = { recipe: R.id, name: R.name, topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
+  const run = { recipe: R.id, name: R.name, line: R.line || "", topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
     steps: R.steps.map(([dept, text, ext], i) => ({ dept, text, file: ext === "none" ? null : `${slug}-${tag}-${i + 1}.${ext || "md"}`, taskId: null, agent: null, status: "waiting" })) };
   await ref.set(run); run.id = ref.id; F.runs = [run, ...(F.runs || [])];
   say(`Playbook started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);
@@ -6881,6 +6891,16 @@ async function stopRecipe(id) {
   const run = (F.runs || []).find(r => r.id === id); if (!run) return;
   run.status = "stopped"; await saveRun(run); say(`Stopped: ${run.name}`);
 }
+// v53 "done when" check: a step that names a file is finished only when that file exists. One re-run with a note,
+// then the playbook stops and says why, instead of moving on with nothing to build on.
+async function fileSaved(name) {
+  if (!name) return true;
+  const key = String(name).toLowerCase();
+  try { if ((S.files || []).some(f => String(f.name || "").toLowerCase() === key)) return true; } catch {}
+  try { if (typeof indexEntry === "function" && await indexEntry(name)) return true; } catch {}
+  return false;
+}
+F.fileSaved = fileSaved;
 async function recipeTick() {
   const { db, can } = P(); if (!db || !can || F._rBusy) return;
   F._rBusy = true;
@@ -6894,6 +6914,17 @@ async function recipeTick() {
         await saveRun(run); continue;
       }
       const t = tasksArr().find(x => x.id === st.taskId); if (!t) continue;
+      if (t.status === "done" && !(await fileSaved(st.file))) {
+        if (!st.retried) {
+          const ag = agentsArr().find(a => a.id === t.agentId) || pickAgent(st.dept); if (!ag) continue;
+          st.retried = true; st.status = "queued";
+          st.taskId = await addTask(ag, stepPrompt(run, run.current) + `\nCHECK FAILED on your last run: "${st.file}" was not saved. Save the complete file with save_file this time.`, "recipe");
+          await saveRun(run); continue;
+        }
+        st.status = "unchecked"; run.status = "failed"; await saveRun(run);
+        try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: "${st.file}" was never saved, even after a second try. Open Playbooks to start it again.`, "playbooks"); } catch {}
+        continue;
+      }
       if (t.status === "done") {
         st.status = "done"; run.current++;
         if (run.current >= run.steps.length) {
@@ -6901,7 +6932,7 @@ async function recipeTick() {
           try { await post("Playbooks", `Finished "${run.name}"${run.topic ? ` (${run.topic})` : ""}. Files: ${run.steps.map(s => s.file).filter(Boolean).join(", ") || "see the reports"}.`, "playbooks"); } catch {}
         }
         await saveRun(run);
-      } else if (["failed", "cancelled", "skipped"].includes(t.status)) {
+      } else if (["error", "failed", "cancelled", "skipped"].includes(t.status)) {
         st.status = t.status; run.status = "failed"; await saveRun(run);
         try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
@@ -6909,7 +6940,7 @@ async function recipeTick() {
   } catch (e) { console.warn("recipes", e); }
   finally { F._rBusy = false; }
 }
-async function openRecipes() {
+async function openRecipes(pre) {
   const { can } = P(), runs = (await loadRuns(true)).filter(r => r.status === "running");
   const body = modal("Playbooks", `
     <p class="muted small">One tap queues a chain of jobs across your departments; each step reads the files the steps before it saved. The jobs run when the factory is open or Autopilot is on.</p>
@@ -6926,6 +6957,7 @@ async function openRecipes() {
     else if (e.target.closest("[data-go]") && pick) { const topic = body.querySelector(".cxf-topic").value.trim(); closeModal(); await startRecipe(pick.id, topic); }
     else if (st) { await stopRecipe(st.dataset.stop); closeModal(); openRecipes(); }
   });
+  if (typeof pre === "string") body.querySelector(`[data-r="${pre.replace(/[^\w-]/g, "")}"]`)?.click();
 }
 
 /* ---------- 3 Schedules ---------- */
@@ -10351,6 +10383,7 @@ T.render = function render(force) {
   if (root.hidden) return;
   if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your station…</p></div>`; return; }
   const d = T.day(st, now), log = T.log(st, now), conn = connRows();
+  let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
   const date = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const autoLine = auto ? (auto.on ? `Autopilot on, ${auto.left} runs left` : "Autopilot off") : "";
   const crewLine = [autoLine, d.running ? `${d.running} running` : "", d.queued ? `${d.queued} queued` : ""].filter(Boolean).join(" · ");
@@ -10359,6 +10392,10 @@ T.render = function render(force) {
   const html = `<div class="td">
   <div class="td-head"><div><p class="td-date">${H(date)}</p><h2>Today</h2><p class="td-sum">${H(T.summary(waits.length, d))}</p></div>
     <label class="td-home">Start on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Today</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
+  ${lines.length ? `<section class="td-lines" aria-label="Money lines">${lines.map(l => `<div class="td-line td-l-${H(l.id)}"><div class="td-lh"><b>${H(l.name)}</b><small>${H(l.where)}</small></div>
+    <div class="td-lnum"><b>${H(money(l.monthIn))}</b><span>this month${l.sales ? ` · ${l.sales} sale${l.sales === 1 ? "" : "s"}` : ""}</span></div>
+    <p>${l.jobs} job${l.jobs === 1 ? "" : "s"} done this week${l.running ? ` · ${l.running} in progress` : ""}${l.waiting ? ` · <b>${l.waiting} waiting for you</b>` : ""}</p>
+    <button class="ghost tiny" data-tdplay="${H(l.playbook)}">Start a playbook</button></div>`).join("")}</section>` : ""}
   <div class="td-grid">
     <section class="td-card td-wait" aria-labelledby="tdWaitH"><div class="td-ch"><h3 id="tdWaitH">Waits for you</h3><span>${waits.length ? `${waits.length} waiting` : "All clear"}</span></div>
       ${waits.length ? `<ul class="td-ws">${waits.slice(0, 12).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 12 ? `<p class="td-more">${waits.length - 12} more in <button class="linkish" data-goto="approvals">Approvals</button> and <button class="linkish" data-goto="inbox">Inbox</button></p>` : ""}`
@@ -10388,7 +10425,10 @@ T.init = function init() {
   if (!root || !nav) return;
   root.addEventListener("change", e => { if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Today."); } catch {} } });
   // Approve or Deny here: the page's own handler does the work; redraw soon after so the item leaves the list
-  root.addEventListener("click", e => { if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600); });
+  root.addEventListener("click", e => {
+    if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600);
+    const pb = e.target.closest("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay); } catch {} }
+  });
   nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
   setInterval(() => T.render(), 3000);
   // open on Today unless the owner picked the City, the page is a TV display, or a preview link names a world
@@ -10402,6 +10442,82 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   () => ({ kind: "Action", label: "Today: what needs you, what came in, what the crew did", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
 ]);
 } catch (e) { console.warn("CX module 87-today.js failed to load", e); } })();
+/* 88-lines.js */
+;(function () { try {
+// 88-lines.js: money lines (v53). The crew's work is grouped into the three ways it earns, as Tyler set them
+// (2026-12-09): Art prints (Shopify store), Content (his channels) and XMR Bazaar. Each line has one number on the
+// Today screen (real dollars this month), a playbook with a "done when" check per step (70-features.js), and a line tag
+// on sales. Jobs and sales without a tag are sorted by their words. Nothing here spends, posts or lists: listings still
+// go through the owner's Approvals.
+const CX = window.CX = window.CX || {};
+const L = CX.lines = CX.lines || {};
+const DAY = 864e5;
+
+// Order matters: XMR Bazaar printables are not art prints, and an art print post is still Art prints.
+const LINES = [
+  { id: "bazaar", name: "XMR Bazaar", where: "xmrbazaar.com, listed by hand", playbook: "line-bazaar",
+    test: /\b(xmr|monero|bazaar|xmrbazaar|printables?)\b/i },
+  { id: "art", name: "Art prints", where: "Shopify store, Art prints collection", playbook: "line-art",
+    test: /\b(art ?prints?|paintings?|art studio|canvas|gicl[eé]e|mockups?|wall art|shopify)\b/i },
+  { id: "content", name: "Content", where: "Tyler's channels", playbook: "content",
+    test: /\b(posts?|clips?|videos?|captions?|reels?|shorts|youtube|tiktok|instagram|thumbnails?|voiceovers?|content)\b/i },
+];
+L.LINES = LINES;
+L.ORDER = ["art", "content", "bazaar"];   // how Tyler named them, and how the Today screen shows them
+L.byId = id => LINES.find(l => l.id === id) || null;
+L.lineOf = text => { const t = String(text || ""); for (const l of LINES) if (l.test.test(t)) return l.id; return ""; };
+L.saleLine = s => (s && L.byId(s.line) ? s.line : L.lineOf(s && s.note));
+L.taskLine = t => (t && L.byId(t.line) ? t.line : L.lineOf(t && `${t.prompt || ""} ${t.result || ""}`));
+L.pick = (chosen, note) => (L.byId(chosen) ? chosen : L.lineOf(note));
+
+/* ---------- each line's numbers ---------- */
+L.stats = function stats(S, now) {
+  const d = new Date(now), monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), week = now - 7 * DAY;
+  const out = Object.fromEntries(LINES.map(l => [l.id, { id: l.id, name: l.name, where: l.where, playbook: l.playbook, monthIn: 0, sales: 0, allIn: 0, jobs: 0, waiting: 0, running: 0 }]));
+  for (const s of (S && S.sales) || []) {
+    const k = s && L.saleLine(s); if (!k) continue;
+    const amt = Number(s.amount) || 0; out[k].allIn += amt;
+    if ((s.createdAt || 0) >= monthStart) { out[k].monthIn += amt; out[k].sales++; }
+  }
+  for (const t of (S && S.tasks) || []) {
+    const k = t && L.taskLine(t); if (!k) continue;
+    if (t.status === "done" && (t.finishedAt || t.createdAt || 0) > week) out[k].jobs++;
+    if (t.status === "running" || t.status === "queued") out[k].running++;
+  }
+  for (const a of (S && S.approvals) || []) {
+    if (!a || a.status !== "pending") continue;
+    const k = a.kind === "listing" && !/xmr|bazaar|monero/i.test(`${a.summary} ${a.details}`) ? "art" : L.lineOf(`${a.summary || ""} ${a.details || ""}`);
+    if (k) out[k].waiting++;
+  }
+  return L.ORDER.map(id => out[id]);
+};
+
+/* ---------- the line picker on the sale forms ---------- */
+L.select = id => `<select id="${String(id).replace(/[^\w-]/g, "")}" aria-label="Money line" style="max-width:150px"><option value="">Line: guess from note</option>${LINES.map(l => `<option value="${l.id}">${l.name}</option>`).join("")}</select>`;
+
+/* ---------- the line playbooks (added to the Playbooks list) ---------- */
+L.PLAYBOOKS = [
+  { id: "line-art", line: "art", name: "Sell an art print", note: "Art prints line: research, listing pack, then a listing for you to approve.", ask: "What subject or style? (optional)", steps: [
+    ["research", "Find what wall-art prints sell right now for {topic}: 10 subjects or styles, sizes and prices from real shop pages, with URLs. Save it as {file}.", "md"],
+    ["product", "From the research, write a listing pack for one Art Studio painting: title (under 70 characters), description, 13 tags, size, a price with the 3 comparable prices behind it, and 3 mockup ideas. Mark it as AI-made art. Save it as {file}.", "md"],
+    ["marketing", "Read the listing pack, then use propose_listing so the owner can approve the Shopify listing and its price. Report what you proposed and the price you suggest.", "none"]] },
+  { id: "line-bazaar", line: "bazaar", name: "List on XMR Bazaar", note: "XMR Bazaar line: research, make the item, write the listing for you to paste.", ask: "What kind of item? (e.g. a Monero privacy guide)", steps: [
+    ["research", "Read xmrbazaar.com listings for {topic} (web_fetch works there): 10 comparable listings with price in XMR and USD, what buyers ask, and what is banned. Save it as {file}.", "md"],
+    ["product", "Make the item itself for {topic}, complete and ready to deliver (a guide, template or pack), from the research. Nothing pirated, no accounts, nothing about real people. Save it as {file}.", "md"],
+    ["marketing", "Write the XMR Bazaar listing for the item: title, description that says it is AI-made, price in XMR with the USD value, delivery by the site's messenger, and 3 answers to likely buyer questions. Save it as {file}.", "md"],
+    ["command", "Report to the owner: the item and listing files, the price, and the exact steps to paste the listing on XMR Bazaar by hand. The owner lists it; the crew never posts.", "none"]] },
+];
+
+L.init = function init() {
+  if (L._inited) return; L._inited = true;
+  const P = CX.features && CX.features.PLAYBOOKS;
+  if (Array.isArray(P)) {
+    for (const r of L.PLAYBOOKS) if (!P.some(x => x.id === r.id)) P.push(r);
+    const c = P.find(x => x.id === "content"); if (c && !c.line) c.line = "content";   // the existing Content week runs the Content line
+  }
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => L.init(), { once: true }); else L.init();
+} catch (e) { console.warn("CX module 88-lines.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -11754,7 +11870,7 @@ function ledgerHTML() {
   return `<div class="kpis wide"><div><b>${money(total)}</b><span>revenue</span></div><div><b>${list.length}</b><span>sales</span></div>
       <div><b>${money(list.length ? total / list.length : 0)}</b><span>average sale</span></div><div><b>${money(month)}</b><span>this month</span></div></div>
     <div class="card" style="margin-top:14px"><h3>Log a sale</h3><div class="small muted">Only real money in. Logging one lights up the skyline and every agent sees it.</div>
-      <div class="row"><input id="lgNote" placeholder="What sold, where" maxlength="120" style="flex:1;min-width:160px" ${dis}><input id="lgAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:140px" ${dis}>
+      <div class="row"><input id="lgNote" placeholder="What sold, where" maxlength="120" style="flex:1;min-width:160px" ${dis}>${window.CX?.lines?.select?.("lgLine") || ""}<input id="lgAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:140px" ${dis}>
         <button class="act" id="lgAdd" ${dis}>Log sale</button><button class="ghost" id="lgCsv" ${downloads && list.length ? "" : "disabled"}>Export CSV</button></div></div>
     <div class="card" style="margin-top:14px"><h3>Sales</h3>${list.map(x => `<div class="trade row" style="justify-content:space-between"><div><div>${esc(x.note || "Sale")}</div><div class="small muted">${new Date(x.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div></div><b class="pos">+${money(Number(x.amount) || 0)}</b></div>`).join("") || `<div class="muted">No sales yet. Log your first one above.</div>`}</div>`;
 }
@@ -11800,7 +11916,7 @@ document.addEventListener("click", async e => {
     if (b.id === "lgAdd") {
       const amount = parseFloat($("#lgAmt").value), note = $("#lgNote").value.trim().slice(0, 120) || "Sale";
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
-      await db.collection("sales").add({ amount, note, createdAt: now() });
+      await db.collection("sales").add({ amount, note, line: window.CX?.lines?.pick?.($("#lgLine")?.value, note) || "", createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${note})`, "results");
       const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${note}`, "sale-" + now());
@@ -16122,7 +16238,7 @@ function renderCity() {
       <div id="cityDoor"></div><div id="dept"></div><div id="deptDir"></div><div id="marketPanel"></div><div id="cityPlanPanel"></div>
       <div class="section card sale-log"><h3>Log a sale</h3><div class="small muted">Made money? Log it and the whole city lights up.</div>
         <div class="row"><input id="saleAmt" type="number" step="0.01" min="0" placeholder="Amount ($)" style="max-width:130px">
-        <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px"><button class="act" id="saleLog">Log sale</button></div></div>`;
+        <input id="saleNote" placeholder="What sold, where" style="flex:1;min-width:140px">${window.CX?.lines?.select?.("saleLine") || ""}<button class="act" id="saleLog">Log sale</button></div></div>`;
     if (!HQ.init($("#hq", el))) {  // no 3D on this device: fall back to the 2D skyline
       $("#hq", el).hidden = true; $("#hqHint", el).hidden = true; $("#displayBtn", el).hidden = true;
       const cv = $("#cityCanvas", el); cv.hidden = false; City.mount(cv);
@@ -16390,7 +16506,7 @@ document.addEventListener("click", async e => {
     if (e.target.id === "saleLog") {
       const amount = parseFloat($("#saleAmt").value);
       if (!(amount > 0)) { toast("Enter the amount you made."); return; }
-      await db.collection("sales").add({ amount, note: $("#saleNote").value.trim().slice(0, 120) || "Sale", createdAt: now() });
+      await db.collection("sales").add({ amount, note: $("#saleNote").value.trim().slice(0, 120) || "Sale", line: window.CX?.lines?.pick?.($("#saleLine")?.value, $("#saleNote").value) || "", createdAt: now() });
       await post("owner", `Sale logged: $${amount.toFixed(2)} (${$("#saleNote").value.trim() || "sale"})`, "results");
       const cr = await payCommission(amount).catch(() => 0); if (cr) toast(`Commission: ${cr} credits paid to the crew.`);
       raiseAlert("info", amount >= 1000 ? "High-value sale" : "Sale logged", `$${amount.toFixed(2)}: ${$("#saleNote").value.trim() || "sale"}`, "sale-" + now());

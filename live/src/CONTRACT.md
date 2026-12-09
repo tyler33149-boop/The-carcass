@@ -256,3 +256,11 @@ extra slot in a run). `fitTools` keeps `CX.library.must(...)` first: tools the t
 (`agents/<id>.libraryCard = {tools, at}`, up to 6), then `skills`. Each run's prompt gets `CX.library.note(...)`: one line
 listing the tools left out of that run and how to borrow them. A tool behind an ability that's off is never lent: the desk
 points to `request_ability`, so the owner still decides.
+
+## CX.lines: money lines (88-lines.js)
+The three ways the crew earns, as Tyler named them: Art prints (Shopify), Content (his channels), XMR Bazaar (listed by
+hand). `CX.lines.lineOf(text)`, `.saleLine(sale)`, `.taskLine(task)` (a `line` field wins, else the words decide),
+`.pick(chosen, note)`, `.stats(S, now)` (per line: real dollars this month, jobs done this week, in progress, waiting on
+the owner), `.select(id)` (the picker on both sale forms; sales store `line`). `.init()` adds the line playbooks
+("line-art", "line-bazaar"; Content uses "content") to `CX.features.PLAYBOOKS`. Playbook steps that name a file are
+done only when that file is saved (`CX.features.fileSaved`): one re-run with a note, then the run stops and says why.

@@ -1,0 +1,73 @@
+// 88-lines.js: money lines (v53). The crew's work is grouped into the three ways it earns, as Tyler set them
+// (2026-12-09): Art prints (Shopify store), Content (his channels) and XMR Bazaar. Each line has one number on the
+// Today screen (real dollars this month), a playbook with a "done when" check per step (70-features.js), and a line tag
+// on sales. Jobs and sales without a tag are sorted by their words. Nothing here spends, posts or lists: listings still
+// go through the owner's Approvals.
+const CX = window.CX = window.CX || {};
+const L = CX.lines = CX.lines || {};
+const DAY = 864e5;
+
+// Order matters: XMR Bazaar printables are not art prints, and an art print post is still Art prints.
+const LINES = [
+  { id: "bazaar", name: "XMR Bazaar", where: "xmrbazaar.com, listed by hand", playbook: "line-bazaar",
+    test: /\b(xmr|monero|bazaar|xmrbazaar|printables?)\b/i },
+  { id: "art", name: "Art prints", where: "Shopify store, Art prints collection", playbook: "line-art",
+    test: /\b(art ?prints?|paintings?|art studio|canvas|gicl[eé]e|mockups?|wall art|shopify)\b/i },
+  { id: "content", name: "Content", where: "Tyler's channels", playbook: "content",
+    test: /\b(posts?|clips?|videos?|captions?|reels?|shorts|youtube|tiktok|instagram|thumbnails?|voiceovers?|content)\b/i },
+];
+L.LINES = LINES;
+L.ORDER = ["art", "content", "bazaar"];   // how Tyler named them, and how the Today screen shows them
+L.byId = id => LINES.find(l => l.id === id) || null;
+L.lineOf = text => { const t = String(text || ""); for (const l of LINES) if (l.test.test(t)) return l.id; return ""; };
+L.saleLine = s => (s && L.byId(s.line) ? s.line : L.lineOf(s && s.note));
+L.taskLine = t => (t && L.byId(t.line) ? t.line : L.lineOf(t && `${t.prompt || ""} ${t.result || ""}`));
+L.pick = (chosen, note) => (L.byId(chosen) ? chosen : L.lineOf(note));
+
+/* ---------- each line's numbers ---------- */
+L.stats = function stats(S, now) {
+  const d = new Date(now), monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), week = now - 7 * DAY;
+  const out = Object.fromEntries(LINES.map(l => [l.id, { id: l.id, name: l.name, where: l.where, playbook: l.playbook, monthIn: 0, sales: 0, allIn: 0, jobs: 0, waiting: 0, running: 0 }]));
+  for (const s of (S && S.sales) || []) {
+    const k = s && L.saleLine(s); if (!k) continue;
+    const amt = Number(s.amount) || 0; out[k].allIn += amt;
+    if ((s.createdAt || 0) >= monthStart) { out[k].monthIn += amt; out[k].sales++; }
+  }
+  for (const t of (S && S.tasks) || []) {
+    const k = t && L.taskLine(t); if (!k) continue;
+    if (t.status === "done" && (t.finishedAt || t.createdAt || 0) > week) out[k].jobs++;
+    if (t.status === "running" || t.status === "queued") out[k].running++;
+  }
+  for (const a of (S && S.approvals) || []) {
+    if (!a || a.status !== "pending") continue;
+    const k = a.kind === "listing" && !/xmr|bazaar|monero/i.test(`${a.summary} ${a.details}`) ? "art" : L.lineOf(`${a.summary || ""} ${a.details || ""}`);
+    if (k) out[k].waiting++;
+  }
+  return L.ORDER.map(id => out[id]);
+};
+
+/* ---------- the line picker on the sale forms ---------- */
+L.select = id => `<select id="${String(id).replace(/[^\w-]/g, "")}" aria-label="Money line" style="max-width:150px"><option value="">Line: guess from note</option>${LINES.map(l => `<option value="${l.id}">${l.name}</option>`).join("")}</select>`;
+
+/* ---------- the line playbooks (added to the Playbooks list) ---------- */
+L.PLAYBOOKS = [
+  { id: "line-art", line: "art", name: "Sell an art print", note: "Art prints line: research, listing pack, then a listing for you to approve.", ask: "What subject or style? (optional)", steps: [
+    ["research", "Find what wall-art prints sell right now for {topic}: 10 subjects or styles, sizes and prices from real shop pages, with URLs. Save it as {file}.", "md"],
+    ["product", "From the research, write a listing pack for one Art Studio painting: title (under 70 characters), description, 13 tags, size, a price with the 3 comparable prices behind it, and 3 mockup ideas. Mark it as AI-made art. Save it as {file}.", "md"],
+    ["marketing", "Read the listing pack, then use propose_listing so the owner can approve the Shopify listing and its price. Report what you proposed and the price you suggest.", "none"]] },
+  { id: "line-bazaar", line: "bazaar", name: "List on XMR Bazaar", note: "XMR Bazaar line: research, make the item, write the listing for you to paste.", ask: "What kind of item? (e.g. a Monero privacy guide)", steps: [
+    ["research", "Read xmrbazaar.com listings for {topic} (web_fetch works there): 10 comparable listings with price in XMR and USD, what buyers ask, and what is banned. Save it as {file}.", "md"],
+    ["product", "Make the item itself for {topic}, complete and ready to deliver (a guide, template or pack), from the research. Nothing pirated, no accounts, nothing about real people. Save it as {file}.", "md"],
+    ["marketing", "Write the XMR Bazaar listing for the item: title, description that says it is AI-made, price in XMR with the USD value, delivery by the site's messenger, and 3 answers to likely buyer questions. Save it as {file}.", "md"],
+    ["command", "Report to the owner: the item and listing files, the price, and the exact steps to paste the listing on XMR Bazaar by hand. The owner lists it; the crew never posts.", "none"]] },
+];
+
+L.init = function init() {
+  if (L._inited) return; L._inited = true;
+  const P = CX.features && CX.features.PLAYBOOKS;
+  if (Array.isArray(P)) {
+    for (const r of L.PLAYBOOKS) if (!P.some(x => x.id === r.id)) P.push(r);
+    const c = P.find(x => x.id === "content"); if (c && !c.line) c.line = "content";   // the existing Content week runs the Content line
+  }
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => L.init(), { once: true }); else L.init();

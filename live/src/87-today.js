@@ -114,6 +114,7 @@ T.render = function render(force) {
   if (root.hidden) return;
   if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your station…</p></div>`; return; }
   const d = T.day(st, now), log = T.log(st, now), conn = connRows();
+  let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
   const date = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const autoLine = auto ? (auto.on ? `Autopilot on, ${auto.left} runs left` : "Autopilot off") : "";
   const crewLine = [autoLine, d.running ? `${d.running} running` : "", d.queued ? `${d.queued} queued` : ""].filter(Boolean).join(" · ");
@@ -122,6 +123,10 @@ T.render = function render(force) {
   const html = `<div class="td">
   <div class="td-head"><div><p class="td-date">${H(date)}</p><h2>Today</h2><p class="td-sum">${H(T.summary(waits.length, d))}</p></div>
     <label class="td-home">Start on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Today</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
+  ${lines.length ? `<section class="td-lines" aria-label="Money lines">${lines.map(l => `<div class="td-line td-l-${H(l.id)}"><div class="td-lh"><b>${H(l.name)}</b><small>${H(l.where)}</small></div>
+    <div class="td-lnum"><b>${H(money(l.monthIn))}</b><span>this month${l.sales ? ` · ${l.sales} sale${l.sales === 1 ? "" : "s"}` : ""}</span></div>
+    <p>${l.jobs} job${l.jobs === 1 ? "" : "s"} done this week${l.running ? ` · ${l.running} in progress` : ""}${l.waiting ? ` · <b>${l.waiting} waiting for you</b>` : ""}</p>
+    <button class="ghost tiny" data-tdplay="${H(l.playbook)}">Start a playbook</button></div>`).join("")}</section>` : ""}
   <div class="td-grid">
     <section class="td-card td-wait" aria-labelledby="tdWaitH"><div class="td-ch"><h3 id="tdWaitH">Waits for you</h3><span>${waits.length ? `${waits.length} waiting` : "All clear"}</span></div>
       ${waits.length ? `<ul class="td-ws">${waits.slice(0, 12).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 12 ? `<p class="td-more">${waits.length - 12} more in <button class="linkish" data-goto="approvals">Approvals</button> and <button class="linkish" data-goto="inbox">Inbox</button></p>` : ""}`
@@ -151,7 +156,10 @@ T.init = function init() {
   if (!root || !nav) return;
   root.addEventListener("change", e => { if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Today."); } catch {} } });
   // Approve or Deny here: the page's own handler does the work; redraw soon after so the item leaves the list
-  root.addEventListener("click", e => { if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600); });
+  root.addEventListener("click", e => {
+    if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600);
+    const pb = e.target.closest("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay); } catch {} }
+  });
   nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
   setInterval(() => T.render(), 3000);
   // open on Today unless the owner picked the City, the page is a TV display, or a preview link names a world

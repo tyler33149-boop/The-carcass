@@ -135,10 +135,12 @@ const PLAYBOOKS = [
 F.PLAYBOOKS = PLAYBOOKS;
 function stepPrompt(run, i) {
   const s = run.steps[i], prev = run.steps.slice(0, i).map(x => x.file).filter(Boolean), topic = run.topic || "our business";
+  const line = run.line && window.CX?.lines?.byId?.(run.line);
   return `PLAYBOOK "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
+    (line ? `Money line: ${line.name} (${line.where}).\n` : "") +
     (prev.length ? `Earlier steps saved: ${prev.join(", ")}. Read them with read_file first and build on them.\n` : "") +
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
-    (s.file ? "\nWhen the file is saved, end your report with its name." : "");
+    (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
 async function loadRuns(force) {
   const { db } = P(); if (!db) return F.runs || [];
@@ -158,7 +160,7 @@ async function startRecipe(id, topic) {
   if (!agentsArr().length) { say("Hire the company first, then start a playbook."); return null; }
   const ref = db.collection("playbooks").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
   const slug = String(topic || R.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || R.id;
-  const run = { recipe: R.id, name: R.name, topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
+  const run = { recipe: R.id, name: R.name, line: R.line || "", topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
     steps: R.steps.map(([dept, text, ext], i) => ({ dept, text, file: ext === "none" ? null : `${slug}-${tag}-${i + 1}.${ext || "md"}`, taskId: null, agent: null, status: "waiting" })) };
   await ref.set(run); run.id = ref.id; F.runs = [run, ...(F.runs || [])];
   say(`Playbook started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);
@@ -170,6 +172,16 @@ async function stopRecipe(id) {
   const run = (F.runs || []).find(r => r.id === id); if (!run) return;
   run.status = "stopped"; await saveRun(run); say(`Stopped: ${run.name}`);
 }
+// v53 "done when" check: a step that names a file is finished only when that file exists. One re-run with a note,
+// then the playbook stops and says why, instead of moving on with nothing to build on.
+async function fileSaved(name) {
+  if (!name) return true;
+  const key = String(name).toLowerCase();
+  try { if ((S.files || []).some(f => String(f.name || "").toLowerCase() === key)) return true; } catch {}
+  try { if (typeof indexEntry === "function" && await indexEntry(name)) return true; } catch {}
+  return false;
+}
+F.fileSaved = fileSaved;
 async function recipeTick() {
   const { db, can } = P(); if (!db || !can || F._rBusy) return;
   F._rBusy = true;
@@ -183,6 +195,17 @@ async function recipeTick() {
         await saveRun(run); continue;
       }
       const t = tasksArr().find(x => x.id === st.taskId); if (!t) continue;
+      if (t.status === "done" && !(await fileSaved(st.file))) {
+        if (!st.retried) {
+          const ag = agentsArr().find(a => a.id === t.agentId) || pickAgent(st.dept); if (!ag) continue;
+          st.retried = true; st.status = "queued";
+          st.taskId = await addTask(ag, stepPrompt(run, run.current) + `\nCHECK FAILED on your last run: "${st.file}" was not saved. Save the complete file with save_file this time.`, "recipe");
+          await saveRun(run); continue;
+        }
+        st.status = "unchecked"; run.status = "failed"; await saveRun(run);
+        try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: "${st.file}" was never saved, even after a second try. Open Playbooks to start it again.`, "playbooks"); } catch {}
+        continue;
+      }
       if (t.status === "done") {
         st.status = "done"; run.current++;
         if (run.current >= run.steps.length) {
@@ -190,7 +213,7 @@ async function recipeTick() {
           try { await post("Playbooks", `Finished "${run.name}"${run.topic ? ` (${run.topic})` : ""}. Files: ${run.steps.map(s => s.file).filter(Boolean).join(", ") || "see the reports"}.`, "playbooks"); } catch {}
         }
         await saveRun(run);
-      } else if (["failed", "cancelled", "skipped"].includes(t.status)) {
+      } else if (["error", "failed", "cancelled", "skipped"].includes(t.status)) {
         st.status = t.status; run.status = "failed"; await saveRun(run);
         try { await post("Playbooks", `"${run.name}" stopped at step ${run.current + 1}: the job was ${t.status}. Open Playbooks to start it again.`, "playbooks"); } catch {}
       }
@@ -198,7 +221,7 @@ async function recipeTick() {
   } catch (e) { console.warn("recipes", e); }
   finally { F._rBusy = false; }
 }
-async function openRecipes() {
+async function openRecipes(pre) {
   const { can } = P(), runs = (await loadRuns(true)).filter(r => r.status === "running");
   const body = modal("Playbooks", `
     <p class="muted small">One tap queues a chain of jobs across your departments; each step reads the files the steps before it saved. The jobs run when the factory is open or Autopilot is on.</p>
@@ -215,6 +238,7 @@ async function openRecipes() {
     else if (e.target.closest("[data-go]") && pick) { const topic = body.querySelector(".cxf-topic").value.trim(); closeModal(); await startRecipe(pick.id, topic); }
     else if (st) { await stopRecipe(st.dataset.stop); closeModal(); openRecipes(); }
   });
+  if (typeof pre === "string") body.querySelector(`[data-r="${pre.replace(/[^\w-]/g, "")}"]`)?.click();
 }
 
 /* ---------- 3 Schedules ---------- */
