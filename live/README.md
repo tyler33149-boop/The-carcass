@@ -226,3 +226,9 @@ templates (.pdf, .md, .txt, .csv, .html), alone or as a bundle of up to 12 files
 names are turned back. Approving makes a draft digital product in Shopify and saves the buyer's download (paintings and
 SVGs as print-size PNGs, bundles as one ZIP) to your Downloads. Attach that file to the product in Shopify, then press
 "Put it on sale" on the approval: that's the only place the station publishes a product.
+
+## Code lab inputs and blocked sites
+`run_code` takes `inputs`: up to 8 saved files (2 MB in all) the code can read, as `readFile("name")` or `FILES["name"]`
+in JavaScript and html, and with `open("name")` in Python. Nothing else from the station goes into the sandbox.
+When a site blocks automated reading (Etsy does), `web_fetch` answers with that page's search results instead and
+doesn't try the site again for a day.
