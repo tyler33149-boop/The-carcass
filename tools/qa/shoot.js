@@ -52,7 +52,7 @@ const PHONE = { width: 390, height: 844 };
 const BROWSER_ARGS = ['--no-proxy-server', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const DEFAULT_CAM = { pos: [0, 120, 170], target: [0, 0, 0] };   // where the page starts the camera (CONTRACT.md)
 // The menu groups in live/src/CONTRACT.md. A tab missing here is still shot, as group "other".
-const GROUPS = { city: 'City', station: 'Crew', armory: 'Crew', inbox: 'Work', board: 'Work', approvals: 'Work', money: 'Money', insights: 'Money', files: 'Launch', golive: 'Launch' };
+const GROUPS = { today: 'Today', station: 'Crew', command: 'Crew', armory: 'Crew', approvals: 'Work', inbox: 'Work', board: 'Work', files: 'Work', money: 'Money', insights: 'Money', economy: 'Money', golive: 'Money', city: 'World', discover: 'World', frontier: 'World' };
 // The functions each CX module must export (CONTRACT.md), and the file that owns each.
 const CX_API = {
   'tex.get': '10-tex-ground.js', 'tex.repeat': '10-tex-ground.js', 'render.setup': '20-render-atmosphere.js', 'render.tick': '20-render-atmosphere.js',
@@ -206,6 +206,8 @@ async function openPage(browser, label, ctxOpts, o, R) {
     if (seen) seen.count++; else if (R.external_requests.length < MAX_ITEMS) R.external_requests.push({ ctx: label, url: url.slice(0, 300), count: 1 });
     return quiet(route.abort());
   });
+  // the app opens on Today (87-today.js); the city checks below need the City first, as the owner can pick it
+  await ctx.addInitScript(() => { try { localStorage.setItem('carcass.home', 'city'); } catch {} });
   const page = await ctx.newPage();
   page.on('pageerror', e => push(R.errors.page, { ctx: label, message: String(e && e.message || e).slice(0, 2000),
     where: whereText(e && e.stack), stack: String(e && e.stack || '').split('\n').slice(0, 6).join('\n') }, R));

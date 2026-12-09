@@ -1,24 +1,27 @@
-/* 60-ui-menu.js: the app menu. Five groups with sub-tabs replace the old 10-tab deck:
-   City [city] · Crew [station, armory] · Work [inbox, board, approvals] · Money [money, insights] · Launch [files, golive].
+/* 60-ui-menu.js: the app menu. Four groups and the World view, with sub-tabs, replace the old 10-tab deck (v53):
+   Today [today] · Crew [station, command, armory] · Work [approvals, inbox, board, files] ·
+   Money [money, insights, economy, golive] · World [city, discover, frontier].
    The page keeps its original tab buttons (#nav button[data-tab], inside the hidden aside.deck) and its own tab
    logic. This menu only clicks those buttons and mirrors their aria-selected state and their badges, so [data-goto]
    links and the page's own tab switches keep working. Layout: 60-ui-menu.css. Metro look: 61-ui-skin.css. */
 const CX = window.CX = window.CX || {};
 
 const GROUPS = [
-  { id: "city", label: "City", tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
-  { id: "command", label: "Command", tabs: [["command", "Command center"]] },
-  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["armory", "Armory"]] },
-  { id: "work", label: "Work", tabs: [["inbox", "Inbox"], ["board", "Board"], ["approvals", "Approvals"]] },
-  { id: "money", label: "Money", tabs: [["money", "Money"], ["economy", "Economy"], ["insights", "Insights"]] },
-  { id: "launch", label: "Launch", tabs: [["files", "Downloads"], ["golive", "Go live"]] },
+  { id: "today", label: "Today", tabs: [["today", "Today"]] },
+  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
+  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
+  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
+  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
 ];
-// the page's own badge for each section (only these four sections carry one)
-const BADGE_OF = { inbox: "inBadge", approvals: "apBadge", money: "moneyBadge", files: "fileBadge" };
+// the page's own badge for each section (only these sections carry one). Today's badge counts everything waiting on the
+// owner, so the Work group leaves out the Downloads count (a file count is not a job for the owner).
+const BADGE_OF = { today: "todayBadge", inbox: "inBadge", approvals: "apBadge", money: "moneyBadge" };
 const STORE_KEY = "carcass.menu.v1";
 
 // simple stroked icons on a 24 x 24 grid (stroke, caps and joins come from the CSS)
 const ICONS = {
+  today: "M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75",
+  world: "M12 3.25a8.75 8.75 0 1 0 0 17.5 8.75 8.75 0 0 0 0-17.5zM3.5 12h17M12 3.25c2.4 2.4 3.6 5.3 3.6 8.75S14.4 18.35 12 20.75M12 3.25C9.6 5.65 8.4 8.55 8.4 12s1.2 6.35 3.6 8.75",
   command: "M3.5 5h17v10.5h-17zM8 19.5h8M12 15.5v4M7 12.5l3-3 2.25 2.25L16.5 7.5",
   city: "M3.5 20.5h17M6 20.5V11h4.5M10.5 20.5V5.5H18v15M13 9h2.5M13 12.5h2.5M13 16h2.5M7.75 14h1.25M7.75 17h1.25",
   crew: "M9.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5zM3.5 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5M15.5 4.8a3.25 3.25 0 0 1 0 6M17.6 14.7c1.6.7 2.6 2.2 2.9 4.8",
@@ -85,7 +88,7 @@ function arrowKeys(list) {   // roving focus inside a tablist: left/right arrows
 }
 
 function groupButton(g, cls) {   // cls "cx-g": a header tab (desktop); "cx-d": a phone tab bar tab
-  const b = el("button", { type: "button", role: "tab", class: cls, "data-cx-group": g.id, "aria-selected": "false", tabindex: "-1" },
+  const b = el("button", { type: "button", role: "tab", class: cls + (g.world ? " cx-world" : ""), "data-cx-group": g.id, "aria-selected": "false", tabindex: "-1" },
     cls === "cx-d"
       ? `<span class="cx-d-ic">${icon(g.id)}<span class="cx-badge" hidden></span></span><span class="cx-lbl">${g.label}</span>`
       : `${icon(g.id)}<span class="cx-lbl">${g.label}</span><span class="cx-badge" hidden></span>`);
@@ -95,7 +98,7 @@ function groupButton(g, cls) {   // cls "cx-g": a header tab (desktop); "cx-d": 
 }
 
 function build(header, top) {
-  // 1. the five groups, centred in the header row (desktop)
+  // 1. the groups, centred in the header row (desktop)
   const groups = el("div", { class: "cx-groups", role: "tablist", "aria-label": "Sections" });
   GROUPS.forEach(g => groups.appendChild(groupButton(g, "cx-g")));
   arrowKeys(groups);
