@@ -11702,6 +11702,28 @@ function renderBoard() {
       ${S.weblog.map(w => `<div class="small"><span class="status ${w.ok ? "done" : "error"}">${w.ok ? "ok" : "no"}</span> <b>${esc(w.agent)}</b> ${esc(w.tool)} <span class="muted">${esc(w.target)} · ${esc(w.note)} · ${ago(w.createdAt)}</span></div>`).join("") || `<div class="muted small">No lookups yet.</div>`}</div>`;
 }
 
+function shopRow(p) {   // an approved shop listing: where it stands, and the owner's button to put it on sale
+  if (p.kind !== "listing" || p.status !== "approved" || !p.productId) return "";
+  const open = /^https:\/\/admin\.shopify\.com\//.test(p.adminUrl || "") ? `<a class="ghost tiny" href="${esc(p.adminUrl)}" target="_blank" rel="noopener">Open in Shopify</a>` : "";
+  if (p.shopStatus === "live") return `<div class="small"><span class="status done">on sale</span> at $${Number(p.soldAt || p.price).toFixed(2)} CAD ${open}</div>`;
+  return `<div class="small muted">Draft in Shopify. Attach ${esc(p.download || "the download file")} (in your Downloads) to it there, then:</div>
+    <div class="row"><button class="act" data-golive="${esc(p.id)}" ${S.canWrite ? "" : "disabled"}>Put it on sale</button> ${open}</div>${p.liveError ? `<div class="small muted">Last try: ${esc(p.liveError)}</div>` : ""}`;
+}
+async function shopGoLive(p) {   // only from the owner's click on "Put it on sale"
+  try {
+    await connCall("Shopify", "publish-digital-product", { productId: p.productId, title: p.title });
+    await db.doc("approvals/" + p.id).update({ shopStatus: "live", liveAt: now(), liveError: "" });
+    await post("owner", `Now on sale in the shop: "${p.title}" at $${Number(p.soldAt || p.price).toFixed(2)} CAD.`, "results").catch(() => {});
+    const a = S.agents.find(x => x.id === p.agentId);
+    if (a) await addTask(a, `Your product "${p.title}" is now ON SALE in the owner's Shopify store at $${Number(p.soldAt || p.price).toFixed(2)} CAD${p.adminUrl ? " (" + p.adminUrl + ")" : ""}. Help it sell: draft a launch post, 3 Pinterest pins and a short email for the owner to send, saved as one file. Don't post or send anything yourself.`, "owner:approval").catch(() => {});
+    toast("It's on sale. If buyers can't find it, check the product's sales channels in Shopify.");
+  } catch (e) {
+    const why = /attach|file|nothing/i.test(e?.message || "") ? "Attach the download file to it in Shopify first." : (e?.message || String(e));
+    await db.doc("approvals/" + p.id).update({ liveError: clip(why, 200) }).catch(() => {}); toast("Not on sale yet: " + why);
+  }
+}
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-golive]"); if (!b) return;
+  const p = S.approvals.find(x => x.id === b.dataset.golive); if (p) { b.disabled = true; shopGoLive(p).finally(() => render()); } });
 function renderApprovals() {
   const el = $("#approvals");
   const pending = S.approvals.filter(a => a.status === "pending"), done = S.approvals.filter(a => a.status !== "pending");
@@ -11712,7 +11734,7 @@ function renderApprovals() {
     ${live ? `<textarea data-note="${esc(p.id)}" placeholder="${p.kind === "issue" ? `Your answer to ${esc(p.agent)}: what you think, what to try, or a question back` : "Note back to the agent, e.g. a link or what you did (optional)"}"></textarea>
       <div class="row"><button class="act" data-ap="${esc(p.id)}" data-d="approved" ${S.canWrite ? "" : "disabled"}>Approve</button>
       <button class="ghost" data-ap="${esc(p.id)}" data-d="denied" ${S.canWrite ? "" : "disabled"}>Deny</button></div>`
-      : `<div class="small"><span class="status ${p.status === "approved" ? "done" : "error"}">${esc(p.status)}</span> <span class="muted">${esc(p.note || "")}</span></div>`}
+      : `<div class="small"><span class="status ${p.status === "approved" ? "done" : "error"}">${esc(p.status)}</span> <span class="muted">${esc(p.note || "")}</span></div>${shopRow(p)}`}
   </div>`;
   el.innerHTML = `<div class="section"><h2>Waiting on you</h2>
     <div class="grid">${pending.map(p => card(p, true)).join("") || `<div class="muted">Nothing waiting. Agents ask here before anything touches accounts, money or the public.</div>`}</div></div>
@@ -13216,10 +13238,12 @@ async function runVoiceover(p, agent) {
     toast(ok ? "Voiceover ready. The link is in Downloads." : "Voiceover started. The link is in Downloads.");
   } catch (err) { toast("Voiceover didn't run: " + err.message); if (agent) await addTask(agent, `Your voiceover request couldn't run: ${err.message}. Carry on without it.`, "owner:approval").catch(() => {}); }
 }
-/* shop:start: the crew's paintings for sale in the owner's Shopify store. An agent only PROPOSES a listing (title,
-   price, description, tags); it lands in Approvals. Approving creates a DRAFT digital product at that price (or at a
-   price the owner writes in the note) and saves the print file to Downloads. Nothing goes on sale until the owner
-   attaches the print and publishes it in Shopify. Pure helpers first (tested in tests/test_live_shop.py). */
+/* shop:start: the crew's finished work for sale in the owner's Shopify store: paintings, art (.svg), printables,
+   guides and templates, one file or a bundle (v53). An agent only PROPOSES a listing (files, title, price,
+   description, tags); it lands in Approvals. Approving creates a DRAFT digital product at that price (or at a price
+   the owner writes in the note) and saves the buyer's download (a PNG, or a ZIP for a bundle) to Downloads. Nothing
+   goes on sale until the owner attaches that file in Shopify and presses "Put it on sale" on the listing in Approvals.
+   Trading and investing tools can't be listed here (they wait for a lawyer). Pure helpers first (tests/test_live_shop.py). */
 const SHOP = { collection: "Art prints", minPrice: 1, maxPrice: 500, maxPending: 3, vendor: "Carcass Art Studio" };
 function shopPrice(v) {   // "$12", "12.50 CAD", 12 -> 12.5; anything else -> null
   const m = String(v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d{1,2})?)/); if (!m) return null;
@@ -13229,9 +13253,19 @@ function shopNotePrice(note) {   // the owner can approve at another price by st
   const t = String(note || "").trim(), m = t.match(/^(?:CA)?\$\s*(\d+(?:\.\d{1,2})?)(?=$|[\s,;!]|\.(?!\d))/i) || t.match(/^(\d+(?:\.\d{1,2})?)\s*(?:CAD|dollars?)(?=$|[\s,.;!])/i);
   return m ? shopPrice(m[1]) : null;   // a bare number ("2 more like this") is not a price
 }
+const SHOP_EXT = /\.(paint\.json|svg|png|pdf|md|txt|csv|html)$/i, SHOP_MAX_FILES = 12;
+function shopFiles(x) {   // the files a listing sells: files [..] or file, trimmed, no repeats
+  const list = Array.isArray(x.files) && x.files.length ? x.files : x.file ? [x.file] : [];
+  return [...new Set(list.map(f => String(f || "").trim()).filter(Boolean))];
+}
+const shopKey = files => files.join(" + ");
 function shopCheck(x) {   // what's wrong with a proposed listing, in plain words (empty = fine)
-  const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [];
-  if (!/\.paint\.json$/i.test(String(x.file || ""))) out.push("file must be one of your paintings (a .paint.json file)");
+  const out = [], title = String(x.title || "").trim(), desc = String(x.description || "").trim(), tags = Array.isArray(x.tags) ? x.tags : [], files = shopFiles(x);
+  if (!files.length) out.push("say which file or files it sells (files: [...]): a painting (.paint.json), art (.svg or .png), or a printable, guide or template (.pdf, .md, .txt, .csv, .html)");
+  else if (files.length > SHOP_MAX_FILES) out.push(`at most ${SHOP_MAX_FILES} files in one bundle`);
+  else { const bad = files.filter(f => !SHOP_EXT.test(f)); if (bad.length) out.push(`these can't be sold as downloads: ${bad.join(", ")} (use a painting .paint.json, art .svg or .png, or a .pdf, .md, .txt, .csv or .html file)`); }
+  if (/\b(trading|trader|forex|crypto|indicator|signals?|expert advisor|pine ?script|mql[45]?|stock (?:picks?|alerts?|market)|options trading)\b|\.mq[45]\b|\.pine\b/i.test(title + " " + desc + " " + files.join(" ")))
+    out.push("trading and investing tools can't be listed in the shop: they wait for the owner's lawyer review");
   if (title.length < 3 || title.length > 140) out.push("title must be 3 to 140 characters");
   if (shopPrice(x.price_cad) == null) out.push(`price_cad must be a number from ${SHOP.minPrice} to ${SHOP.maxPrice} (Canadian dollars)`);
   if (desc.length < 40) out.push("description must be at least 40 characters: what the painting shows and what the buyer downloads");
@@ -13240,14 +13274,25 @@ function shopCheck(x) {   // what's wrong with a proposed listing, in plain word
   if (/\b(disney|pixar|marvel|pok[eé]mon|nintendo|star wars|harry potter|ghibli|barbie|nike|coca[- ]?cola|lego)\b/i.test(title + " " + desc + " " + tags.join(" "))) out.push("no brand names or characters");
   return out;
 }
-function shopDup(approvals, fileName) {   // a painting is proposed once; after a "no" it can be asked again
-  return (approvals || []).find(p => p.kind === "listing" && p.fileName === fileName && ["pending", "approved"].includes(p.status)) || null;
+function shopDup(approvals, fileName) {   // a product is proposed once; after a "no" it can be asked again
+  return (approvals || []).find(p => p.kind === "listing" && (p.fileName === fileName || shopKey(p.files || []) === fileName) && ["pending", "approved"].includes(p.status)) || null;
 }
-function shopHtml(desc, recipe) {
+function shopHtml(desc, recipe, inside) {
   const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const paras = String(desc || "").split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => `<p>${e(t).replace(/\n/g, "<br>")}</p>`).join("");
+  if (Array.isArray(inside) && inside.length) return `${paras}<p><strong>Digital download.</strong> ${inside.length === 1 ? "One file" : `A ZIP with ${inside.length} files`}: ${inside.map(e).join(", ")}. Nothing is shipped.</p>`;
   const med = recipe && recipe.medium ? e(recipe.medium) + " painting" : "painting";
   return `${paras}<p><strong>Digital download.</strong> One high-resolution PNG of this ${med} (3000 x 2250 px, 4:3), good for prints up to about 10 x 7.5 in at 300 dpi. Nothing is shipped.</p>`;
+}
+function shopOutName(file) {   // what the buyer gets for each file: paintings and art become print-size PNGs
+  const f = String(file); if (/\.paint\.json$/i.test(f)) return f.replace(/\.paint\.json$/i, "-print-3000x2250.png");
+  if (/\.svg$/i.test(f)) return f.replace(/\.svg$/i, "-print.png"); return f;
+}
+function shopSvgSize(svg, long = 3000) {   // the PNG size for an .svg: its viewBox (or width/height) scaled to a print-size long edge
+  const t = String(svg || ""), vb = t.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+  let w = vb ? +vb[1] : +(t.match(/<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i) || [])[1], h = vb ? +vb[2] : +(t.match(/<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i) || [])[1];
+  if (!(w > 0 && h > 0)) { w = 1000; h = 1000; }
+  const k = Math.max(1, long / Math.max(w, h)); return { w: Math.round(w * k), h: Math.round(h * k) };
 }
 const shopOn = () => { try { return (JSON.parse(localStorage.getItem("carcass.studio") || "{}") || {}).shop !== false; } catch { return true; } };
 const shopIds = r => { const s = JSON.stringify(r ?? ""); return { productId: (s.match(/gid:\/\/shopify\/Product\/\d+/) || [])[0] || null, variantId: (s.match(/gid:\/\/shopify\/ProductVariant\/\d+/) || [])[0] || null }; };
@@ -13268,13 +13313,32 @@ async function runListing(p, agent, note) {
   const price = shopNotePrice(note) ?? shopPrice(p.price), who = agent?.name || "owner";
   if (price == null) { toast("That listing has no valid price. Ask again with a price."); return; }
   toast(`Setting up "${p.title}" in Shopify at $${price.toFixed(2)} CAD…`);
-  const f = (S.files || []).filter(x => x.name === p.fileName).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
-  let recipe = {}; try { const b = await fileBody(f); recipe = JSON.parse(typeof b === "string" ? b : b?.content || "{}"); } catch {}
-  const base = p.fileName.replace(/\.paint\.json$/i, ""), printName = base + "-print-3000x2250.png";
+  const names = p.files?.length ? p.files : [p.fileName], one = names.length === 1 && /\.paint\.json$/i.test(names[0]);
+  const latest = n => (S.files || []).filter(x => x.name === n).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  const f = latest(names[0]);
+  let recipe = {}; if (one) try { const b = await fileBody(f); recipe = JSON.parse(typeof b === "string" ? b : b?.content || "{}"); } catch {}
+  const base = names.length === 1 ? names[0].replace(/\.(paint\.json|[a-z0-9]+)$/i, "") : String(p.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "bundle";
+  let printName = names.length === 1 ? shopOutName(names[0]) : base + ".zip";
+  const inside = [];
   try {   // the file buyers download; the owner attaches it in Shopify
-    const c = CX.art.paint(recipe, 3000, 2250, f?.agent), blob = await new Promise(res => c.toBlob(res, "image/png"));
-    await downloads.save({ filename: printName, data: blob, mimeType: "image/png" });
-  } catch (e) { if (e?.code !== "declined") toast("Couldn't save the print file: " + (e?.message || e)); }
+    const toPng = c => new Promise(res => c.toBlob(res, "image/png")), outs = [];
+    for (const n of names) {
+      const fx = latest(n); if (!fx) continue;
+      const b = await fileBody(fx), text = typeof b === "string" ? b : b?.content || "";
+      if (/\.paint\.json$/i.test(n)) { let r = {}; try { r = JSON.parse(text || "{}"); } catch {} outs.push({ name: shopOutName(n), data: await toPng(CX.art.paint(r, 3000, 2250, fx.agent)) }); }
+      else if (/\.svg$/i.test(n)) {
+        const { w, h } = shopSvgSize(text), img = new Image(), url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+        await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error(n + " didn't draw")); img.src = url; });
+        const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+        outs.push({ name: shopOutName(n), data: await toPng(c) }); outs.push({ name: n, data: new Blob([text], { type: "image/svg+xml" }) });
+      } else outs.push({ name: n, data: new Blob([text], { type: /\.html$/i.test(n) ? "text/html" : /\.csv$/i.test(n) ? "text/csv" : "text/plain" }) });
+    }
+    if (!outs.length) throw new Error("none of the files were found");
+    inside.push(...outs.map(o => o.name));
+    if (outs.length === 1) { printName = outs[0].name; await downloads.save({ filename: printName, data: outs[0].data, mimeType: outs[0].data.type || "application/octet-stream" }); }
+    else { const Z = await libZip(), z = new Z(); for (const o of outs) z.file(o.name, o.data); printName = base + ".zip";
+      await downloads.save({ filename: printName, data: await z.generateAsync({ type: "blob" }), mimeType: "application/zip" }); }
+  } catch (e) { if (e?.code !== "declined") toast("Couldn't save the download file: " + (e?.message || e)); }
   let productId = null, adminUrl = "", problem = "";
   try {
     const made = await connCall("Shopify", "create-digital-product", { title: p.title });
@@ -13282,7 +13346,7 @@ async function runListing(p, agent, note) {
     if (!productId) throw new Error("Shopify didn't return the new product. If Digital Products isn't installed in your store, add it from the Shopify App Store first.");
     let col = null; try { col = await shopCollection(); } catch {}
     await shopGql(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ product { id } userErrors { field message } } }`,
-      { p: { id: productId, descriptionHtml: shopHtml(p.description, recipe), tags: (p.tags || []).slice(0, 13), productType: "Digital art print", vendor: SHOP.vendor, ...(col ? { collectionsToJoin: [col] } : {}) } });
+      { p: { id: productId, descriptionHtml: one ? shopHtml(p.description, recipe) : shopHtml(p.description, null, inside), tags: (p.tags || []).slice(0, 13), productType: one ? "Digital art print" : "Digital download", vendor: SHOP.vendor, ...(col ? { collectionsToJoin: [col] } : {}) } });
     if (ids.variantId) await shopGql(`mutation($id:ID!,$v:[ProductVariantsBulkInput!]!){ productVariantsBulkUpdate(productId:$id, variants:$v){ productVariants { id price } userErrors { field message } } }`,
       { id: productId, v: [{ id: ids.variantId, price: price.toFixed(2) }] });
     const shop = await connCall("Shopify", "graphql_query", { query: "{ shop { myshopifyDomain } }" });
@@ -13290,13 +13354,13 @@ async function runListing(p, agent, note) {
     adminUrl = handle ? `https://admin.shopify.com/store/${handle}/products/${productId.split("/").pop()}` : "";
   } catch (e) { problem = e?.message || String(e); }
   const steps = productId
-    ? `A DRAFT product is in your Shopify store at $${price.toFixed(2)} CAD${adminUrl ? ": " + adminUrl : ""}.${problem ? "\nSome details didn't save (" + problem + "); check the price and description in Shopify." : ""}\n\nTo put it on sale:\n1. Open it in Shopify and attach ${printName} (in your Downloads) as the digital file.\n2. Add a preview image if you like (a screenshot or a smaller copy of the print).\n3. Publish it. Your store must be on a paid Shopify plan to take real orders.`
+    ? `A DRAFT product is in your Shopify store at $${price.toFixed(2)} CAD${adminUrl ? ": " + adminUrl : ""}.${problem ? "\nSome details didn't save (" + problem + "); check the price and description in Shopify." : ""}\n\nTo put it on sale:\n1. Open it in Shopify and attach ${printName} (in your Downloads) as the digital file.\n2. Add a preview image if you like (a screenshot or a smaller copy of the print).\n3. Press "Put it on sale" on this listing in Approvals (or publish it in Shopify). Your store must be on a paid Shopify plan to take real orders.`
     : `Shopify wasn't reached: ${problem}\n\nNothing was created. Everything you need to list it yourself is below, and ${printName} is in your Downloads.`;
-  const md = `# Shop listing: ${p.title}\n\nPainting: ${p.fileName} by ${f?.agent || who}\nPrice: $${price.toFixed(2)} CAD${shopNotePrice(note) != null ? " (your price)" : ""}\nStatus: ${productId ? "draft in Shopify" : "not created"}\n\n${steps}\n\n## Description\n\n${p.description}\n\n## Tags\n\n${(p.tags || []).join(", ")}`;
+  const md = `# Shop listing: ${p.title}\n\n${one ? "Painting" : "Files"}: ${names.join(", ")} by ${f?.agent || who}${inside.length ? `\nBuyer downloads: ${printName}${inside.length > 1 ? " (" + inside.join(", ") + ")" : ""}` : ""}\nPrice: $${price.toFixed(2)} CAD${shopNotePrice(note) != null ? " (your price)" : ""}\nStatus: ${productId ? "draft in Shopify" : "not created"}\n\n${steps}\n\n## Description\n\n${p.description}\n\n## Tags\n\n${(p.tags || []).join(", ")}`;
   await addFile({ name: base + "-shop-listing.md", content: md, agent: who, createdAt: now() }).catch(() => {});
-  await db.doc("approvals/" + p.id).update({ shopStatus: productId ? "draft" : "failed", productId: productId || "", adminUrl, soldAt: price, shopError: problem.slice(0, 300) }).catch(() => {});
-  await post(who, productId ? `Shop draft ready: "${p.title}" at $${price.toFixed(2)} CAD. Attach the print and publish it in Shopify.` : `Shop listing for "${p.title}" couldn't be created: ${clip(problem, 160)}`, "results").catch(() => {});
-  if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the print and publishes it. Don't propose this painting again.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
+  await db.doc("approvals/" + p.id).update({ shopStatus: productId ? "draft" : "failed", productId: productId || "", adminUrl, soldAt: price, download: printName, shopError: problem.slice(0, 300) }).catch(() => {});
+  await post(who, productId ? `Shop draft ready: "${p.title}" at $${price.toFixed(2)} CAD. Attach ${printName} in Shopify, then press "Put it on sale" in Approvals.` : `Shop listing for "${p.title}" couldn't be created: ${clip(problem, 160)}`, "results").catch(() => {});
+  if (agent) await addTask(agent, productId ? `The owner approved your shop listing "${p.title}" at $${price.toFixed(2)} CAD. It is a DRAFT in Shopify; the owner attaches the file and puts it on sale. Don't propose it again. When it's live, help it sell: a launch post, pins or emails for the owner to send.` : `Your approved shop listing "${p.title}" couldn't be created in Shopify (${clip(problem, 200)}). The owner has the listing file. Don't retry it.`, "owner:approval").catch(() => {});
   toast(productId ? "Draft created in Shopify. The print is in Downloads." : "Shopify wasn't reached. The listing and print are in Downloads.");
 }
 const brainOf = a => { const c = cust(a).brain; if (["quick", "default", "complex"].includes(c)) return c; const t = opsTier();
@@ -13879,22 +13943,23 @@ async function runTask(taskId) {
       inputSchema: { type: "object", properties: { name: { type: "string" }, product: { type: "string" }, headline: { type: "string" }, subheadline: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, includes: { type: "array", items: { type: "string" } }, price: { type: "string" }, cta_text: { type: "string" }, cta_link: { type: "string" }, faq: { type: "array", items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } } } }, footer: { type: "string" } }, required: ["name", "product", "headline", "benefits", "cta_text"] },
       execute: async a => { const flags = lintText([a.headline, a.subheadline, ...(a.benefits || []), ...(a.includes || [])].join("\n")).filter(f => !/placeholder/.test(f)); if (flags.length) throw new Error("Fix these first: " + flags.slice(0, 3).join("; "));
         const n = gearName(a.name, "html"); await addFile({ name: n, content: landingHTML(a), agent: agent.name, createdAt: now() }); logStep(`built ${n}`); return `Saved ${n}. The owner can download it or preview it in Downloads.`; } },
-    { name: "propose_listing", description: "Propose one of your paintings (a .paint.json file) for sale as a digital print in the owner's Shopify store. It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner publishes it. Price in Canadian dollars. Propose only finished work you're proud of, once per painting.",
-      inputSchema: { type: "object", properties: { file: { type: "string" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["file", "title", "price_cad", "description"] },
+    { name: "propose_listing", description: "Propose finished work for sale as a digital download in the owner's Shopify store: a painting (.paint.json), art (.svg/.png), or a printable, guide or template (.pdf/.md/.txt/.csv/.html). One file, or a bundle of up to 12 (files). It only ASKS: the owner approves the price in Approvals, then a draft product is made and the owner puts it on sale. Price in Canadian dollars. No trading or investing tools. Propose only finished, checked work, once per product.",
+      inputSchema: { type: "object", properties: { files: { type: "array", items: { type: "string" }, description: "the exact file names it sells" }, file: { type: "string", description: "or one file" }, title: { type: "string" }, price_cad: { type: "number" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["title", "price_cad", "description"] },
       execute: async a => {
-        if (!shopOn()) return "The owner has switched shop proposals off. Mention the painting in your report instead.";
+        if (!shopOn()) return "The owner has switched shop proposals off. Mention it in your report instead.";
         const bad = shopCheck(a); if (bad.length) throw new Error("Fix the listing: " + bad.join("; ") + ".");
-        const f = (S.files || []).filter(x => x.name === a.file).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
-        if (!f) throw new Error(`No painting named ${a.file}. Call list_files and use the exact name.`);
+        const names = shopFiles(a), missing = names.filter(n => !(S.files || []).some(x => x.name === n));
+        if (missing.length) throw new Error(`No file named ${missing.join(", ")}. Call list_files and use the exact names.`);
+        const f = { name: shopKey(names), agent: (S.files || []).find(x => x.name === names[0])?.agent };
         const dup = shopDup(S.approvals, f.name); if (dup) return dup.status === "pending" ? "Already proposed; it's waiting on the owner. Don't propose it again." : "The owner already approved this painting for the shop. Don't propose it again.";
         if (S.approvals.filter(p => p.kind === "listing" && p.status === "pending").length >= SHOP.maxPending) return `The owner already has ${SHOP.maxPending} shop listings waiting. Don't propose more until they decide; mention this painting in your report instead.`;
         const price = shopPrice(a.price_cad), tags = (Array.isArray(a.tags) ? a.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 13);
-        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "listing", fileName: f.name, title: String(a.title).trim().slice(0, 140), price, description: String(a.description).trim().slice(0, 2000), tags,
+        await db.collection("approvals").add({ agentId: agent.id, agent: agent.name, kind: "listing", fileName: f.name, files: names, title: String(a.title).trim().slice(0, 140), price, description: String(a.description).trim().slice(0, 2000), tags,
           summary: `Sell "${clip(a.title, 80)}" in your shop for $${price.toFixed(2)} CAD`,
-          details: `Painting: ${f.name} (by ${f.agent || agent.name})${a.why ? "\nWhy: " + clip(a.why, 300) : ""}\nTags: ${tags.join(", ") || "none"}\n\n${String(a.description).trim().slice(0, 2000)}\n\nApproving makes a DRAFT digital product in your Shopify store at this price (in the "${SHOP.collection}" collection) and saves the print file to your Downloads. Nothing is on sale until you attach the print and publish it in Shopify. To use another price, start your note with it, e.g. "$18".`,
+          details: `${names.length === 1 && /\.paint\.json$/i.test(names[0]) ? "Painting" : "Files"}: ${names.join(", ")} (by ${f.agent || agent.name})${a.why ? "\nWhy: " + clip(a.why, 300) : ""}\nTags: ${tags.join(", ") || "none"}\n\n${String(a.description).trim().slice(0, 2000)}\n\nApproving makes a DRAFT digital product in your Shopify store at this price (in the "${SHOP.collection}" collection) and saves the buyer's download to your Downloads. Nothing is on sale until you attach that file in Shopify and press "Put it on sale". To use another price, start your note with it, e.g. "$18".`,
           status: "pending", note: "", createdAt: now() });
-        await post(agent.name, `Proposed a painting for the shop: ${clip(a.title, 80)} at $${price.toFixed(2)} CAD`, "approvals");
-        logStep("proposed a painting for the shop"); return "Proposed. It waits for the owner's approval in Approvals; nothing is listed or priced until they decide.";
+        await post(agent.name, `Proposed for the shop: ${clip(a.title, 80)} at $${price.toFixed(2)} CAD`, "approvals");
+        logStep("proposed a product for the shop"); return "Proposed. It waits for the owner's approval in Approvals; nothing is listed or priced until they decide.";
       } },
     { name: "make_voiceover", description: "Ask for a voiceover of a script through ElevenLabs. It spends the owner's ElevenLabs credits, so it waits for the owner's approval, then the audio link lands in Downloads. voice: a few words like 'warm male narrator' or 'upbeat young female'.",
       inputSchema: { type: "object", properties: { name: { type: "string" }, script: { type: "string" }, voice: { type: "string" } }, required: ["name", "script"] },

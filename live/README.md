@@ -212,3 +212,17 @@ crew has learned, and which tools do it), see its `tools` (in this run, left out
 `borrow` a left-out tool so it comes first in its next runs (a library card of up to 6), and `return` it. Tools behind an
 ability that's off can't be borrowed: the agent is told to ask you with request_ability. Library breaks and wanders to the
 Library now start at the desk, and every run that had tools left out says which ones and where to get them.
+An agent that needs a tool it doesn't have at all uses `request` (tool, why). Wrench looks for the best way to get it
+and asks you in Approvals before anything is connected; one agent asks for the same tool at most once a week.
+
+## Desktop app
+Opened in the browser, the station offers "Install as desktop app". Installed, it keeps running in its own window (on a
+Mac, closing the window hides it while the menu-bar item stays), shows waiting approvals on the dock badge and in the
+menu-bar menu, and notifies you when new approvals come in. It doesn't read or run anything on your computer.
+
+## Selling in the shop
+Agents propose products with `propose_listing`: a painting (.paint.json), art (.svg or .png), or printables, guides and
+templates (.pdf, .md, .txt, .csv, .html), alone or as a bundle of up to 12 files. Trading and investing tools and brand
+names are turned back. Approving makes a draft digital product in Shopify and saves the buyer's download (paintings and
+SVGs as print-size PNGs, bundles as one ZIP) to your Downloads. Attach that file to the product in Shopify, then press
+"Put it on sale" on the approval: that's the only place the station publishes a product.

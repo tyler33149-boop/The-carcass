@@ -1,7 +1,7 @@
 """Shop listings in the live page (live/carcass-live.html, the block between shop:start and shop:end).
 
-Agents only propose a painting for the owner's Shopify store; the owner approves the price, and approving makes a
-draft product, never a live one.
+Agents only propose a product (a painting, art, or a bundle of printables) for the owner's Shopify store; the owner
+approves the price, approving makes a draft product, and only the owner's "Put it on sale" click publishes it.
 """
 import json
 import pathlib
@@ -49,7 +49,11 @@ def test_a_good_listing_passes():
 
 
 @pytest.mark.parametrize("change, words", [
-    ({"file": "notes.md"}, "paint.json"),
+    ({"file": "bot.mq5"}, "can't be sold"),
+    ({"file": None}, "which file"),
+    ({"files": [f"p{i}.pdf" for i in range(13)]}, "at most 12"),
+    ({"title": "Forex signals cheat sheet"}, "trading"),
+    ({"files": ["guide.md", "rsi.pine"]}, "trading"),
     ({"title": "x"}, "title"),
     ({"price_cad": 0}, "price_cad"),
     ({"price_cad": 9999}, "price_cad"),
@@ -85,16 +89,49 @@ def test_ids_come_out_of_any_shopify_reply():
     assert run("shopIds('nothing')") == {"productId": None, "variantId": None}
 
 
-def test_approving_makes_a_draft_and_never_publishes():
+def test_approving_makes_a_draft_and_only_the_owner_puts_it_on_sale():
     page = PAGE.read_text()
     run_listing = re.search(r"async function runListing.*?\n}\n", page, re.S).group(0)
     assert "create-digital-product" in run_listing
-    assert "publish-digital-product" not in page and "publishablePublish" not in page
-    assert '"ACTIVE"' not in run_listing
-    # the listing only runs from the owner's Approve button
+    assert "publish-digital-product" not in run_listing and '"ACTIVE"' not in run_listing
+    assert "publishablePublish" not in page
+    # publishing lives in exactly one place: shopGoLive, run from the owner's "Put it on sale" button
+    assert page.count("publish-digital-product") == 1
+    go_live = re.search(r"async function shopGoLive.*?\n}\n", page, re.S).group(0)
+    assert "publish-digital-product" in go_live
+    assert re.search(r'closest\?\.\("\[data-golive\]"\).*?shopGoLive\(p\)', page, re.S)
+    assert "S.canWrite" in re.search(r"function shopRow.*?\n}\n", page, re.S).group(0)
+    # the listing itself only runs from the owner's Approve button
     assert re.search(r'd\.d === "approved" && p\.kind === "listing"\) runListing\(', page)
     tool = re.search(r'name: "propose_listing".*?\n      } },', page, re.S).group(0)
     assert 'kind: "listing"' in tool and 'status: "pending"' in tool and "connCall" not in tool
+
+
+def test_bundles_and_other_files_can_be_listed():
+    assert run(f"shopCheck({json.dumps({**GOOD, 'file': None, 'files': ['planner.pdf', 'heart.svg', 'notes.md']})})") == []
+    assert run("shopFiles({files: [' a.svg ', 'a.svg', '', 'b.pdf']})") == ["a.svg", "b.pdf"]
+    assert run("shopFiles({file: 'x.paint.json'})") == ["x.paint.json"]
+    # plain words like "stock" or "colour options" are fine; trading tools are not
+    assert run(f"shopCheck({json.dumps({**GOOD, 'description': GOOD['description'] + ' Comes in two colour options, always in stock.'})})") == []
+
+
+def test_a_bundle_is_proposed_once():
+    ap = [{"kind": "listing", "files": ["a.svg", "b.pdf"], "fileName": "a.svg + b.pdf", "status": "pending"}]
+    assert run(f"!!shopDup({json.dumps(ap)}, shopKey(['a.svg', 'b.pdf']))") is True
+    assert run(f"!!shopDup({json.dumps(ap)}, shopKey(['a.svg']))") is False
+
+
+def test_buyers_get_print_size_files():
+    assert run("['sky.paint.json', 'heart.svg', 'guide.pdf'].map(shopOutName)") == ["sky-print-3000x2250.png", "heart-print.png", "guide.pdf"]
+    assert run("""shopSvgSize('<svg viewBox="0 0 200 100">')""") == {"w": 3000, "h": 1500}
+    assert run("""shopSvgSize('<svg width="400" height="800">')""") == {"w": 1500, "h": 3000}
+    assert run("shopSvgSize('<svg>')") == {"w": 3000, "h": 3000}
+    assert run("shopSvgSize('<svg viewBox=\"0 0 5000 4000\">')") == {"w": 5000, "h": 4000}
+
+
+def test_bundle_description_lists_what_is_inside():
+    html = run('shopHtml("A planner set", null, ["planner.pdf", "heart-print.png"])')
+    assert "A ZIP with 2 files" in html and "planner.pdf" in html and "3000 x 2250" not in html
 
 
 def test_studio_painters_get_the_tool_and_the_source_module_matches_the_page():
