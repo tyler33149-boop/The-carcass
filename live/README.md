@@ -232,3 +232,9 @@ SVGs as print-size PNGs, bundles as one ZIP) to your Downloads. Attach that file
 in JavaScript and html, and with `open("name")` in Python. Nothing else from the station goes into the sandbox.
 When a site blocks automated reading (Etsy does), `web_fetch` answers with that page's search results instead and
 doesn't try the site again for a day.
+
+## Mycelium and the Live view (v54)
+
+- **Mycelium** (`live/src/89-mycelium.js`): a shared network under the crew. Every finished job leaves a *trail* (what it did, its files, the next step). An agent that stops with work left leaves a *handoff* with the `mycelium` tool, and when the queue is empty the runner gives open handoffs to a free teammate (a worker before a lead, the named agent if one was named) before Atlas plans new work. Every run starts with a MYCELIUM section: who is working on what right now, the trails that fit this job, and the handoffs that fit this agent.
+- The rules still hold: a pick-up passes the work log like any job (no redo of finished work without the owner), a handoff is offered at most twice, and a handoff whose next step is an owner step (publishing, prices, spending, connecting tools, contacting people) is never routed to an agent. It shows as "Needs you".
+- **Live** (Today > Live): the selected agent's screen (browser, editor, code lab, team chat, report) with a cursor that says what it is doing ("Forge · Reading etsy.com"), dots to flip between everyone working, the crew as an org tree with "Done with …" bubbles, and the Mycelium feed. The page that runs the crew shares each agent's current step every few seconds, so a phone can watch a desktop's crew.

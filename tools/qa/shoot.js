@@ -52,7 +52,7 @@ const PHONE = { width: 390, height: 844 };
 const BROWSER_ARGS = ['--no-proxy-server', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const DEFAULT_CAM = { pos: [0, 120, 170], target: [0, 0, 0] };   // where the page starts the camera (CONTRACT.md)
 // The menu groups in live/src/CONTRACT.md. A tab missing here is still shot, as group "other".
-const GROUPS = { today: 'Today', station: 'Crew', command: 'Crew', armory: 'Crew', approvals: 'Work', inbox: 'Work', board: 'Work', files: 'Work', money: 'Money', insights: 'Money', economy: 'Money', golive: 'Money', city: 'World', discover: 'World', frontier: 'World' };
+const GROUPS = { today: 'Today', live: 'Today', station: 'Crew', command: 'Crew', armory: 'Crew', approvals: 'Work', inbox: 'Work', board: 'Work', files: 'Work', money: 'Money', insights: 'Money', economy: 'Money', golive: 'Money', city: 'World', discover: 'World', frontier: 'World' };
 // The functions each CX module must export (CONTRACT.md), and the file that owns each.
 const CX_API = {
   'tex.get': '10-tex-ground.js', 'tex.repeat': '10-tex-ground.js', 'render.setup': '20-render-atmosphere.js', 'render.tick': '20-render-atmosphere.js',
