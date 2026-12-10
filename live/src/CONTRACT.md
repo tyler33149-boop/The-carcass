@@ -271,3 +271,14 @@ owner's own brain pick: 2+ dead ends in the last hour moves the run up one brain
 for infra jobs or breaks. `install` adds Library skills (category "Game dev": Jolt Physics, Terrain3D, Effekseer,
 godot_voxel, Recast/Detour; category "Reasoning": tree of thought, self-verification, best of n, self-improvement)
 without overwriting an existing id. Settings live in this browser's localStorage (`carcass.mind`).
+
+## 84-stack (v59): four engineering stacks and the crew wiki
+Exports `CX.stack`: `extra(agent, t)`, `hook()`, `fresh(since)`, `prompt(items, day)`, `due(w, nowMs, items)`, `pick(agents, tasks)`,
+`tend(force)`, `install()`, `hasWiki()`, `settings()`, `set(patch)`, `state()`, `SHELF`, `HABITS`.
+No page hook of its own: `hook()` wraps `CX.mind.think` (83-mind) so work runs (not wanders, breaks, expeditions or
+the Wiki day itself) also get the WORK HABITS block and, once `wiki-index.md` exists and the agent has the Library
+ability, a line telling them to read it first. `tend()` queues one task with source "wiki" (Karpathy's LLM Wiki:
+ingest new knowledge and files into `wiki-<topic>.md` pages, lint for contradictions, update `wiki-index.md` and
+append to `wiki-log.md`). It runs at most once per `every` hours (default 24) when 3+ new sources arrived, from a
+visible page that can write. `install()` adds the Engineering method shelf (gstack, pstack, Matt Pocock, LLM Wiki).
+Shared state: `settings/wiki`. This browser: `carcass.stack`.

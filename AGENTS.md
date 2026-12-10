@@ -50,6 +50,13 @@ CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 | `ponytail` | `DietrichGebert/ponytail` (MIT) | Keeps code changes minimal: reuse what exists, standard library first, no extra abstractions. Hooks run locally; its webhook is off unless set. |
 | `unslop` | `heydamir/unslop` (CC BY 4.0) | Audit and fix generic, AI-looking UI (station page, Web Studio sites). Its snapshot scripts need Playwright. |
 | `egm` (Elephant-Goldfish Model) | `google/elephant-goldfish-model` (Apache 2.0, "not an officially supported Google product") | One agent drafts the spec with full context, fresh-context reviewers check it before building. `/egm:egm-draft`, `/egm:egm-review`. |
+| `gstack` | Garry Tan, `garrytan/gstack` (MIT) | Review panel, QA, `/careful` destructive-command guard, `/office-hours`, `/ship`, `/retro`. The plugin is an installer: `/gstack:gstack-setup` runs its `./setup` (needs Bun), which adds global hooks to `~/.claude/settings.json`. Run it only on a machine you own. Added 2026-12-10. |
+| `pstack` | poteto (Lauren Tan), `cursor/plugins` (MIT) | `/pstack:poteto-mode` for rigorous work; `interrogate`, `arena`, `unslop`, `reflect` and the principle skills (prove it works, laziness protocol, fix root causes). `/pstack:setup-pstack` picks models first. Added 2026-12-10. |
+| `mattpocock-skills` | Matt Pocock, `mattpocock/skills` (MIT) | `ask-matt` router, `grilling`/`grill-with-docs`, spec and ticket flows, `diagnosing-bugs`, `triage`, `improve-codebase-architecture`, `domain-modeling` (GLOSSARY.md, ADRs). Added 2026-12-10. |
+
+The crew on the station gets the same methods in its own form (`live/src/84-stack.js`): an Engineering method
+shelf in the Library, a WORK HABITS block in work runs, and Andrej Karpathy's LLM Wiki pattern as a Wiki day job
+that keeps `wiki-index.md`, `wiki-log.md` and `wiki-<topic>.md` files current.
 
 Not installed: Agent Reach (`panniantong/agent-reach`). It copies browser logins into its own browser and scrapes social sites; the crew already reads the web through TinyFish.
 

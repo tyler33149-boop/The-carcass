@@ -1,14 +1,55 @@
 {
   "extraKnownMarketplaces": {
-    "claude-plugins-official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } },
-    "ponytail": { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } },
-    "heydamir": { "source": { "source": "github", "repo": "heydamir/unslop" } },
-    "egm": { "source": { "source": "github", "repo": "google/elephant-goldfish-model" } }
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    },
+    "heydamir": {
+      "source": {
+        "source": "github",
+        "repo": "heydamir/unslop"
+      }
+    },
+    "egm": {
+      "source": {
+        "source": "github",
+        "repo": "google/elephant-goldfish-model"
+      }
+    },
+    "gstack": {
+      "source": {
+        "source": "github",
+        "repo": "garrytan/gstack"
+      }
+    },
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "cursor/plugins"
+      }
+    },
+    "mattpocock": {
+      "source": {
+        "source": "github",
+        "repo": "mattpocock/skills"
+      }
+    }
   },
   "enabledPlugins": {
     "claude-code-setup@claude-plugins-official": true,
     "ponytail@ponytail": true,
     "unslop@heydamir": true,
-    "egm@egm": true
+    "egm@egm": true,
+    "gstack@gstack": true,
+    "pstack@cursor-plugins": true,
+    "mattpocock-skills@mattpocock": true
   }
 }

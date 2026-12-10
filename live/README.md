@@ -259,3 +259,13 @@ What makes reasoning models better, applied without retraining: every work run g
 something fails). An agent that hit 2+ walls in the last hour gets one brain level more on its next run (never in
 lean/survival mode, never over your own pick). The Library has a new Game dev shelf (Jolt Physics, Terrain3D, Effekseer,
 godot_voxel, Recast/Detour: how to set each up in Godot 4) and a Reasoning shelf. Both switches are in the command palette.
+
+## Engineering stacks and the crew wiki (v59)
+Four GitHub projects, brought into the crew's work. From garrytan/gstack, poteto's pstack and mattpocock/skills
+(all MIT): an Engineering method shelf in the Library (review panel, careful mode, office hours, QA, retro, prove it
+works, smallest change, root causes, interrogate, unslop, arena, grilling, spec to tickets, diagnosing bugs,
+glossary and decisions, triage) and a short WORK HABITS block in every work run. From Andrej Karpathy's LLM Wiki:
+once a day, when 3+ new sources arrived, one agent files new knowledge and files into linked wiki pages
+(`wiki-index.md`, `wiki-log.md`, `wiki-<topic>.md`) and flags contradictions; every work run reads the index first.
+Command palette: "Tend the crew wiki now", "Daily Wiki day" and "Work habits" switches.
+Claude Code sessions on this repo get the three plugins themselves (see AGENTS.md).
