@@ -33,6 +33,7 @@ B.WIP = 6;                   // jobs one agent can have waiting from teammates' 
 B.ORDER_GAP = 6 * 3600e3;    // production orders to Atlas, at most this often
 B.ORDER_RUNS = 6;            // crew jobs finished with nothing shipped before an order
 B.TICK = 60e3;
+B.GRACE = 6 * 3600e3;        // v56: a new hire's first hours don't earn strikes (a new department starts with no work)
 const SYSTEM_ASKS = /^(repeat|budget|checkpoint)$/;   // approvals the page raises by itself: not an agent's output
 
 /* ---------- the job itself, without the wrappers the runner adds ---------- */
@@ -85,6 +86,7 @@ B.verdicts = function verdicts(rows, d) {
     if (r.state === "benched") continue;
     if (fm.state === "benched" && (fm.until || 0) <= now) { out.push({ type: "return", id: r.id, name: r.name, why: "the bench is over: one more empty shift and it's fired", strikes: r.strikes }); continue; }
     if (d.protect && d.protect.has && d.protect.has(r.id)) continue;   // the owner said hands off
+    if (a.createdAt && now - a.createdAt < B.GRACE && !r.looping) continue;   // new hire: still settling in
     const need = r.lead ? B.EMPTY_RUNS_LEAD : B.EMPTY_RUNS;
     const bad = r.looping || r.emptySince >= need;
     if (!bad) { if (r.strikes > 0 && r.shipped >= 2) out.push({ type: "clear", id: r.id, name: r.name, why: `shipped ${r.shipped} things this shift`, strikes: 0 }); continue; }
