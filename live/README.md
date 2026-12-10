@@ -252,3 +252,10 @@ The Live view is styled like a game's party screen (`89-mycelium.css`, the block
 - "Work in progress" is the Inventory, the Mycelium feed is the Quest log (on parchment), and toasts say
   "Quest complete" and "Level up!".
 - Fonts: Pixelify Sans and VT323 from the page's existing font link, with a monospace fallback.
+
+## Reasoning upgrades (v58)
+What makes reasoning models better, applied without retraining: every work run gets a short HOW TO THINK block (weigh
+2-3 approaches on hard jobs, check each step, verify claims before reporting, know your limits, save a lesson when
+something fails). An agent that hit 2+ walls in the last hour gets one brain level more on its next run (never in
+lean/survival mode, never over your own pick). The Library has a new Game dev shelf (Jolt Physics, Terrain3D, Effekseer,
+godot_voxel, Recast/Detour: how to set each up in Godot 4) and a Reasoning shelf. Both switches are in the command palette.

@@ -264,3 +264,10 @@ hand). `CX.lines.lineOf(text)`, `.saleLine(sale)`, `.taskLine(task)` (a `line` f
 the owner), `.select(id)` (the picker on both sale forms; sales store `line`). `.init()` adds the line playbooks
 ("line-art", "line-bazaar"; Content uses "content") to `CX.features.PLAYBOOKS`. Playbook steps that name a file are
 done only when that file is saved (`CX.features.fileSaved`): one re-run with a note, then the run stops and says why.
+## 83-mind (v58): reasoning upgrades and the game dev shelf
+Exports `CX.mind`: `think(agent, t)`, `escalate(agent, t, brain)`, `struggling(agent)`, `install()`, `settings()`, `set(patch)`, `SHELF`, `THINK`.
+`think` adds a HOW TO THINK block to work runs (not wanders, breaks or expeditions). `tierFor` calls `escalate` after the
+owner's own brain pick: 2+ dead ends in the last hour moves the run up one brain level, never in lean/survival mode, never
+for infra jobs or breaks. `install` adds Library skills (category "Game dev": Jolt Physics, Terrain3D, Effekseer,
+godot_voxel, Recast/Detour; category "Reasoning": tree of thought, self-verification, best of n, self-improvement)
+without overwriting an existing id. Settings live in this browser's localStorage (`carcass.mind`).

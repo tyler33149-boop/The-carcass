@@ -77,9 +77,10 @@ const F = CX.frontier;
   out.points = F.points();
   out.grew = F.frontier().length > out.frontier.length - 1;
   // wanders count, once
+  const sky0 = F.state().fields.sky || 0;   // the charted region may be a sky region too (random seed)
   tasks.push({ id: "w1", agentId: "forge", agent: "Forge", source: "wander", status: "done", result: "Discovery: the stars of the comet and a planet in orbit", createdAt: Date.now() });
   await F.tick(); await F.tick();
-  out.skyPoints = F.state().fields.sky || 0;
+  out.skyPoints = (F.state().fields.sky || 0) - sky0;
   out.classify = [F.classify("an old ruin and its ancient map"), F.classify("coral reef fish and the tide"), F.classify("I drew two birds. I had no memory tool in this run, no tool to save.")];
   // enough finds unlock wonders, an era and a city build
   st.fields = { sky: 4, history: 1 }; Object.assign(F.state(), { fields: { sky: 4, history: 1 } });
