@@ -168,7 +168,7 @@ D.order = function order(kit, file, next) {
 };
 
 /* ---------- Relay: the next-step writer ---------- */
-D.RELAY_SKIP = /^(qa|qa-fix|studio|webstudio|wander|curiosity|relay|autopilot|chain|foreman|lead:answer|owner:answer|library)/;
+D.RELAY_SKIP = /^(qa|qa-fix|studio|webstudio|wander|curiosity|relay|closer|autopilot|chain|foreman|lead:answer|owner:answer|library)/;
 D.RELAY_BATCH = 6;
 D.RELAY_WAIT = 15 * 60e3;   // one finished job waits at most this long for others to join its batch
 // finished jobs since the cursor whose report names a next step -> oldest first

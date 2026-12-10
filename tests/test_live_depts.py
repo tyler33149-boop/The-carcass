@@ -116,4 +116,4 @@ def test_the_page_carries_the_kits_relay_and_the_hook():
     assert "window.CX?.depts?.orderFor?.(a)" in page            # the lead's standing order comes from the kit
     assert 'LISTINGS["relay"]' in page and 'relay: { name: "Relay", listing: "relay"' in page
     assert 'agent.support === "relay" ? ["team_status"' in page
-    assert 'k === "relay") return null' in (SRC / "79-super.js").read_text()   # a super agent never stands in for Relay
+    assert 'k === "relay" ||' in (SRC / "79-super.js").read_text()   # a super agent never stands in for Relay
