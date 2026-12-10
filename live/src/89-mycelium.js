@@ -291,12 +291,19 @@ M.route = async function route() {
 M.QA_ROUNDS = 3;
 M.QA_DAILY = 10;          // checks a day, so quality checks never eat the crew's runs
 const QA_EXT = /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i;
-const CHECKERS = ["checker", "qa-engineer", "code-reviewer"];
-// agents = [{id, name, dept, listing, lead, away, support}], maker = {id, dept} -> the tester's id, or null
+const CHECKERS = ["checker", "qa-engineer", "code-reviewer", "game-tester"];
+// agents = [{id, name, dept, group, listing, lead, away, support, load}], maker = {id, dept, group} -> the tester's id, or null
+// v56: a department's own tester first, then one from the same group (engineering, game studio...), then the company's
+// Checker, then the maker's lead, then any tester; the least busy wins a tie. Before this, the first QA engineer in
+// the list (Mobile's) checked everyone's work, finance ledgers included, and the queue piled up on one free agent.
 M.pickChecker = function pickChecker(maker, agents) {
   const ok = (agents || []).filter(a => a && a.id !== maker.id && !a.away && !a.support);
   const chk = a => CHECKERS.includes(a.listing);
-  return (ok.find(a => chk(a) && a.dept === maker.dept) || ok.find(chk) || ok.find(a => a.lead && a.dept === maker.dept) || {}).id || null;
+  const least = list => list.slice().sort((x, y) => (x.load || 0) - (y.load || 0))[0];
+  const tiers = [ok.filter(a => chk(a) && a.dept === maker.dept), ok.filter(a => chk(a) && maker.group && a.group === maker.group),
+    ok.filter(a => a.listing === "checker"), ok.filter(a => a.lead && a.dept === maker.dept), ok.filter(chk)];
+  for (const t of tiers) if (t.length) return least(t).id;
+  return null;
 };
 // should this finished job get a check? qas = the quality-check records of the last day
 M.qaWanted = function qaWanted(t, status, files, unfinished, qas, now, on) {
@@ -325,8 +332,9 @@ Then report_to_owner in one or two sentences. Don't start over.`;
 };
 
 function crewInfo(st) {
-  return (st.agents || []).map(a => { let dp = "", away = false, lead = false; try { dp = deptOf(a); away = !!unavailable(a); lead = isLead(a); } catch {}
-    return { id: a.id, name: a.name, dept: dp, listing: a.listing || "", lead, away, support: !!a.support }; });
+  return (st.agents || []).map(a => { let dp = "", away = false, lead = false, group = ""; try { dp = deptOf(a); away = !!unavailable(a); lead = isLead(a); group = DEPT_CAT[dp] || ""; } catch {}
+    const load = (st.tasks || []).filter(t => t.agentId === a.id && (t.status === "queued" || t.status === "running")).length;
+    return { id: a.id, name: a.name, dept: dp, group, listing: a.listing || "", lead, away, support: !!a.support, load }; });
 }
 async function qaCheck(q, checker, round) {   // queue a check of q by checker; returns the task id
   const { db } = G();

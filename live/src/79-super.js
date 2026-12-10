@@ -245,7 +245,7 @@
 
   /* the support jobs (troubleshooter, toolsmith) go to a super agent instead of re-hiring Floater and Wrench */
   SUP.supportFor = k => {
-    if (typeof S === "undefined") return null;
+    if (typeof S === "undefined" || k === "relay") return null;   // v56: Relay, the next-step writer, is always its own agent
     const sup = (S.agents || []).filter(a => a.superCrew && !a.retired); if (!sup.length) return null;
     return sup.find(a => a.superCrew === (k === "toolsmith" ? "build" : "command")) || sup[0];
   };
