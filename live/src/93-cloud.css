@@ -1,0 +1,7 @@
+/* 93-cloud.css: the Cloud shift card on Today (v60) */
+.td-cloud .td-cs{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.td-cloud .td-cs input{accent-color:var(--accent,#f0a040);width:16px;height:16px}
+.td-cloud .td-cl{margin:0;font-size:13.5px;line-height:1.45}
+.td-cloud .td-cruns{margin-top:8px}
+.td-cloud .td-cruns li{grid-template-columns:72px minmax(0,1fr)}
+.td-cloud .td-foot select{font:inherit;padding:1px 4px;border-radius:6px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 22%,transparent)}

@@ -1555,6 +1555,14 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 
 .fm-idle{margin:6px 0 0;font-size:12px;opacity:.7}
 .lv-boss .fm-in *{font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0,"calt" 0}
+/* 93-cloud.css */
+/* 93-cloud.css: the Cloud shift card on Today (v60) */
+.td-cloud .td-cs{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.td-cloud .td-cs input{accent-color:var(--accent,#f0a040);width:16px;height:16px}
+.td-cloud .td-cl{margin:0;font-size:13.5px;line-height:1.45}
+.td-cloud .td-cruns{margin-top:8px}
+.td-cloud .td-cruns li{grid-template-columns:72px minmax(0,1fr)}
+.td-cloud .td-foot select{font:inherit;padding:1px 4px;border-radius:6px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 22%,transparent)}
 </style>
 
 <div class="shell">
@@ -7883,7 +7891,7 @@ You walk over to the Library to learn something that will make your work better.
 5. report_to_owner in two lines: what you learned, and any tool you borrowed or asked for.`;
 async function freeTime(force) {
   const { st, db, can } = pg(); if (!st || !db || !can) return null;
-  if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible")) return null;
+  if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = st.tasks || [];
   if (!force && T.some(t => t.source === "curiosity" && (t.status === "queued" || t.status === "running"))) return null;
   const busy = new Set(T.filter(t => t.status === "queued" || t.status === "running").map(t => t.agentId));
@@ -8007,7 +8015,7 @@ ${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}${place === 
 }
 async function wander(force) {
   const { S, can } = pg(); if (!S || !can) return null;
-  if (!force && (!X.on() || used() >= X.cap() || document.visibilityState !== "visible")) return null;
+  if (!force && (!X.on() || used() >= X.cap() || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = S.tasks || [];
   if (!force && T.filter(t => ["curiosity", "wander"].includes(t.source) && ["queued", "running"].includes(t.status)).length >= 2) return null;
   const busy = new Set(T.filter(t => t.status === "queued" || t.status === "running").map(t => t.agentId));
@@ -8340,7 +8348,7 @@ ${A.shop() ? `5. Only if this is one of your best and it fits a niche that sells
 }
 async function session(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
-  if (!force && (!A.on() || used() >= A.cap() || document.visibilityState !== "visible")) return null;
+  if (!force && (!A.on() || used() >= A.cap() || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = st.tasks || [];
   if (!force && T.some(t => t.source === "studio" && ["queued", "running"].includes(t.status))) return null;
   const busy = new Set(T.filter(t => ["queued", "running"].includes(t.status)).map(t => t.agentId));
@@ -10009,7 +10017,7 @@ This trip is make-believe travel: contact nobody, buy nothing, post nothing outs
   F.expedition = async function expedition(force, opts = {}) {
     const { S: st, can } = pg(); if (!st || !can) return null;
     await load(); if (!ST) return null;
-    if (!force && (ST.on === false || F.usedToday() >= (ST.cap ?? 3) || document.visibilityState !== "visible")) return null;
+    if (!force && (ST.on === false || F.usedToday() >= (ST.cap ?? 3) || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
     const T = st.tasks || [];
     if (!force && T.some(t => t.source === "expedition" && ["queued", "running"].includes(t.status))) return null;
     const out = new Set(Object.keys(ST.out || {}));
@@ -11170,7 +11178,8 @@ T.render = function render(force) {
       <section class="td-card" aria-labelledby="tdConnH"><div class="td-ch"><h3 id="tdConnH">Connected</h3><button class="linkish" data-goto="armory">Armory</button></div>
         ${conn.rows.length ? `<ul class="td-conn">${conn.rows.map(r => `<li><span>${H(r.name)}</span><em class="${r.cls}">${H(r.text)}</em></li>`).join("")}</ul>` : ""}
         ${conn.note ? `<p class="td-empty">${H(conn.note)}</p>` : ""}${conn.web ? `<p class="td-warn">Web search paused: ${H(clip(conn.web, 140))}</p>` : ""}
-        <p class="td-foot">The crew works while this page or the desktop app is open.</p></section>
+        <p class="td-foot">The crew works while this page or the desktop app is open${window.CX?.cloud ? ", and on the cloud shift while it's closed" : ""}.</p></section>
+      ${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
     </div>
     <section class="td-card td-log" aria-labelledby="tdLogH"><div class="td-ch"><h3 id="tdLogH">Agent log</h3><span>${H(crewLine)}</span><button class="linkish" data-goto="command">Full log</button></div>
       ${log.length ? `<ol class="td-ev">${log.map(t => `<li class="${t.status === "error" ? "bad" : ""}"><time>${H(new Date(t.finishedAt || t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</time><b>${H(t.agent || "?")}</b><span>${H(clip(t.status === "error" ? "Failed: " + (t.result || t.error || t.prompt) : (t.result || t.prompt), 150))}</span></li>`).join("")}</ol>`
@@ -12954,6 +12963,105 @@ if (typeof document !== "undefined" && document.addEventListener) {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => C.init(), { once: true }); else C.init();
 }
 } catch (e) { console.warn("CX module 92-closer.js failed to load", e); } })();
+/* 93-cloud.js */
+;(function () { try {
+// 93-cloud.js: the cloud shift (v60), so the crew keeps working while this page is closed.
+//
+// Tyler, 19 Dec 2026: "make this bot system really thrive". The crew runs in this page, so it stopped whenever the page
+// was closed: after 12 Dec it sat idle for a week with jobs waiting, and every waiting job then went stale.
+// The cloud shift is a scheduled Claude session (CLOUDSHIFT.md, tools/cloudshift.py) that wakes every few hours,
+// reads this page's database, does a handful of the crew's real jobs as the agent each belongs to, and writes the
+// results back the way this page writes them. This module is the page's half of the deal:
+//   - a heartbeat (settings/presence) so the cloud never works while the page is open and running the crew itself;
+//   - jobs the cloud has claimed (status running, by "cloud") are left alone: not re-queued as interrupted, and
+//     counted as in flight;
+//   - work first: free time (wanders, expeditions, the studio, the wiki, curious breaks) waits while production jobs
+//     are queued, so it never takes a lane from real work;
+//   - a Cloud shift card on Today: on/off, how many jobs a shift may take, and what the last shifts did and left for
+//     the owner.
+// Pure helpers (isFree, cloudHeld, workWaiting, summary, card) take their data as arguments so
+// tests/test_live_cloud.py runs them in node; the glue reads the page's globals when called.
+const CX = window.CX = window.CX || {};
+const K = CX.cloud = CX.cloud || {};
+const H = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const G = () => { try { return { S, db }; } catch { return { S: null, db: null }; } };
+
+K.BEAT = 2 * 60e3;              // the page's heartbeat
+K.PRESENCE_MS = 12 * 60e3;      // the cloud treats a heartbeat older than this as "page closed" (tools/cloudshift.py)
+K.MAX_CHOICES = [3, 6, 10];     // jobs per shift
+K.FREE = /^(curiosity|wander|studio|expedition|library|wiki|gallery|webstudio|free)/i;
+K.FREE_PROMPT = /^(FREE TIME|WIKI DAY)/i;
+
+/* ---------- pure helpers ---------- */
+K.isFree = t => !!t && (K.FREE.test(String(t.source || "")) || K.FREE_PROMPT.test(String(t.prompt || "")));
+// a job a cloud shift is working on right now
+K.cloudHeld = (t, now) => !!t && t.status === "running" && t.by === "cloud" && (t.cloudUntil || 0) > now;
+// production work is waiting for a lane (so free time waits)
+K.workWaiting = (tasks, now, isHeld) => (tasks || []).some(t => t && t.status === "queued" && !K.isFree(t) && (t.notBefore || 0) <= now && !(isHeld && isHeld(t)));
+const agoText = (t, now) => { const s = Math.max(0, (now - t) / 1000); return s < 90 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
+K.summary = function summary(cfg, now) {
+  const c = cfg || {}, runs = Array.isArray(c.runs) ? c.runs : [];
+  const on = c.on !== false, running = (c.runningUntil || 0) > now;
+  const since = runs.filter(r => r && r.at > now - 864e5);
+  const jobs = since.reduce((n, r) => n + (r.jobs || []).length, 0), files = since.reduce((n, r) => n + (r.jobs || []).reduce((m, j) => m + (j.files || []).length, 0), 0);
+  const needs = [...new Set(since.flatMap(r => r.needsYou || []))];
+  const line = !on ? "Off. The crew only works while this page is open."
+    : running ? "A cloud shift is working right now."
+    : c.lastRun ? `Last shift ${agoText(c.lastRun, now)}. In the last 24 hours: ${jobs} job${jobs === 1 ? "" : "s"}, ${files} file${files === 1 ? "" : "s"}.`
+    : c.scheduled ? "Scheduled. The first shift runs within a few hours of closing this page."
+    : "Not scheduled yet. Ask Claude to schedule the cloud shift, then the crew keeps working while this page is closed.";
+  return { on, running, line, jobs, files, needs, max: Number(c.maxJobs) || 6, runs: runs.slice(0, 3) };
+};
+K.card = function card(cfg, now, canWrite) {
+  const s = K.summary(cfg, now), dis = canWrite ? "" : "disabled";
+  const runs = s.runs.map(r => `<li><time>${H(agoText(r.at, now))}</time><span>${(r.jobs || []).length ? (r.jobs || []).slice(0, 4).map(j => `<b>${H(j.agent || "?")}</b> ${H(clip(j.what, 70))}`).join("; ") : H(r.note || "nothing to do")}</span></li>`).join("");
+  return `<section class="td-card td-cloud" aria-labelledby="tdCloudH"><div class="td-ch"><h3 id="tdCloudH">Cloud shift</h3>
+      <label class="td-cs"><input type="checkbox" data-cloud="on" ${s.on ? "checked" : ""} ${dis}> ${s.on ? "On" : "Off"}</label></div>
+    <p class="td-cl">${H(s.line)}</p>
+    ${s.needs.length ? `<p class="td-warn">Left for you: ${H(clip(s.needs.join(" · "), 260))}</p>` : ""}
+    ${runs ? `<ol class="td-ev td-cruns">${runs}</ol>` : ""}
+    <p class="td-foot">Up to <select data-cloud="max" aria-label="Jobs per cloud shift" ${dis}>${K.MAX_CHOICES.map(n => `<option value="${n}"${n === s.max ? " selected" : ""}>${n}</option>`).join("")}</select> jobs a shift.
+      Free time and anything that publishes, spends or contacts people still waits for you.</p></section>`;
+};
+
+/* ---------- glue ---------- */
+const st8 = (K.state = K.state || { cfg: null, tab: Math.random().toString(36).slice(2, 10), timer: 0 });
+K.cfg = () => st8.cfg || {};
+K.workFirst = function workFirst() {   // free-time modules ask this before queuing a break
+  try { return K.workWaiting(S.tasks, Date.now(), t => { try { return typeof held === "function" && held(t); } catch { return false; } }); } catch { return false; }
+};
+K.beat = async function beat() {
+  const { S: st, db } = G(); if (!st || !db || !st.loaded || !st.canWrite) return;
+  try { await db.doc("settings/presence").set({ at: Date.now(), tab: st8.tab }); } catch {}
+};
+async function loadCfg() {
+  const { db } = G(); if (!db) return;
+  try { const d = await db.doc("settings/cloudshift").get(); st8.cfg = d.exists ? { ...d.data() } : {}; } catch {}
+}
+K.set = async function set(patch) {
+  const { db } = G(); if (!db) return;
+  await loadCfg();
+  st8.cfg = { ...K.cfg(), ...patch, updatedAt: Date.now() };
+  await db.doc("settings/cloudshift").set(st8.cfg);
+  try { CX.today?.render?.(true); } catch {}
+};
+K.init = function init() {
+  if (K._on) return; K._on = true;
+  const start = () => { const { S: st } = G(); if (!st || !st.loaded) return setTimeout(start, 3000); K.beat(); loadCfg().then(() => { try { CX.today?.render?.(true); } catch {} }); };
+  setTimeout(start, 4000);
+  st8.timer = setInterval(() => { K.beat(); loadCfg(); }, K.BEAT);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") K.beat(); });
+  document.addEventListener("change", async e => {
+    const el = e.target && e.target.closest && e.target.closest("[data-cloud]"); if (!el) return;
+    try {
+      if (el.dataset.cloud === "on") { await K.set({ on: !!el.checked }); toast(el.checked ? "Cloud shift on: the crew keeps working while this page is closed." : "Cloud shift off: the crew only works while this page is open."); }
+      if (el.dataset.cloud === "max") { await K.set({ maxJobs: Number(el.value) || 6 }); toast(`A cloud shift takes up to ${el.value} jobs.`); }
+    } catch (err) { try { toast("Couldn't save that: " + clip(err && err.message, 80)); } catch {} }
+  });
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => K.init(), { once: true }); else K.init();
+} catch (e) { console.warn("CX module 93-cloud.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -18920,7 +19028,7 @@ function checkStaleness() {
   if (repeats >= 3) maybeNewAvenues(`${repeats} of the last 8 jobs repeated earlier work`).catch(() => {});
   else if (!newFiles) maybeNewAvenues("the last 10 jobs produced no new deliverable").catch(() => {});
 }
-const inFlight = x => x.status === "queued" || (x.status === "running" && (S.running[x.agentId] || now() - (x.startedAt || x.createdAt) < STALE_MS));
+const inFlight = x => x.status === "queued" || (x.status === "running" && (S.running[x.agentId] || now() - (x.startedAt || x.createdAt) < STALE_MS || !!window.CX?.cloud?.cloudHeld?.(x, now())));   // v60: a cloud shift job is in flight too
 function ready(t) {
   if (t.status !== "queued" || S.running[t.agentId] || (t.notBefore || 0) > now()) return false;
   if (held(t)) return false;
@@ -19364,7 +19472,7 @@ render();
   // Jobs left "running" by a page that closed mid-run go back in line, so nobody is stuck forever.
   setTimeout(async () => {
     if (!S.canWrite) return;
-    for (const t of S.tasks.filter(x => x.status === "running" && !S.running[x.agentId] && now() - (x.startedAt || x.createdAt) > STALE_MS))
+    for (const t of S.tasks.filter(x => x.status === "running" && !S.running[x.agentId] && now() - (x.startedAt || x.createdAt) > STALE_MS && !window.CX?.cloud?.cloudHeld?.(x, now())))   // v60: never a job a cloud shift is working on
       await db.doc("tasks/" + t.id).update({ status: "queued", note: "interrupted, re-queued" }).catch(() => {});
     for (const a of S.agents.filter(x => x.listing === "financial-advisor" && Array.isArray(cust(x).skills) && !cust(x).skills.includes("mql5-ea") && !cust(x).eaSkillAdded))
       await db.doc("agents/" + a.id).update({ custom: { ...cust(a), skills: [...cust(a).skills, "mql5-ea"], eaSkillAdded: true } }).catch(() => {});

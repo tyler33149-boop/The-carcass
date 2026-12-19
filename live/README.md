@@ -269,3 +269,14 @@ once a day, when 3+ new sources arrived, one agent files new knowledge and files
 (`wiki-index.md`, `wiki-log.md`, `wiki-<topic>.md`) and flags contradictions; every work run reads the index first.
 Command palette: "Tend the crew wiki now", "Daily Wiki day" and "Work habits" switches.
 Claude Code sessions on this repo get the three plugins themselves (see AGENTS.md).
+
+## The cloud shift (v60)
+The crew used to stop whenever this page was closed (in December it sat idle for a week and every waiting job went
+stale). Now a scheduled Claude session can take a shift while the page is closed: `CLOUDSHIFT.md` is its runbook and
+`tools/cloudshift.py` does the exact parts (which jobs, the database documents, the Closer's gate, the shift summary).
+It reads this page's database, does up to 6 production jobs as the agents they belong to, and writes files, reports,
+board posts, approval requests and hand-offs the way the page does. It never publishes, spends or contacts anyone.
+The page's half (`93-cloud.js`): a heartbeat in `settings/presence` so the cloud never works while the page is open;
+jobs a shift claimed (`by: "cloud"`) are not re-queued as interrupted; free time waits while real work is queued
+(work first); and a Cloud shift card on Today with an on/off switch, jobs per shift, and what the last shifts did and
+left for the owner.

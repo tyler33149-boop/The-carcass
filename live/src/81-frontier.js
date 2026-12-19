@@ -178,7 +178,7 @@ This trip is make-believe travel: contact nobody, buy nothing, post nothing outs
   F.expedition = async function expedition(force, opts = {}) {
     const { S: st, can } = pg(); if (!st || !can) return null;
     await load(); if (!ST) return null;
-    if (!force && (ST.on === false || F.usedToday() >= (ST.cap ?? 3) || document.visibilityState !== "visible")) return null;
+    if (!force && (ST.on === false || F.usedToday() >= (ST.cap ?? 3) || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
     const T = st.tasks || [];
     if (!force && T.some(t => t.source === "expedition" && ["queued", "running"].includes(t.status))) return null;
     const out = new Set(Object.keys(ST.out || {}));

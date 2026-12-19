@@ -252,7 +252,7 @@ ${A.shop() ? `5. Only if this is one of your best and it fits a niche that sells
 }
 async function session(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
-  if (!force && (!A.on() || used() >= A.cap() || document.visibilityState !== "visible")) return null;
+  if (!force && (!A.on() || used() >= A.cap() || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = st.tasks || [];
   if (!force && T.some(t => t.source === "studio" && ["queued", "running"].includes(t.status))) return null;
   const busy = new Set(T.filter(t => ["queued", "running"].includes(t.status)).map(t => t.agentId));
