@@ -28,7 +28,8 @@ database document.
 
 ```bash
 cd <repo>   # the cloned The-carcass repository
-git fetch origin claude/autonomous-money-setup-jylp2g && git checkout -q FETCH_HEAD
+BRANCH=claude/autonomous-money-setup-jylp2g   # or the branch your scheduled task names
+git fetch origin "$BRANCH" && git checkout -q FETCH_HEAD
 mkdir -p cs/db cs/out
 ```
 

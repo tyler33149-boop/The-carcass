@@ -117,3 +117,27 @@ def test_the_shop_takes_game_gear_files_but_still_blocks_trading_tools():
         assert re.search(ext, name, re.I), name
     for name in ("bot.mq5", "strategy.pine", "run.exe", "pack.zip"):
         assert not re.search(ext, name, re.I), name
+
+
+@needs_node
+def test_a_new_playbook_learns_what_the_line_already_made():
+    out = run("""(() => {
+      const files = [{ name: "frontier-starter-gear.sale.json", deliveryNote: "Sale kit: Frontier Starter Gear for itch.io", createdAt: 5 },
+        { name: "godot-loot-table.json", delivered: true, deliveryNote: "Godot 4 loot table", createdAt: 4 },
+        { name: "harbour-print.paint.json", delivered: true, deliveryNote: "art print", createdAt: 3 }, null];
+      const runs = [{ line: "gear", status: "done", name: "Make a game gear pack", topic: "RPG swords", steps: [{ file: "a-1.md" }, { file: null }, { file: "a-3.json" }] },
+        { line: "gear", status: "running", name: "Make a game gear pack" }, { line: "art", status: "done", name: "Sell an art print", steps: [] }];
+      return [CX.lines.already(files, runs, "gear"), CX.lines.already(files, runs, "nope"), CX.lines.already([], [], "art")];
+    })()""", "88-lines.js")
+    gear = out[0]
+    assert gear[0].startswith("sale kit frontier-starter-gear.sale.json (Sale kit: Frontier")
+    assert "delivered godot-loot-table.json" in gear and not any("harbour" in g for g in gear)
+    assert 'finished playbook "Make a game gear pack" on "RPG swords" (a-1.md, a-3.json)' in gear and len(gear) == 3
+    assert out[1] == [] and out[2] == []
+
+
+def test_step_one_carries_the_frozen_list_and_later_steps_dont():
+    src = (SRC / "70-features.js").read_text()
+    assert "i === 0 && Array.isArray(run.already) && run.already.length" in src
+    assert re.search(r"already = \(R\.line && window\.CX\?\.lines\?\.already\?\.\(S\.files, F\.runs, R\.line\)\) \|\| \[\]", src)
+    assert re.search(r"const run = \{ recipe: R\.id, name: R\.name, line: R\.line \|\| \"\", topic: [^}]*already,", src), "frozen into the run at the start"
