@@ -1,0 +1,583 @@
+/*
+ * Carcass Trading Desk engine.
+ *
+ * One plain-JavaScript file that runs in a phone browser (the Trading Desk page) and in Node
+ * (the tests). No dependencies.
+ *
+ * What it does:
+ *   - indicators (EMA, SMA, RSI, ATR, Bollinger, MACD, Supertrend, ADX, Donchian)
+ *   - strategy agents that mirror Vembit's bot templates (same ids and parameter keys), so a winner
+ *     here can be saved as a Vembit bot with the same settings
+ *   - desk modes taken from the bot communities: solo (Vembit), council vote (ensemble) and
+ *     regime switch (trend agents in trends, reversion agents in ranges)
+ *   - a risk manager (Freqtrade / Hummingbot style protections): size, leverage, stop, take profit,
+ *     cross or isolated liquidation, daily loss limit, max trades a day, drawdown kill switch,
+ *     cooldown after a losing streak, Vembit's $1 minimum
+ *   - a bar-by-bar backtester with fees and slippage, a walk-forward optimizer and a leverage lab
+ *
+ * It never places an order. Going live happens on Vembit, where the owner starts the bot himself.
+ */
+(function (root) {
+  "use strict";
+
+  // ---------------------------------------------------------------- indicators
+  const NaNs = (n) => new Array(n).fill(NaN);
+
+  function sma(a, n) {
+    const out = NaNs(a.length);
+    let s = 0;
+    for (let i = 0; i < a.length; i++) {
+      s += a[i];
+      if (i >= n) s -= a[i - n];
+      if (i >= n - 1) out[i] = s / n;
+    }
+    return out;
+  }
+
+  function ema(a, n) {
+    const out = NaNs(a.length);
+    const k = 2 / (n + 1);
+    let prev = NaN, s = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (i < n - 1) { s += a[i]; continue; }
+      if (i === n - 1) { s += a[i]; prev = s / n; out[i] = prev; continue; }
+      prev = a[i] * k + prev * (1 - k);
+      out[i] = prev;
+    }
+    return out;
+  }
+
+  // EMA over a series that starts with NaNs.
+  function emaFrom(a, n) {
+    const first = a.findIndex((x) => !Number.isNaN(x));
+    if (first < 0) return NaNs(a.length);
+    const tail = ema(a.slice(first), n);
+    return NaNs(first).concat(tail);
+  }
+
+  function stdev(a, n) {
+    const out = NaNs(a.length);
+    const m = sma(a, n);
+    for (let i = n - 1; i < a.length; i++) {
+      let v = 0;
+      for (let j = i - n + 1; j <= i; j++) v += (a[j] - m[i]) ** 2;
+      out[i] = Math.sqrt(v / n);
+    }
+    return out;
+  }
+
+  // Wilder smoothing
+  function wilder(a, n) {
+    const out = NaNs(a.length);
+    let s = 0, prev = NaN, count = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (Number.isNaN(a[i])) continue;
+      if (count < n) { s += a[i]; count++; if (count === n) { prev = s / n; out[i] = prev; } continue; }
+      prev = (prev * (n - 1) + a[i]) / n;
+      out[i] = prev;
+    }
+    return out;
+  }
+
+  function rsi(c, n) {
+    const up = NaNs(c.length), dn = NaNs(c.length);
+    for (let i = 1; i < c.length; i++) {
+      const d = c[i] - c[i - 1];
+      up[i] = Math.max(d, 0);
+      dn[i] = Math.max(-d, 0);
+    }
+    const au = wilder(up, n), ad = wilder(dn, n);
+    return au.map((u, i) => (Number.isNaN(u) ? NaN : ad[i] === 0 ? 100 : 100 - 100 / (1 + u / ad[i])));
+  }
+
+  function trueRange(h, l, c) {
+    return h.map((x, i) => (i === 0 ? x - l[i] : Math.max(x - l[i], Math.abs(x - c[i - 1]), Math.abs(l[i] - c[i - 1]))));
+  }
+
+  function atr(h, l, c, n) { return wilder(trueRange(h, l, c), n); }
+
+  function macd(c, fast, slow, sig) {
+    const f = ema(c, fast), s = ema(c, slow);
+    const line = f.map((x, i) => x - s[i]);
+    const signal = emaFrom(line, sig);
+    return { line, signal };
+  }
+
+  function supertrend(h, l, c, n, mult) {
+    const a = atr(h, l, c, n);
+    const dir = new Array(c.length).fill(0);
+    let upper = NaN, lower = NaN;
+    for (let i = 0; i < c.length; i++) {
+      if (Number.isNaN(a[i])) continue;
+      const mid = (h[i] + l[i]) / 2;
+      const bu = mid + mult * a[i], bl = mid - mult * a[i];
+      const pc = c[i - 1];
+      upper = Number.isNaN(upper) || bu < upper || pc > upper ? bu : upper;
+      lower = Number.isNaN(lower) || bl > lower || pc < lower ? bl : lower;
+      const pd = dir[i - 1] || 1;
+      dir[i] = pd === 1 ? (c[i] < lower ? -1 : 1) : (c[i] > upper ? 1 : -1);
+    }
+    return dir;
+  }
+
+  function adx(h, l, c, n) {
+    const pdm = NaNs(c.length), mdm = NaNs(c.length);
+    for (let i = 1; i < c.length; i++) {
+      const u = h[i] - h[i - 1], d = l[i - 1] - l[i];
+      pdm[i] = u > d && u > 0 ? u : 0;
+      mdm[i] = d > u && d > 0 ? d : 0;
+    }
+    const tr = trueRange(h, l, c); tr[0] = NaN;
+    const str = wilder(tr, n), sp = wilder(pdm, n), sm = wilder(mdm, n);
+    const dx = str.map((t, i) => {
+      if (Number.isNaN(t) || t === 0) return NaN;
+      const pdi = (100 * sp[i]) / t, mdi = (100 * sm[i]) / t;
+      return pdi + mdi === 0 ? 0 : (100 * Math.abs(pdi - mdi)) / (pdi + mdi);
+    });
+    return wilder(dx, n);
+  }
+
+  // highest high / lowest low of the n bars BEFORE bar i
+  function donchian(h, l, n) {
+    const hi = NaNs(h.length), lo = NaNs(h.length);
+    for (let i = n; i < h.length; i++) {
+      let a = -Infinity, b = Infinity;
+      for (let j = i - n; j < i; j++) { if (h[j] > a) a = h[j]; if (l[j] < b) b = l[j]; }
+      hi[i] = a; lo[i] = b;
+    }
+    return { hi, lo };
+  }
+
+  const ind = { sma, ema, stdev, rsi, atr, macd, supertrend, adx, donchian };
+
+  // ---------------------------------------------------------------- strategy agents
+  // Each agent: prepare(bars, params) -> ctx, decide(i, pos, ctx) -> 1 long, -1 short, 0 flat,
+  // null keep. Decisions are made on the close of bar i and filled at the open of bar i + 1.
+  const cols = (bars) => ({
+    o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c),
+  });
+  const ok = (...xs) => xs.every((x) => Number.isFinite(x));
+
+  const AGENTS = {
+    "trend-ema": {
+      name: "EMA Trend Cross", role: "trend", defaults: { fast: 9, slow: 21, trend: 0 },
+      grid: { fast: [5, 9, 13], slow: [21, 34, 55] },
+      prepare(bars, p) {
+        const { c } = cols(bars);
+        return { f: ema(c, p.fast), s: ema(c, p.slow), t: p.trend > 0 ? ema(c, p.trend) : null, c };
+      },
+      decide(i, pos, x) {
+        if (i < 1 || !ok(x.f[i], x.s[i], x.f[i - 1], x.s[i - 1])) return null;
+        const up = x.f[i - 1] <= x.s[i - 1] && x.f[i] > x.s[i];
+        const dn = x.f[i - 1] >= x.s[i - 1] && x.f[i] < x.s[i];
+        if (x.t && ok(x.t[i])) {
+          if (up && x.c[i] > x.t[i]) return 1;
+          if (dn && x.c[i] < x.t[i]) return -1;
+          if (up || dn) return 0;
+          return null;
+        }
+        return up ? 1 : dn ? -1 : null;
+      },
+    },
+    "zscore-revert": {
+      name: "Z-Score Reversion", role: "revert", defaults: { period: 50, entryZ: 2, exitZ: 0, stopZ: 3.5 },
+      grid: { period: [20, 50, 100], entryZ: [1.5, 2, 2.5] },
+      prepare(bars, p) {
+        const { c } = cols(bars);
+        const m = sma(c, p.period), sd = stdev(c, p.period);
+        return { z: c.map((v, i) => (sd[i] > 0 ? (v - m[i]) / sd[i] : NaN)), p };
+      },
+      decide(i, pos, x) {
+        const z = x.z[i], p = x.p;
+        if (!ok(z)) return null;
+        if (pos === 1 && (z >= -p.exitZ || (p.stopZ > 0 && z < -p.stopZ))) return 0;
+        if (pos === -1 && (z <= p.exitZ || (p.stopZ > 0 && z > p.stopZ))) return 0;
+        if (pos === 0) {
+          if (z < -p.entryZ && !(p.stopZ > 0 && z < -p.stopZ)) return 1;
+          if (z > p.entryZ && !(p.stopZ > 0 && z > p.stopZ)) return -1;
+        }
+        return null;
+      },
+    },
+    supertrend: {
+      name: "Supertrend Flip", role: "trend", defaults: { period: 10, mult: 3 },
+      grid: { period: [7, 10, 14], mult: [2, 3, 4] },
+      prepare(bars, p) { const { h, l, c } = cols(bars); return { d: supertrend(h, l, c, p.period, p.mult) }; },
+      decide(i, pos, x) { return x.d[i] === 0 ? null : x.d[i]; },
+    },
+    "rsi-reversal": {
+      name: "RSI Reversal", role: "revert", defaults: { period: 14, oversold: 30, overbought: 70, confirm: false },
+      grid: { period: [7, 14, 21], oversold: [25, 30] },
+      prepare(bars, p) { const { c } = cols(bars); return { r: rsi(c, p.period), p }; },
+      decide(i, pos, x) {
+        const r = x.r[i], q = x.r[i - 1], p = x.p;
+        if (!ok(r)) return null;
+        if (pos === 1 && r >= 50) return 0;
+        if (pos === -1 && r <= 50) return 0;
+        if (pos === 0) {
+          if (p.confirm) {
+            if (ok(q) && q < p.oversold && r >= p.oversold) return 1;
+            if (ok(q) && q > p.overbought && r <= p.overbought) return -1;
+          } else {
+            if (r < p.oversold) return 1;
+            if (r > p.overbought) return -1;
+          }
+        }
+        return null;
+      },
+    },
+    "bollinger-revert": {
+      name: "Bollinger Mean Reversion", role: "revert", defaults: { period: 20, mult: 2 },
+      grid: { period: [14, 20, 30], mult: [2, 2.5] },
+      prepare(bars, p) {
+        const { c } = cols(bars);
+        const m = sma(c, p.period), sd = stdev(c, p.period);
+        return { c, m, up: m.map((v, i) => v + p.mult * sd[i]), lo: m.map((v, i) => v - p.mult * sd[i]) };
+      },
+      decide(i, pos, x) {
+        if (!ok(x.m[i])) return null;
+        if (pos === 1 && x.c[i] >= x.m[i]) return 0;
+        if (pos === -1 && x.c[i] <= x.m[i]) return 0;
+        if (pos === 0) { if (x.c[i] < x.lo[i]) return 1; if (x.c[i] > x.up[i]) return -1; }
+        return null;
+      },
+    },
+    breakout: {
+      name: "Channel Breakout", role: "trend", defaults: { entry: 20, exit: 10 },
+      grid: { entry: [10, 20, 30, 55], exit: [5, 10] },
+      prepare(bars, p) {
+        const { h, l, c } = cols(bars);
+        return { c, en: donchian(h, l, p.entry), ex: donchian(h, l, p.exit) };
+      },
+      decide(i, pos, x) {
+        const c = x.c[i];
+        if (!ok(x.en.hi[i], x.ex.lo[i])) return null;
+        if (c > x.en.hi[i]) return 1;
+        if (c < x.en.lo[i]) return -1;
+        if (pos === 1 && c < x.ex.lo[i]) return 0;
+        if (pos === -1 && c > x.ex.hi[i]) return 0;
+        return null;
+      },
+    },
+    "macd-momentum": {
+      name: "MACD Momentum", role: "trend", defaults: { fast: 12, slow: 26, signal: 9, zeroFilter: false },
+      grid: { fast: [8, 12], slow: [21, 26, 34], signal: [9] },
+      prepare(bars, p) { const { c } = cols(bars); return { m: macd(c, p.fast, p.slow, p.signal), p }; },
+      decide(i, pos, x) {
+        const L = x.m.line, S = x.m.signal;
+        if (i < 1 || !ok(L[i], S[i], L[i - 1], S[i - 1])) return null;
+        const up = L[i - 1] <= S[i - 1] && L[i] > S[i], dn = L[i - 1] >= S[i - 1] && L[i] < S[i];
+        if (x.p.zeroFilter) {
+          if (up) return L[i] > 0 ? 1 : 0;
+          if (dn) return L[i] < 0 ? -1 : 0;
+          return null;
+        }
+        return up ? 1 : dn ? -1 : null;
+      },
+    },
+    "atr-breakout": {
+      name: "ATR Volatility Breakout", role: "trend", defaults: { period: 14, mult: 1.5, trail: 3, hold: 0 },
+      grid: { period: [14], mult: [1, 1.5, 2], trail: [2, 3] },
+      prepare(bars, p) { const { o, h, l, c } = cols(bars); return { o, c, a: atr(h, l, c, p.period), p, st: { best: NaN, n: 0 } }; },
+      decide(i, pos, x) {
+        const a = x.a[i - 1], p = x.p, c = x.c[i], st = x.st;
+        if (!ok(a)) return null;
+        const move = c - x.o[i];
+        if (move > p.mult * a && pos !== 1) { st.best = c; st.n = 0; return 1; }
+        if (move < -p.mult * a && pos !== -1) { st.best = c; st.n = 0; return -1; }
+        if (pos !== 0) {
+          st.n++;
+          st.best = Number.isNaN(st.best) ? c : pos === 1 ? Math.max(st.best, c) : Math.min(st.best, c);
+          if (p.hold > 0 && st.n >= p.hold) return 0;
+          if (p.trail > 0 && (pos === 1 ? c < st.best - p.trail * a : c > st.best + p.trail * a)) return 0;
+        }
+        return null;
+      },
+    },
+  };
+
+  // ---------------------------------------------------------------- desk modes
+  const MODES = {
+    solo: { name: "Solo agent", help: "One agent trades on its own, like a Vembit bot." },
+    council: { name: "Council vote", help: "Every agent votes. The desk trades only when enough agree." },
+    regime: { name: "Regime switch", help: "ADX picks the trend agent in strong trends and the reversion agent in ranges." },
+  };
+
+  function prepareMembers(bars, members) {
+    return members.map((m) => {
+      const a = AGENTS[m.id];
+      if (!a) throw new Error("Unknown agent " + m.id);
+      const params = Object.assign({}, a.defaults, m.params || {});
+      return { id: m.id, agent: a, params, ctx: a.prepare(bars, params), pos: 0 };
+    });
+  }
+
+  // Runs every member's own virtual book and returns the desk's target for each bar.
+  function deskTargets(bars, cfg) {
+    const members = prepareMembers(bars, cfg.members);
+    const mode = cfg.mode || "solo";
+    const quorum = cfg.quorum || Math.max(2, Math.ceil(members.length / 2));
+    const { h, l, c } = cols(bars);
+    const ax = mode === "regime" ? adx(h, l, c, 14) : null;
+    const adxLine = cfg.adxLine || 25;
+    const targets = new Array(bars.length).fill(null);
+    const votes = [];
+    let deskPos = 0;
+    for (let i = 0; i < bars.length; i++) {
+      for (const m of members) {
+        const d = m.agent.decide(i, m.pos, m.ctx);
+        if (d !== null && d !== undefined) m.pos = d;
+      }
+      let t = null;
+      if (mode === "solo") t = members[0].pos;
+      else if (mode === "council") {
+        const longs = members.filter((m) => m.pos === 1).length;
+        const shorts = members.filter((m) => m.pos === -1).length;
+        if (longs >= quorum && longs > shorts) t = 1;
+        else if (shorts >= quorum && shorts > longs) t = -1;
+        else if (deskPos === 1 && longs === 0) t = 0;
+        else if (deskPos === -1 && shorts === 0) t = 0;
+      } else if (mode === "regime") {
+        const trend = members.find((m) => m.agent.role === "trend") || members[0];
+        const rev = members.find((m) => m.agent.role === "revert") || members[members.length - 1];
+        if (ok(ax[i])) t = ax[i] >= adxLine ? trend.pos : rev.pos;
+      }
+      if (t !== null && t !== deskPos) deskPos = t;
+      targets[i] = t;
+      if (i === bars.length - 1) for (const m of members) votes.push({ id: m.id, name: m.agent.name, role: m.agent.role, pos: m.pos });
+    }
+    return { targets, votes, adx: ax ? ax[ax.length - 1] : null };
+  }
+
+  // ---------------------------------------------------------------- risk + backtest
+  const DEFAULT_RISK = {
+    startCash: 1000, pct: 10, leverage: 3, slPct: 3, tpPct: 0, side: "both",
+    feeRate: 0.0002, slippageBps: 1, margin: "cross", maintenance: 0.005,
+    dailyLossLimitUsd: 50, maxTradesPerDay: 20, maxDrawdownPct: 0, lossStreak: 0, cooldownBars: 0,
+    minMargin: 1,
+  };
+
+  const dayOf = (t) => Math.floor(t / 86400000);
+
+  // Price at which the position is liquidated.
+  function liquidationPrice(side, entry, notional, equity, margin, r) {
+    const qty = notional / entry;
+    // cross: the whole account backs the trade; isolated: only its margin.
+    const cushion = (r.margin === "isolated" ? margin : equity) - notional * r.maintenance;
+    if (cushion <= 0) return entry;
+    const move = cushion / qty;
+    return side === 1 ? entry - move : entry + move;
+  }
+
+  function backtest(bars, cfg) {
+    const r = Object.assign({}, DEFAULT_RISK, cfg.risk || {});
+    const { targets } = deskTargets(bars, cfg);
+    let cash = r.startCash, peak = cash, maxDD = 0;
+    let pos = null; // {side, entry, qty, notional, margin, sl, tp, liq, i}
+    const trades = [], curve = [];
+    let fees = 0, liquidated = false, killed = false, bars_in = 0;
+    let day = -1, dayPnl = 0, dayTrades = 0, streak = 0, coolUntil = -1;
+    const slip = r.slippageBps / 10000;
+
+    const close = (i, price, why) => {
+      const gross = pos.side * (price - pos.entry) * pos.qty;
+      const fee = Math.abs(price * pos.qty) * r.feeRate;
+      fees += fee;
+      let pnl = gross - fee - pos.openFee;
+      if (why === "liquidated") pnl = Math.max(pnl, -(r.margin === "isolated" ? pos.margin : cash));
+      cash += gross - fee;
+      if (why === "liquidated" && r.margin !== "isolated") cash = 0;
+      if (why === "liquidated" && r.margin === "isolated") cash = Math.max(0, cash);
+      trades.push({ side: pos.side, entryT: bars[pos.i].t, exitT: bars[i].t, entry: pos.entry, exit: price, pnl, why, lev: r.leverage });
+      dayPnl += pnl;
+      streak = pnl < 0 ? streak + 1 : 0;
+      if (r.lossStreak > 0 && streak >= r.lossStreak) { coolUntil = i + r.cooldownBars; streak = 0; }
+      pos = null;
+    };
+
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const d = dayOf(b.t);
+      if (d !== day) { day = d; dayPnl = 0; dayTrades = 0; }
+
+      // 1) act on yesterday-close decision at this bar's open
+      const want = i > 0 ? targets[i - 1] : null;
+      if (want !== null && !liquidated && !killed) {
+        const side = r.side === "long" && want === -1 ? 0 : r.side === "short" && want === 1 ? 0 : want;
+        if (pos && pos.side !== side) close(i, b.o * (1 - pos.side * slip), "signal");
+        const paused = (r.dailyLossLimitUsd > 0 && dayPnl <= -r.dailyLossLimitUsd) ||
+          (r.maxTradesPerDay > 0 && dayTrades >= r.maxTradesPerDay) || i <= coolUntil;
+        if (!pos && side !== 0 && !paused) {
+          const margin = cash * (r.pct / 100);
+          if (margin >= r.minMargin) {
+            const entry = b.o * (1 + side * slip);
+            const notional = margin * r.leverage;
+            const qty = notional / entry;
+            const openFee = notional * r.feeRate;
+            fees += openFee; cash -= openFee;
+            pos = {
+              side, entry, qty, notional, margin, openFee, i,
+              sl: r.slPct > 0 ? entry * (1 - side * r.slPct / 100) : null,
+              tp: r.tpPct > 0 ? entry * (1 + side * r.tpPct / 100) : null,
+            };
+            pos.liq = liquidationPrice(side, entry, notional, cash, margin, r);
+            dayTrades++;
+          }
+        }
+      }
+
+      // 2) intrabar exits, worst case first: liquidation, stop, then take profit
+      if (pos) {
+        bars_in++;
+        const adverse = pos.side === 1 ? b.l : b.h, favour = pos.side === 1 ? b.h : b.l;
+        const hit = (lvl, px) => lvl !== null && (pos.side === 1 ? px <= lvl : px >= lvl);
+        const hitF = (lvl, px) => lvl !== null && (pos.side === 1 ? px >= lvl : px <= lvl);
+        const stopFirst = pos.sl !== null && (pos.side === 1 ? pos.sl > pos.liq : pos.sl < pos.liq);
+        if (stopFirst && hit(pos.sl, adverse)) close(i, pos.sl, "stop");
+        else if (hit(pos.liq, adverse)) { close(i, pos.liq, "liquidated"); liquidated = r.margin !== "isolated"; }
+        else if (hit(pos.sl, adverse)) close(i, pos.sl, "stop");
+        else if (hitF(pos.tp, favour)) close(i, pos.tp, "target");
+      }
+
+      // 3) mark to market
+      const eq = pos ? cash + pos.side * (b.c - pos.entry) * pos.qty : cash;
+      curve.push({ t: b.t, eq });
+      if (eq > peak) peak = eq;
+      const dd = peak > 0 ? (peak - eq) / peak * 100 : 0;
+      if (dd > maxDD) maxDD = dd;
+      if (r.maxDrawdownPct > 0 && dd >= r.maxDrawdownPct && !killed) {
+        killed = true;
+        if (pos) close(i, b.c, "kill switch");
+      }
+      if (cash <= 0 && !pos) liquidated = liquidated || cash <= 0;
+    }
+    if (pos) close(bars.length - 1, bars[bars.length - 1].c, "end");
+    return { stats: stats(r.startCash, cash, trades, curve, maxDD, fees, bars, bars_in, liquidated, killed), trades, curve };
+  }
+
+  function barsPerYear(bars) {
+    if (bars.length < 2) return 8760;
+    const step = (bars[bars.length - 1].t - bars[0].t) / (bars.length - 1);
+    return (365 * 86400000) / step;
+  }
+
+  function stats(start, end, trades, curve, maxDD, fees, bars, barsIn, liquidated, killed) {
+    const wins = trades.filter((t) => t.pnl > 0), losses = trades.filter((t) => t.pnl <= 0);
+    const gw = wins.reduce((s, t) => s + t.pnl, 0), gl = -losses.reduce((s, t) => s + t.pnl, 0);
+    const rets = [];
+    for (let i = 1; i < curve.length; i++) if (curve[i - 1].eq > 0) rets.push(curve[i].eq / curve[i - 1].eq - 1);
+    const mean = rets.reduce((s, x) => s + x, 0) / (rets.length || 1);
+    const sd = Math.sqrt(rets.reduce((s, x) => s + (x - mean) ** 2, 0) / (rets.length || 1));
+    const r2 = (x) => Math.round(x * 100) / 100;
+    return {
+      startCash: start, endEquity: r2(end), pnl: r2(end - start), returnPct: r2(((end - start) / start) * 100),
+      trades: trades.length, wins: wins.length, losses: losses.length,
+      winRate: trades.length ? r2((wins.length / trades.length) * 100) : 0,
+      profitFactor: gl > 0 ? r2(gw / gl) : gw > 0 ? 99 : 0,
+      maxDrawdownPct: r2(maxDD), fees: r2(fees),
+      sharpe: sd > 0 ? r2((mean / sd) * Math.sqrt(barsPerYear(bars))) : 0,
+      exposurePct: bars.length ? r2((barsIn / bars.length) * 100) : 0,
+      liquidations: trades.filter((t) => t.why === "liquidated").length,
+      liquidated, killed,
+    };
+  }
+
+  // ---------------------------------------------------------------- optimizer (walk-forward)
+  function combos(grid) {
+    const keys = Object.keys(grid);
+    let out = [{}];
+    for (const k of keys) out = out.flatMap((o) => grid[k].map((v) => Object.assign({}, o, { [k]: v })));
+    return out;
+  }
+
+  const score = (s) => (s.trades < 5 || s.liquidated ? -Infinity : s.returnPct / (1 + s.maxDrawdownPct));
+
+  // Tunes one agent on the first part of the data and reports how the pick did on the rest,
+  // so a lucky fit shows up as a bad out-of-sample number.
+  function optimize(bars, agentId, risk, split = 0.7) {
+    const a = AGENTS[agentId];
+    const cut = Math.floor(bars.length * split);
+    const train = bars.slice(0, cut), test = bars.slice(cut);
+    let best = null;
+    for (const p of combos(a.grid)) {
+      const params = Object.assign({}, a.defaults, p);
+      if (params.fast !== undefined && params.slow !== undefined && params.fast >= params.slow) continue;
+      const s = backtest(train, { mode: "solo", members: [{ id: agentId, params }], risk }).stats;
+      if (!best || score(s) > score(best.train)) best = { params, train: s };
+    }
+    if (!best) return null;
+    best.test = backtest(test, { mode: "solo", members: [{ id: agentId, params: best.params }], risk }).stats;
+    return best;
+  }
+
+  // How far price can move against a fresh trade before it is liquidated, in percent.
+  function liqMovePct(risk) {
+    const r = Object.assign({}, DEFAULT_RISK, risk || {});
+    const share = r.margin === "isolated" ? r.leverage : (r.pct / 100) * r.leverage; // position size / what backs it
+    return Math.max(0, (100 / share) * (1 - r.maintenance * share));
+  }
+
+  // ---------------------------------------------------------------- leverage lab
+  function leverageLab(bars, cfg, levels = [1, 3, 10, 50, 100, 500, 1000]) {
+    return levels.map((lev) => {
+      const risk = Object.assign({}, cfg.risk || {}, { leverage: lev });
+      const s = backtest(bars, Object.assign({}, cfg, { risk })).stats;
+      return { leverage: lev, liqMovePct: Math.round(liqMovePct(risk) * 1000) / 1000, ...s };
+    });
+  }
+
+  // ---------------------------------------------------------------- live read + risk verdict
+  function readNow(bars, cfg) {
+    const r = Object.assign({}, DEFAULT_RISK, cfg.risk || {});
+    const { targets, votes, adx: ax } = deskTargets(bars, cfg);
+    let target = 0;
+    for (let i = targets.length - 1; i >= 0; i--) if (targets[i] !== null) { target = targets[i]; break; }
+    const last = bars[bars.length - 1];
+    const { h, l, c } = cols(bars);
+    const a = atr(h, l, c, 14);
+    const atrPct = (a[a.length - 1] / last.c) * 100;
+    const notionalShare = (r.pct / 100) * r.leverage; // position size as a share of the account
+    const liqMove = liqMovePct(r);
+    const warnings = [];
+    if (liqMove <= atrPct) warnings.push(`Liquidation sits ${liqMove.toFixed(2)}% away, inside one normal bar (${atrPct.toFixed(2)}%).`);
+    if (r.slPct > 0 && r.slPct >= liqMove) warnings.push(`The ${r.slPct}% stop is past the liquidation point, so it can never fire.`);
+    if (r.margin !== "isolated" && notionalShare > 20) warnings.push(`Cross margin: one bad trade can empty the whole account, and every bot shares it.`);
+    const v = vembitCheck(r);
+    for (const w of v.problems) warnings.push(w);
+    if (r.leverage >= 100) warnings.push(`At ${r.leverage}x a ${(100 / r.leverage).toFixed(2)}% move against the trade wipes its margin.`);
+    return { target, votes, adx: ax, price: last.c, t: last.t, atrPct, liqMovePct: liqMove, warnings };
+  }
+
+  // ---------------------------------------------------------------- Vembit hand-off
+  // Vembit's own bot rules (from its simulator's answers, Dec 2026): the stop has to fire before 90%
+  // of the margin is gone, and it has to be at least 4x the 0.04% round-trip cost. Past about 562x
+  // no stop fits both, so Vembit refuses the bot.
+  function vembitCheck(risk) {
+    const r = Object.assign({}, DEFAULT_RISK, risk || {});
+    const maxStop = 90 / r.leverage, minStop = 4 * 2 * r.feeRate * 100;
+    const problems = [];
+    if (maxStop <= minStop) problems.push(`Vembit won't run a bot at ${r.leverage}x: no stop loss is both under ${maxStop.toFixed(2)}% and above the ${minStop.toFixed(2)}% that trading costs need. The most it allows is about ${Math.floor(90 / minStop)}x.`);
+    else if (!(r.slPct > 0) || r.slPct >= maxStop) problems.push(`Vembit needs a stop loss under ${maxStop.toFixed(2)}% at ${r.leverage}x.`);
+    else if (r.slPct < minStop) problems.push(`Vembit needs a stop loss of at least ${minStop.toFixed(2)}% to cover trading costs.`);
+    return { ok: problems.length === 0, maxStop, minStop, maxLeverage: Math.floor(90 / minStop), problems };
+  }
+
+  // Settings for a stopped Vembit draft. Only solo agents map onto a Vembit template.
+  function toVembitDraft(cfg, symbol, timeframe) {
+    if ((cfg.mode || "solo") !== "solo") throw new Error("Only a solo agent can run as a Vembit bot.");
+    const m = cfg.members[0], a = AGENTS[m.id], r = Object.assign({}, DEFAULT_RISK, cfg.risk || {});
+    return {
+      name: `Desk · ${a.name} · ${symbol} ${timeframe}`.slice(0, 60),
+      templateId: m.id, symbol, timeframe,
+      params: Object.assign({}, a.defaults, m.params || {}),
+      risk: {
+        mode: "percent", amount: r.pct, leverage: r.leverage, slPct: r.slPct, tpPct: r.tpPct,
+        maxOpen: 1, side: r.side, dailyLossLimitUsd: r.dailyLossLimitUsd, maxTradesPerDay: r.maxTradesPerDay,
+      },
+    };
+  }
+
+  const Desk = { ind, AGENTS, MODES, DEFAULT_RISK, deskTargets, backtest, optimize, leverageLab, readNow, toVembitDraft, liquidationPrice, liqMovePct, vembitCheck };
+  if (typeof module !== "undefined" && module.exports) module.exports = Desk;
+  else root.Desk = Desk;
+})(typeof self !== "undefined" ? self : this);

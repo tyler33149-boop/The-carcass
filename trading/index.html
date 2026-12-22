@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Desk</title>
+<meta name="claude:search" content="A phone trading desk that reads live Vembit prices and lets a crew of strategy agents vote on long, short or flat. It backtests the desk with fees and liquidation, runs a leverage lab from 1x to 1000x, tunes an agent, and saves a winner as a stopped Vembit bot draft. Clean bulletin look with a price chart, vote chips and tables of results; like a trading bot dashboard or algo trading terminal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8eef0);--mute:light-dark(#5b6168,#9aa8ad);--rule:light-dark(#e3e6e8,#22313a);--panel:light-dark(#f5f7f7,#132024);--teal:light-dark(#0b5d63,#4fb3b9);--up:light-dark(#0b7a4b,#4cc38a);--dn:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5a00,#f2c14e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,6vw,48px)}h2{font-size:clamp(22px,3.5vw,28px);margin-bottom:10px}
+p{margin:.3em 0}.mute{color:var(--mute);font-size:14px}
+section{border-top:1px solid var(--rule);padding:22px 0}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;padding-bottom:12px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+select,input{font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{padding:0;border:0;min-height:44px;width:100%}
+input[type=checkbox]{min-height:auto;width:20px;height:20px;accent-color:var(--teal)}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--teal);background:var(--teal);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--teal)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+#chart{width:100%;height:clamp(240px,42vh,420px);display:block;background:var(--panel);border-radius:10px}
+.call{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:10px;align-content:start}
+.big{font:700 clamp(40px,8vw,60px)/1 "Libre Caslon Text",serif}
+.long{color:var(--up)}.short{color:var(--dn)}.flat{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--rule);background:var(--bg)}
+.chip b{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{border-left:3px solid var(--teal);padding:4px 10px}.kpi b{display:block;font:700 24px "Libre Caslon Text",serif}
+.kpi span{font-size:13px;color:var(--mute)}
+.warn{color:var(--warn);font-weight:500}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--rule)}th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.scroll{overflow-x:auto}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.box{background:var(--panel);border-radius:10px;padding:14px}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px}
+.agents label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;min-height:36px}
+.confirm{border:2px solid var(--dn);border-radius:10px;padding:14px;margin-top:10px}
+a{color:var(--teal)}
+pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>Trading Desk</h1>
+      <p class="mute" id="status">Connecting to Vembit…</p>
+    </div>
+    <div class="ctrl">
+      <label>Market<select id="sym"><option>BTCUSD</option></select></label>
+      <label>Candles<select id="tf"><option>5m</option><option>15m</option><option selected>1h</option><option>4h</option></select></label>
+      <label>History<select id="hist"><option value="500">500 bars</option><option value="1000" selected>1,000 bars</option><option value="1500">1,500 bars</option></select></label>
+      <button id="load">Load prices</button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <svg id="chart" role="img" aria-label="Price chart with the desk's trades"></svg>
+    <div class="call">
+      <span class="mute">The desk's call on the last closed candle</span>
+      <div class="big flat" id="call">–</div>
+      <div id="price" class="mute"></div>
+      <div class="chips" id="votes"></div>
+      <div id="verdict"></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Desk set-up</h2>
+    <div class="cols">
+      <div>
+        <label>How the agents decide<select id="mode">
+          <option value="solo">Solo agent (runs as a Vembit bot)</option>
+          <option value="council">Council vote (agents must agree)</option>
+          <option value="regime">Regime switch (trend vs range)</option>
+        </select></label>
+        <p class="note" id="modehelp"></p>
+        <div id="solobox"><label>Agent<select id="solo"></select></label></div>
+        <div id="crewbox" hidden>
+          <p class="mute">Agents on the desk</p>
+          <div class="agents" id="crew"></div>
+          <label id="qbox">Votes needed to trade<select id="quorum"></select></label>
+        </div>
+      </div>
+      <div>
+        <div class="grid">
+          <label>Share of account per trade (%)<input id="pct" type="number" min="1" max="100" step="1" value="10"></label>
+          <label>Stop loss (% price move, 0 = off)<input id="sl" type="number" min="0" max="50" step="0.1" value="3"></label>
+          <label>Take profit (%, 0 = off)<input id="tp" type="number" min="0" max="100" step="0.1" value="0"></label>
+          <label>Daily loss limit ($)<input id="dll" type="number" min="0" step="1" value="5"></label>
+          <label>Side<select id="side"><option value="both">Longs and shorts</option><option value="long">Longs only</option><option value="short">Shorts only</option></select></label>
+          <label>Margin<select id="margin"><option value="cross">Cross (Vembit)</option><option value="isolated">Isolated</option></select></label>
+        </div>
+        <label style="margin-top:10px">Leverage: <b id="levv">3x</b><input id="lev" type="range" min="0" max="9" step="1" value="1"></label>
+        <p class="note">Vembit lets you go to 1000x. On Vembit every bot and manual trade shares one account (cross margin), so the liquidation point depends on the size and leverage together.</p>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px"><button id="run">Run backtest</button><span class="mute" id="runnote"></span></div>
+  </section>
+
+  <section>
+    <h2 id="btTitle">Backtest</h2>
+    <div class="grid" id="kpis"></div>
+    <p class="note">Fees of 0.02% a side, entries at the next candle's open, stops and liquidations checked against each candle's high and low. Past results don't predict future ones.</p>
+  </section>
+
+  <section>
+    <h2>Leverage lab</h2>
+    <p class="mute">The same desk at every leverage, on the same prices.</p>
+    <div class="scroll"><table id="lab"><thead><tr><th>Leverage</th><th>Wiped at</th><th>Return</th><th>Worst drop</th><th>Liquidations</th><th>Ends with</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Tune an agent</h2>
+    <p class="mute">Tries each setting on the first 70% of the prices, then tests the best one on the last 30% it never saw. If the second number is much worse, the first was luck.</p>
+    <div class="row"><button id="tune" class="ghost">Tune the solo agent</button></div>
+    <div id="tuneOut" class="box" hidden></div>
+  </section>
+
+  <section>
+    <h2>Check with Vembit</h2>
+    <p class="mute">Vembit's own simulator runs the solo agent with these settings, so the numbers match how a Vembit bot would trade.</p>
+    <div class="row"><label>Days<select id="days"><option>30</option><option selected>90</option><option>180</option></select></label><button id="vcheck" class="ghost">Run Vembit's backtest</button></div>
+    <div id="vOut" class="grid" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <h2>Go live on Vembit</h2>
+    <p class="mute">This saves the solo agent as a <b>stopped</b> bot draft. Nothing trades until you open it at vembit.com/bots and press Start yourself.</p>
+    <div class="box"><pre id="draft"></pre></div>
+    <div class="row" style="margin-top:10px"><button id="save">Save as a stopped Vembit draft</button></div>
+    <div id="saveOut"></div>
+    <p class="note"><a href="https://vembit.com/bots" target="_blank" rel="noopener">Open vembit.com/bots</a></p>
+  </section>
+
+  <section>
+    <h2>Your Vembit account</h2>
+    <div class="grid" id="acct"></div>
+    <div class="scroll" style="margin-top:10px"><table id="bots"><thead><tr><th>Bot</th><th>Market</th><th>Mode</th><th>Leverage</th><th>Live P/L</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Ask the analyst</h2>
+    <p class="mute">Claude reads the agents' votes and the numbers, argues the bull case and the bear case, then gives the risk manager's verdict. It's a second opinion, not financial advice.</p>
+    <div class="row"><button id="ask" class="ghost">Ask for a read</button></div>
+    <div id="askOut" class="box" hidden></div>
+  </section>
+</main>
+
+<script src="desk.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const LEVS = [1, 3, 5, 10, 25, 50, 100, 250, 500, 1000];
+const IV = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5 };
+const SERVER = "Vembit";
+let mcp = null, bars = [], last = null;
+const tuned = {};
+const use = (n) => (window.claude && window.claude.use ? window.claude.use(n) : Promise.resolve(null));
+
+const fmt = (x, d = 2) => Number(x).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+const money = (x) => (x < 0 ? "-$" : "$") + fmt(Math.abs(x));
+const sideName = (p) => (p === 1 ? "Long" : p === -1 ? "Short" : "Flat");
+const sideCls = (p) => (p === 1 ? "long" : p === -1 ? "short" : "flat");
+const status = (t) => { $("status").textContent = t; };
+
+// ---- set-up controls
+const agentIds = Object.keys(Desk.AGENTS);
+$("solo").innerHTML = agentIds.map((id) => `<option value="${id}">${esc(Desk.AGENTS[id].name)}</option>`).join("");
+$("solo").value = "zscore-revert";
+const defaultCrew = ["trend-ema", "supertrend", "macd-momentum", "zscore-revert", "rsi-reversal"];
+$("crew").innerHTML = agentIds.map((id) => `<label><input type="checkbox" id="ag-${id}" value="${id}" ${defaultCrew.includes(id) ? "checked" : ""}> ${esc(Desk.AGENTS[id].name)} <span class="mute">${Desk.AGENTS[id].role === "trend" ? "trend" : "reversion"}</span></label>`).join("");
+
+function crew() { return agentIds.filter((id) => $("ag-" + id).checked); }
+function syncMode() {
+  const m = $("mode").value;
+  $("modehelp").textContent = Desk.MODES[m].help;
+  $("solobox").hidden = m !== "solo";
+  $("crewbox").hidden = m === "solo";
+  $("qbox").hidden = m !== "council";
+  const n = Math.max(1, crew().length), q = +$("quorum").value;
+  $("quorum").innerHTML = Array.from({ length: n }, (_, i) => `<option>${i + 1}</option>`).join("");
+  $("quorum").value = String(q && q <= n ? q : Math.min(n, Math.max(2, Math.ceil(n / 2))));
+  $("save").disabled = m !== "solo"; $("vcheck").disabled = m !== "solo"; $("tune").disabled = m !== "solo";
+}
+$("mode").addEventListener("change", () => { syncMode(); refresh(); });
+$("crew").addEventListener("change", () => { syncMode(); refresh(); });
+for (const id of ["solo", "quorum", "pct", "sl", "tp", "dll", "side", "margin"]) $(id).addEventListener("change", refresh);
+$("lev").addEventListener("input", () => { $("levv").textContent = lev() + "x"; });
+$("lev").addEventListener("change", refresh);
+const lev = () => LEVS[+$("lev").value];
+
+function cfg() {
+  const m = $("mode").value;
+  const risk = { pct: +$("pct").value || 10, leverage: lev(), slPct: +$("sl").value || 0, tpPct: +$("tp").value || 0,
+    dailyLossLimitUsd: +$("dll").value || 0, side: $("side").value, margin: $("margin").value, startCash: 1000 };
+  if (m === "solo") return { mode: m, members: [{ id: $("solo").value }], risk };
+  const mem = crew();
+  if (m === "regime") {
+    const t = mem.find((id) => Desk.AGENTS[id].role === "trend") || "supertrend";
+    const r = mem.find((id) => Desk.AGENTS[id].role === "revert") || "zscore-revert";
+    return { mode: m, members: [{ id: t }, { id: r }], risk };
+  }
+  return { mode: m, members: (mem.length ? mem : defaultCrew).map((id) => ({ id })), quorum: +$("quorum").value || 2, risk };
+}
+
+// ---- Vembit calls
+async function call(tool, input) {
+  if (!mcp) throw { code: "no_mcp", message: "Vembit isn't reachable from this view." };
+  const res = await mcp.callTool(SERVER, tool, input || {});
+  let p = res && res.payload;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { /* keep text */ } }
+  return p;
+}
+function explain(e) {
+  const c = e && e.code;
+  if (c === "server_not_connected" || c === "selection_required") return "Vembit isn't connected. Check claude.ai Settings → Connectors.";
+  if (c === "needs_reauth") return "Vembit needs you to sign in again in claude.ai Settings → Connectors.";
+  if (c === "not_in_manifest" || c === "blocked_by_policy") return "This page isn't allowed to use that Vembit tool here.";
+  if (c === "approval_required") return "That needs your OK. Tap the button again and allow it.";
+  if (c === "no_mcp") return "Open this page in the Claude app to use your Vembit connection.";
+  return (e && e.message ? String(e.message) : "Vembit didn't answer.").slice(0, 200);
+}
+
+async function loadMarkets() {
+  try {
+    const p = await call("list_markets", {});
+    const list = (p && (p.markets || p)) || [];
+    const syms = list.map((m) => m.symbol || m.slug).filter(Boolean);
+    if (syms.length) {
+      const cur = $("sym").value;
+      $("sym").innerHTML = syms.map((s) => `<option>${esc(s)}</option>`).join("");
+      $("sym").value = syms.includes(cur) ? cur : syms.includes("BTCUSD") ? "BTCUSD" : syms[0];
+    }
+  } catch (e) { /* keep BTCUSD */ }
+}
+
+async function loadBars() {
+  const sym = $("sym").value, tf = $("tf").value, want = +$("hist").value;
+  $("load").disabled = true;
+  status(`Reading ${sym} ${tf} prices from Vembit…`);
+  try {
+    let out = [], end;
+    while (out.length < want) {
+      const input = { symbol: sym, interval: tf, limit: Math.min(500, want - out.length) };
+      if (end) input.end = end;
+      const p = await call("get_candles", input);
+      const c = (p && p.candles) || [];
+      if (!c.length) break;
+      out = c.concat(out);
+      end = c[0].t;
+      if (c.length < input.limit) break;
+    }
+    const seen = new Set();
+    bars = out.filter((b) => !seen.has(b.t) && seen.add(b.t)).sort((a, b) => a.t - b.t);
+    // drop the candle that is still forming
+    if (bars.length && bars[bars.length - 1].t + IV[tf] > Date.now()) bars.pop();
+    status(`${bars.length} ${tf} candles of ${sym} from Vembit, read at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
+    refresh();
+  } catch (e) {
+    status(explain(e));
+  } finally { $("load").disabled = false; }
+}
+
+// ---- drawing
+function drawChart(result) {
+  const svg = $("chart"), W = svg.clientWidth || 600, H = svg.clientHeight || 300;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (!bars.length) { svg.innerHTML = `<text x="16" y="30" fill="currentColor" font-size="14">Load prices to see the chart.</text>`; return; }
+  const n = bars.length, pad = 8;
+  let lo = Infinity, hi = -Infinity;
+  for (const b of bars) { if (b.l < lo) lo = b.l; if (b.h > hi) hi = b.h; }
+  const x = (i) => pad + (i / (n - 1)) * (W - 2 * pad);
+  const y = (v) => pad + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * pad - 18);
+  const idx = new Map(bars.map((b, i) => [b.t, i]));
+  let bands = "";
+  for (const t of (result ? result.trades : [])) {
+    const a = idx.get(t.entryT), b = idx.get(t.exitT);
+    if (a === undefined || b === undefined) continue;
+    bands += `<rect x="${x(a)}" y="0" width="${Math.max(1, x(b) - x(a))}" height="${H - 18}" fill="${t.side === 1 ? "var(--up)" : "var(--dn)"}" opacity=".12"/>`;
+    if (t.why === "liquidated") bands += `<circle cx="${x(b)}" cy="${y(t.exit)}" r="4" fill="var(--dn)"/>`;
+  }
+  const line = bars.map((b, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(b.c).toFixed(1)}`).join("");
+  const d0 = new Date(bars[0].t), d1 = new Date(bars[n - 1].t);
+  const lab = (d) => d.toLocaleDateString([], { month: "short", day: "numeric" });
+  svg.innerHTML = `${bands}<path d="${line}" fill="none" stroke="var(--teal)" stroke-width="1.6"/>
+    <text x="${pad}" y="${H - 4}" font-size="12" fill="var(--mute)">${esc(lab(d0))}</text>
+    <text x="${W - pad}" y="${H - 4}" font-size="12" fill="var(--mute)" text-anchor="end">${esc(lab(d1))}</text>
+    <text x="${W - pad}" y="${y(hi) + 12}" font-size="12" fill="var(--mute)" text-anchor="end">${esc(fmt(hi, 0))}</text>
+    <text x="${W - pad}" y="${y(lo) - 4}" font-size="12" fill="var(--mute)" text-anchor="end">${esc(fmt(lo, 0))}</text>`;
+}
+new ResizeObserver(() => drawChart(last)).observe($("chart"));
+
+function kpi(v, label) { return `<div class="kpi"><b>${esc(v)}</b><span>${esc(label)}</span></div>`; }
+
+function refresh() {
+  syncDraft();
+  if (!bars.length) { drawChart(null); return; }
+  const c = cfg();
+  let res;
+  try { res = Desk.backtest(bars, c); } catch (e) { $("runnote").textContent = String(e.message || e); return; }
+  last = res;
+  drawChart(res);
+  const s = res.stats;
+  const days = Math.round((bars[bars.length - 1].t - bars[0].t) / 864e5);
+  $("btTitle").textContent = `Backtest: ${days} days of ${$("sym").value} on $1,000`;
+  $("kpis").innerHTML = [
+    kpi((s.returnPct > 0 ? "+" : "") + fmt(s.returnPct) + "%", "return"),
+    kpi(money(s.endEquity), "ends with"),
+    kpi(String(s.trades), "trades"),
+    kpi(fmt(s.winRate, 0) + "%", "won"),
+    kpi(fmt(s.maxDrawdownPct, 1) + "%", "worst drop"),
+    kpi(String(s.profitFactor), "profit factor"),
+    kpi(money(s.fees), "fees"),
+    kpi(s.liquidated ? "Yes" : String(s.liquidations), s.liquidated ? "account wiped" : "liquidations"),
+  ].join("");
+
+  const now = Desk.readNow(bars, c);
+  $("call").textContent = sideName(now.target);
+  $("call").className = "big " + sideCls(now.target);
+  $("price").textContent = `${$("sym").value} ${fmt(now.price, 2)} · normal candle moves ${fmt(now.atrPct)}%` + (now.adx ? ` · trend strength ${fmt(now.adx, 0)}` : "");
+  $("votes").innerHTML = now.votes.map((v) => `<span class="chip">${esc(v.name)}: <b class="${sideCls(v.pos)}">${sideName(v.pos)}</b></span>`).join("");
+  $("verdict").innerHTML = `<p class="mute">Liquidation sits ${esc(fmt(now.liqMovePct))}% from entry at these settings.</p>` +
+    (now.warnings.length ? now.warnings.map((w) => `<p class="warn">${esc(w)}</p>`).join("") : `<p class="mute">The risk manager has no warnings.</p>`);
+
+  const rows = Desk.leverageLab(bars, c, [1, 3, 10, 50, 100, 500, 1000]);
+  $("lab").querySelector("tbody").innerHTML = rows.map((r) => `<tr><td>${r.leverage}x</td><td>${fmt(r.liqMovePct, r.liqMovePct < 1 ? 2 : 1)}% move</td><td class="${r.returnPct >= 0 ? "long" : "short"}">${fmt(r.returnPct)}%</td><td>${fmt(r.maxDrawdownPct, 1)}%</td><td>${r.liquidations}</td><td>${r.liquidated ? "$0, wiped" : money(r.endEquity)}</td></tr>`).join("");
+  $("runnote").textContent = "";
+}
+$("run").addEventListener("click", refresh);
+$("load").addEventListener("click", loadBars);
+
+// ---- tune
+$("tune").addEventListener("click", () => {
+  if (!bars.length) return;
+  const id = $("solo").value, best = Desk.optimize(bars, id, cfg().risk);
+  const box = $("tuneOut"); box.hidden = false;
+  if (!best) { box.textContent = "Not enough prices to tune."; return; }
+  if (best.train.liquidated || best.train.trades < 5) { box.textContent = "No setting of this agent survives at this size and leverage on these prices. Lower the leverage or the share per trade and tune again."; return; }
+  const p = Object.entries(best.params).map(([k, v]) => `${k} ${v}`).join(", ");
+  box.innerHTML = `<p><b>${esc(Desk.AGENTS[id].name)}</b> works best here with ${esc(p)}.</p>
+    <p>On the prices it was tuned on: ${esc(fmt(best.train.returnPct))}% over ${best.train.trades} trades. On prices it never saw: <b class="${best.test.returnPct >= 0 ? "long" : "short"}">${esc(fmt(best.test.returnPct))}%</b> over ${best.test.trades} trades.</p>
+    <div class="row" style="margin-top:8px"><button class="ghost" id="useTuned">Use these settings</button></div>`;
+  $("useTuned").addEventListener("click", () => { tuned[id] = best.params; refresh(); });
+});
+
+// ---- Vembit draft + check
+function draft() {
+  const c = cfg();
+  if (c.mode !== "solo") return null;
+  if (tuned[c.members[0].id]) c.members[0].params = tuned[c.members[0].id];
+  return Desk.toVembitDraft(c, $("sym").value, $("tf").value);
+}
+function syncDraft() {
+  const d = draft();
+  if (!d) { $("draft").textContent = "Switch to Solo agent: Vembit runs one strategy per bot. Council and regime desks run here only."; return; }
+  const r = d.risk;
+  $("draft").textContent = `${d.name}\nStrategy: ${Desk.AGENTS[d.templateId].name}, ${Object.entries(d.params).map(([k, v]) => `${k} ${v}`).join(", ")}\n` +
+    `Size: ${r.amount}% of the account per trade at ${r.leverage}x\nStop ${r.slPct ? r.slPct + "%" : "off"}, take profit ${r.tpPct ? r.tpPct + "%" : "off"}, daily loss limit $${r.dailyLossLimitUsd}\nSide: ${r.side}`;
+}
+
+$("vcheck").addEventListener("click", async () => {
+  const d = draft(); if (!d) return;
+  $("vcheck").disabled = true; $("vOut").innerHTML = `<p class="mute">Vembit is running it…</p>`;
+  try {
+    const risk = Object.assign({}, d.risk); delete risk.maxTradesPerDay;
+    const p = await call("backtest_bot", { templateId: d.templateId, symbol: d.symbol, timeframe: d.timeframe, days: +$("days").value, params: d.params, risk });
+    const s = (p && p.stats) || {};
+    $("vOut").innerHTML = [
+      kpi((s.returnPct > 0 ? "+" : "") + fmt(s.returnPct || 0) + "%", "return on $" + (s.startCash || 1000)),
+      kpi(String(s.trades ?? "–"), "trades"), kpi(fmt(s.winRate || 0, 0) + "%", "won"),
+      kpi(fmt(s.maxDrawdownPct || 0, 1) + "%", "worst drop"), kpi(String(s.profitFactor ?? "–"), "profit factor"),
+      kpi(s.liquidated ? "Yes" : "No", "account wiped"),
+    ].join("") + (p && p.truncated ? `<p class="note">Vembit shortened the test window.</p>` : "");
+  } catch (e) { $("vOut").innerHTML = `<p class="warn">${esc(explain(e))}</p>`; }
+  finally { $("vcheck").disabled = false; }
+});
+
+$("save").addEventListener("click", () => {
+  const d = draft(); if (!d) return;
+  const out = $("saveOut");
+  const vc = Desk.vembitCheck(cfg().risk);
+  if (!vc.ok) { out.innerHTML = vc.problems.map((p) => `<p class="warn">${esc(p)}</p>`).join(""); return; }
+  const big = d.risk.leverage >= 100 || (d.risk.amount * d.risk.leverage) / 100 > 20;
+  out.innerHTML = `<div class="confirm"><p>Save <b>${esc(d.name)}</b> as a stopped draft on your Vembit account?</p>
+    ${big ? `<p class="warn">At these settings one losing trade can empty the account.</p>` : ""}
+    <div class="row"><button id="yes">Save draft</button><button class="ghost" id="no">Cancel</button></div></div>`;
+  $("no").addEventListener("click", () => { out.innerHTML = ""; });
+  $("yes").addEventListener("click", async () => {
+    $("yes").disabled = true;
+    try {
+      await call("create_bot_draft", d);
+      out.innerHTML = `<p class="long">Saved as a stopped draft. It won't trade until you open it at vembit.com/bots, check it, and press Start.</p>`;
+      loadAccount();
+    } catch (e) { out.innerHTML = `<p class="warn">${esc(explain(e))}</p>`; }
+  });
+});
+
+// ---- account
+async function loadAccount() {
+  try {
+    const a = await call("get_account", {});
+    $("acct").innerHTML = [kpi(money(a.equity || 0), "equity"), kpi(money(a.available || 0), "free to trade"), kpi(String(a.openPositions || 0), "open positions")].join("") +
+      ((a.available || 0) < 1 ? `<p class="warn">Under $1 free: your live bots skip every trade until you add money.</p>` : "");
+  } catch (e) { $("acct").innerHTML = `<p class="mute">${esc(explain(e))}</p>`; }
+  try {
+    const p = await call("list_bots", {});
+    const list = (p && p.bots) || [];
+    $("bots").querySelector("tbody").innerHTML = list.map((b) => {
+      const live = b.live || {};
+      const mode = b.status === "draft" ? "Stopped draft" : b.mode === "live" ? "Live money" : "Paper";
+      return `<tr><td>${esc(b.name)}</td><td>${esc(b.slug)} ${esc(b.timeframe || "")}</td><td>${esc(mode)}</td><td>${esc((b.risk && b.risk.leverage) || "–")}x</td><td>${esc(money(+(live.realised || 0) + +(live.unrealised || 0)))}</td></tr>`;
+    }).join("") || `<tr><td colspan="5">No bots yet.</td></tr>`;
+  } catch (e) { /* account message already shown */ }
+}
+
+// ---- analyst
+$("ask").addEventListener("click", async () => {
+  const box = $("askOut"); box.hidden = false;
+  const sample = await use("sample").catch(() => null);
+  if (!sample) { box.textContent = "The analyst isn't available in this view."; return; }
+  if (!bars.length) { box.textContent = "Load prices first."; return; }
+  const c = cfg(), now = Desk.readNow(bars, c), s = last ? last.stats : null;
+  const closes = bars.slice(-48).map((b) => Math.round(b.c));
+  const data = { market: $("sym").value, candles: $("tf").value, lastClose: now.price, recentCloses: closes, atrPct: +now.atrPct.toFixed(3),
+    trendStrengthADX: now.adx ? +now.adx.toFixed(1) : null, agentVotes: now.votes.map((v) => ({ agent: v.name, call: sideName(v.pos) })),
+    deskCall: sideName(now.target), risk: c.risk, liquidationMovePct: +now.liqMovePct.toFixed(3), backtest: s, riskWarnings: now.warnings };
+  box.innerHTML = `<p class="mute">Thinking…</p>`;
+  try {
+    const r = await sample(
+      "You are the analyst on a small crypto and markets trading desk. Using only the data below, write three short parts in plain words for a phone screen, each 2 to 3 sentences: " +
+      "'Bull case:', 'Bear case:', and 'Risk manager:' (judge the size, leverage and stop against the liquidation distance and the backtest). " +
+      "Do not invent prices or news. Do not promise profits. End with one line saying this is not financial advice.\n\nDATA:\n" + JSON.stringify(data),
+      { onText: ({ text }) => { box.innerHTML = `<pre></pre>`; box.firstChild.textContent = text; } });
+    box.innerHTML = `<pre></pre>`; box.firstChild.textContent = r.text;
+  } catch (e) { box.textContent = e && e.code === "rate_limited" ? "The analyst is busy. Try again in a minute." : "The analyst couldn't answer just now."; }
+});
+
+// ---- start
+syncMode(); refresh();
+use("mcp").then(async (m) => {
+  mcp = m;
+  if (!mcp) { status("Open this page in the Claude app with Vembit connected to load live prices."); return; }
+  await loadMarkets();
+  loadBars();
+  loadAccount();
+}).catch(() => status("Open this page in the Claude app with Vembit connected to load live prices."));
+}
+</script>
+</body>
+</html>
