@@ -10,6 +10,8 @@ himself at vembit.com/bots.
 | `desk.js` | The engine: indicators, agents, desk modes, risk manager, backtester, optimizer, leverage lab, Vembit hand-off. Plain JS, no dependencies, runs in a browser and in Node. |
 | `index.html` | The phone page. Published as a private claude.ai artifact that uses the owner's Vembit connector (read tools, backtests and `create_bot_draft` only) and Claude for the analyst. |
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
+| `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
+| `test/factory.test.cjs` | Factory tests against a fake Vembit. |
 | `test/desk.test.cjs` | Engine tests: `node --test trading/test/desk.test.cjs` (also run by `tests/test_trading_desk.py`). |
 
 ## Where the ideas come from
@@ -46,7 +48,27 @@ himself at vembit.com/bots.
   desk does too.
 - Vembit's $1 minimum per trade.
 
-## What it never does
+## Bot factory
 
-It never places, changes or closes an order, and never starts, stops or edits a live bot. Live trading
+`node trading/factory-run.cjs` is a dry run. `--go` creates bots and trials them on paper. `--go --live`
+also uses real money. The owner switched on fully automatic real money on 2026-12-23. Every limit is in
+`RULES` at the top of `factory.js`; no AI makes a trading decision.
+
+1. **Find:** tune every strategy on the older 70% of prices, then test on the newest 30%. It needs 30+
+   trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves, and a profit in 70% of the
+   runs with one setting nudged about 15%.
+2. **Check:** the best six must also pass Vembit's own 90-day backtest.
+3. **Trial:** up to three bots on paper for 14+ days and 15+ trades.
+4. **Go live:** one live factory bot at a time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss
+   limit, 6 trades a day, and never on a market where one of the owner's own bots is live.
+5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
+   profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
+
+Limits are checked once a night; between runs only Vembit's own stop and daily limit protect the balance.
+It only touches bots whose name starts with "Factory". It never retries a write. The key needs the trade
+scope and is read from `VEMBIT_API_KEY` or the environment's network secret for `vembit.com`.
+
+## What the page never does
+
+The page never places, changes or closes an order, and never starts, stops or edits a live bot. Live trading
 is switched on by the owner on Vembit. No API keys live in this folder.

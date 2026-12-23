@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
 def test_trading_desk_engine():
     result = subprocess.run(
-        ["node", "--test", str(ROOT / "trading" / "test" / "desk.test.cjs")],
+        ["node", "--test", *map(str, sorted((ROOT / "trading" / "test").glob("*.test.cjs")))],
         capture_output=True,
         text=True,
         timeout=300,
