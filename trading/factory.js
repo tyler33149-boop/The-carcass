@@ -174,12 +174,14 @@ async function run(api, opts = {}, R = RULES, now = Date.now()) {
   const paperNow = bots.filter((x) => isFactory(x) && isRunning(x) && x.mode !== "live");
   let room = Math.min(R.maxPaper - paperNow.length, R.maxBots - bots.length, R.maxRunning - bots.filter(isRunning).length);
   let tested = 0, pool = [];
-  for (const symbol of R.markets) for (const f of R.frames) {
-    try {
-      const r = findCandidates(await api.candles(symbol, f.tf, f.days, now), symbol, f.tf, R);
-      tested += r.tested; pool = pool.concat(r.found);
-    } catch (e) { say(`Skipped ${symbol} ${f.tf}: ${e.message}`); }
-  }
+  const sets = R.markets.flatMap((symbol) => R.frames.map((f) => ({ symbol, tf: f.tf, days: f.days })));
+  const loaded = await Promise.allSettled(sets.map((s) => api.candles(s.symbol, s.tf, s.days, now)));
+  sets.forEach((s, i) => {
+    if (loaded[i].status === "rejected") { say(`Skipped ${s.symbol} ${s.tf}: ${loaded[i].reason.message}`); return; }
+    const r = findCandidates(loaded[i].value, s.symbol, s.tf, R);
+    if (!r.tested) say(`Skipped ${s.symbol} ${s.tf}: only ${loaded[i].value.length} candles available.`);
+    tested += r.tested; pool = pool.concat(r.found);
+  });
   pool.sort((a, b) => b.score - a.score);
   say(`Tuned and tested ${tested} strategy and market pairs. ${pool.length} held up on unseen prices.`);
 

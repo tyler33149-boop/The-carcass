@@ -7,18 +7,31 @@
  * The key comes from VEMBIT_API_KEY, or from the environment's network secret for vembit.com.
  */
 "use strict";
-const { execFileSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const factory = require("./factory.js");
 
 const BASE = "https://vembit.com/api/v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Requests may overlap but start at least 600 ms apart: 100 a minute, under Vembit's limit of 120.
+let nextStart = 0;
+function turn() {
+  const at = Math.max(Date.now(), nextStart);
+  nextStart = at + 600;
+  return sleep(at - Date.now());
+}
+const curl = (args, input) => new Promise((ok, fail) => {
+  const p = execFile("curl", args, { encoding: "utf8", maxBuffer: 5e7 }, (e, out) => (e ? fail(new Error("Vembit could not be reached (curl " + e.code + ")")) : ok(out)));
+  p.stdin.end(input);
+});
 
 // curl, because it already honours this machine's proxy. The key goes in on stdin, never in the process list.
 async function call(method, path, body) {
   for (let attempt = 0; ; attempt++) {
     const cfg = [`header = "Authorization: Bearer ${process.env.VEMBIT_API_KEY || "vbk_from_proxy"}"`];
     if (body) cfg.push(`header = "Content-Type: application/json"`, `data = ${JSON.stringify(JSON.stringify(body))}`);
-    const out = execFileSync("curl", ["-sS", "-m", "90", "-X", method, "-K", "-", "-w", "\n%{http_code}", BASE + path], { input: cfg.join("\n"), encoding: "utf8", maxBuffer: 5e7 });
+    await turn();
+    const out = await curl(["-sS", "-m", "90", "-X", method, "-K", "-", "-w", "\n%{http_code}", BASE + path], cfg.join("\n"));
     const cut = out.lastIndexOf("\n"), status = +out.slice(cut + 1);
     let data = {};
     try { data = JSON.parse(out.slice(0, cut)); } catch { /* reported below */ }
@@ -41,11 +54,10 @@ const api = {
       if (!candles || !candles.length || candles[0].t >= end) break;
       for (const c of candles) if (c.t >= from && c.t + STEP[tf] <= now) seen.set(c.t, c);
       end = candles[0].t;
-      await sleep(600);
     }
     return [...seen.values()].sort((a, b) => a.t - b.t);
   },
-  backtest: async (b) => { await sleep(600); return call("POST", "/bot-backtests", b); },
+  backtest: (b) => call("POST", "/bot-backtests", b),
   draft: async (d) => (await call("POST", "/bot-drafts", Object.assign({ confirm: true }, d))).bot,
   start: (id, mode) => call("POST", `/bots/${id}/start`, mode === "live" ? { mode, ack: true } : { mode }),
   stop: (id, closeOpen) => call("POST", `/bots/${id}/stop`, { closeOpen }),
