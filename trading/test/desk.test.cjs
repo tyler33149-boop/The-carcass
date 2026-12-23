@@ -134,3 +134,22 @@ test("Vembit's stop rules", () => {
   assert.equal(Desk.vembitCheck({ leverage: 100, slPct: 3 }).ok, false); // stop past 0.9%
   assert.equal(Desk.vembitCheck({ leverage: 100, slPct: 0.5 }).ok, true);
 });
+
+test("arena ranks every agent plus the council and regime desks on unseen prices", () => {
+  const a = Desk.arena(bars, { pct: 10, leverage: 3, slPct: 3 });
+  assert.equal(a.results.length, Object.keys(Desk.AGENTS).length + 2);
+  assert.equal(a.results[0].rank, 1);
+  assert.ok(a.raceFrom > bars[0].t);
+  for (const r of a.results) assert.ok(r.path.length > 1 && Number.isFinite(r.returnPct));
+  const learner = a.results.find((r) => r.key === "ml-learner");
+  assert.equal(learner.vembit, false);
+  assert.throws(() => Desk.toVembitDraft(learner.cfg, "BTCUSD", "1h"));
+});
+
+test("the learner only learns from closed bars", () => {
+  // Same prices up to bar 900: its decisions up to there must not change when later bars change.
+  const a = bars.slice(0, 1000), b = bars.slice(0, 900).concat(makeBars(100, 99).map((x, k) => Object.assign({}, x, { t: bars[900 + k].t })));
+  const ta = Desk.deskTargets(a, solo("ml-learner")).targets.slice(0, 899);
+  const tb = Desk.deskTargets(b, solo("ml-learner")).targets.slice(0, 899);
+  assert.deepEqual(ta, tb);
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading Desk</title>
-<meta name="claude:search" content="A phone trading desk that reads live Vembit prices and lets a crew of strategy agents vote on long, short or flat. It backtests the desk with fees and liquidation, runs a leverage lab from 1x to 1000x, tunes an agent, and saves a winner as a stopped Vembit bot draft. Clean bulletin look with a price chart, vote chips and tables of results; like a trading bot dashboard or algo trading terminal.">
+<meta name="claude:search" content="A phone trading desk that reads live Vembit prices and lets a crew of strategy agents vote on long, short or flat, and races them against each other in an arena game on prices they never trained on. It backtests the desk with fees and liquidation, runs a leverage lab from 1x to 1000x, tunes an agent, and saves a winner as a stopped Vembit bot draft. Clean bulletin look with a price chart, vote chips and tables of results; like a trading bot dashboard or algo trading terminal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,9 @@ th{font-weight:600;color:var(--mute);font-size:13px}
 .agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px}
 .agents label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;min-height:36px}
 .confirm{border:2px solid var(--dn);border-radius:10px;padding:14px;margin-top:10px}
+.lane-trend{stroke:#0a5cff}.lane-revert{stroke:#e6261f}.lane-learner{stroke:#a05cff}.lane-council{stroke:#00a05a}
+.room{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--rule)}
+#board tr.me td{font-weight:700}
 a{color:var(--teal)}
 pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -80,6 +83,21 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
       <div id="verdict"></div>
     </div>
   </div>
+
+
+  <section id="arena">
+    <h2>Arena</h2>
+    <p class="mute" id="arenaInfo">Every agent tunes itself on older prices, then they all race on the newest prices none of them has seen. Pick the one you think wins.</p>
+    <div class="row" style="margin-top:8px">
+      <label>Your champion<select id="champ"></select></label>
+      <button id="race">Start the race</button>
+      <span class="mute" id="streak"></span>
+    </div>
+    <svg id="track" role="img" aria-label="Race of each agent's money over the unseen prices" style="width:100%;height:clamp(220px,36vh,360px);display:block;background:var(--panel);border-radius:10px;margin-top:12px"></svg>
+    <p id="raceResult" style="margin-top:8px"></p>
+    <div class="scroll"><table id="board" class="stack"><thead><tr><th>#</th><th>Agent</th><th>Room</th><th>Return</th><th>Worst drop</th><th>Trades</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p class="note">Each race starts every agent with $1,000 at your size and leverage. Promoting a winner puts it on the desk below. Real money only moves if you save it to Vembit and press Start there.</p>
+  </section>
 
   <section>
     <h2>Desk set-up</h2>
@@ -140,7 +158,7 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
     <div id="vOut" class="grid" style="margin-top:10px"></div>
   </section>
 
-  <section>
+  <section id="golive">
     <h2>Go live on Vembit</h2>
     <p class="mute">This saves the solo agent as a <b>stopped</b> bot draft. Nothing trades until you open it at vembit.com/bots and press Start yourself.</p>
     <div class="box"><pre id="draft"></pre></div>
@@ -156,9 +174,9 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
   </section>
 
   <section>
-    <h2>Ask the analyst</h2>
-    <p class="mute">Claude reads the agents' votes and the numbers, argues the bull case and the bear case, then gives the risk manager's verdict. It's a second opinion, not financial advice.</p>
-    <div class="row"><button id="ask" class="ghost">Ask for a read</button></div>
+    <h2>Ask the firm</h2>
+    <p class="mute">Claude plays a whole trading firm: an analyst reads the numbers, a bull and a bear argue, a trader makes the call, three risk managers push back, and a fund manager decides. It's a second opinion, not financial advice.</p>
+    <div class="row"><button id="ask" class="ghost">Ask the firm</button></div>
     <div id="askOut" class="box" hidden></div>
   </section>
 </main>
@@ -183,10 +201,10 @@ const status = (t) => { $("status").textContent = t; };
 
 // ---- set-up controls
 const agentIds = Object.keys(Desk.AGENTS);
-$("solo").innerHTML = agentIds.map((id) => `<option value="${id}">${esc(Desk.AGENTS[id].name)}</option>`).join("");
+$("solo").innerHTML = agentIds.map((id) => `<option value="${id}">${esc(Desk.AGENTS[id].name)}${Desk.AGENTS[id].vembit === false ? " (desk only)" : ""}</option>`).join("");
 $("solo").value = "zscore-revert";
 const defaultCrew = ["trend-ema", "supertrend", "macd-momentum", "zscore-revert", "rsi-reversal"];
-$("crew").innerHTML = agentIds.map((id) => `<label><input type="checkbox" id="ag-${id}" value="${id}" ${defaultCrew.includes(id) ? "checked" : ""}> ${esc(Desk.AGENTS[id].name)} <span class="mute">${Desk.AGENTS[id].role === "trend" ? "trend" : "reversion"}</span></label>`).join("");
+$("crew").innerHTML = agentIds.map((id) => `<label><input type="checkbox" id="ag-${id}" value="${id}" ${defaultCrew.includes(id) ? "checked" : ""}> ${esc(Desk.AGENTS[id].name)} <span class="mute">${Desk.AGENTS[id].role === "trend" ? "trend" : Desk.AGENTS[id].role === "learner" ? "learner" : "reversion"}</span></label>`).join("");
 
 function crew() { return agentIds.filter((id) => $("ag-" + id).checked); }
 function syncMode() {
@@ -211,7 +229,7 @@ function cfg() {
   const m = $("mode").value;
   const risk = { pct: +$("pct").value || 10, leverage: lev(), slPct: +$("sl").value || 0, tpPct: +$("tp").value || 0,
     dailyLossLimitUsd: +$("dll").value || 0, side: $("side").value, margin: $("margin").value, startCash: 1000 };
-  if (m === "solo") return { mode: m, members: [{ id: $("solo").value }], risk };
+  if (m === "solo") { const id = $("solo").value; return { mode: m, members: [{ id, params: tuned[id] }], risk }; }
   const mem = crew();
   if (m === "regime") {
     const t = mem.find((id) => Desk.AGENTS[id].role === "trend") || "supertrend";
@@ -347,6 +365,93 @@ function refresh() {
 $("run").addEventListener("click", refresh);
 $("load").addEventListener("click", loadBars);
 
+
+// ---- arena (the game)
+const ROOM = { trend: "Trend room", revert: "Reversion room", learner: "Learner lab", council: "Council chamber" };
+let lastArena = null;
+function arenaEntrants() {
+  const list = Object.keys(Desk.AGENTS).map((id) => ({ key: id, name: Desk.AGENTS[id].name }));
+  return list.concat([{ key: "council-top3", name: "Council of the top 3" }, { key: "regime", name: "Regime desk" }]);
+}
+$("champ").innerHTML = arenaEntrants().map((e) => `<option value="${esc(e.key)}">${esc(e.name)}</option>`).join("");
+$("champ").value = "triple-ema";
+function readStreak() { try { return JSON.parse(localStorage.getItem("desk-streak") || "{}"); } catch (e) { return {}; } }
+function saveStreak(v) { try { localStorage.setItem("desk-streak", JSON.stringify(v)); } catch (e) { /* not kept */ } }
+function showStreak() { const v = readStreak(); $("streak").textContent = v.races ? `Your picks: ${v.podiums || 0} top-3 finishes in ${v.races} races` : ""; }
+showStreak();
+
+function drawTrack(a, progress) {
+  const svg = $("track"), W = svg.clientWidth || 600, H = svg.clientHeight || 280;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (!a) { svg.innerHTML = `<text x="16" y="30" fill="currentColor" font-size="14">Load prices, then start the race.</text>`; return; }
+  const pad = 10, right = 150;
+  let lo = Infinity, hi = -Infinity;
+  for (const r of a.results) for (const v of r.path) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  lo = Math.min(lo, 1000); hi = Math.max(hi, 1000);
+  const y = (v) => pad + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * pad);
+  const champ = $("champ").value;
+  let out = `<line x1="${pad}" x2="${W - right}" y1="${y(1000)}" y2="${y(1000)}" stroke="var(--rule)" stroke-dasharray="4 4"/>`;
+  const order = a.results.slice().reverse();
+  for (const r of order) {
+    const n = Math.max(2, Math.ceil(r.path.length * progress));
+    const pts = r.path.slice(0, n);
+    const x = (k) => pad + (k / (r.path.length - 1)) * (W - right - pad);
+    const d = pts.map((v, k) => `${k ? "L" : "M"}${x(k).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const mine = r.key === champ;
+    out += `<path d="${d}" fill="none" class="lane-${esc(r.role)}" stroke-width="${mine ? 4 : 1.5}" opacity="${mine ? 1 : 0.55}"/>`;
+    if (progress >= 1 && (r.rank <= 3 || mine)) {
+      const lx = x(pts.length - 1) + 6, ly = y(pts[pts.length - 1]) + 4;
+      out += `<text x="${lx}" y="${ly}" font-size="12" fill="currentColor">${esc("#" + r.rank + " " + r.name.split(" (")[0].slice(0, 18))}</text>`;
+    }
+  }
+  svg.innerHTML = out;
+}
+new ResizeObserver(() => drawTrack(lastArena, 1)).observe($("track"));
+
+function showBoard(a) {
+  const champ = $("champ").value;
+  $("board").querySelector("tbody").innerHTML = a.results.map((r) => {
+    const can = r.vembit && !r.liquidated;
+    return `<tr class="${r.key === champ ? "me" : ""}"><td>${r.rank}</td><td>${esc(r.name)}</td><td><span class="room">${esc(ROOM[r.role] || r.role)}</span></td>
+      <td class="${r.returnPct >= 0 ? "long" : "short"}">${r.liquidated ? "Wiped" : esc((r.returnPct >= 0 ? "+" : "") + fmt(r.returnPct) + "%")}</td>
+      <td>${esc(fmt(r.maxDrawdownPct, 1))}%</td><td>${r.trades}</td>
+      <td>${can ? `<button class="ghost promote" data-k="${esc(r.key)}">Promote</button>` : ""}</td></tr>`;
+  }).join("");
+  for (const b of document.querySelectorAll(".promote")) b.addEventListener("click", () => {
+    const r = a.results.find((x) => x.key === b.dataset.k);
+    $("mode").value = "solo"; $("solo").value = r.key; tuned[r.key] = r.cfg.members[0].params;
+    syncMode(); refresh();
+    document.getElementById("golive").scrollIntoView?.({ behavior: "smooth" });
+  });
+}
+
+$("race").addEventListener("click", () => {
+  if (bars.length < 300) { $("raceResult").textContent = "Load at least 500 candles first."; return; }
+  $("race").disabled = true; $("raceResult").textContent = "The agents are tuning…";
+  setTimeout(() => {
+    const a = Desk.arena(bars, cfg().risk);
+    lastArena = a;
+    const from = new Date(a.raceFrom).toLocaleDateString([], { month: "short", day: "numeric" });
+    const to = new Date(a.raceTo).toLocaleDateString([], { month: "short", day: "numeric" });
+    $("arenaInfo").textContent = `Race: ${from} to ${to}, ${a.raceBars} ${$("tf").value} candles of ${$("sym").value} that no agent trained on.`;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t0 = performance.now(), dur = reduce ? 0 : 6000;
+    const tick = (now) => {
+      const p = dur ? Math.min(1, (now - t0) / dur) : 1;
+      drawTrack(a, p);
+      if (p < 1) return requestAnimationFrame(tick);
+      const champ = a.results.find((r) => r.key === $("champ").value), win = a.results[0];
+      const v = readStreak(); v.races = (v.races || 0) + 1; if (champ.rank <= 3) v.podiums = (v.podiums || 0) + 1; saveStreak(v); showStreak();
+      $("raceResult").innerHTML = `<b>${esc(win.name)}</b> wins with ${esc(win.liquidated ? "nothing left" : (win.returnPct >= 0 ? "+" : "") + fmt(win.returnPct) + "%")}. ` +
+        `Your pick, ${esc(champ.name)}, finished #${champ.rank}${champ.rank === 1 ? ". Nice call." : "."}`;
+      showBoard(a);
+      $("race").disabled = false;
+    };
+    requestAnimationFrame(tick);
+  }, 30);
+});
+$("champ").addEventListener("change", () => { if (lastArena) { drawTrack(lastArena, 1); showBoard(lastArena); } });
+
 // ---- tune
 $("tune").addEventListener("click", () => {
   if (!bars.length) return;
@@ -365,12 +470,13 @@ $("tune").addEventListener("click", () => {
 function draft() {
   const c = cfg();
   if (c.mode !== "solo") return null;
-  if (tuned[c.members[0].id]) c.members[0].params = tuned[c.members[0].id];
+  if (Desk.AGENTS[c.members[0].id].vembit === false) return null;
   return Desk.toVembitDraft(c, $("sym").value, $("tf").value);
 }
 function syncDraft() {
   const d = draft();
-  if (!d) { $("draft").textContent = "Switch to Solo agent: Vembit runs one strategy per bot. Council and regime desks run here only."; return; }
+  if (!d) { $("draft").textContent = "Pick a solo agent that Vembit has a template for. Council, regime and the Learner run on this desk only."; $("save").disabled = true; $("vcheck").disabled = true; return; }
+  $("save").disabled = false; $("vcheck").disabled = false;
   const r = d.risk;
   $("draft").textContent = `${d.name}\nStrategy: ${Desk.AGENTS[d.templateId].name}, ${Object.entries(d.params).map(([k, v]) => `${k} ${v}`).join(", ")}\n` +
     `Size: ${r.amount}% of the account per trade at ${r.leverage}x\nStop ${r.slPct ? r.slPct + "%" : "off"}, take profit ${r.tpPct ? r.tpPct + "%" : "off"}, daily loss limit $${r.dailyLossLimitUsd}\nSide: ${r.side}`;
@@ -445,8 +551,9 @@ $("ask").addEventListener("click", async () => {
   box.innerHTML = `<p class="mute">Thinking…</p>`;
   try {
     const r = await sample(
-      "You are the analyst on a small crypto and markets trading desk. Using only the data below, write three short parts in plain words for a phone screen, each 2 to 3 sentences: " +
-      "'Bull case:', 'Bear case:', and 'Risk manager:' (judge the size, leverage and stop against the liquidation distance and the backtest). " +
+      "You are a small trading firm in the style of the TradingAgents research framework. Using only the data below, write these parts in plain words for a phone screen, each 1 to 3 sentences: " +
+      "'Technical analyst:' (what the prices and indicators show), 'Bull researcher:', 'Bear researcher:', 'Trader:' (long, short or stand aside, and why), " +
+      "'Risk team:' (one line each from an aggressive, a neutral and a conservative risk manager, judging the size, leverage and stop against the liquidation distance and the backtest), and 'Fund manager:' (the final call). " +
       "Do not invent prices or news. Do not promise profits. End with one line saying this is not financial advice.\n\nDATA:\n" + JSON.stringify(data),
       { onText: ({ text }) => { box.innerHTML = `<pre></pre>`; box.firstChild.textContent = text; } });
     box.innerHTML = `<pre></pre>`; box.firstChild.textContent = r.text;

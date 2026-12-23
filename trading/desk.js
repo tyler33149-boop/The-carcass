@@ -137,6 +137,43 @@
     return wilder(dx, n);
   }
 
+  // ADX plus the +DI / -DI lines
+  function dmi(h, l, c, n) {
+    const pdm = NaNs(c.length), mdm = NaNs(c.length);
+    for (let i = 1; i < c.length; i++) {
+      const u = h[i] - h[i - 1], d = l[i - 1] - l[i];
+      pdm[i] = u > d && u > 0 ? u : 0;
+      mdm[i] = d > u && d > 0 ? d : 0;
+    }
+    const tr = trueRange(h, l, c); tr[0] = NaN;
+    const str = wilder(tr, n), sp = wilder(pdm, n), sm = wilder(mdm, n);
+    const pdi = str.map((t, i) => (t > 0 ? (100 * sp[i]) / t : NaN));
+    const mdi = str.map((t, i) => (t > 0 ? (100 * sm[i]) / t : NaN));
+    return { pdi, mdi, adx: adx(h, l, c, n) };
+  }
+
+  // Parabolic SAR: +1 when the dots are under price (long), -1 when over
+  function psar(h, l, step, max) {
+    const dir = new Array(h.length).fill(0);
+    if (h.length < 2) return dir;
+    let up = h[1] >= h[0], af = step, ep = up ? h[1] : l[1], sar = up ? l[0] : h[0];
+    dir[1] = up ? 1 : -1;
+    for (let i = 2; i < h.length; i++) {
+      sar = sar + af * (ep - sar);
+      if (up) {
+        sar = Math.min(sar, l[i - 1], l[i - 2]);
+        if (l[i] < sar) { up = false; sar = ep; ep = l[i]; af = step; }
+        else if (h[i] > ep) { ep = h[i]; af = Math.min(max, af + step); }
+      } else {
+        sar = Math.max(sar, h[i - 1], h[i - 2]);
+        if (h[i] > sar) { up = true; sar = ep; ep = h[i]; af = step; }
+        else if (l[i] < ep) { ep = l[i]; af = Math.min(max, af + step); }
+      }
+      dir[i] = up ? 1 : -1;
+    }
+    return dir;
+  }
+
   // highest high / lowest low of the n bars BEFORE bar i
   function donchian(h, l, n) {
     const hi = NaNs(h.length), lo = NaNs(h.length);
@@ -148,7 +185,7 @@
     return { hi, lo };
   }
 
-  const ind = { sma, ema, stdev, rsi, atr, macd, supertrend, adx, donchian };
+  const ind = { sma, ema, stdev, rsi, atr, macd, supertrend, adx, dmi, psar, donchian };
 
   // ---------------------------------------------------------------- strategy agents
   // Each agent: prepare(bars, params) -> ctx, decide(i, pos, ctx) -> 1 long, -1 short, 0 flat,
@@ -292,6 +329,94 @@
           if (p.trail > 0 && (pos === 1 ? c < st.best - p.trail * a : c > st.best + p.trail * a)) return 0;
         }
         return null;
+      },
+    },
+    "triple-ema": {
+      name: "Triple EMA Alignment", role: "trend", defaults: { fast: 8, mid: 21, slow: 55 },
+      grid: { fast: [5, 8, 13], mid: [21, 34], slow: [55, 89] },
+      prepare(bars, p) { const { c } = cols(bars); return { f: ema(c, p.fast), m: ema(c, p.mid), s: ema(c, p.slow) }; },
+      decide(i, pos, x) {
+        if (i < 1 || !ok(x.f[i], x.m[i], x.s[i], x.f[i - 1], x.m[i - 1])) return null;
+        const upStack = x.f[i] > x.m[i] && x.m[i] > x.s[i], dnStack = x.f[i] < x.m[i] && x.m[i] < x.s[i];
+        if (pos === 1 && x.f[i] < x.m[i]) return dnStack ? -1 : 0;
+        if (pos === -1 && x.f[i] > x.m[i]) return upStack ? 1 : 0;
+        if (pos === 0) { if (upStack) return 1; if (dnStack) return -1; }
+        return null;
+      },
+    },
+    "psar-trend": {
+      name: "Parabolic SAR", role: "trend", defaults: { afStep: 0.02, afMax: 0.2, trend: 0 },
+      grid: { afStep: [0.01, 0.02, 0.03], afMax: [0.1, 0.2] },
+      prepare(bars, p) { const { h, l, c } = cols(bars); return { d: psar(h, l, p.afStep, p.afMax), t: p.trend > 0 ? ema(c, p.trend) : null, c }; },
+      decide(i, pos, x) {
+        const d = x.d[i];
+        if (!d) return null;
+        if (x.t) { if (!ok(x.t[i])) return null; if ((d === 1 && x.c[i] < x.t[i]) || (d === -1 && x.c[i] > x.t[i])) return 0; }
+        return d;
+      },
+    },
+    "adx-trend": {
+      name: "ADX Trend Filter", role: "trend", defaults: { fast: 20, slow: 50, adxPeriod: 14, adxMin: 25 },
+      grid: { fast: [10, 20], slow: [50, 100], adxMin: [20, 25, 30] },
+      prepare(bars, p) { const { h, l, c } = cols(bars); return { f: ema(c, p.fast), s: ema(c, p.slow), d: dmi(h, l, c, p.adxPeriod), p }; },
+      decide(i, pos, x) {
+        const f = x.f[i], s = x.s[i], a = x.d.adx[i], pd = x.d.pdi[i], md = x.d.mdi[i];
+        if (!ok(f, s, a, pd, md)) return null;
+        if (pos === 1 && f < s) return 0;
+        if (pos === -1 && f > s) return 0;
+        if (pos === 0 && a > x.p.adxMin) { if (f > s && pd > md) return 1; if (f < s && md > pd) return -1; }
+        return null;
+      },
+    },
+    "keltner-breakout": {
+      name: "Keltner Channel Breakout", role: "trend", defaults: { period: 20, mult: 2, atrPeriod: 10 },
+      grid: { period: [10, 20, 30], mult: [1.5, 2, 2.5] },
+      prepare(bars, p) { const { h, l, c } = cols(bars); return { c, m: ema(c, p.period), a: atr(h, l, c, p.atrPeriod), p }; },
+      decide(i, pos, x) {
+        const m = x.m[i], a = x.a[i], c = x.c[i];
+        if (!ok(m, a)) return null;
+        if (c > m + x.p.mult * a) return 1;
+        if (c < m - x.p.mult * a) return -1;
+        if (pos === 1 && c < m) return 0;
+        if (pos === -1 && c > m) return 0;
+        return null;
+      },
+    },
+    // A small self-learning agent in the spirit of FreqAI and Qlib: logistic regression on price
+    // features, trained online only on bars that have already closed, so it never sees the future.
+    // Desk-only: Vembit has no template for it.
+    "ml-learner": {
+      name: "Learner (machine learning)", role: "learner", vembit: false, defaults: { lr: 0.05, edge: 0.04, warmup: 200 },
+      grid: { lr: [0.02, 0.05, 0.1], edge: [0.02, 0.04, 0.08] },
+      prepare(bars, p) {
+        const { h, l, c } = cols(bars);
+        const r = rsi(c, 14), m = sma(c, 50), sd = stdev(c, 50), ax = adx(h, l, c, 14), a = atr(h, l, c, 14);
+        const feat = c.map((v, i) => {
+          if (i < 50 || !ok(r[i], sd[i], ax[i], a[i]) || sd[i] === 0) return null;
+          const ret = (k) => Math.log(v / c[i - k]);
+          return [1, ret(1) * 50, ret(5) * 20, ret(20) * 10, (v - m[i]) / sd[i] / 3, r[i] / 100 - 0.5, ax[i] / 100, (a[i] / v) * 50];
+        });
+        const w = new Array(8).fill(0);
+        const sig = (z) => 1 / (1 + Math.exp(-z));
+        const prob = new Array(c.length).fill(NaN);
+        for (let i = 0; i < c.length; i++) {
+          // learn from the bar that just finished: did price go up after the previous bar's features?
+          const fPrev = feat[i - 1];
+          if (fPrev) {
+            const y = c[i] > c[i - 1] ? 1 : 0;
+            const e = y - sig(fPrev.reduce((s2, x2, k) => s2 + x2 * w[k], 0));
+            for (let k = 0; k < w.length; k++) w[k] += p.lr * (e * fPrev[k] - 1e-4 * w[k]);
+          }
+          if (feat[i] && i >= p.warmup) prob[i] = sig(feat[i].reduce((s2, x2, k) => s2 + x2 * w[k], 0));
+        }
+        return { prob, p };
+      },
+      decide(i, pos, x) {
+        const q = x.prob[i];
+        if (!ok(q)) return null;
+        if (q > 0.5 + x.p.edge) return 1;
+        if (q < 0.5 - x.p.edge) return -1;
+        return 0;
       },
     },
   };
@@ -494,19 +619,24 @@
 
   // Tunes one agent on the first part of the data and reports how the pick did on the rest,
   // so a lucky fit shows up as a bad out-of-sample number.
-  function optimize(bars, agentId, risk, split = 0.7) {
+  function pickBest(bars, agentId, risk) {
     const a = AGENTS[agentId];
-    const cut = Math.floor(bars.length * split);
-    const train = bars.slice(0, cut), test = bars.slice(cut);
     let best = null;
     for (const p of combos(a.grid)) {
       const params = Object.assign({}, a.defaults, p);
       if (params.fast !== undefined && params.slow !== undefined && params.fast >= params.slow) continue;
-      const s = backtest(train, { mode: "solo", members: [{ id: agentId, params }], risk }).stats;
+      if (params.mid !== undefined && !(params.fast < params.mid && params.mid < params.slow)) continue;
+      const s = backtest(bars, { mode: "solo", members: [{ id: agentId, params }], risk }).stats;
       if (!best || score(s) > score(best.train)) best = { params, train: s };
     }
+    return best;
+  }
+
+  function optimize(bars, agentId, risk, split = 0.7) {
+    const cut = Math.floor(bars.length * split);
+    const best = pickBest(bars.slice(0, cut), agentId, risk);
     if (!best) return null;
-    best.test = backtest(test, { mode: "solo", members: [{ id: agentId, params: best.params }], risk }).stats;
+    best.test = backtest(bars.slice(cut), { mode: "solo", members: [{ id: agentId, params: best.params }], risk }).stats;
     return best;
   }
 
@@ -524,6 +654,56 @@
       const s = backtest(bars, Object.assign({}, cfg, { risk })).stats;
       return { leverage: lev, liqMovePct: Math.round(liqMovePct(risk) * 1000) / 1000, ...s };
     });
+  }
+
+  // ---------------------------------------------------------------- arena
+  // Every agent is tuned on the first part of the prices, then they all race on the part none of
+  // them has seen. A council of the top three and a regime desk race too. Ranked by the race only.
+  function arena(bars, risk, opts = {}) {
+    const split = opts.split || 0.6, points = opts.points || 60;
+    const cut = Math.floor(bars.length * split);
+    const race = bars.slice(cut);
+    const entrants = [];
+    for (const id of Object.keys(AGENTS)) {
+      const tuned = pickBest(bars.slice(0, cut), id, risk);
+      const params = tuned ? tuned.params : AGENTS[id].defaults;
+      entrants.push({ key: id, name: AGENTS[id].name, role: AGENTS[id].role, vembit: AGENTS[id].vembit !== false,
+        cfg: { mode: "solo", members: [{ id, params }], risk } });
+    }
+    const runAll = (list, warm) => list.map((e) => {
+      // give indicators the tuning stretch to warm up, but only score the race bars
+      const all = bars.slice(Math.max(0, cut - warm));
+      const res = backtest(all, e.cfg);
+      const startT = race[0].t;
+      const curve = res.curve.filter((pt) => pt.t >= startT);
+      const base = curve.length ? curve[0].eq : risk.startCash || DEFAULT_RISK.startCash;
+      const trades = res.trades.filter((t) => t.entryT >= startT);
+      const scale = (DEFAULT_RISK.startCash) / (base || 1);
+      const eq = curve.map((pt) => pt.eq * scale);
+      const step = Math.max(1, Math.floor(eq.length / points));
+      const path = eq.filter((_, k) => k % step === 0 || k === eq.length - 1);
+      let peak = -Infinity, dd = 0;
+      for (const v of eq) { peak = Math.max(peak, v); dd = Math.max(dd, peak > 0 ? (peak - v) / peak * 100 : 0); }
+      const end = eq.length ? eq[eq.length - 1] : DEFAULT_RISK.startCash;
+      return Object.assign({}, e, {
+        end, returnPct: (end / DEFAULT_RISK.startCash - 1) * 100, maxDrawdownPct: dd, trades: trades.length,
+        wins: trades.filter((t) => t.pnl > 0).length, liquidated: res.stats.liquidated || end <= 0.01, path,
+      });
+    });
+    const warm = 300;
+    let results = runAll(entrants, warm);
+    const top3 = results.filter((r) => r.vembit || r.role !== "learner").sort((a, b) => b.returnPct - a.returnPct).slice(0, 3);
+    const extra = [
+      { key: "council-top3", name: "Council of the top 3", role: "council", vembit: false,
+        cfg: { mode: "council", members: top3.map((r) => r.cfg.members[0]), quorum: 2, risk } },
+      { key: "regime", name: "Regime desk", role: "council", vembit: false,
+        cfg: { mode: "regime", members: [entrants.find((e) => e.key === "supertrend").cfg.members[0], entrants.find((e) => e.key === "zscore-revert").cfg.members[0]], risk } },
+    ];
+    results = results.concat(runAll(extra, warm));
+    const rankScore = (r) => (r.liquidated ? -1e9 : r.trades < 3 ? -1e6 + r.returnPct : r.returnPct - 0.5 * r.maxDrawdownPct);
+    results.sort((a, b) => rankScore(b) - rankScore(a));
+    results.forEach((r, k) => { r.rank = k + 1; });
+    return { results, raceFrom: race[0].t, raceTo: race[race.length - 1].t, raceBars: race.length };
   }
 
   // ---------------------------------------------------------------- live read + risk verdict
@@ -566,6 +746,7 @@
   function toVembitDraft(cfg, symbol, timeframe) {
     if ((cfg.mode || "solo") !== "solo") throw new Error("Only a solo agent can run as a Vembit bot.");
     const m = cfg.members[0], a = AGENTS[m.id], r = Object.assign({}, DEFAULT_RISK, cfg.risk || {});
+    if (a.vembit === false) throw new Error(`${a.name} runs on the desk only. Vembit has no bot template for it.`);
     return {
       name: `Desk · ${a.name} · ${symbol} ${timeframe}`.slice(0, 60),
       templateId: m.id, symbol, timeframe,
@@ -577,7 +758,7 @@
     };
   }
 
-  const Desk = { ind, AGENTS, MODES, DEFAULT_RISK, deskTargets, backtest, optimize, leverageLab, readNow, toVembitDraft, liquidationPrice, liqMovePct, vembitCheck };
+  const Desk = { ind, AGENTS, MODES, DEFAULT_RISK, deskTargets, backtest, optimize, leverageLab, arena, readNow, toVembitDraft, liquidationPrice, liqMovePct, vembitCheck };
   if (typeof module !== "undefined" && module.exports) module.exports = Desk;
   else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);
