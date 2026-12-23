@@ -63,13 +63,13 @@ test("fees are charged on both sides", () => {
 });
 
 test("1000x cross margin empties the account", () => {
-  const { stats } = Desk.backtest(bars, solo("trend-ema", { leverage: 1000, pct: 10, slPct: 3 }));
+  const { stats } = Desk.backtest(bars, solo("trend-ema", { leverage: 1000, pct: 10, slPct: 3, vembitRules: false }));
   assert.equal(stats.liquidated, true);
   assert.ok(stats.endEquity <= 0.01);
 });
 
 test("isolated 1000x loses margin per trade but keeps the rest of the account", () => {
-  const { stats } = Desk.backtest(bars, solo("trend-ema", { leverage: 1000, pct: 1, slPct: 0, margin: "isolated" }));
+  const { stats } = Desk.backtest(bars, solo("trend-ema", { leverage: 1000, pct: 1, slPct: 0, margin: "isolated", vembitRules: false }));
   assert.ok(stats.liquidations > 0);
   assert.ok(stats.endEquity > 0);
 });
@@ -86,7 +86,7 @@ test("daily loss limit and kill switch stop new trades", () => {
   const loose = Desk.backtest(bars, solo("bollinger-revert", { dailyLossLimitUsd: 0 })).stats;
   const tight = Desk.backtest(bars, solo("bollinger-revert", { dailyLossLimitUsd: 0.01 })).stats;
   assert.ok(tight.trades <= loose.trades);
-  const kill = Desk.backtest(bars, solo("trend-ema", { leverage: 20, pct: 50, maxDrawdownPct: 10 })).stats;
+  const kill = Desk.backtest(bars, solo("trend-ema", { leverage: 20, pct: 50, maxDrawdownPct: 10, vembitRules: false })).stats;
   assert.equal(kill.killed, true);
 });
 
@@ -152,4 +152,13 @@ test("the learner only learns from closed bars", () => {
   const ta = Desk.deskTargets(a, solo("ml-learner")).targets.slice(0, 899);
   const tb = Desk.deskTargets(b, solo("ml-learner")).targets.slice(0, 899);
   assert.deepEqual(ta, tb);
+});
+
+test("backtests use the stop Vembit would force at high leverage", () => {
+  const s = Desk.backtest(bars, solo("trend-ema", { leverage: 250, pct: 10, slPct: 3 })).stats;
+  assert.equal(s.stopForced, true);
+  assert.ok(s.slPctUsed < 0.36 && s.slPctUsed > 0.3);
+  const ok = Desk.backtest(bars, solo("trend-ema", { leverage: 3, slPct: 3 })).stats;
+  assert.equal(ok.stopForced, false);
+  assert.equal(ok.slPctUsed, 3);
 });
