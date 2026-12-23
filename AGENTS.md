@@ -73,8 +73,13 @@ Not installed: Agent Reach (`panniantong/agent-reach`). It copies browser logins
    working; any new paid AI needs `CARCASS_AI_PRICE` so its spend counts.
 5. Add tests with every change (`tests/`), keep `uv run pytest` green, and keep the existing style:
    plain-English user messages, small modules, no new dependencies without a reason.
-6. Work on branch `claude/autonomous-money-setup-jylp2g` unless the owner says otherwise. Don't
-   rewrite history.
+6. **Branches:** two long-lived branches. `main` is standard Carcass. `trades` is Carcass plus the
+   contractor department (takeoff, quotes, change orders, scheduling, invoices: Tally and Ledger) and
+   must always run the same as main. Work on general Carcass goes to `main`, then `main` is merged into
+   `trades` the same day so it never falls behind. Trades work goes to `trades`. For a change, make one
+   short branch named `claude/<what-it-does>` from the branch it belongs to, keep `uv run pytest` green,
+   merge it back the same day the owner approves, then delete it. Never leave work sitting on a side
+   branch, never stack side branches on each other, and don't rewrite history.
 
 ## State (2026-11-23) and what's next
 
