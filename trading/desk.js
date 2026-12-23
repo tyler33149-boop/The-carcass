@@ -479,7 +479,7 @@
     startCash: 1000, pct: 10, leverage: 3, slPct: 3, tpPct: 0, side: "both",
     feeRate: 0.0002, slippageBps: 1, margin: "cross", maintenance: 0.005,
     dailyLossLimitUsd: 50, maxTradesPerDay: 20, maxDrawdownPct: 0, lossStreak: 0, cooldownBars: 0,
-    minMargin: 1,
+    minMargin: 1, vembitRules: true,
   };
 
   const dayOf = (t) => Math.floor(t / 86400000);
@@ -496,6 +496,14 @@
 
   function backtest(bars, cfg) {
     const r = Object.assign({}, DEFAULT_RISK, cfg.risk || {});
+    // Vembit only runs a bot whose stop fires before 90% of the margin is gone. Test what Vembit
+    // would really run: an out-of-range stop is replaced by the widest stop Vembit accepts.
+    let stopForced = false;
+    if (r.vembitRules) {
+      const v = vembitCheck(r);
+      if (!(r.slPct > 0) || r.slPct >= v.maxStop) { r.slPct = Math.round(v.maxStop * 0.95 * 1000) / 1000; stopForced = true; }
+      else if (r.slPct < v.minStop) { r.slPct = v.minStop; stopForced = true; }
+    }
     const { targets } = deskTargets(bars, cfg);
     let cash = r.startCash, peak = cash, maxDD = 0;
     let pos = null; // {side, entry, qty, notional, margin, sl, tp, liq, i}
@@ -577,7 +585,9 @@
       if (cash <= 0 && !pos) liquidated = liquidated || cash <= 0;
     }
     if (pos) close(bars.length - 1, bars[bars.length - 1].c, "end");
-    return { stats: stats(r.startCash, cash, trades, curve, maxDD, fees, bars, bars_in, liquidated, killed), trades, curve };
+    const st = stats(r.startCash, cash, trades, curve, maxDD, fees, bars, bars_in, liquidated, killed);
+    st.slPctUsed = r.slPct; st.stopForced = stopForced;
+    return { stats: st, trades, curve };
   }
 
   function barsPerYear(bars) {

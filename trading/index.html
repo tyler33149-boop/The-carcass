@@ -140,7 +140,7 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
 
   <section>
     <h2>Leverage lab</h2>
-    <p class="mute">The same desk at every leverage, on the same prices.</p>
+    <p class="mute">The same desk at every leverage, on the same prices, with the stop Vembit would force at each one.</p>
     <div class="scroll"><table id="lab"><thead><tr><th>Leverage</th><th>Wiped at</th><th>Return</th><th>Worst drop</th><th>Liquidations</th><th>Ends with</th></tr></thead><tbody></tbody></table></div>
   </section>
 
@@ -348,7 +348,7 @@ function refresh() {
     kpi(String(s.profitFactor), "profit factor"),
     kpi(money(s.fees), "fees"),
     kpi(s.liquidated ? "Yes" : String(s.liquidations), s.liquidated ? "account wiped" : "liquidations"),
-  ].join("");
+  ].join("") + (s.stopForced ? `<p class="warn" style="grid-column:1/-1">Vembit won't run a ${esc(c.risk.leverage)}x bot with your ${esc(c.risk.slPct || 0)}% stop. These numbers use the ${esc(s.slPctUsed)}% stop it would force instead.</p>` : "");
 
   const now = Desk.readNow(bars, c);
   $("call").textContent = sideName(now.target);
