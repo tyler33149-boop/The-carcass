@@ -282,3 +282,9 @@ ingest new knowledge and files into `wiki-<topic>.md` pages, lint for contradict
 append to `wiki-log.md`). It runs at most once per `every` hours (default 24) when 3+ new sources arrived, from a
 visible page that can write. `install()` adds the Engineering method shelf (gstack, pstack, Matt Pocock, LLM Wiki).
 Shared state: `settings/wiki`. This browser: `carcass.stack`.
+
+## CX.cloud: the cloud shift (93-cloud.js, v60)
+`CX.cloud.isFree(task)`, `cloudHeld(task, now)`, `workWaiting(tasks, now, isHeld)`, `summary(cfg, now)`,
+`card(cfg, now, canWrite)` are pure. `workFirst()` is what free-time modules ask before queuing a break; `cfg()` is the
+last read of `settings/cloudshift` (`on`, `maxJobs`, `runs`, `lastRun`, `runningUntil`). The page beats
+`settings/presence` every 2 minutes; `tools/cloudshift.py` keeps the same presence window and free-time pattern.

@@ -75,7 +75,7 @@ ${habits ? "WHAT YOU OWN SHAPES THIS BREAK:\n" + habits + "\n" : ""}${place === 
 }
 async function wander(force) {
   const { S, can } = pg(); if (!S || !can) return null;
-  if (!force && (!X.on() || used() >= X.cap() || document.visibilityState !== "visible")) return null;
+  if (!force && (!X.on() || used() >= X.cap() || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = S.tasks || [];
   if (!force && T.filter(t => ["curiosity", "wander"].includes(t.source) && ["queued", "running"].includes(t.status)).length >= 2) return null;
   const busy = new Set(T.filter(t => t.status === "queued" || t.status === "running").map(t => t.agentId));

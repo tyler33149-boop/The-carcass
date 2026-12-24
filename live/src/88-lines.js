@@ -49,6 +49,22 @@ L.stats = function stats(S, now) {
   return L.ORDER.map(id => out[id]);
 };
 
+/* ---------- what a line already has (v60) ---------- */
+// files = the file index (name, delivered, deliveryNote); runs = playbook runs. -> short lines for a new playbook's
+// first step: every product already packed for sale (any line: a kit names its product, not always its line), what
+// was delivered for this line, and this line's finished playbooks with their files.
+const clipL = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+L.already = function already(files, runs, lineId) {
+  if (!L.byId(lineId)) return [];
+  const out = [], seen = new Set(), add = s => { if (!seen.has(s)) { seen.add(s); out.push(s); } };
+  const fs = [...(files || [])].filter(Boolean).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  for (const f of fs) if (/\.sale\.json$/i.test(String(f.name || ""))) add(`sale kit ${f.name}${f.deliveryNote ? ` (${clipL(f.deliveryNote, 90)})` : ""}`);
+  for (const f of fs) if (f.delivered && !/\.sale\.json$/i.test(String(f.name || "")) && L.lineOf(`${f.name} ${f.deliveryNote || ""}`) === lineId) add(`delivered ${f.name}`);
+  for (const r of runs || []) if (r && r.line === lineId && r.status === "done")
+    add(`finished playbook "${r.name}"${r.topic ? ` on "${clipL(r.topic, 60)}"` : ""}${(r.steps || []).some(x => x && x.file) ? ` (${(r.steps || []).map(x => x && x.file).filter(Boolean).join(", ")})` : ""}`);
+  return out.slice(0, 8);
+};
+
 /* ---------- the line picker on the sale forms ---------- */
 L.select = id => `<select id="${String(id).replace(/[^\w-]/g, "")}" aria-label="Money line" style="max-width:150px"><option value="">Line: guess from note</option>${LINES.map(l => `<option value="${l.id}">${l.name}</option>`).join("")}</select>`;
 

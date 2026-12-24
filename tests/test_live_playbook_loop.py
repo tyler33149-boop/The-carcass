@@ -94,3 +94,16 @@ def test_step_plan_and_extras_are_pure():
     assert out[1] == {"act": "advance"}
     assert out[2] == {"act": "queue"}
     assert out[3] == ["q1", "q2"]   # step 1 is done; q3 is the oldest copy of step 2 and stays; a stopped run is left alone
+
+
+@needs_node
+def test_a_run_with_a_frozen_already_list_still_queues_step_one_once():
+    out = run("""store.playbooks.r2 = { recipe: 'line-gear', name: 'Make a game gear pack', line: 'gear', status: 'running', current: 0, createdAt: 2,
+      already: ['sale kit gear.sale.json (Sale kit: Gear)'], steps: [
+      { dept: 'research', text: 'Research {topic}. Save it as {file}.', file: 'g-1.md', taskId: null, status: 'waiting' },
+      { dept: 'marketing', text: 'Write it. Save it as {file}.', file: 'g-2.md', taskId: null, status: 'waiting' } ] };
+      for (let i = 0; i < 5; i++) { F.runsAt = 0; await F.recipeTick(); }
+      const p0 = F.stepPrompt(store.playbooks.r2, 0), p1 = F.stepPrompt(store.playbooks.r2, 1);
+      return { added, p0, p1 };""")
+    assert out["added"] == 1
+    assert "ALREADY MADE (don't redo any of it): sale kit gear.sale.json" in out["p0"] and "ALREADY MADE" not in out["p1"]

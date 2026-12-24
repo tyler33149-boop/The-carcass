@@ -138,7 +138,8 @@ T.render = function render(force) {
       <section class="td-card" aria-labelledby="tdConnH"><div class="td-ch"><h3 id="tdConnH">Connected</h3><button class="linkish" data-goto="armory">Armory</button></div>
         ${conn.rows.length ? `<ul class="td-conn">${conn.rows.map(r => `<li><span>${H(r.name)}</span><em class="${r.cls}">${H(r.text)}</em></li>`).join("")}</ul>` : ""}
         ${conn.note ? `<p class="td-empty">${H(conn.note)}</p>` : ""}${conn.web ? `<p class="td-warn">Web search paused: ${H(clip(conn.web, 140))}</p>` : ""}
-        <p class="td-foot">The crew works while this page or the desktop app is open.</p></section>
+        <p class="td-foot">The crew works while this page or the desktop app is open${window.CX?.cloud ? ", and on the cloud shift while it's closed" : ""}.</p></section>
+      ${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
     </div>
     <section class="td-card td-log" aria-labelledby="tdLogH"><div class="td-ch"><h3 id="tdLogH">Agent log</h3><span>${H(crewLine)}</span><button class="linkish" data-goto="command">Full log</button></div>
       ${log.length ? `<ol class="td-ev">${log.map(t => `<li class="${t.status === "error" ? "bad" : ""}"><time>${H(new Date(t.finishedAt || t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</time><b>${H(t.agent || "?")}</b><span>${H(clip(t.status === "error" ? "Failed: " + (t.result || t.error || t.prompt) : (t.result || t.prompt), 150))}</span></li>`).join("")}</ol>`

@@ -140,6 +140,7 @@ function stepPrompt(run, i) {
   return `PLAYBOOK "${run.name}" (step ${i + 1} of ${run.steps.length})${run.topic ? `, topic: ${run.topic}` : ""}.\n` +
     (line ? `Money line: ${line.name} (${line.where}).\n` : "") +
     (prev.length ? `Earlier steps saved: ${prev.join(", ")}. Read them with read_file first and build on them.\n` : "") +
+    (i === 0 && Array.isArray(run.already) && run.already.length ? `ALREADY MADE (don't redo any of it): ${run.already.join("; ")}. Make a NEW product for this line, unless the topic names one of these; then improve that one where it falls short.\n` : "") +
     s.text.replace(/\{topic\}/g, topic).replace(/\{file\}/g, s.file ? `"${s.file}" (use save_file)` : "a file") +
     (s.file ? `\nDone when: "${s.file}" is saved with save_file (the playbook checks it before the next step starts). End your report with its name.` : "");
 }
@@ -204,7 +205,11 @@ async function startRecipe(id, topic) {
   if (!agentsArr().length) { say("Hire the company first, then start a playbook."); return null; }
   const ref = db.collection("playbooks").doc(), tag = String(ref.id).slice(-5).toLowerCase().replace(/[^a-z0-9]/g, "x");
   const slug = String(topic || R.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || R.id;
-  const run = { recipe: R.id, name: R.name, line: R.line || "", topic: String(topic || "").slice(0, 200), current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
+  // v60: what the line already has is written into the run once, so step 1 makes the next product instead of redoing the
+  // last one (19 Dec: a gear playbook re-researched the pack that was already packed and approved). Frozen at the start
+  // so the step's prompt stays the same on every tick (stepPlan matches jobs by their prompt).
+  let already = []; try { already = (R.line && window.CX?.lines?.already?.(S.files, F.runs, R.line)) || []; } catch {}
+  const run = { recipe: R.id, name: R.name, line: R.line || "", topic: String(topic || "").slice(0, 200), already, current: 0, status: "running", createdAt: Date.now(), updatedAt: Date.now(),
     steps: R.steps.map(([dept, text, ext], i) => ({ dept, text, file: ext === "none" ? null : `${slug}-${tag}-${i + 1}.${ext || "md"}`, taskId: null, agent: null, status: "waiting" })) };
   await ref.set(run); run.id = ref.id; F.runs = [run, ...(F.runs || [])];
   say(`Playbook started: ${R.name}. Step 1 goes to ${deptName(R.steps[0][0])}.`);

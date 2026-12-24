@@ -190,7 +190,7 @@ You walk over to the Library to learn something that will make your work better.
 5. report_to_owner in two lines: what you learned, and any tool you borrowed or asked for.`;
 async function freeTime(force) {
   const { st, db, can } = pg(); if (!st || !db || !can) return null;
-  if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible")) return null;
+  if (!force && (!L.freeTimeOn() || usedToday() >= CAP || document.visibilityState !== "visible" || window.CX?.cloud?.workFirst?.())) return null;   // v60: work first
   const T = st.tasks || [];
   if (!force && T.some(t => t.source === "curiosity" && (t.status === "queued" || t.status === "running"))) return null;
   const busy = new Set(T.filter(t => t.status === "queued" || t.status === "running").map(t => t.agentId));
