@@ -2,14 +2,16 @@
 
 A day-trading desk for Carcass that runs on a phone. A crew of strategy agents reads live Vembit
 prices, votes long, short or flat, and a risk manager checks every setting before anything goes
-near real money. Winners are handed to Vembit as **stopped** bot drafts; the owner starts them
-himself at vembit.com/bots.
+near real money. Winners are handed to Vembit as **stopped** bot drafts, which only the owner starts,
+at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 
 | File | What |
 |---|---|
 | `desk.js` | The engine: indicators, agents, desk modes, risk manager, backtester, optimizer, leverage lab, Vembit hand-off. Plain JS, no dependencies, runs in a browser and in Node. |
 | `index.html` | The phone page. Published as a private claude.ai artifact that uses the owner's Vembit connector (read tools, backtests and `create_bot_draft` only) and Claude for the analyst. |
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
+| `ladder.js` | The Trade tab's rules (below): the order book ladder, what a slide means, paper trades, fees and the safety stop. Pure functions. |
+| `trade.js`, `trade.css` | The Trade tab itself: the handle, the chart, the ladder and the paper account. |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
@@ -20,7 +22,24 @@ himself at vembit.com/bots.
 | `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
 | `town.js`, `city.js`, `cityui.js` | The City tab: the town plan and building rules (pure), the 3D drawing and walking, and the panels, leaderboard and builder. |
 | `three.min.js` | Three.js r128 (MIT), loaded only when the City tab opens. |
-| `test/` | Tests for the engine, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
+| `test/` | Tests for the engine, the Trade tab's rules, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
+
+## The Trade tab
+
+The page opens on it. One handle sits on the order book: slide it up for long, down for short, and the other
+way to close. Paper money only: the page has no tool that can place an order.
+
+- **Price:** Vembit's own, through the owner's connector.
+- **Level 2:** Binance's public order book, read through the owner's TinyFish connector, because Vembit has none
+  to read. Vembit's crypto prices follow Binance's closely. Gold has no public order book, so it has no ladder.
+- **Pace:** Claude lets a page refresh itself every 30 seconds at most. A touch reads at once, and the screen says
+  how old the book is. A trade opens and closes at a price read when the finger lifts, never the one on screen.
+- **Costs:** crypto pays 0.02% of the position each side and gold a $0.10 spread each side, like Vembit's bots.
+- **Safety stop:** a trade closes itself once half of what was put in is gone. For the time between two reads, or
+  while the page was closed, the candles show whether the price got there.
+- **Allowance:** TinyFish reads 1,000 pages a day for free. The tab stops at 800.
+- **Saved:** one document a trade in `trades/<time>-<market>`, so two devices never overwrite each other, and
+  `settings/trade {since}` for "Start again".
 
 ## Where the ideas come from
 
@@ -70,9 +89,10 @@ himself at vembit.com/bots.
 
 ## Bot factory
 
-`node trading/factory-run.cjs` is a dry run. `--go` creates bots and trials them on paper. `--go --live`
-also uses real money. The owner switched on fully automatic real money on 2026-12-23. Every limit is in
-`RULES` at the top of `factory.js`; no AI makes a trading decision.
+`node trading/factory-run.cjs` is a dry run. `--go` creates bots and trials them on paper. Real money takes two
+keys: the `--live` flag, and `settings/money` in the page's database saying `{paperOnly: false}`. Anything else,
+or no answer, means paper. The owner asked for paper only on 2026-12-24, so both are off until the owner asks for
+real money again. Every limit is in `RULES` at the top of `factory.js`; no AI makes a trading decision.
 
 1. **Find:** tune every strategy on the older 70% of prices, then test on the newest 30%. It needs 30+
    trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves, and a profit in 70% of the
@@ -80,8 +100,9 @@ also uses real money. The owner switched on fully automatic real money on 2026-1
 2. **Check:** the best six must also pass Vembit's own 90-day backtest.
 3. **Trial:** up to three bots on paper, two on any one market, for 14+ days and 15+ trades. An idea that is
    losing in the hourly watch's practice trials doesn't get a place.
-4. **Go live:** one live factory bot at a time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss
-   limit, 6 trades a day, and never on a market where one of the owner's own bots is live.
+4. **Go live:** only with real money on; until then a bot that passes stays on paper. One live factory bot at a
+   time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss limit, 6 trades a day, and never on a market
+   where one of the owner's own bots is live.
 5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
    profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
 
@@ -121,7 +142,8 @@ never reach the factory's rules.
 
 ### The Factory tab
 
-The page's second tab shows the factory's trials, live bot, leaderboard and nightly log. It has two sources:
+It shows the factory's trials, live bot, leaderboard and nightly log, and says whether real money is on
+(`settings/money`). It has two sources:
 
 - **Vembit**, read each time the tab opens and every five minutes after: what each bot is doing now.
 - **The page's own database**, which only the owner can read: `runs/<time>` holds each night's report, and

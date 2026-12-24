@@ -15,7 +15,7 @@ const traded = (pnls, o = {}) => { const sum = pnls.reduce((a, b) => a + b, 0); 
 const stat = (returnPct, o = {}) => Object.assign({ returnPct, trades: 60, maxDrawdownPct: 7, profitFactor: 1.4 }, o);
 const idea = (o = {}) => Object.assign({ templateId: "psar-trend", symbol: "BTCUSD", timeframe: "1h", params: { a: 1 }, unseen: stat(20), unseenDays: 54, nudgeWins: 1, score: 2, status: "trial", vembit: stat(15, { trades: 90 }) }, o);
 const run = (o = {}) => Object.assign({ at: V.nextRun(NOW - DAY, schedule), mode: "live", tested: 72, heldUp: 1, checked: 1, passed: 1, skipped: [], started: [], wentLive: [], stopped: [], board: [idea()], log: ["Tuned and tested 72."], error: null }, o);
-const state = (o = {}) => Object.assign({ now: NOW, account: { equity: 20 }, bots: [bot()], details: {}, detailError: null, readAt: NOW, error: null, runs: [run()], runsNote: "", schedule }, o);
+const state = (o = {}) => Object.assign({ now: NOW, account: { equity: 20 }, bots: [bot()], details: {}, detailError: null, readAt: NOW, error: null, runs: [run()], runsNote: "", schedule, money: { paperOnly: false } }, o);
 const detail = (b, history) => ({ [b.id]: { bot: b, positions: [], history } });
 
 // every section as plain words, after checking nothing broken leaked into it
@@ -42,7 +42,7 @@ test("a new trial shows its progress, how often to expect trades, and what block
   assert.match(t, /Days 4 of 14/); assert.match(t, /Trades 0 of 15/);
   assert.match(t, /It hasn't traded yet\. In Vembit's test it traded about once a day\./);
   assert.match(t, /it couldn't go live: one of your own bots is live on BTC\/USD\./);
-  assert.equal(t.match(/one of your own bots/g).length, 1, "said once, not on the card as well");
+  assert.equal(t.match(/one of your own bots is live on/g).length, 1, "said once, not on the card as well");
 });
 
 test("a reason that only holds for one of the trials sits on that card", () => {
@@ -81,6 +81,32 @@ test("the balance line starts at the start and ends at the balance now", () => {
 test("a live bot shows its result and how close it is to the loss limit", () => {
   const t = read(state({ bots: [live(), bot({ id: "p2", slug: "SOLUSD" })] }));
   assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /-\$0\.40 after fees, over 3 trades/); assert.match(t, /Loss limit \$0\.40 of \$2\.00/);
+});
+
+test("on paper only, the tab says so and never talks of going live", () => {
+  for (const money of [null, {}, { paperOnly: true, at: NOW }]) { // until the owner has said otherwise, it's paper
+    const t = read(state({ money, bots: [bot(), own()] }));
+    assert.match(t, /1 bot on paper trial Everything runs on pretend money for now\. A bot that passes stays on paper until you ask Claude for real money\./);
+    assert.match(t, /The first can pass \w+, Jan \d+ at [^.]+ at the earliest, with 15 trades and a profit\./);
+    assert.match(t, /How a bot passes its trial/); assert.match(t, /Off for now, because you asked for paper only/);
+    assert.doesNotMatch(t, /go live|goes live|none live yet|earns real money|One bot at a time/i);
+  }
+});
+
+test("on paper only, the total is what the trials made or lost on paper", () => {
+  const two = [traded([30, -10, 12]), traded([5, -10, 4], { id: "p2", slug: "SOLUSD" })], t = (paperOnly) => read(state({ money: { paperOnly }, bots: two }));
+  assert.match(t(true), /\+\$31\.00 made or lost on paper/); assert.doesNotMatch(t(true), /made or lost with real money/); assert.match(t(false), /\$0\.00 made or lost with real money/);
+});
+
+test("on paper only, a bot that has passed stays on pretend money", () => {
+  const pnls = Array.from({ length: 16 }, (_, i) => (i % 4 ? 3 : -2)), b = traded(pnls, { startedAt: NOW - 16 * DAY }), s = { bots: [b], details: detail(b, trades(pnls)) };
+  assert.match(read(state(Object.assign({ money: { paperOnly: true } }, s))), /It has passed, and stays on pretend money for now\./);
+  assert.match(read(state(s)), /The next nightly run decides on this one/);
+});
+
+test("on paper only, a factory bot that uses real money anyway is pointed out", () => {
+  const t = read(state({ money: { paperOnly: true }, bots: [live(), bot({ id: "p2", slug: "SOLUSD" })] }));
+  assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /You asked for everything to run on paper, and this bot doesn't\. Stop it at vembit\.com\/bots\./);
 });
 
 test("past the total loss limit the tab says real money is off", () => {
@@ -145,7 +171,7 @@ test("one broken record doesn't blank the rest of the tab", () => {
 });
 
 test("the rules on the page come from the factory's rules", () => {
-  const t = V.rules().replace(/<[^>]+>/g, " ");
+  const t = V.sections(state()).fRules.replace(/<[^>]+>/g, " ");
   for (const x of [`${R.paperDays} days`, `${R.paperTrades} trades`, `${R.pct}% of your balance`, `${R.leverage}x`, `lost ${R.liveMaxLossPct}%`, `lose ${R.factoryMaxLossPct}%`]) assert.ok(t.includes(x), x);
 });
 

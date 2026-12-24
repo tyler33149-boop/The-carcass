@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading Desk</title>
-<meta name="claude:search" content="A phone trading desk on live Vembit prices, with a Bot Lab that paper-trades liquidity-sweep and trend-breakout bots, learns their settings by walk-forward testing, and runs Monte Carlo checks. The Play tab deals a deck of market cards: take, flip or pass each call with play money, race the desk, earn levels and badges, and use the Bot Forge to build and judge three bots. The City tab is a walkable 3D town where bots and agents are people: tap them, play market cards, race agents, build, and see a leaderboard and lessons from past trades. The Desk tab races strategy agents, backtests with fees and compares leverage. The Factory tab follows an automatic bot factory.">
+<meta name="claude:search" content="A phone trading desk on live Vembit prices, on paper money. The Trade tab is a slide-to-trade screen: slide up for long, down for short, with a live price and a Level 2 order book ladder for bitcoin, ether, Solana, XRP and gold. Play deals market cards to take, flip or pass. City is a walkable 3D town where bots and agents are people. Groups are teams of paper-trading ideas. Desk races strategies, backtests them with fees and has the self-learning Bot Lab. Factory shows the nightly bot search, its paper trials and a leaderboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="gfonts" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet" media="print">
@@ -426,8 +426,8 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
   </section>
 
   <section id="golive">
-    <h2>Go live on Vembit</h2>
-    <p class="mute">This saves the solo agent as a <b>stopped</b> bot draft. Nothing trades until you open it at vembit.com/bots and press Start yourself.</p>
+    <h2>Save it to Vembit</h2>
+    <p class="mute">This saves the solo agent as a <b>stopped</b> bot draft. Nothing trades until you open it at vembit.com/bots and press Start yourself. Pick paper there to keep it on pretend money.</p>
     <div class="box"><pre id="draft"></pre></div>
     <div class="row" style="margin-top:10px"><button id="save">Save as a stopped Vembit draft</button></div>
     <div id="saveOut"></div>
@@ -877,7 +877,7 @@ async function loadAccount() {
 }
 
 // ---- Factory tab: the bots come from Vembit, the nightly reports from this page's own database
-const fac = { account: null, bots: null, details: {}, detailError: null, detailAt: 0, readAt: 0, error: null, runs: null, runsNote: "Reading the nightly results…", schedule: null, watch: null, halt: null, asking: false, haltNote: "" };
+const fac = { account: null, bots: null, details: {}, detailError: null, detailAt: 0, readAt: 0, error: null, runs: null, runsNote: "Reading the nightly results…", schedule: null, watch: null, halt: null, money: null, asking: false, haltNote: "" };
 let store = null;
 const drawn = {};
 let view = "trade", facLoading = null;
@@ -922,7 +922,6 @@ addEventListener("hashchange", () => showView(location.hash.slice(1)));
 document.addEventListener("visibilitychange", freshen);
 setInterval(freshen, 300000);
 $("fReload").addEventListener("click", loadFactory);
-$("fRules").innerHTML = FactoryView.rules();
 FactoryView.wire($("view-factory"));
 // The stop switch only leaves a note in this page's database. The hourly check reads it and does the stopping.
 $("fWatch").addEventListener("click", async (e) => {
@@ -948,7 +947,7 @@ function watchRuns(db) {
     note("");
   }, () => { clearTimeout(slow); note("The nightly results can't be read right now. Reload the page to try again."); });
   store = db;
-  for (const k of ["watch", "halt"]) db.doc("settings/" + k).onSnapshot((d) => { fac[k] = d.exists ? d.data() : null; if (k === "watch") GroupsUI.setWatch(fac.watch); drawFactory(); }, () => { /* said as "hasn't reported" */ });
+  for (const k of ["watch", "halt", "money"]) db.doc("settings/" + k).onSnapshot((d) => { fac[k] = d.exists ? d.data() : null; if (k === "watch") GroupsUI.setWatch(fac.watch); drawFactory(); }, () => { /* said as "hasn't reported" */ });
   db.doc("settings/schedule").onSnapshot((d) => { fac.schedule = d.exists ? d.data() : null; drawFactory(); }, () => { /* the tab works without a next-run time */ });
 }
 

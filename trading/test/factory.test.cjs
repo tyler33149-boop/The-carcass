@@ -189,6 +189,18 @@ test("only a bot paused by hand is mentioned as paused", async () => {
   assert.equal(await said({ live: { equity: 880 } }), false); // the factory retired this one
 });
 
+test("real money needs both the --live flag and the owner's setting, and anything unclear means paper", () => {
+  const { options } = require("../factory-run.cjs"), docs = (o) => new Map(Object.entries(o).map(([id, data]) => [id, { id, data }])), yes = { money: { paperOnly: false } };
+  assert.equal(options(["--go", "--live"], docs(yes)).live, true); assert.equal(options(["--go"], docs(yes)).live, false);
+  for (const d of [null, docs({}), docs({ money: {} }), docs({ money: { paperOnly: true } }), docs({ money: { paperOnly: "false" } }), docs({ halt: { on: false } })]) assert.equal(options(["--go", "--live"], d).live, false);
+});
+
+test("the owner's stop switch and the practice results reach the run", () => {
+  const { options } = require("../factory-run.cjs"), docs = new Map([["halt", { data: { on: true } }], ["watch", { data: { practice: [{ trades: 1 }] } }]]);
+  assert.deepEqual(options(["--go", "--settings", "f"], docs), { act: true, live: false, hold: false, halted: true, practice: [{ trades: 1 }] });
+  assert.deepEqual(options(["--settings", "f"], null), { act: false, live: false, hold: true, halted: false, practice: [] });
+});
+
 test("each run gets its own document in the page's database", () => {
   assert.equal(require("../factory-run.cjs").documentFor({ at: Date.UTC(2026, 11, 24, 1, 41, 9) }), "runs/2026-12-24-01-41");
 });

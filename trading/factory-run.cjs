@@ -2,10 +2,12 @@
  * One night of the bot factory. See trading/README.md.
  *   node trading/factory-run.cjs                 dry run: reads and backtests, changes nothing
  *   node trading/factory-run.cjs --go            creates bots and trials them on paper
- *   node trading/factory-run.cjs --go --live     also uses real money
+ *   node trading/factory-run.cjs --go --live --settings FILE
+ *                                                also uses real money, if the owner's setting allows it
  *
  *   --settings FILE                              the page's "settings" documents, one JSON object a line: carries the
- *                                                owner's stop switch and the hourly watch's practice results
+ *                                                owner's stop switch, whether real money is allowed, and the hourly
+ *                                                watch's practice results
  *
  * Every run leaves its report in trading/.factory/last-run.json (not in git) for the page's Factory tab.
  * The key comes from VEMBIT_API_KEY, or from the environment's network secret for vembit.com.
@@ -74,10 +76,17 @@ const api = {
 // Where the page's database keeps this run: one document a night, named by its UTC time.
 const documentFor = (report) => "runs/" + new Date(report.at).toISOString().slice(0, 16).replace(/[T:]/g, "-");
 
+// Real money takes two keys: the --live flag, and settings/money saying paperOnly: false. No answer means paper.
+function options(flags, docs) {
+  const said = (id) => ((docs && docs.get(id)) || { data: {} }).data;
+  return { act: flags.includes("--go"), live: flags.includes("--live") && said("money").paperOnly === false,
+    hold: flags.includes("--settings") && !docs, halted: !!said("halt").on, practice: said("watch").practice || [] };
+}
+
 async function main(flags) {
-  const docs = readDocs(valueOf(flags, "--settings")), halt = docs && docs.get("halt"), watch = docs && docs.get("watch");
-  const { log, report, equity, realPnl } = await factory.run(api, { act: flags.includes("--go"), live: flags.includes("--live"),
-    hold: flags.includes("--settings") && !docs, halted: !!(halt && halt.data.on), practice: (watch && watch.data.practice) || [] });
+  const opts = options(flags, readDocs(valueOf(flags, "--settings")));
+  if (flags.includes("--live") && !opts.live) console.log("Real money is off in the page's settings, so this run is on paper only.");
+  const { log, report, equity, realPnl } = await factory.run(api, opts);
   if (equity !== null) console.log(`Balance $${equity}. Factory real-money result so far: $${realPnl}.`);
   console.log(log.join("\n"));
   const test = (s) => (s ? `${s.returnPct}% (${s.trades} trades, drop ${s.maxDrawdownPct}%)` : "not run");
@@ -92,4 +101,4 @@ async function main(flags) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error("Factory run stopped: " + e.message); process.exitCode = 1; });
-module.exports = { api, documentFor };
+module.exports = { api, documentFor, options };

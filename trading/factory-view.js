@@ -7,7 +7,8 @@
  *
  * The state s: { now, account, bots, details: {id: {bot, positions, history}}, detailError, readAt, error,
  *                runs (newest first), runsNote, schedule: {time: "HH:MM", tz, since},
- *                watch: the last hourly check (watch.js), halt: {on, at}, asking, haltNote }
+ *                watch: the last hourly check (watch.js), halt: {on, at}, asking, haltNote,
+ *                money: {paperOnly, at}. Anything but paperOnly: false means pretend money only. }
  */
 (function (root) {
   "use strict";
@@ -140,12 +141,12 @@
     const d = s.details[row.id], b = full(row, d), t = F.trial(b, s.now), trades = F.closedTrades(b), notes = [];
     const good = t.returnPct > 0 && t.profitFactor !== null && t.profitFactor >= R.minProfitFactor;
     const state = !t.trades ? ["", "No trades yet"] : !d ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
-    const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock ? null : blockOf(b, s);
+    const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock || s.paperOnly ? null : blockOf(b, s);
     if (hold) notes.push(hold);
     if (!t.trades) notes.push(`${hold ? "No trade has closed yet." : "It hasn't traded yet."}${how ? ` In Vembit's test it traded ${how}.` : ""}`);
     if (t.days < R.paperDays) notes.push(dot(`Earliest decision: ${when(decisionAt(b, s.schedule), s.now)}`));
     else if (t.trades < R.paperTrades) notes.push(`It needs ${many(R.paperTrades - t.trades, "more trade")}. If they don't come by ${day(b.startedAt + R.paperGiveUpDays * DAY)}, the trial ends.`);
-    else notes.push("The next nightly run decides on this one.");
+    else notes.push(s.paperOnly && d && F.judgePaper(b, s.now).verdict === "promote" ? "It has passed, and stays on pretend money for now." : "The next nightly run decides on this one.");
     const hasLine = trades.length && Number.isFinite(t.equity), settled = t.equity - ((b.live && +b.live.unrealised) || 0);
     return `<article class="bot">
       <header><div><h3>${esc(agent(b.templateId))}</h3><p class="mute">${esc(where(b))}</p></div>${chip(...state)}</header>
@@ -188,16 +189,22 @@
   function head(s) {
     if (!s.bots) return s.error ? `<h2 class="lead">Can't read your Vembit bots right now</h2><p>${esc(dot(s.error))}</p>` : `<h2 class="lead">Reading your factory bots…</h2>`;
     const { live, trials, trip } = s, next = nextRun(s.now, s.schedule), lines = [], warn = [];
+    const first = trials.filter((b) => F.trial(b, s.now).days < R.paperDays).map((b) => decisionAt(b, s.schedule));
+    const onPaper = trials.map((b) => F.trial(b, s.now)).reduce((sum, t) => sum + (Number.isFinite(t.equity) ? t.equity - t.start : 0), 0);
     let title;
-    if (trip && trip.tripped) {
+    if (trip && trip.tripped && !s.paperOnly) {
       title = "The factory has stopped using real money";
       lines.push(`Its bots have lost ${money(-trip.pnl)} in total, which is past the ${R.factoryMaxLossPct}% limit. Paper trials carry on.`);
     } else if (live.length) {
       const pnl = F.livePnl(live[0]);
       title = `${agent(live[0].templateId)} is trading real money`;
       lines.push(`It's ${tidy(pnl, 2) < 0 ? "down" : "up"} ${money(Math.abs(pnl))} on ${market(live[0].slug)}.${trials.length ? ` ${many(trials.length, "more bot")} on paper trial.` : ""}`);
+      if (s.paperOnly) warn.push("You asked for everything to run on paper, and this bot doesn't. Stop it at vembit.com/bots.");
+    } else if (trials.length && s.paperOnly) {
+      title = `${many(trials.length, "bot")} on paper trial`;
+      lines.push("Everything runs on pretend money for now. A bot that passes stays on paper until you ask Claude for real money.");
+      if (first.length === trials.length) lines.push(`The first can pass ${when(Math.min(...first), s.now)} at the earliest, with ${R.paperTrades} trades and a profit.`);
     } else if (trials.length) {
-      const first = trials.filter((b) => F.trial(b, s.now).days < R.paperDays).map((b) => decisionAt(b, s.schedule));
       title = `${many(trials.length, "bot")} on paper trial, none live yet`;
       lines.push(first.length === trials.length ? `The first can go live ${when(Math.min(...first), s.now)} at the earliest, if it has made ${R.paperTrades} trades and a profit by then.` : "At least one has done its two weeks. The next nightly run decides on it.");
       if (s.sharedBlock) warn.push(`As things stand, ${trials.length === 1 ? "it couldn't" : "none of them could"} go live: ${s.sharedBlock}.`);
@@ -211,7 +218,7 @@
     if (s.bots.length >= R.maxBots - 2) warn.push(`Your Vembit bot list is nearly full. The factory stops adding bots at ${R.maxBots}, so delete old ones at vembit.com/bots.`);
     if (s.error) warn.push(`${s.readAt ? `Couldn't refresh, so this is from ${when(s.readAt, s.now)}` : "Some of this is missing"}: ${dot(s.error)}`);
     return `<h2 class="lead">${esc(title)}</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}${warn.map((w) => `<p class="warn">${esc(w)}</p>`).join("")}
-      <div class="grid">${kpi(trip ? gain(trip.pnl) : "–", "made or lost with real money")}${kpi(`${trials.length} of ${R.maxPaper}`, "paper trials running")}${next ? kpi(clock(next), `next run, ${dayName(next, s.now)}`) : ""}${kpi(`${s.bots.length} of ${R.maxBots + 1}`, "bot places used on Vembit")}</div>`;
+      <div class="grid">${s.paperOnly ? kpi(gain(onPaper), "made or lost on paper") : kpi(trip ? gain(trip.pnl) : "–", "made or lost with real money")}${kpi(`${trials.length} of ${R.maxPaper}`, "paper trials running")}${next ? kpi(clock(next), `next run, ${dayName(next, s.now)}`) : ""}${kpi(`${s.bots.length} of ${R.maxBots + 1}`, "bot places used on Vembit")}</div>`;
   }
 
   function bots(s) {
@@ -295,16 +302,17 @@
     return `<section><h2>Nightly log</h2>${list.map((r, i) => `<details data-k="n-${esc(r.at)}"${i ? "" : " open"}><summary><b>${esc(upper(when(r.at, s.now)))}</b> <span class="mute">${esc(sum(r))}</span></summary><ul>${(r.log || []).map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>`).join("")}</section>`;
   }
 
-  function rules() {
+  function rules(s) {
     const agents = Object.values(Desk.AGENTS).filter((a) => a.vembit !== false).length, places = R.markets.map(market), last = places.pop();
     const steps = [
       ["Find", `Every night it tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw.`],
       ["Check", `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test: a profit, at least ${R.minTrades} trades, $${num(R.minProfitFactor)} won for each $1 lost, and no drop over ${R.maxDrawdownPct}%.`],
       ["Trial", `Up to ${R.maxPaper} bots, ${R.maxPaperPerMarket} on any one market, trade pretend money for at least ${R.paperDays} days and ${R.paperTrades} trades. A drop of ${R.paperMaxLossPct}% ends the trial.`],
+    ].concat(s.paperOnly ? [["Real money", "Off for now, because you asked for paper only. A bot that passes stays on pretend money until you ask Claude to change that."]] : [
       ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade at ${R.leverage}x, a ${R.slPct}% stop and a ${R.dailyLossPct}% daily loss limit. Never on a market where one of your own bots is live.`],
       ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money.`],
-    ];
-    return `<section><h2>How a bot earns real money</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
+    ]);
+    return `<section><h2>${s.paperOnly ? "How a bot passes its trial" : "How a bot earns real money"}</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
       <p class="note">The search runs once a night. The stop rules are checked every hour, so a loss can go a little past them in between. To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p></section>`;
   }
 
@@ -312,11 +320,11 @@
   const safe = (part, s) => { try { return part(s); } catch (e) { return `<section><p class="warn">This part couldn't be shown: ${esc(e.message)}</p></section>`; } };
   function sections(state) {
     const s = Object.assign({ now: Date.now(), details: {}, runs: null }, state), mine = (s.bots || []).filter(F.isFactory);
-    Object.assign(s, { mine, live: mine.filter(F.isLive), trials: mine.filter(F.isTrial), done: mine.filter((b) => !F.isRunning(b)),
+    Object.assign(s, { mine, paperOnly: !(s.money && s.money.paperOnly === false), live: mine.filter(F.isLive), trials: mine.filter(F.isTrial), done: mine.filter((b) => !F.isRunning(b)),
       trip: s.account && s.bots ? F.factoryTripped(s.bots, s.account.equity) : null });
-    const blocks = s.live.length ? [] : s.trials.map((b) => blockOf(b, s));
+    const blocks = s.live.length || s.paperOnly ? [] : s.trials.map((b) => blockOf(b, s));
     s.sharedBlock = blocks[0] && blocks.every((w) => w === blocks[0]) ? blocks[0] : null; // said once at the top, not on every card
-    return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s), fBoard: safe(board, s), fNights: safe(nights, s) };
+    return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s), fBoard: safe(board, s), fNights: safe(nights, s), fRules: safe(rules, s) };
   }
 
   // Finger, mouse or arrow keys over a balance line: show the nearest point's balance and time.
@@ -351,7 +359,7 @@
     });
   }
 
-  const FactoryView = { sections, rules, wire, nextRun, missedRun, curve, when };
+  const FactoryView = { sections, wire, nextRun, missedRun, curve, when };
   if (inNode) module.exports = FactoryView;
   else root.FactoryView = FactoryView;
 })(typeof self !== "undefined" ? self : this);
