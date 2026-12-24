@@ -276,7 +276,8 @@
         put(tag, !p ? "" : holds(p.entry) ? "you got in" : holds(p.stop) ? "safety stop" : "");
       });
     }
-    $("tShare").hidden = !r || r.buyers === null;
+    // Its room is kept while a book loads, so the buttons below never move under a finger.
+    $("tShare").hidden = !m.book; $("tShare").style.visibility = r && r.buyers !== null ? "" : "hidden";
     if (r && r.buyers !== null) {
       $("tBuyBar").style.width = r.buyers + "%"; put($("tBuy"), `Buyers ${r.buyers}%`); put($("tSell"), `Sellers ${100 - r.buyers}%`);
     }
@@ -383,7 +384,7 @@
           <ol class="bids" id="tBids" aria-label="Buyers waiting below the price"></ol>
         </div>
         <div class="tmsg"><p id="tBookNote"></p><button class="ghost" id="tBookBtn" hidden>Try again</button></div>
-        <div class="tshare" id="tShare" hidden><i aria-hidden="true"><b id="tBuyBar"></b><b></b></i><p><span id="tBuy"></span><span id="tAge"></span><span id="tSell"></span></p></div>
+        <div class="tshare" id="tShare" hidden><i aria-hidden="true"><b id="tBuyBar"></b><b></b></i><p><span id="tBuy">Buyers</span><span id="tAge"></span><span id="tSell">Sellers</span></p></div>
         <div class="tset"><fieldset class="seg join" id="tStake"><legend>Put in</legend></fieldset><fieldset class="seg join" id="tLever"><legend>Leverage</legend></fieldset></div>
         <p class="note" id="tRisk"></p>
         <div class="acts"><button class="ghost buy" id="tLong">Long</button><button class="ghost sell" id="tShort">Short</button><button class="ghost" id="tClose" hidden>Close this trade</button></div>
