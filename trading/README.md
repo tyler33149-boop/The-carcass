@@ -13,6 +13,7 @@ himself at vembit.com/bots.
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
+| `learner.js` | The Bot Lab's learning engine: tunes a bot on older prices, scores the pick on prices it never saw, reshuffles its trades to show the range of luck, and says what each bot wants on the latest candle. |
 | `groups.js`, `groupsui.js` | The Groups tab (below): teams of ideas, their settings and the editor. |
 | `factory-view.js` | What the page's Factory tab shows. Pure functions that turn bots and nightly reports into HTML, judged by the same rules in `factory.js`. |
 | `deck.js`, `play.js` | The Play tab: market cards the agents vote on, played with play money, plus the Bot Forge, levels and badges. |

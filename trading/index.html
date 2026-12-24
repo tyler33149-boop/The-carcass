@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading Desk</title>
-<meta name="claude:search" content="A phone trading desk on live Vembit prices, with a Bot Lab that paper-trades liquidity-sweep and trend-breakout bots. The Play tab deals a deck of market cards: take, flip or pass each call with play money, race the desk, earn levels and badges, and use the Bot Forge to build and judge three bots. The City tab is a walkable 3D town where bots and agents are people: tap them, play market cards, race agents, build, and see a leaderboard and lessons from past trades. The Desk tab races strategy agents, backtests with fees and compares leverage. The Factory tab follows an automatic bot factory.">
+<meta name="claude:search" content="A phone trading desk on live Vembit prices, with a Bot Lab that paper-trades liquidity-sweep and trend-breakout bots, learns their settings by walk-forward testing, and runs Monte Carlo checks. The Play tab deals a deck of market cards: take, flip or pass each call with play money, race the desk, earn levels and badges, and use the Bot Forge to build and judge three bots. The City tab is a walkable 3D town where bots and agents are people: tap them, play market cards, race agents, build, and see a leaderboard and lessons from past trades. The Desk tab races strategy agents, backtests with fees and compares leverage. The Factory tab follows an automatic bot factory.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="gfonts" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet" media="print">
@@ -41,6 +41,12 @@ button:disabled{opacity:.5;cursor:default}
 .cells td{vertical-align:top}.cells td small{display:block;font-size:13px;color:var(--mute);white-space:nowrap}.cells td b{font-variant-numeric:tabular-nums}
 .cells td.name small{white-space:normal}
 .scroll .name{position:sticky;left:0;background:var(--bg);z-index:1}
+.labmore{border-block:1px solid var(--rule);margin:10px 0}.labmore summary{padding:10px 0}.labchk{display:grid;gap:0;margin:4px 0}
+.labrep{margin:16px 0}.labrep h4{margin:16px 0 6px;font-size:15px}.labrep .grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.labrep .kpi b{font-size:20px}
+.labeq{width:100%;height:200px;display:block;background:var(--panel);border-radius:10px}.labeq .ln{fill:none;stroke:var(--teal);stroke-width:2;vector-effect:non-scaling-stroke}.labeq .dd{fill:var(--dn);opacity:.35}.labeq .ref{stroke:var(--mute);stroke-dasharray:4 4}.labeq text{font:12px Inter,system-ui,sans-serif;fill:var(--mute)}
+.labbar{grid-template-columns:76px 1fr auto;max-width:520px;margin:10px 0}.labbar i b{transition:width .2s}
+.labsig li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:2px 10px;align-items:center;font-size:15px}.labsig li span:last-child{grid-column:2;color:var(--mute);font-size:14px}
+.labsig .dot{width:12px;height:12px;border-radius:50%;background:var(--rule)}.labsig .dot.long{background:var(--up)}.labsig .dot.short{background:var(--dn)}
 .vbars{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px;max-width:620px}
 .vbars li{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;font-size:14px}
 .vbars i{height:10px;border-radius:99px;background:var(--rule);overflow:hidden}.vbars i b{display:block;height:100%;background:var(--up);border-radius:99px}
@@ -298,10 +304,41 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
       <fieldset class="seg"><legend>Leverage</legend><label><input type="radio" name="labLev" id="labLev-3" value="3"><span>3x</span></label><label><input type="radio" name="labLev" id="labLev-5" value="5" checked><span>5x</span></label><label><input type="radio" name="labLev" id="labLev-10" value="10"><span>10x</span></label><label><input type="radio" name="labLev" id="labLev-25" value="25"><span>25x</span></label><label><input type="radio" name="labLev" id="labLev-50" value="50"><span>50x</span></label></fieldset>
       <fieldset class="seg"><legend>Side</legend><label><input type="radio" name="labSide" id="labSide-both" value="both" checked><span>Both ways</span></label><label><input type="radio" name="labSide" id="labSide-long" value="long"><span>Longs only</span></label></fieldset>
     </div>
+    <details class="labmore"><summary>Sizing, trend filter, funding and protections</summary>
+      <div class="labctl">
+        <fieldset class="seg"><legend>Size each trade</legend><label><input type="radio" name="labSize" id="labSize-margin" value="margin" checked><span>10% margin</span></label><label><input type="radio" name="labSize" id="labSize-risk" value="risk"><span>Risk 1% to the stop</span></label></fieldset>
+        <fieldset class="seg"><legend>Slow trend filter</legend><label><input type="radio" name="labTrend" id="labTrend-0" value="0" checked><span>Off</span></label><label><input type="radio" name="labTrend" id="labTrend-200" value="200"><span>200-bar</span></label><label><input type="radio" name="labTrend" id="labTrend-800" value="800"><span>800-bar</span></label></fieldset>
+        <label style="max-width:220px">Funding every 8 hours (%)<input id="labFund" type="number" min="0" max="1" step="0.005" value="0.01"></label>
+      </div>
+      <div class="labchk">
+        <label class="gchk"><input type="checkbox" id="labOpt-dd"> Stop for good after a 20% drop</label>
+        <label class="gchk"><input type="checkbox" id="labOpt-streak"> Rest 24 candles after 3 losses in a row</label>
+        <label class="gchk"><input type="checkbox" id="labOpt-wait"> Wait 3 candles after every exit</label>
+      </div>
+      <p class="note">Risk sizing makes each stop-out cost about 1% of the account, capped at half the account as margin. The trend filter blocks longs under the slow average and shorts over it; 800 bars on 1h candles is about a month. Funding is charged on the position every 8 hours it stays open, as perpetual swaps do; Vembit's real rate isn't something this page can read, so 0.01% is a typical guess.</p>
+    </details>
     <div class="bots" id="labCards"></div>
+    <div id="labReport" class="box labrep" hidden></div>
+
+    <h3>Learning engine</h3>
+    <p class="mute">Press Learn and each bot tunes its settings on the older prices, then trades its pick on the next stretch it has never seen, three times over the newest half of the prices. Fees, slippage, funding and your leverage are all in. A bot is kept only if it made money on the unseen prices, in at least two of the three stretches, with a profit factor of 1.1 or more, and with at least half of its nearby settings also making money. Kept settings are remembered on this phone for this market and used by the cards above.</p>
+    <div class="row"><button id="labLearn">Learn on these prices</button><span class="mute" id="labLearnNote" role="status"></span></div>
+    <div class="meter labbar" id="labLearnBar" hidden><span>Learning</span><i><b style="width:0"></b></i><span></span></div>
+    <div class="scroll"><table id="labLearnT" class="cells"><thead><tr><th class="name">Bot</th><th>Tuned</th><th>Unseen</th><th>Kept pace</th><th>Stretches</th><th>Nearby</th><th>Verdict</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">The gap between the tuned and unseen columns is the overfitting: what tuning found that wasn't really there. "Kept pace" is the unseen monthly return as a share of the tuned one; well under 50% means most of the tuned result was luck. No setting is perfect, and a bot that passes here can still lose next month.</p>
+
+    <h3>Signals on the latest candle</h3>
+    <p class="mute" id="labSigAt"></p>
+    <ul class="plain labsig" id="labSig"></ul>
+    <label class="gchk"><input type="checkbox" id="labOpt-auto"> Recheck prices every 5 minutes while the Desk is open, and show a note when a bot wants in</label>
     <h3>How leverage changes it</h3>
     <p class="mute">Same bots, same prices. The worst drop grows almost in step with the leverage, and the profit only follows if the big winners still come.</p>
     <div class="scroll"><table id="labLevT" class="cells"><thead><tr><th class="name">Bot</th><th>3x</th><th>5x</th><th>10x</th><th>25x</th><th>50x</th></tr></thead><tbody></tbody></table></div>
+    <h3>Vembit's simulator, tuned then tested</h3>
+    <p class="mute">The same learning idea on Vembit's own simulator, run on Dec 24, 2026: each Vembit build tried two or three settings, picked the best on Jun 27 to Sep 25, then was scored on Sep 25 to Dec 24, which the pick never saw. $1,000, 10% margin a trade at 5x, fees in, before slippage. The tuned figure is worked out as the 180-day result less the last 90 days, so it is close but not exact.</p>
+    <div class="scroll"><table id="labWF" class="cells"><thead><tr><th class="name">Build</th><th>BTCUSD</th><th>ETHUSD</th><th>SOLUSD</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="labWFNote"></p>
+
     <h3>Vembit's own simulator</h3>
     <p class="mute">Seven Vembit bot templates aimed at sweeps, squeezes and breakouts, run on Dec 24, 2026 with $1,000, 10% margin a trade at 5x and a $50 daily loss limit. 1h and 4h builds cover 180 days (Jun 27 to Dec 24). Vembit cut the 15m sweep tests to the last 104 days. The big figure takes off 0.05% slippage a side, which Vembit's simulator leaves out.</p>
     <div class="scroll"><table id="labV" class="cells"><thead></thead><tbody></tbody></table></div>
@@ -430,6 +467,7 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
 <div id="pToast" role="status" aria-live="polite"></div>
 
 <script src="desk.js"></script>
+<script src="learner.js"></script>
 <script src="lab.js"></script>
 <script src="factory.js"></script>
 <script src="factory-view.js"></script>
@@ -554,6 +592,7 @@ async function loadBars() {
     bars = out.filter((b) => !seen.has(b.t) && seen.add(b.t)).sort((a, b) => a.t - b.t);
     // drop the candle that is still forming
     if (bars.length && bars[bars.length - 1].t + IV[tf] > Date.now()) bars.pop();
+    loadedAt = Date.now();
     status(`${bars.length} ${tf} candles of ${sym} from Vembit, read at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
     refresh();
   } catch (e) {
@@ -651,7 +690,8 @@ function refresh() {
     drawLab();
   }, 60);
 }
-let slowT = 0;
+let slowT = 0, loadedAt = 0;
+setInterval(() => { if (BotLab.auto() && mcp && view === "desk" && !document.hidden && bars.length && !$("load").disabled && Date.now() - loadedAt > 295000) loadBars(); }, 30000);
 const drawLab = () => { if (view === "desk") BotLab.draw(bars, $("sym").value, $("tf").value); };
 $("run").addEventListener("click", refresh);
 $("load").addEventListener("click", loadBars);
@@ -932,9 +972,10 @@ $("ask").addEventListener("click", async () => {
 // ---- start
 BotLab.wire({
   call: (t, i) => call(t, i), explain, symbol: () => $("sym").value, redraw: () => drawLab(),
-  onUse(id, r) {
-    // put a Bot Lab bot on the desk with the lab's own size and leverage, so the chart shows its trades
-    $("mode").value = "solo"; $("solo").value = id; $("pct").value = r.pct; $("sl").value = 0; $("tp").value = 0; $("dll").value = 0; $("side").value = r.side;
+  onUse(id, r, params) {
+    // put a Bot Lab bot on the desk with the lab's own size, leverage and learned settings, so the chart shows its trades
+    $("mode").value = "solo"; $("solo").value = id; $("pct").value = r.pct; $("sl").value = Desk.AGENTS[id].lab ? 0 : r.slPct; $("tp").value = 0; $("dll").value = 0; $("side").value = r.side;
+    if (params) tuned[id] = params; else delete tuned[id];
     const k = LEVS.indexOf(r.leverage); if (k >= 0) { $("lev").value = k; $("levv").textContent = lev() + "x"; }
     syncMode(); refresh(); $("chart").scrollIntoView?.({ behavior: "smooth", block: "center" });
   },

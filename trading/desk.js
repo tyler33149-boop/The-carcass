@@ -623,6 +623,11 @@
     feeRate: 0.0002, slippageBps: 1, stopSlippageBps: 0, margin: "cross", maintenance: 0.005,
     dailyLossLimitUsd: 50, maxTradesPerDay: 20, maxDrawdownPct: 0, lossStreak: 0, cooldownBars: 0,
     minMargin: 1, vembitRules: true,
+    // Bot Lab extras, all off by default so older results don't move:
+    sizing: "margin", riskPct: 1, maxMarginPct: 50, // "risk": size each trade so a stop-out costs riskPct of the account
+    trendFilter: 0,      // EMA length: no longs below it, no shorts above it (a slower-timeframe trend check)
+    fundingPct8h: 0,     // perpetual-swap funding charged to the open position every 8 hours, in %
+    reentryBars: 0,      // cooldown: bars to wait after any exit before a new entry
   };
 
   const dayOf = (t) => Math.floor(t / 86400000);
@@ -654,6 +659,8 @@
     let fees = 0, liquidated = false, killed = false, bars_in = 0;
     let day = -1, dayPnl = 0, dayTrades = 0, streak = 0, coolUntil = -1;
     const slip = r.slippageBps / 10000, stopSlip = (r.slippageBps + (r.stopSlippageBps || 0)) / 10000;
+    const tEma = r.trendFilter > 1 ? ema(bars.map((x) => x.c), r.trendFilter) : null;
+    let funding = 0, lastExit = -1e9;
 
     const close = (i, price, why) => {
       const gross = pos.side * (price - pos.entry) * pos.qty;
@@ -664,7 +671,9 @@
       cash += gross - fee;
       if (why === "liquidated" && r.margin !== "isolated") cash = 0;
       if (why === "liquidated" && r.margin === "isolated") cash = Math.max(0, cash);
-      trades.push({ side: pos.side, entryT: bars[pos.i].t, exitT: bars[i].t, entry: pos.entry, exit: price, pnl, why, lev: r.leverage });
+      pnl -= pos.funding || 0;
+      trades.push({ side: pos.side, entryT: bars[pos.i].t, exitT: bars[i].t, entry: pos.entry, exit: price, pnl, why, lev: r.leverage, bars: i - pos.i + 1, margin: pos.margin });
+      lastExit = i;
       dayPnl += pnl;
       streak = pnl < 0 ? streak + 1 : 0;
       if (r.lossStreak > 0 && streak >= r.lossStreak) { coolUntil = i + r.cooldownBars; streak = 0; }
@@ -682,29 +691,38 @@
         const side = r.side === "long" && want === -1 ? 0 : r.side === "short" && want === 1 ? 0 : want;
         if (pos && pos.side !== side) close(i, b.o * (1 - pos.side * slip), "signal");
         const paused = (r.dailyLossLimitUsd > 0 && dayPnl <= -r.dailyLossLimitUsd) ||
-          (r.maxTradesPerDay > 0 && dayTrades >= r.maxTradesPerDay) || i <= coolUntil;
-        if (!pos && side !== 0 && !paused) {
-          const margin = cash * (r.pct / 100);
+          (r.maxTradesPerDay > 0 && dayTrades >= r.maxTradesPerDay) || i <= coolUntil || (r.reentryBars > 0 && i - lastExit <= r.reentryBars);
+        const against = tEma && Number.isFinite(tEma[i - 1]) && (side === 1 ? bars[i - 1].c < tEma[i - 1] : bars[i - 1].c > tEma[i - 1]);
+        if (!pos && side !== 0 && !paused && !against) {
+          const entry = b.o * (1 + side * slip);
+          let sl = r.slPct > 0 ? entry * (1 - side * r.slPct / 100) : null;
+          let tp = r.tpPct > 0 ? entry * (1 + side * r.tpPct / 100) : null;
+          const plan = plans && plans[i - 1];
+          if (plan && plan.sl > 0 && side * (entry - plan.sl) > 0) sl = plan.sl;
+          if (plan && plan.tp > 0 && side * (plan.tp - entry) > 0) tp = plan.tp;
+          let margin = cash * (r.pct / 100);
+          // risk sizing: the stop distance sets the size, so every stop-out costs about riskPct
+          if (r.sizing === "risk" && sl !== null) {
+            const stopFrac = Math.abs(entry - sl) / entry + 2 * r.feeRate + stopSlip;
+            margin = Math.min(cash * (r.maxMarginPct / 100), (cash * (r.riskPct / 100)) / stopFrac / r.leverage);
+          }
           if (margin >= r.minMargin) {
-            const entry = b.o * (1 + side * slip);
             const notional = margin * r.leverage;
             const qty = notional / entry;
             const openFee = notional * r.feeRate;
             fees += openFee; cash -= openFee;
-            pos = {
-              side, entry, qty, notional, margin, openFee, i,
-              sl: r.slPct > 0 ? entry * (1 - side * r.slPct / 100) : null,
-              tp: r.tpPct > 0 ? entry * (1 + side * r.tpPct / 100) : null,
-            };
-            const plan = plans && plans[i - 1];
-            if (plan && plan.sl > 0 && side * (entry - plan.sl) > 0) pos.sl = plan.sl;
-            if (plan && plan.tp > 0 && side * (plan.tp - entry) > 0) pos.tp = plan.tp;
+            pos = { side, entry, qty, notional, margin, openFee, i, sl, tp, funding: 0 };
             pos.liq = liquidationPrice(side, entry, notional, cash, margin, r);
             dayTrades++;
           }
         }
       }
 
+      // funding on a perpetual swap, every 8 hours the position is held through
+      if (pos && r.fundingPct8h > 0 && pos.i < i && Math.floor(b.t / 288e5) !== Math.floor(bars[i - 1].t / 288e5)) {
+        const f = Math.abs(pos.qty * b.o) * (r.fundingPct8h / 100);
+        cash -= f; funding += f; pos.funding += f;
+      }
       // the agent raised its stop on the last close
       if (pos && trails && pos.i < i) {
         const t = trails[i - 1];
@@ -739,8 +757,29 @@
     }
     if (pos) close(bars.length - 1, bars[bars.length - 1].c, "end");
     const st = stats(r.startCash, cash, trades, curve, maxDD, fees, bars, bars_in, liquidated, killed);
-    st.slPctUsed = r.slPct; st.stopForced = stopForced;
+    st.slPctUsed = r.slPct; st.stopForced = stopForced; st.funding = Math.round(funding * 100) / 100;
+    // buy and hold over the bars that were scored
+    const first = bars.find((x) => x.t >= (cfg.from || 0)) || bars[0];
+    st.buyHoldPct = Math.round((bars[bars.length - 1].c / first.o - 1) * 10000) / 100;
     return { stats: st, trades, curve };
+  }
+
+  // TradingView-style report extras: Sortino, expectancy, average win and loss, how much of the
+  // profit the single best trade made, the longest losing run and the average hold
+  function extra(trades, rets, mean, bars, gw) {
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const down = rets.filter((x) => x < 0), dsd = Math.sqrt(down.reduce((s, x) => s + x * x, 0) / (rets.length || 1));
+    const w = trades.filter((t) => t.pnl > 0), l = trades.filter((t) => t.pnl <= 0);
+    let run = 0, worstRun = 0; for (const t of trades) { run = t.pnl <= 0 ? run + 1 : 0; worstRun = Math.max(worstRun, run); }
+    const best = trades.reduce((m, t) => Math.max(m, t.pnl), 0), worst = trades.reduce((m, t) => Math.min(m, t.pnl), 0);
+    return {
+      sortino: dsd > 0 ? r2((mean / dsd) * Math.sqrt(barsPerYear(bars))) : 0,
+      expectancy: trades.length ? r2(trades.reduce((s, t) => s + t.pnl, 0) / trades.length) : 0,
+      avgWin: w.length ? r2(w.reduce((s, t) => s + t.pnl, 0) / w.length) : 0,
+      avgLoss: l.length ? r2(l.reduce((s, t) => s + t.pnl, 0) / l.length) : 0,
+      bestTrade: r2(best), worstTrade: r2(worst), bestShare: gw > 0 ? r2((best / gw) * 100) : 0,
+      lossRun: worstRun, avgBars: trades.length ? r2(trades.reduce((s, t) => s + (t.bars || 0), 0) / trades.length) : 0,
+    };
   }
 
   function barsPerYear(bars) {
@@ -766,7 +805,7 @@
       sharpe: sd > 0 ? r2((mean / sd) * Math.sqrt(barsPerYear(bars))) : 0,
       exposurePct: bars.length ? r2((barsIn / bars.length) * 100) : 0,
       liquidations: trades.filter((t) => t.why === "liquidated").length,
-      liquidated, killed,
+      liquidated, killed, ...extra(trades, rets, mean, bars, gw),
     };
   }
 
