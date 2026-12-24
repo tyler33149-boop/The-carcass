@@ -6,7 +6,7 @@ runtime.py). The tools here run inside this app, against its own database.
 
 import json
 
-from . import config, db, eng_sandbox, learning_db, rbac, shop_floor
+from . import change_order, config, db, invoice, eng_sandbox, learning_db, rbac, quote, schedule, shop_floor, takeoff
 
 APPROVAL_KINDS = ["account", "spend", "publish", "contact", "legal", "other"]
 
@@ -73,6 +73,120 @@ TOOL_DEFS = [
             "details": {"type": "string", "description": "Exactly what will happen, step by step."},
             "est_cost_usd": {"type": "number", "description": "0 if free."},
         },
+    ),
+    _tool(
+        "roof_takeoff",
+        "Material takeoff for a ribbed steel roof (gable or shed): panels cut to length, strapping, "
+        "trim, closures, screws and underlayment, each with its formula. Quantities only, no prices. "
+        "Use this instead of counting by hand.",
+        {
+            "length_ft": {"type": "number", "description": "Building length along the ridge (gable) or eaves (shed)."},
+            "width_ft": {"type": "number", "description": "Building width the roof spans, wall to wall."},
+            "pitch_rise": {"type": "number", "description": "Rise per 12, e.g. 4 for 4/12."},
+            "style": {"type": "string", "enum": ["gable", "shed"]},
+            "eave_overhang_in": {"type": "number", "description": "Overhang at each eave, inches (12 if not given)."},
+            "rake_overhang_in": {"type": "number", "description": "Overhang at each gable end, inches (12 if not given)."},
+            "panel_coverage_in": {"type": "number", "description": "Net coverage of one panel, inches (36 if not given)."},
+            "purlin_spacing_in": {"type": "number", "description": "Strapping spacing up the slope, inches (24 if not given)."},
+        },
+    ),
+    _tool(
+        "quote_build",
+        "Price a steel roof job from its takeoff, the owner's price list and the owner's rates: "
+        "materials, labour, extras, overhead, contingency, markup and HST. Returns the owner's internal "
+        "sheet. Any item with no price is flagged and the quote is marked incomplete. Never send the "
+        "result to a customer: the owner reviews and approves every quote.",
+        {
+            "length_ft": {"type": "number"},
+            "width_ft": {"type": "number"},
+            "pitch_rise": {"type": "number"},
+            "style": {"type": "string", "enum": ["gable", "shed"]},
+            "eave_overhang_in": {"type": "number"},
+            "rake_overhang_in": {"type": "number"},
+            "panel_coverage_in": {"type": "number"},
+            "purlin_spacing_in": {"type": "number"},
+            "labour_rate_per_hour": {"type": "number", "description": "The owner's rate. Ask if not given."},
+            "crew_size": {"type": "integer"},
+            "squares_per_crew_day": {"type": "number", "description": "Roofing squares the crew installs in a day."},
+            "overhead_pct": {"type": "number"},
+            "contingency_pct": {"type": "number"},
+            "markup_pct": {"type": "number"},
+            "extras": {"type": "string", "description": "Flat costs as 'Dumpster=450; Delivery=80', or ''."},
+        },
+    ),
+    {
+        "name": "change_order",
+        "description": "Price a change order against a job: added work priced from the owner's price list and "
+        "rates with overhead, contingency and markup; removed work credited at cost. Flags missing prices, "
+        "material already bought, and work done before signing. If the job exists it logs the CO as a draft. "
+        "Never marks a change order approved or signed: only the owner does.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "description": {"type": "string", "description": "What changed and why, in plain words."},
+                "items": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "enum": ["add", "remove"]},
+                        "item": {"type": "string"},
+                        "qty": {"type": "number"},
+                        "unit_price": {"type": "number", "description": "0 to use the owner's price list."},
+                        "labour_hours": {"type": "number", "description": "Person-hours added or saved."},
+                        "already_bought": {"type": "boolean"},
+                    },
+                    "required": ["action", "item", "qty", "unit_price", "labour_hours", "already_bought"],
+                    "additionalProperties": False}},
+                "labour_rate_per_hour": {"type": "number"},
+                "crew_size": {"type": "integer"},
+                "overhead_pct": {"type": "number"},
+                "contingency_pct": {"type": "number"},
+                "markup_pct": {"type": "number"},
+                "admin_fee": {"type": "number"},
+                "credit_markup": {"type": "boolean"},
+                "work_already_done": {"type": "boolean"},
+            },
+            "required": ["job_id", "description", "items", "labour_rate_per_hour", "crew_size", "overhead_pct",
+                         "contingency_pct", "markup_pct", "admin_fee", "credit_markup", "work_already_done"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "job_schedule",
+        "description": "Lay a job's tasks onto working days from a start date: weekends and the owner's holidays "
+        "skipped, half-day steps, a buffer for weather. Task lengths come from the owner's production rates "
+        "(work out days as quantity / per-crew-day rate). Returns start and finish dates for every task.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "tasks": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "days": {"type": "number", "description": "Crew-days of work, before buffer."},
+                        "after": {"type": "array", "items": {"type": "string"},
+                                  "description": "Earlier tasks it waits for. Empty: waits for the task before it."},
+                        "starts_on_day_one": {"type": "boolean"},
+                    },
+                    "required": ["name", "days", "after", "starts_on_day_one"],
+                    "additionalProperties": False}},
+                "buffer_pct": {"type": "number"},
+                "work_saturdays": {"type": "boolean"},
+                "holidays": {"type": "array", "items": {"type": "string"}, "description": "YYYY-MM-DD dates off."},
+            },
+            "required": ["start_date", "tasks", "buffer_pct", "work_saturdays", "holidays"],
+            "additionalProperties": False,
+        },
+    },
+    _tool(
+        "invoice_preview",
+        "Read a job's money: contract total (original quote plus signed change orders), what's been invoiced, "
+        "paid and owing, and a preview of the next draw's invoice. Read-only: it issues nothing and records "
+        "no payment. Only the owner issues invoices and marks payments.",
+        {"job_id": {"type": "string"}},
     ),
 ]
 
@@ -258,6 +372,73 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 f"Approval #{aid} is pending with the owner. Carry on with other work; "
                 "you'll get the decision as a new task."
             ), False
+
+        if name == "roof_takeoff":
+            spec = takeoff.RoofSpec(**{k: args[k] for k in (
+                "length_ft", "width_ft", "pitch_rise", "style", "eave_overhang_in",
+                "rake_overhang_in", "panel_coverage_in", "purlin_spacing_in")})
+            return takeoff.to_text(takeoff.steel_roof(spec)), False
+
+        if name == "quote_build":
+            spec = takeoff.RoofSpec(**{k: args[k] for k in (
+                "length_ft", "width_ft", "pitch_rise", "style", "eave_overhang_in",
+                "rake_overhang_in", "panel_coverage_in", "purlin_spacing_in")})
+            roof = takeoff.steel_roof(spec)
+            extras = {}
+            for part in (args.get("extras") or "").split(";"):
+                if "=" in part:
+                    k, v = part.split("=", 1)
+                    extras[k.strip()] = v.strip().replace("$", "").replace(",", "")
+            rates = quote.Rates(
+                labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
+                overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
+                markup_pct=args["markup_pct"], extras=extras)
+            prices = quote.load_price_list()
+            q = quote.build_quote(roof, prices, rates, quote.roof_labour(roof, args["squares_per_crew_day"]))
+            text = takeoff.to_text(roof) + "\n\n" + quote.to_internal_text(q)
+            if not prices:
+                text += ("\n\nThere is no price list yet. Ask the owner to fill in this one and save it as "
+                         f"{quote.price_list_path()}:\n" + quote.price_list_template(roof))
+            return text, False
+
+        if name == "change_order":
+            items = [change_order.ChangeItem(
+                i["action"], i["item"], i["qty"],
+                unit_price=(i["unit_price"] or None), labour_hours=i["labour_hours"],
+                already_bought=i["already_bought"]) for i in args["items"]]
+            rates = quote.Rates(
+                labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
+                overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
+                markup_pct=args["markup_pct"])
+            c = change_order.price_change(items, quote.load_price_list(), rates,
+                                          admin_fee=args["admin_fee"], credit_markup=args["credit_markup"],
+                                          work_already_done=args["work_already_done"])
+            text = change_order.to_internal_text(c)
+            if c["complete"] and change_order.load_job(args["job_id"]):
+                logged = change_order.add_change_order(args["job_id"], args["description"], c)
+                text += f"\nLogged as {logged['number']} (draft) on job {args['job_id']}."
+            return text, False
+
+        if name == "job_schedule":
+            from datetime import date as _date
+            tasks = [schedule.Task(t["name"], t["days"],
+                                   after=[] if t["starts_on_day_one"] else (t["after"] or None))
+                     for t in args["tasks"]]
+            sched = schedule.build_schedule(
+                tasks, _date.fromisoformat(args["start_date"]), buffer_pct=args["buffer_pct"],
+                work_saturdays=args["work_saturdays"],
+                holidays=[_date.fromisoformat(h) for h in args["holidays"]])
+            return schedule.to_text(sched), False
+
+        if name == "invoice_preview":
+            st = invoice.statement(args["job_id"])
+            try:
+                nxt = invoice.to_text(invoice.make_invoice(args["job_id"], save=False), st)
+            except ValueError as e:
+                nxt = f"No next draw: {e}"
+            return (f"Contract ${st['contract_total']:,} | invoiced ${st['invoiced']:,} | paid ${st['paid']:,} | "
+                    f"owing ${st['owing_now']:,} | left to invoice ${st['left_to_invoice']:,}\n\n"
+                    f"PREVIEW of the next invoice (not issued):\n{nxt}"), False
 
         if name == "engineering_calc":
             return _engineering(agent, task, args)
