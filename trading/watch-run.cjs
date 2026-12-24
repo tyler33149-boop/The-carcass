@@ -14,8 +14,8 @@ const { watch, readDocs, valueOf } = require("./watch.js");
 
 async function main(flags) {
   const docs = readDocs(valueOf(flags, "--settings")), runs = readDocs(valueOf(flags, "--runs"));
-  const last = docs && docs.get("watch"), halt = docs && docs.get("halt");
-  const { doc, log, events } = await watch(api, { act: flags.includes("--go"), halted: !!(halt && halt.data.on), prev: last && last.data,
+  const last = docs && docs.get("watch"), halt = docs && docs.get("halt"), groups = docs && docs.get("groups");
+  const { doc, log, events } = await watch(api, { act: flags.includes("--go"), halted: !!(halt && halt.data.on), prev: last && last.data, groups: groups && groups.data.list,
     runs: runs ? [...runs.values()].map((r) => r.data).sort((a, b) => b.at - a.at) : [] });
   console.log(log.join("\n"));
   if (docs) {

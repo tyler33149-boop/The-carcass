@@ -12,6 +12,8 @@ himself at vembit.com/bots.
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
+| `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
+| `groups.js`, `groupsui.js` | The Groups tab (below): teams of ideas, their settings and the editor. |
 | `factory-view.js` | What the page's Factory tab shows. Pure functions that turn bots and nightly reports into HTML, judged by the same rules in `factory.js`. |
 | `deck.js`, `play.js` | The Play tab: market cards the agents vote on, played with play money, plus the Bot Forge, levels and badges. |
 | `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
@@ -102,6 +104,19 @@ session with `--settings FILE --runs FILE`, saved listings of the page's `settin
 
 The result goes to `settings/watch`. If the settings can't be read, the bots are still checked but nothing is
 saved, so old practice results are never overwritten. After 2.5 hours without a check the tab says so.
+
+### Groups
+
+Up to eight teams, each with its own markets (31 to pick from), candle sizes, strategies and their numbers, money
+rules and goal. A group's strategies trade alone, vote, or switch with the market. The page saves them in
+`settings/groups {list, at}`; the hourly watch works them on live prices and keeps the results in
+`settings/watch`, field `groups`. Pretend money only: a group never creates or starts a bot, and its settings
+never reach the factory's rules.
+
+- Each idea is judged only on prices since it joined, for up to 45 days.
+- At each review the weakest quarter of the ideas with three or more finished trades is dropped, for a tweaked copy of the
+  leader or an idea not tried yet. Changing how a group trades starts its results again.
+- One check reads at most 60 pages of prices for the groups. The markets read longest ago go first.
 
 ### The Factory tab
 

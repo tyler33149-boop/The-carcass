@@ -8,6 +8,7 @@
 const fs = require("node:fs");
 const Desk = require("./desk.js");
 const F = require("./factory.js");
+const G = require("./groups.js");
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const PRACTICE = { max: 40, warm: 300, days: 45, events: 30 };
@@ -81,7 +82,7 @@ async function practice(api, old, runs, now, say) {
 // o: act = really stop bots; halted = the owner's switch is on; prev = the last check's document; runs = nightly reports.
 async function watch(api, o = {}, now = Date.now(), R = F.RULES) {
   const prev = o.prev || {}, log = [], events = [], say = (s) => log.push(s), act = !!o.act;
-  const doc = { at: now, halted: !!o.halted, live: 0, paper: 0, error: null, events: prev.events || [], practice: prev.practice || [], ended: prev.ended || 0 };
+  const doc = { at: now, halted: !!o.halted, live: 0, paper: 0, error: null, events: prev.events || [], practice: prev.practice || [], groups: prev.groups || [], ended: prev.ended || 0 };
   const note = (b, why) => { events.push({ at: now, id: b.id, name: b.name, why }); say(`${act ? "Stopped" : "Would stop"} ${b.name}: ${why}.`); };
 
   // 1. real money first
@@ -111,6 +112,15 @@ async function watch(api, o = {}, now = Date.now(), R = F.RULES) {
     doc.practice = p.list; doc.ended += p.ended;
     say(`${p.list.length} practice trials followed.`);
   } catch (e) { say(`Practice trials weren't updated: ${e.message}`); }
+
+  // 3. the owner's groups. Pretend money too, and they never reach Vembit's bots.
+  try {
+    if (o.groups) {
+      const w = await G.work(api.candles, o.groups, doc.groups, now);
+      doc.groups = w.groups;
+      say(`${w.groups.length} group${w.groups.length === 1 ? "" : "s"} worked.${w.missing.length ? ` No prices this time for ${w.missing.join(", ")}.` : ""}${w.waiting ? ` ${w.waiting} markets wait for the next check.` : ""}`);
+    }
+  } catch (e) { say(`The groups weren't worked: ${e.message}`); }
 
   if (act) doc.events = events.concat(doc.events).slice(0, PRACTICE.events);
   return { doc, log, events };

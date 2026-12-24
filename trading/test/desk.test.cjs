@@ -37,11 +37,19 @@ test("indicators line up with the bars", () => {
   assert.deepEqual(s.slice(1), [1.5, 2.5, 3.5]);
 });
 
+const realBars = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "prices.json"))).BTCUSD;
+test("a Bot Lab agent's own stop is used, only ever tightens, and pays the extra slippage", () => {
+  const run = (o) => Desk.backtest(realBars, { mode: "solo", members: [{ id: "trend-rider", params: { entry: 20, adxMin: 10 } }], risk: Object.assign({ slPct: 8, feeRate: 0 }, o) });
+  const a = run({}), b = run({ slPct: 4 });
+  assert.ok(a.trades.length > 0); assert.deepEqual(a.trades.map((t) => t.exit), b.trades.map((t) => t.exit));
+  if (a.trades.some((t) => t.why === "stop")) assert.ok(run({ stopSlippageBps: 50 }).stats.returnPct < a.stats.returnPct);
+});
 test("every agent produces trades and sane stats", () => {
   for (const id of Object.keys(Desk.AGENTS)) {
     const cfg = solo(id);
     if (id === "atr-breakout") cfg.members[0].params = { mult: 0.6 }; // the test path has no big spikes
-    const { stats } = Desk.backtest(bars, cfg);
+    // nor the wicks, calm spells and floods of volume the Bot Lab agents wait for, so they get real prices
+    const { stats } = Desk.backtest(Desk.AGENTS[id].lab ? realBars : bars, cfg);
     assert.ok(stats.trades > 0, `${id} made no trades`);
     assert.ok(stats.winRate >= 0 && stats.winRate <= 100);
     assert.ok(stats.maxDrawdownPct >= 0);

@@ -195,6 +195,42 @@
   });
   const ok = (...xs) => xs.every((x) => Number.isFinite(x));
 
+  // ---- shared trade keeping for the Bot Lab agents
+  function labPrep(bars, p, o) {
+    const { o: op, h, l, c } = cols(bars);
+    const v = bars.map((b) => +b.v || 0), hasVol = v.some((x) => x > 0);
+    return { o: op, h, l, c, v, hasVol, vAvg: hasVol ? sma(v, 20) : null, a: atr(h, l, c, 14),
+      dc: o.look ? donchian(h, l, o.look) : null, p, plan: new Array(c.length).fill(null), trail: new Array(c.length).fill(NaN),
+      st: { side: 0 } };
+  }
+  // volume at least k times its 20-bar average (skipped when the market gives no volume)
+  function labVol(x, i, k) { return !x.hasVol || !(k > 0) || (ok(x.vAvg[i - 1]) && x.v[i] >= k * x.vAvg[i - 1]); }
+  function labEnter(x, i, side, sl, rr, hold, trail) {
+    const e = x.c[i], risk = side * (e - sl);
+    if (!(risk > 0) || risk < 0.05 * x.a[i]) return null;
+    const tp = rr > 0 ? e + side * rr * risk : null;
+    x.st = { side, e, sl, tp, risk, n: 0, hold: hold || 0, trail: trail || 0, best: e, from: i };
+    x.plan[i] = { sl, tp };
+    return side;
+  }
+  function labExit(x) { x.st = { side: 0 }; }
+  // undefined = no open trade (look for an entry), 0 = closed on this bar, null = still holding
+  function labManage(i, x) {
+    const st = x.st;
+    if (!st.side || i <= st.from) return st.side ? null : undefined;
+    const s = st.side, hi = x.h[i], lo = x.l[i], a = x.a[i];
+    if (s === 1 ? lo <= st.sl : hi >= st.sl) { labExit(x); return 0; }
+    if (st.tp !== null && (s === 1 ? hi >= st.tp : lo <= st.tp)) { labExit(x); return 0; }
+    st.n++;
+    if (st.hold > 0 && st.n >= st.hold) { labExit(x); return 0; }
+    st.best = s === 1 ? Math.max(st.best, hi) : Math.min(st.best, lo);
+    let ns = st.sl;
+    if (s * (st.best - st.e) >= st.risk) ns = s === 1 ? Math.max(ns, st.e) : Math.min(ns, st.e); // free trade after 1R
+    if (st.trail > 0 && ok(a) && s * (st.best - st.e) >= st.risk) { const t = st.best - s * st.trail * a; ns = s === 1 ? Math.max(ns, t) : Math.min(ns, t); }
+    if (ns !== st.sl) { st.sl = ns; x.trail[i] = ns; }
+    return null;
+  }
+
   const AGENTS = {
     "trend-ema": {
       name: "EMA Trend Cross", role: "trend", defaults: { fast: 9, slow: 21, trend: 0 },
@@ -382,6 +418,111 @@
         return null;
       },
     },
+    // ---- Bot Lab: sweep and trend builds (desk only). Each one plans its own stop and target when
+    // it enters (ctx.plan[i]) and can raise its stop as the trade works (ctx.trail[i]); the
+    // backtester fills those levels inside the bar, so a stop is a stop and not a close-and-hope.
+    "sweep-reclaim": {
+      name: "Liquidation Sweep Reclaim", role: "revert", vembit: false, lab: true,
+      blurb: "Waits for a wick to run the stops under a recent low (or over a high), then buys the reclaim. Stop under the wick, target 2.5 times the risk.",
+      defaults: { look: 48, depth: 0.15, wick: 0.5, vol: 1.3, rr: 2.5, hold: 48 },
+      grid: { look: [24, 48, 96], rr: [2, 3] },
+      prepare(bars, p) { return labPrep(bars, p, { look: p.look }); },
+      decide(i, pos, x) {
+        const out = labManage(i, x); if (out !== undefined) return out;
+        const p = x.p, a = x.a[i], lo = x.dc.lo[i], hi = x.dc.hi[i];
+        if (!ok(a, lo, hi) || !(a > 0)) return null;
+        const h = x.h[i], l = x.l[i], o = x.o[i], c = x.c[i], rng = h - l || 1e-9;
+        if (!labVol(x, i, p.vol)) return null;
+        if (l < lo - p.depth * a && c > lo && (Math.min(o, c) - l) / rng >= p.wick) return labEnter(x, i, 1, l - 0.1 * a, p.rr, p.hold);
+        if (h > hi + p.depth * a && c < hi && (h - Math.max(o, c)) / rng >= p.wick) return labEnter(x, i, -1, h + 0.1 * a, p.rr, p.hold);
+        return null;
+      },
+    },
+    "trend-flush": {
+      name: "Uptrend Flush Buyer", role: "trend", vembit: false, lab: true,
+      blurb: "Only in a trend (50 over 200 average). Buys when a flush sweeps the last day's low and closes back above it, then trails 3 ATRs to ride the move.",
+      defaults: { look: 24, depth: 0.1, trail: 3, fast: 50, slow: 200, hold: 0 },
+      grid: { look: [12, 24, 48], trail: [2.5, 3.5] },
+      prepare(bars, p) { const x = labPrep(bars, p, { look: p.look }); x.ef = ema(x.c, p.fast); x.es = ema(x.c, p.slow); return x; },
+      decide(i, pos, x) {
+        const out = labManage(i, x); if (out !== undefined) return out;
+        const p = x.p, a = x.a[i], lo = x.dc.lo[i], hi = x.dc.hi[i], f = x.ef[i], s = x.es[i];
+        if (!ok(a, lo, hi, f, s) || !(a > 0)) return null;
+        const h = x.h[i], l = x.l[i], c = x.c[i];
+        if (f > s && c > s && l < lo - p.depth * a && c > lo) return labEnter(x, i, 1, l - 0.1 * a, 0, p.hold, p.trail);
+        if (f < s && c < s && h > hi + p.depth * a && c < hi) return labEnter(x, i, -1, h + 0.1 * a, 0, p.hold, p.trail);
+        return null;
+      },
+    },
+    "squeeze-launch": {
+      name: "Squeeze Launcher", role: "trend", vembit: false, lab: true,
+      blurb: "Waits until the Bollinger bands are the tightest in 100 bars, then jumps on the first close outside them with volume behind it. Trails 3 ATRs.",
+      defaults: { period: 20, mult: 2, lookback: 100, window: 12, vol: 1.2, trail: 3 },
+      grid: { lookback: [50, 100], window: [6, 12, 24] },
+      prepare(bars, p) {
+        const x = labPrep(bars, p, {});
+        const m = sma(x.c, p.period), sd = stdev(x.c, p.period);
+        x.mid = m; x.up = m.map((v, k) => v + p.mult * sd[k]); x.dn = m.map((v, k) => v - p.mult * sd[k]);
+        const w = m.map((v, k) => (v > 0 ? (4 * p.mult * sd[k]) / v : NaN));
+        x.armed = new Array(w.length).fill(-1);
+        let lastSq = -1e9;
+        for (let k = p.lookback; k < w.length; k++) {
+          let min = Infinity; for (let j = k - p.lookback + 1; j <= k; j++) if (w[j] < min) min = w[j];
+          if (w[k] <= min) lastSq = k;
+          x.armed[k] = k - lastSq <= p.window ? lastSq : -1;
+        }
+        return x;
+      },
+      decide(i, pos, x) {
+        const st = x.st;
+        if (st.side === 1 && ok(x.mid[i]) && x.c[i] < x.mid[i]) { labExit(x); return 0; }
+        if (st.side === -1 && ok(x.mid[i]) && x.c[i] > x.mid[i]) { labExit(x); return 0; }
+        const out = labManage(i, x); if (out !== undefined) return out;
+        const p = x.p, a = x.a[i], c = x.c[i];
+        if (!ok(a, x.up[i], x.dn[i]) || x.armed[i] < 0 || !labVol(x, i, p.vol)) return null;
+        if (c > x.up[i]) return labEnter(x, i, 1, c - 2 * a, 0, 0, p.trail);
+        if (c < x.dn[i]) return labEnter(x, i, -1, c + 2 * a, 0, 0, p.trail);
+        return null;
+      },
+    },
+    "trend-rider": {
+      name: "Breakout Trend Rider", role: "trend", vembit: false, lab: true,
+      blurb: "Buys a close above the 55-bar high only when the trend is up, ADX says it is strong and volatility is waking up. No target: a 3.5 ATR trailing stop lets the big run pay.",
+      defaults: { entry: 55, adxMin: 20, stop: 2.5, trail: 3.5, fast: 50, slow: 200 },
+      grid: { entry: [30, 55, 100], trail: [3, 4] },
+      prepare(bars, p) {
+        const x = labPrep(bars, p, { look: p.entry });
+        x.ef = ema(x.c, p.fast); x.es = ema(x.c, p.slow); x.ax = adx(x.h, x.l, x.c, 14); x.aSlow = sma(x.a.map((v) => (Number.isNaN(v) ? 0 : v)), 100);
+        return x;
+      },
+      decide(i, pos, x) {
+        const out = labManage(i, x); if (out !== undefined) return out;
+        const p = x.p, a = x.a[i], c = x.c[i];
+        if (!ok(a, x.dc.hi[i], x.dc.lo[i], x.ef[i], x.es[i], x.ax[i], x.aSlow[i])) return null;
+        const waking = a > x.aSlow[i];
+        if (c > x.dc.hi[i] && x.ef[i] > x.es[i] && x.ax[i] > p.adxMin && waking) return labEnter(x, i, 1, c - p.stop * a, 0, 0, p.trail);
+        if (c < x.dc.lo[i] && x.ef[i] < x.es[i] && x.ax[i] > p.adxMin && waking) return labEnter(x, i, -1, c + p.stop * a, 0, 0, p.trail);
+        return null;
+      },
+    },
+    "cascade-revert": {
+      name: "Liquidation Cascade Fade", role: "revert", vembit: false, lab: true,
+      blurb: "Looks for a forced-selling candle: 2.5 times the normal range, double the volume, after a drop, closing near its high. Buys the bounce with a stop under the low and a 2R target.",
+      defaults: { big: 2.5, vol: 2, close: 0.6, rr: 2, hold: 24 },
+      grid: { big: [2, 2.5, 3], rr: [1.5, 2.5] },
+      prepare(bars, p) { return labPrep(bars, p, {}); },
+      decide(i, pos, x) {
+        const out = labManage(i, x); if (out !== undefined) return out;
+        const p = x.p, a = x.a[i - 1];
+        if (i < 7 || !ok(a) || !(a > 0)) return null;
+        const h = x.h[i], l = x.l[i], c = x.c[i], rng = h - l;
+        if (rng < p.big * a || !labVol(x, i, p.vol)) return null;
+        const at = (c - l) / (rng || 1e-9);
+        if (x.c[i - 1] < x.c[i - 6] && at >= p.close) return labEnter(x, i, 1, l - 0.1 * a, p.rr, p.hold);
+        if (x.c[i - 1] > x.c[i - 6] && at <= 1 - p.close) return labEnter(x, i, -1, h + 0.1 * a, p.rr, p.hold);
+        return null;
+      },
+    },
     // A small self-learning agent in the spirit of FreqAI and Qlib: logistic regression on price
     // features, trained online only on bars that have already closed, so it never sees the future.
     // Desk-only: Vembit has no template for it.
@@ -448,6 +589,8 @@
     const targets = new Array(bars.length).fill(null);
     const votes = [];
     let deskPos = 0;
+    // a solo agent may plan its own stop / target at entry and raise its stop as it goes
+    const own = mode === "solo" && members[0].ctx && members[0].ctx.plan ? members[0].ctx : null;
     for (let i = 0; i < bars.length; i++) {
       for (const m of members) {
         const d = m.agent.decide(i, m.pos, m.ctx);
@@ -471,13 +614,13 @@
       targets[i] = t;
       if (i === bars.length - 1) for (const m of members) votes.push({ id: m.id, name: m.agent.name, role: m.agent.role, pos: m.pos });
     }
-    return { targets, votes, adx: ax ? ax[ax.length - 1] : null };
+    return { targets, votes, adx: ax ? ax[ax.length - 1] : null, plans: own ? own.plan : null, trails: own ? own.trail : null };
   }
 
   // ---------------------------------------------------------------- risk + backtest
   const DEFAULT_RISK = {
     startCash: 1000, pct: 10, leverage: 3, slPct: 3, tpPct: 0, side: "both",
-    feeRate: 0.0002, slippageBps: 1, margin: "cross", maintenance: 0.005,
+    feeRate: 0.0002, slippageBps: 1, stopSlippageBps: 0, margin: "cross", maintenance: 0.005,
     dailyLossLimitUsd: 50, maxTradesPerDay: 20, maxDrawdownPct: 0, lossStreak: 0, cooldownBars: 0,
     minMargin: 1, vembitRules: true,
   };
@@ -504,13 +647,13 @@
       if (!(r.slPct > 0) || r.slPct >= v.maxStop) { r.slPct = Math.round(v.maxStop * 0.95 * 1000) / 1000; stopForced = true; }
       else if (r.slPct < v.minStop) { r.slPct = v.minStop; stopForced = true; }
     }
-    const { targets } = deskTargets(bars, cfg);
+    const { targets, plans, trails } = deskTargets(bars, cfg);
     let cash = r.startCash, peak = cash, maxDD = 0;
     let pos = null; // {side, entry, qty, notional, margin, sl, tp, liq, i}
     const trades = [], curve = [];
     let fees = 0, liquidated = false, killed = false, bars_in = 0;
     let day = -1, dayPnl = 0, dayTrades = 0, streak = 0, coolUntil = -1;
-    const slip = r.slippageBps / 10000;
+    const slip = r.slippageBps / 10000, stopSlip = (r.slippageBps + (r.stopSlippageBps || 0)) / 10000;
 
     const close = (i, price, why) => {
       const gross = pos.side * (price - pos.entry) * pos.qty;
@@ -553,12 +696,20 @@
               sl: r.slPct > 0 ? entry * (1 - side * r.slPct / 100) : null,
               tp: r.tpPct > 0 ? entry * (1 + side * r.tpPct / 100) : null,
             };
+            const plan = plans && plans[i - 1];
+            if (plan && plan.sl > 0 && side * (entry - plan.sl) > 0) pos.sl = plan.sl;
+            if (plan && plan.tp > 0 && side * (plan.tp - entry) > 0) pos.tp = plan.tp;
             pos.liq = liquidationPrice(side, entry, notional, cash, margin, r);
             dayTrades++;
           }
         }
       }
 
+      // the agent raised its stop on the last close
+      if (pos && trails && pos.i < i) {
+        const t = trails[i - 1];
+        if (Number.isFinite(t) && (pos.sl === null || pos.side * (t - pos.sl) > 0)) pos.sl = t;
+      }
       // 2) intrabar exits, worst case first: liquidation, stop, then take profit
       if (pos) {
         bars_in++;
@@ -566,9 +717,11 @@
         const hit = (lvl, px) => lvl !== null && (pos.side === 1 ? px <= lvl : px >= lvl);
         const hitF = (lvl, px) => lvl !== null && (pos.side === 1 ? px >= lvl : px <= lvl);
         const stopFirst = pos.sl !== null && (pos.side === 1 ? pos.sl > pos.liq : pos.sl < pos.liq);
-        if (stopFirst && hit(pos.sl, adverse)) close(i, pos.sl, "stop");
+        // a stop that the bar opened through fills at the open, and every stop pays extra slippage
+        const stopFill = () => { const at = pos.side === 1 ? Math.min(pos.sl, b.o) : Math.max(pos.sl, b.o); return at * (1 - pos.side * stopSlip); };
+        if (stopFirst && hit(pos.sl, adverse)) close(i, stopFill(), "stop");
         else if (hit(pos.liq, adverse)) { close(i, pos.liq, "liquidated"); liquidated = r.margin !== "isolated"; }
-        else if (hit(pos.sl, adverse)) close(i, pos.sl, "stop");
+        else if (hit(pos.sl, adverse)) close(i, stopFill(), "stop");
         else if (hitF(pos.tp, favour)) close(i, pos.tp, "target");
       }
 

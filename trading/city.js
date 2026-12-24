@@ -6,6 +6,9 @@
   let items = [], itemMesh = null, itemGlow = null, wheels = [], ghost = null, people = new Map(), towers = {}, spots = [], me, party = [], race = null, tagged = [];
   const pose = { mode: "walk", yaw: 0, pitch: 0.42, dist: 13, x: 0, z: 5.5, sx: 0, sz: 0, zoom: 118 }, keys = {}, stick = { x: 0, y: 0 };
   let path = [], eye = null;
+  // phone speed: draw at most 60 frames a second (ProMotion iPhones would otherwise draw 120), and
+  // lower the resolution a step when frames run slow, raising it again once they recover
+  let lastDraw = 0, slowSum = 0, slowN = 0, goodRuns = 0, dprCap = 2, small = false;
 
   const load = () => root.THREE ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "three.min.js"; s.onload = ok; s.onerror = () => no(new Error("The 3D city couldn't load. Reload the page to try again.")); document.head.appendChild(s); });
 
@@ -331,10 +334,11 @@
   function init(o) {
     G = root.THREE; stage = o.stage; labels = o.labels; cb = o; calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     ren = new G.WebGLRenderer({ canvas: o.canvas, antialias: devicePixelRatio < 2, powerPreference: "high-performance" });
-    ren.outputEncoding = G.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = G.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
+    small = Math.min(screen.width || 9999, screen.height || 9999) < 700;
+    ren.outputEncoding = G.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = small ? G.PCFShadowMap : G.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
     scene = new G.Scene(); scene.fog = new G.Fog("#a9d4ea", 130, 420); cam = new G.PerspectiveCamera(55, 1, 0.3, 700);
     mat = new G.MeshLambertMaterial({ vertexColors: true }); glow = new G.MeshLambertMaterial({ vertexColors: true, emissive: hue("#ffc56a"), emissiveIntensity: 0.2 });
-    sky = new G.HemisphereLight(0xffffff, 0x888888, 0.7); sun = new G.DirectionalLight(0xffffff, 0.8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -88, right: 88, top: 88, bottom: -88, near: 1, far: 320 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; scene.add(sky, sun);
+    sky = new G.HemisphereLight(0xffffff, 0x888888, 0.7); sun = new G.DirectionalLight(0xffffff, 0.8); sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -88, right: 88, top: 88, bottom: -88, near: 1, far: 320 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; scene.add(sky, sun);
     shapes(); legGeo = merge(build([["box", "#2c3a4a", 0, -0.72, 0, 0.24, 0.74, 0.28], ["box", "#1c2126", 0, -0.76, 0.06, 0.26, 0.14, 0.42]]).solid); arrowGeo = new G.ConeGeometry(0.9, 1.8, 4);
     ground();
     const s = { solid: [], glow: [] }; for (const p of T.CIVIC) build(CIVIC[p.id], p.x, p.z, p.face, s); scene.add(mesh(s.solid, mat), mesh(s.glow, glow, false));
@@ -343,8 +347,21 @@
     new ResizeObserver(size).observe(stage); size(); light(); setInterval(() => running && nightMode === "clock" && light(), 60000);
     o.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); run(false); cb.lost(); });
   }
-  function size() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(devicePixelRatio || 1, w < 700 ? 1.75 : 1.5)); ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 62 : 50; cam.updateProjectionMatrix(); for (const t of tagged) t.w = 0; if (!running) frame(performance.now(), true); }
+  function size() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(devicePixelRatio || 1, w < 700 ? 1.75 : 1.5, dprCap)); ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 62 : 50; cam.updateProjectionMatrix(); for (const t of tagged) t.w = 0; if (!running) frame(performance.now(), true); }
+  function pace(now) {
+    const gap = now - lastDraw; lastDraw = now;
+    if (gap > 250) return; // a pause, not a slow frame
+    slowSum += gap; slowN++;
+    if (slowN < 90) return;
+    const avg = slowSum / slowN; slowSum = 0; slowN = 0;
+    const cur = ren.getPixelRatio();
+    if (avg > 24 && cur > 1) { dprCap = Math.max(1, cur - 0.25); goodRuns = 0; size(); }
+    else if (avg < 17.5 && dprCap < 2) { if (++goodRuns >= 4) { dprCap = Math.min(2, dprCap + 0.25); goodRuns = 0; size(); } }
+    else goodRuns = 0;
+  }
   function frame(now, once) {
+    if (!once && running && now - lastDraw < 15) { raf = requestAnimationFrame(frame); return; }
+    if (!once) pace(now);
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0.016), t = now / 1000; lastT = now;
     walkPeople(dt, t); if (race) runRace(dt, t); walkMe(dt, t);
     for (const w of wheels) if (!calm) w.m.rotation.z += w.v * dt;

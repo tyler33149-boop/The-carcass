@@ -49,7 +49,7 @@ async function call(method, path, body) {
   }
 }
 
-const STEP = { "15m": 900000, "1h": 3600000, "4h": 14400000 };
+const STEP = { "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000 };
 const api = {
   account: () => call("GET", "/account"),
   bots: async () => (await call("GET", "/bots")).bots,
