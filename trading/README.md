@@ -12,6 +12,7 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
 | `ladder.js` | The Trade tab's rules (below): the order book ladder, what a slide means, paper trades, fees and the safety stop. Pure functions. |
 | `trade.js`, `trade.css` | The Trade tab itself: the handle, the chart, the ladder and the paper account. |
+| `live.html`, `live.js` | The same screen as a page of its own, outside Claude, with the price and the order book streaming (below). |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
@@ -22,7 +23,7 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
 | `town.js`, `city.js`, `cityui.js` | The City tab: the town plan and building rules (pure), the 3D drawing and walking, and the panels, leaderboard and builder. |
 | `three.min.js` | Three.js r128 (MIT), loaded only when the City tab opens. |
-| `test/` | Tests for the engine, the Trade tab's rules, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
+| `test/` | Tests for the engine, the Trade tab's rules, the live feed, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
 
 ## The Trade tab
 
@@ -40,6 +41,23 @@ way to close. Paper money only: the page has no tool that can place an order.
 - **Allowance:** TinyFish reads 1,000 pages a day for free. The tab stops at 800.
 - **Saved:** one document a trade in `trades/<time>-<market>`, so two devices never overwrite each other, and
   `settings/trade {since}` for "Start again".
+
+### The live page
+
+Claude's 30-second pace is too slow for a real Level 2 screen, so `live.html` is the same tab as a page of its
+own. It needs `trade.css`, `ladder.js`, `live.js` and `trade.js` beside it and any plain web host. It isn't put
+online anywhere until the owner asks.
+
+- **Feed:** one connection to Binance's public stream carries every market's price each second and the chosen
+  market's order book ten times a second, about 20 MB an hour on bitcoin. The price is the middle between the
+  best buyer and the best seller.
+- **Order book:** kept the way Binance describes, one full read and then every numbered change. A missed change
+  throws it away until the next full read, so a book with a hole in it is never shown.
+- **Dropped line:** the page says so, fades the ladder and reconnects, waiting up to 15 seconds between tries.
+  Eight silent seconds count as dropped. Nothing opens at an old price. Out of sight, it hangs up.
+- **Paper only:** no key, no account and no link to Vembit. Trades are kept in that browser, apart from the
+  Trading Desk's. Gold isn't on it, because it has no public feed.
+- **Look:** its shared styles are copied from `index.html`, and a test fails if the two drift apart.
 
 ## Where the ideas come from
 

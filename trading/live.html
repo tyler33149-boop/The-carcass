@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slide to Trade</title>
+<meta name="description" content="A practice trading screen on paper money: slide up for long, down for short, with a live price and a live order book.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161718" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="gfonts" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet" media="print">
+<script>{const f=document.getElementById("gfonts");f.addEventListener("load",()=>{f.media="all"});setTimeout(()=>{f.media="all"},2500)}</script>
+<!-- The Trading Desk's Trade tab on a page of its own, so prices and the order book can stream (live.js). Claude
+     lets a page refresh itself only every 30 seconds. Paper money only, and no key or account anywhere in it. -->
+<style id="shared">
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#161718);--ink:light-dark(#1b1c1e,#e6e6e4);--mute:light-dark(#62656a,#9c9ea1);--rule:light-dark(#e5e5e4,#2c2e30);--panel:light-dark(#f6f6f5,#1e2021);--teal:light-dark(#35555a,#a3bcbe);--up:light-dark(#2f6b4f,#8dbfa3);--dn:light-dark(#94394a,#d59aa6);--warn:var(--mute)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,6vw,48px)}h2{font-size:clamp(22px,3.5vw,28px);margin-bottom:10px}
+p{margin:.3em 0}.mute{color:var(--mute);font-size:14px}
+section{border-top:1px solid var(--rule);padding:22px 0}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+select,input{font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--teal);background:var(--teal);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;border-color:var(--rule);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.long{color:var(--up)}.short{color:var(--dn)}.flat{color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+[hidden]{display:none!important}
+summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weight:600;font-size:15px}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.trio b{display:block;font:700 22px/1.2 "Libre Caslon Text",Georgia,serif}.trio span{font-size:13px;color:var(--mute)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.seg{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.seg legend{float:left;font-size:14px;color:var(--mute);padding:0 6px 0 0}
+.seg label{display:block;position:relative}.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:99px;font-size:15px;font-weight:500;color:var(--ink)}
+.seg input:checked+span{background:var(--teal);border-color:var(--teal);color:var(--bg)}.seg input:focus-visible+span{outline:3px solid var(--teal);outline-offset:2px}
+.acts{display:flex;gap:8px;margin-top:12px}.acts button{flex:1;min-height:52px;padding:0 8px}
+.plain{list-style:none;padding:0;margin:0}.plain>li{border-top:1px solid var(--rule);padding:12px 0}
+#pToast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:500;opacity:0;pointer-events:none;transition:.25s;z-index:5}
+#pToast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<link rel="stylesheet" href="trade.css">
+<style>
+html{overscroll-behavior-y:contain}
+[data-feed=live] main{padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+</style>
+</head>
+<body data-view="trade" data-feed="live">
+<main>
+  <h1>Slide to Trade</h1>
+  <div id="view-trade"></div>
+</main>
+<div id="pToast" role="status" aria-live="polite"></div>
+
+<script src="ladder.js"></script>
+<script src="live.js"></script>
+<script src="trade.js"></script>
+<script>
+{
+  const el = document.getElementById("pToast"), feed = Live.feed({ push: Trade.push });
+  let gone, box = null;
+  const toast = (text) => { el.textContent = text; el.classList.add("on"); clearTimeout(gone); gone = setTimeout(() => el.classList.remove("on"), 3600); };
+  try { box = localStorage; } catch (e) { /* this browser keeps nothing for pages */ }
+  Trade.wire({ toast, stream: true }); Trade.openStore(Live.store(box)); Trade.show(true);
+  if (document.hidden) feed.rest();
+  document.addEventListener("visibilitychange", () => (document.hidden ? feed.rest() : feed.wake()));
+  addEventListener("online", feed.wake);
+  Trade.start(feed);
+}
+</script>
+</body>
+</html>

@@ -34,7 +34,7 @@
   function openStore(db) {
     const slow = setTimeout(() => { if (!ready) { saveNote = "Your paper account is slow to load. You can trade once it does."; draw(); } }, 10000);
     const local = (why) => { clearTimeout(slow); store = null; ready = true; saveNote = why; draw(); };
-    if (!db) return local("This view can't save. Open the page in the Claude app to keep your paper trades.");
+    if (!db) return local(stream ? "This browser won't save anything for a page, so your paper trades last until you close it." : "This view can't save. Open the page in the Claude app to keep your paper trades.");
     store = db;
     let list = false, start = false;
     const go = () => { if (list && start && !ready) { clearTimeout(slow); ready = true; saveNote = ""; if (tick[sym]) guard(Date.now()); } draw(); };
@@ -264,8 +264,7 @@
   function drawLadder() {
     const m = L.market(sym), r = book ? L.rows(book, m, n, step) : null, t = tick[sym], p = mine();
     if (r) step = r.step;
-    const old = book && Date.now() - book.at > (stream ? 5000 : 1.5 * L.AUTO);
-    $("tLad").classList.toggle("old", !!old); $("tLad").classList.toggle("none", !r);
+    $("tLad").classList.toggle("none", !r);
     for (const [id, dir] of [["tAsks", 1], ["tBids", -1]]) {
       const list = r ? (dir > 0 ? r.asks.slice().reverse() : r.bids) : [];
       [...$(id).children].forEach((li, i) => {
@@ -283,9 +282,11 @@
     }
   }
 
-  // One line on where the order book stands, and a button only when a tap would help.
+  // One line on where the order book stands, and a button only when a tap would help. This runs every second, so an
+  // order book that has stopped coming in fades by itself.
   function drawNotes() {
     const m = L.market(sym), now = Date.now(), c = (books.error || {}).code, ago = book ? Math.max(0, Math.round((now - book.at) / 1000)) : 0;
+    $("tLad").classList.toggle("old", !!book && now - book.at > (stream ? 5000 : 1.5 * L.AUTO));
     let text = "", button = "", age = "";
     if (stream) { if (!book) text = line ? "" : "Getting the order book…"; else age = ago < 3 ? "Live" : `${ago}s behind`; }
     else if (!m.book) text = `${m.name} has no public order book, so there's no Level 2 for it. The price and the slide work the same.`;
@@ -349,7 +350,9 @@
     $("tLong").disabled = $("tShort").disabled = $("tClose").disabled = !!busy || !tick[sym] || !!shut[sym];
     html($("tTrio"), `<div><b>${esc(money(total()))}</b><span>paper money</span></div><div><b>${a.count ? `${a.won} of ${a.count}` : "0"}</b><span>${a.count ? "trades won" : "trades closed"}</span></div><div><b>${esc(money(a.fees))}</b><span>paid in fees</span></div>`);
     const line = (x, extra, right, side) => `<li><div><b>${esc(sideName(x.side))} ${esc(L.market(x.symbol).name)}</b><span>${esc(extra)}</span></div><b class="${side}">${esc(right)}</b>${x.open ? `<button class="ghost" data-close="${esc(x.id)}">Close</button>` : ""}</li>`;
-    html($("tOpen"), open.map((x) => { const w = worthNow(x); return line(x, `$${x.stake} at ${x.lever}x from ${cost(L.market(x.symbol), x.entry)}, ${when(x.openedAt)}`, w ? gain(w.pnl) : "–", tone(w ? w.pnl : 0)); }).join(""));
+    // A row is built once and then only its result changes: a Close button swapped out mid-tap would ignore the tap.
+    html($("tOpen"), open.map((x) => line(x, `$${x.stake} at ${x.lever}x from ${cost(L.market(x.symbol), x.entry)}, ${when(x.openedAt)}`, "", "")).join(""));
+    open.forEach((x, i) => { const w = worthNow(x), b = $("tOpen").children[i].children[1]; b.className = tone(w ? w.pnl : 0); put(b, w ? gain(w.pnl) : "–"); });
     html($("tLog"), done.slice(0, 20).map((x) => line(x, `$${x.stake} at ${x.lever}x, ${cost(L.market(x.symbol), x.entry)} to ${cost(L.market(x.symbol), x.exit)}, ${x.why === "you" ? "closed" : "safety stop"} ${when(x.closedAt)}`, gain(x.pnl), tone(x.pnl))).join("") || (open.length ? "" : `<li class="mute">Your trades will be listed here.</li>`));
     $("tReset").hidden = !list.length; put($("tReset"), Date.now() - sure < 6000 ? "Tap again to clear every trade" : `Start again with $${num(L.START, 0)}`);
   }
@@ -395,7 +398,7 @@
         <div class="trio" id="tTrio"></div>
         <ul class="plain" id="tOpen"></ul>
         <ul class="plain" id="tLog"></ul>
-        ${stream ? `<p class="note">Kept on this device only.</p>` : ""}
+        ${stream ? `<p class="note">Kept in this browser only.</p>` : ""}
         <button class="ghost" id="tReset" hidden></button></section>
     </div>`;
   function wire(o) {

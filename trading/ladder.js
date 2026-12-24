@@ -10,7 +10,7 @@
   const MIN = 6e4;
 
   // Prices come from Vembit. The order books are Binance's public ones: Vembit has none to read, and its
-  // crypto prices follow Binance's to within a hundredth of a percent. Gold has no free public book.
+  // crypto prices follow Binance's to within a few hundredths of a percent. Gold has no free public book.
   // fee: Vembit's charge each way, as a share of the position. half: half its spread, in dollars.
   const MARKETS = [
     { symbol: "BTCUSD", name: "Bitcoin", digits: 2, tick: 0.01, book: "BTCUSDT", levels: 500, fee: 0.0002, half: 0 },
