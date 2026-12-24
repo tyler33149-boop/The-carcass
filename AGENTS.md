@@ -33,6 +33,7 @@ Where every folder, branch and outside repo should go: `docs/CODE-MAP.md`.
 | `carcass/checkoutpage.py` | CheckoutPage subscriptions (Base/Mid-tier/Lux) and the master shut-off |
 | `carcass/orders.py`, `sales_web.py`, `static/sales.html` | e-Transfer shop `/buy`, download gate, owner page `/sales` |
 | `carcass/console.py`, `static/console.html` | the iPhone console at `/console`: chat, approvals, quotes, view-only trading (`docs/CONSOLE.md`) |
+| `live/console/index.html` | the same console as a private claude.ai artifact, no server needed (`docs/CONSOLE.md`) |
 | `carcass/trades_store.py`, `takeoff.py`, `quote.py`, `change_order.py`, `schedule.py`, `invoice.py` | contractor tools; prices, rates and jobs are kept per workspace in the database |
 | `carcass/mcp_server.py` | `/mcp`: any AI app connects with an AI key from `/connect` |
 | `carcass/local_llm.py` | any OpenAI-compatible AI as the brain (`CARCASS_PROVIDER=openai`) |

@@ -49,3 +49,22 @@ The reply is written in a background task and the page polls for it, so locking 
 Why a web app and not a native one: a native iPhone app needs a Mac, Linux or Windows computer, Apple's Xcode
 download and signing, and would show this same screen. If that changes, [xtool](https://github.com/xtool-org/xtool)
 builds iOS apps without a Mac; keep it outside this repo.
+
+## The Claude version (no server needed)
+
+`live/console/index.html` is the same console as a private Claude artifact:
+https://claude.ai/artifact/TDVEBnoJkV7Ug7S6CB7ose (only its owner can open it).
+
+| | Claude version | Server version (`/console`) |
+|---|---|---|
+| Needs | A signed-in Claude app | The server online, with an AI key |
+| AI use | Counts toward the owner's Claude plan limits | Billed to the server's AI key |
+| Crew jobs | Run while the page is open | Run on the server with the phone locked |
+| Approvals | None: its crew can't act on anything outside the page | Cards at the top |
+| Trading | The owner's Vembit connector, two read-only tools | `CARCASS_VEMBIT_KEY` |
+
+The two keep separate prices, rates, jobs and chats. The roof sums exist twice, in Python and in the page;
+`tests/test_console_artifact.py` fails if they ever disagree.
+
+To change it: edit the file, run the tests, republish to the same artifact. What it may use: `db` (owner only),
+`sample` with web search, `mcp` with Vembit `get_account` and `list_bots` only, `downloads`, `ui`.
