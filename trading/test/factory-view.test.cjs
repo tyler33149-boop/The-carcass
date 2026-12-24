@@ -148,3 +148,8 @@ test("the rules on the page come from the factory's rules", () => {
   const t = V.rules().replace(/<[^>]+>/g, " ");
   for (const x of [`${R.paperDays} days`, `${R.paperTrades} trades`, `${R.pct}% of your balance`, `${R.leverage}x`, `lost ${R.liveMaxLossPct}%`, `lose ${R.factoryMaxLossPct}%`]) assert.ok(t.includes(x), x);
 });
+
+test("nothing on the page paints a background on the leaderboard table", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8").match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.ok(!/(^|[}\s,])\.lb\{[^}]*background/.test(css));
+});

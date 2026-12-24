@@ -10,7 +10,7 @@
   const load = () => root.THREE ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "three.min.js"; s.onload = ok; s.onerror = () => no(new Error("The 3D city couldn't load. Reload the page to try again.")); document.head.appendChild(s); });
 
   // ---------------------------------------------------------------- building blocks: many parts become one mesh
-  const geo = {}, hue = (c) => new G.Color(c).convertSRGBToLinear(); // colours are given as they should look on screen
+  const geo = {}, CALM = 0.5, hue = (c) => { const x = new G.Color(c).convertSRGBToLinear(), g = x.r * 0.21 + x.g * 0.72 + x.b * 0.07; return x.lerp(new G.Color(g, g, g), CALM); }; // colours are given as they look on screen, then every one is greyed by the same amount to keep the city quiet
   function shapes() {
     const g = (k, x) => { geo[k] = x.toNonIndexed ? (x.index ? x.toNonIndexed() : x) : x; };
     g("box", new G.BoxGeometry(1, 1, 1)); g("cyl", new G.CylinderGeometry(0.5, 0.5, 1, 14)); g("hex", new G.CylinderGeometry(0.5, 0.5, 1, 6)); g("cone", new G.ConeGeometry(0.5, 1, 14)); g("pyr", new G.ConeGeometry(0.7071, 1, 4, 1, false, Math.PI / 4));
@@ -50,13 +50,13 @@
     hall: [["box", C.stone, 0, 0, 0, 7.4, 0.6, 6.2], ["box", C.white, 0, 0.6, -0.4, 6, 3.6, 4.4], ...[-2.5, -1.25, 1.25, 2.5].map((x) => ["cyl", C.white, x, 0.6, 2.3, 0.45, 3.4, 0.45]), ["box", C.stone, 0, 4, 0.2, 6.8, 0.5, 5.4], ["cyl", C.white, 0, 4.5, -0.3, 3, 1.2, 3], ["dome", C.teal, 0, 5.7, -0.3, 3.2, 3.2, 3.2], ["cyl", C.gold, 0, 7.2, -0.3, 0.15, 1.6, 0.15], ["ball", C.gold, 0, 8.7, -0.3, 0.45, 0.45, 0.45], ...door(1.9)],
     school: [["box", C.brick, 0, 0, 0, 6.8, 3.4, 4.4], ["pyr", C.roof, 0, 3.4, 0, 7.4, 1.8, 5], ["box", C.brick, 0, 0, 1.4, 1.9, 6.2, 1.9], ["pyr", C.roof, 0, 6.2, 1.4, 2.3, 1.8, 2.3], ["cyl", C.white, 0, 4.7, 2.36, 1.2, 0.1, 1.2, { rx: Math.PI / 2, mid: true, glow: true }], ["box", C.glass, -2.2, 1.2, 0, 1.2, 1.3, 4.5, { glow: true }], ["box", C.glass, 2.2, 1.2, 0, 1.2, 1.3, 4.5, { glow: true }], ...door(2.4)],
     arena: [...Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return ["box", i % 2 ? C.stone : C.stone2, Math.sin(a) * 3.7, 0, Math.cos(a) * 3.7, 1.5, 3.2 + (i % 2) * 0.4, 0.9, { ry: a }]; }).filter((p) => p[4] < 3.2), ["disc", "#d8b06a", 0, 0, 0, 6.4, 0.12, 6.4], ...[-1, 1].flatMap((s) => [["cyl", C.steel, s * 2.4, 0, 3.4, 0.16, 5.4, 0.16], ["box", s < 0 ? C.red : C.teal, s * 2.4 + 0.65, 4.4, 3.4, 1.2, 0.8, 0.06]])],
-    forge: [["box", C.dark, 0, 0, 0, 6.4, 3, 5], ["box", "#51606a", 0, 3, 0, 6.8, 0.5, 5.4], ["cyl", C.brick, -2, 3, -1.2, 1.2, 4, 1.2], ["cyl", C.brick, 2, 3, -1.2, 0.9, 3, 0.9], ["box", "#ff8a3c", 0, 0.2, 2.45, 2.4, 1.8, 0.2, { glow: true }], ["box", C.steel, 0, 0, 3.6, 0.6, 0.6, 0.6], ["box", C.steel, 0, 0.6, 3.6, 1.2, 0.35, 0.6]],
+    forge: [["box", C.dark, 0, 0, 0, 6.4, 3, 5], ["box", "#51606a", 0, 3, 0, 6.8, 0.5, 5.4], ["cyl", C.brick, -2, 3, -1.2, 1.2, 4, 1.2], ["cyl", C.brick, 2, 3, -1.2, 0.9, 3, 0.9], ["box", "#ffdf9a", 0, 0.2, 2.45, 2.4, 1.8, 0.2, { glow: true }], ["box", C.steel, 0, 0, 3.6, 0.6, 0.6, 0.6], ["box", C.steel, 0, 0.6, 3.6, 1.2, 0.35, 0.6]],
     trophy: [["disc", C.stone, 0, 0, 0, 7.4, 0.5, 7.4], ...Array.from({ length: 8 }, (_, i) => ["cyl", C.white, Math.sin(i / 8 * TAU + 0.39) * 2.9, 0.5, Math.cos(i / 8 * TAU + 0.39) * 2.9, 0.4, 3, 0.4]), ["disc", C.stone, 0, 3.5, 0, 7, 0.4, 7], ["cone", C.teal, 0, 3.9, 0, 6.6, 1.8, 6.6], ["cyl", C.dark, 0, 0.5, 0, 0.9, 0.9, 0.9], ["cyl", C.gold, 0, 1.4, 0, 0.3, 0.5, 0.3], ["dome", C.gold, 0, 2.7, 0, 1.3, 1.6, 1.3, { rx: Math.PI }]],
     yard: [["box", C.wood, 0, 0, -1, 6, 2.6, 3], ["box", C.red, 0, 2.6, -1, 6.6, 0.4, 3.8], ["cyl", C.gold, -2.8, 0, 2, 0.35, 8.5, 0.35], ["box", C.gold, -0.6, 8.2, 2, 6.4, 0.35, 0.35], ["cyl", C.dark, 1.8, 5.2, 2, 0.06, 3, 0.06], ["box", C.wood, 1.8, 4.6, 2, 1, 0.6, 1], ["box", C.stone2, 1.8, 0, 2.2, 1.8, 0.8, 1.2], ...door(0.55)],
     cards: [["box", "#2f5d50", 0, 0, 0, 5.6, 3.4, 4.6], ["box", C.white, 0, 3.4, 0, 6, 0.35, 5], ["box", C.white, -0.7, 3.8, 0.4, 1.9, 2.7, 0.15, { rz: 0.16 }], ["box", C.white, 0.8, 3.8, 0.7, 1.9, 2.7, 0.15, { rz: -0.16 }], ["oct", C.red, 0.8, 4.6, 0.8, 0.8, 1.1, 0.2, { rz: -0.16 }], ["ball", C.dark, -0.7, 4.7, 0.5, 0.8, 0.9, 0.15], ["box", C.glass, -1.9, 1, 0, 0.9, 1.5, 4.7, { glow: true }], ["box", C.glass, 1.9, 1, 0, 0.9, 1.5, 4.7, { glow: true }], ...door(2.3)],
     factory: [["box", C.steel, 0, 0, 0, 7, 2.6, 5], ...[-2.3, 0, 2.3].map((x) => ["pyr", "#5f6d78", x, 2.6, 0, 2.2, 1.3, 4.8]), ["cyl", C.stone, 2.8, 2.6, -1.6, 0.8, 5, 0.8], ["cyl", C.red, 2.8, 7, -1.6, 0.86, 0.5, 0.86], ["box", C.glass, 0, 1.1, 0, 5.6, 0.7, 5.1, { glow: true }], ...door(2.5, 1.8)],
   };
-  const LOOK = { BTCUSD: ["#c77c2e", 0], ETHUSD: ["#6b78b8", 1], SOLUSD: ["#4a9c8b", 2], XRPUSD: ["#607d92", 3], XAUUSD: ["#cfa03a", 4], EURUSD: ["#3f66a3", 5], USOIL: ["#4b4f55", 6], NAS100: ["#5f94ad", 7] };
+  const LOOK = { BTCUSD: ["#a08468", 0], ETHUSD: ["#6b78b8", 1], SOLUSD: ["#4a9c8b", 2], XRPUSD: ["#607d92", 3], XAUUSD: ["#bba468", 4], EURUSD: ["#3f66a3", 5], USOIL: ["#4b4f55", 6], NAS100: ["#5f94ad", 7] };
   function tower(symbol, floors) {
     const [color, kind] = LOOK[symbol] || [C.steel, 0], h = floors * 1.5, top = 0.6 + h, base = [["box", C.stone, 0, 0, 0, 8.4, 0.6, 8.4], ...door(4.2, 1.8, 2.2)];
     const w = kind === 7 ? 5 : 5.8, body = kind === 0 || kind === 3 ? [["cyl", color, 0, 0.6, 0, 6.4, h, 6.4]] : [["box", color, 0, 0.6, 0, w, h, w]];
@@ -92,8 +92,8 @@
 
   function ground() {
     const out = [], P = (...p) => out.push(p), paint = (r0, r1, color, y) => { const g = new G.RingGeometry(r0, r1, 96, 1).rotateX(-Math.PI / 2).toNonIndexed(), m = new G.Mesh(g, new G.MeshLambertMaterial({ color: hue(color) })); m.position.y = y; m.receiveShadow = true; scene.add(m); };
-    const sea = new G.Mesh(new G.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new G.MeshLambertMaterial({ color: hue("#3d8ea6") })); sea.position.y = -3; scene.add(sea);
-    P("disc", "#c9b183", 0, -4, 0, T.R.edge * 2 + 7, 3.7, T.R.edge * 2 + 7); P("disc", "#86b065", 0, -3, 0, T.R.edge * 2, 3, T.R.edge * 2);
+    const sea = new G.Mesh(new G.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new G.MeshLambertMaterial({ color: hue("#6f8f9c") })); sea.position.y = -3; scene.add(sea);
+    P("disc", "#c4b9a4", 0, -4, 0, T.R.edge * 2 + 7, 3.7, T.R.edge * 2 + 7); P("disc", "#94a488", 0, -3, 0, T.R.edge * 2, 3, T.R.edge * 2);
     for (let i = 0; i < 8; i++) { const [x, z] = T.at(i * 45 + 22.5, (T.R.plaza + T.R.outer) / 2); P("box", "#b9b2a4", x, -0.94, z, 3, 1, T.R.outer - T.R.plaza + 1, { ry: -(i * 45 + 22.5) * Math.PI / 180 }); }
     for (const p of T.PLACES) { const a = Math.atan2(p.door[0] - p.x, p.door[1] - p.z), edge = p.type === "civic" ? 23.4 : 26.6, mid = (Math.hypot(...p.door) - (p.type === "civic" ? 1.5 : -1.5) + edge) / 2, [x, z] = T.at(p.deg, mid); P("box", "#cfc7b6", x, -0.95, z, 2.2, 1, 4.2, { ry: a }); }
     // plaza fountain
@@ -205,9 +205,9 @@
     if (!ren) return;
     const now = new Date(), h = nightMode === "day" ? 12 : nightMode === "night" ? 23 : now.getHours() + now.getMinutes() / 60, up = Math.sin((h - 6.5) / 12 * Math.PI); // up from 6:30 to 18:30
     dark = Math.max(0, Math.min(1, 0.35 - up * 1.6)); const dusk = Math.max(0, 1 - Math.abs(up) * 3), mix = (a, b, k) => hue(a).lerp(hue(b), k);
-    const air = mix("#a9d4ea", "#1c2b50", dark).lerp(hue("#e79a6b"), dusk * 0.45 * (1 - dark * 0.5)); scene.background = air; scene.fog.color.copy(air);
+    const air = mix("#c9d8df", "#23262e", dark).lerp(hue("#d8b8a8"), dusk * 0.35 * (1 - dark * 0.5)); scene.background = air; scene.fog.color.copy(air);
     sky.intensity = 0.62 - dark * 0.24; sky.color.copy(mix("#eaf6ff", "#8fa4dc", dark)); sky.groundColor.copy(mix("#9c9378", "#2c3350", dark));
-    sun.intensity = 0.75 - dark * 0.47; sun.color.copy(mix("#fff1d6", "#9db4ff", dark).lerp(hue("#ffb27a"), dusk * 0.5));
+    sun.intensity = 0.75 - dark * 0.47; sun.color.copy(mix("#fff1d6", "#9db4ff", dark).lerp(hue("#f0cdb4"), dusk * 0.4));
     const a = dark > 0.5 ? 0.9 : (h - 12) / 12 * Math.PI; sun.position.set(-Math.sin(a) * 90, 45 + Math.max(0, up) * 65, 50);
     glow.emissiveIntensity = 0.12 + dark * 0.85;
     for (const w of Object.values(towers)) w.mat.emissiveIntensity = Math.max(0.04, Math.min(1, (0.12 + dark * 0.55) * (w.open === false ? 0.2 : w.day > 0 ? 1.5 : w.day < 0 ? 0.5 : 0.9)));
@@ -338,7 +338,7 @@
     shapes(); legGeo = merge(build([["box", "#2c3a4a", 0, -0.72, 0, 0.24, 0.74, 0.28], ["box", "#1c2126", 0, -0.76, 0.06, 0.26, 0.14, 0.42]]).solid); arrowGeo = new G.ConeGeometry(0.9, 1.8, 4);
     ground();
     const s = { solid: [], glow: [] }; for (const p of T.CIVIC) build(CIVIC[p.id], p.x, p.z, p.face, s); scene.add(mesh(s.solid, mat), mesh(s.glow, glow, false));
-    me = person({ kind: "you", color: "#e07b39" }); me.x = 0; me.z = 6; me.yaw = Math.PI; pose.yaw = 0.35; if (stage.clientWidth < stage.clientHeight) pose.zoom = 150;
+    me = person({ kind: "you", color: "#f3efe6" }); me.x = 0; me.z = 6; me.yaw = Math.PI; pose.yaw = 0.35; if (stage.clientWidth < stage.clientHeight) pose.zoom = 150;
     pointers(o.canvas); setTags();
     new ResizeObserver(size).observe(stage); size(); light(); setInterval(() => running && nightMode === "clock" && light(), 60000);
     o.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); run(false); cb.lost(); });
