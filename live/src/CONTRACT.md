@@ -172,7 +172,7 @@ sales-pipeline.md), Job board, Teams by division, Failures by cause, Agents this
 Adds 9 gear items to STORE (points only; window.buyItem is wrapped so gear is kept in the agent's perks), 8 BUILD_KINDS
 (observatory, museum, park, cafe, studio, greenhouse, amphitheater, lighthouse), and "wander" breaks (source "wander", default
 6 a day, localStorage carcass.wander) whose prompt is shaped by the gear the agent owns. `CX.explore.render()` draws the
-Discoveries tab (`#discover`, menu City > Discoveries): feed, gallery (SVGs drawn as <img> data URLs, so scripts never run),
+Discoveries tab (`#discover`, menu City > Discoveries): feed, gallery (SVGs drawn as `<img>` data URLs, so scripts never run),
 curious minds, bought and built, gear catalogue, build catalogue. `CX.explore.wander(force)` sends one agent out.
 
 ## 32-screens (v40): workstation screens and first-person view
