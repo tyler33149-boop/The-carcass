@@ -11,6 +11,7 @@ himself at vembit.com/bots.
 | `index.html` | The phone page. Published as a private claude.ai artifact that uses the owner's Vembit connector (read tools, backtests and `create_bot_draft` only) and Claude for the analyst. |
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
+| `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `factory-view.js` | What the page's Factory tab shows. Pure functions that turn bots and nightly reports into HTML, judged by the same rules in `factory.js`. |
 | `deck.js`, `play.js` | The Play tab: market cards the agents vote on, played with play money, plus the Bot Forge, levels and badges. |
 | `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
@@ -74,15 +75,33 @@ also uses real money. The owner switched on fully automatic real money on 2026-1
    trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves, and a profit in 70% of the
    runs with one setting nudged about 15%.
 2. **Check:** the best six must also pass Vembit's own 90-day backtest.
-3. **Trial:** up to three bots on paper for 14+ days and 15+ trades.
+3. **Trial:** up to three bots on paper, two on any one market, for 14+ days and 15+ trades. An idea that is
+   losing in the hourly watch's practice trials doesn't get a place.
 4. **Go live:** one live factory bot at a time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss
    limit, 6 trades a day, and never on a market where one of the owner's own bots is live.
 5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
    profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
 
-Limits are checked once a night; between runs only Vembit's own stop and daily limit protect the balance.
+Limits are checked every night and by the hourly watch; in between, only Vembit's own stop and daily limit
+protect the balance.
 It only touches bots whose name starts with "Factory". It never retries a write. The key needs the trade
 scope and is read from `VEMBIT_API_KEY` or the environment's network secret for `vembit.com`.
+
+### The hourly watch
+
+`node trading/watch-run.cjs` looks and changes nothing. `--go` lets it stop factory bots. It never starts,
+creates or edits a bot and never touches the owner's own. A Claude scheduled task runs it each hour in a new
+session with `--settings FILE --runs FILE`, saved listings of the page's `settings` and `runs` documents.
+
+1. **Guard:** stops a live factory bot, and closes its position, on the same limits as step 5 above.
+2. **Stop switch:** the owner's button on the Factory tab writes `settings/halt {on, at}`. While it is on, the
+   watch stops every factory bot and the nightly run (given `--settings FILE`) starts nothing. If the nightly
+   run can't read the switch it starts nothing either.
+3. **Practice:** up to 40 ideas followed on live prices with pretend money, no Vembit bot needed. Each is judged
+   only on prices after it joined, for 45 days. Losers stay on the list until then.
+
+The result goes to `settings/watch`. If the settings can't be read, the bots are still checked but nothing is
+saved, so old practice results are never overwritten. After 2.5 hours without a check the tab says so.
 
 ### The Factory tab
 

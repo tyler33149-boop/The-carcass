@@ -535,7 +535,7 @@
 
       // 1) act on yesterday-close decision at this bar's open
       const want = i > 0 ? targets[i - 1] : null;
-      if (want !== null && !liquidated && !killed) {
+      if (want !== null && !liquidated && !killed && b.t >= (cfg.from || 0)) { // cfg.from: earlier bars only warm the indicators up
         const side = r.side === "long" && want === -1 ? 0 : r.side === "short" && want === 1 ? 0 : want;
         if (pos && pos.side !== side) close(i, b.o * (1 - pos.side * slip), "signal");
         const paused = (r.dailyLossLimitUsd > 0 && dayPnl <= -r.dailyLossLimitUsd) ||

@@ -63,6 +63,7 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
 .lead{font-size:clamp(25px,4.6vw,36px)}
 #fHead .grid{margin:16px 0 22px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 #fHead .kpi span{display:block;line-height:1.35}
+#fWatch h3{font:700 20px/1.25 "Libre Caslon Text",Georgia,serif;margin:18px 0 4px}#fWatch .box{margin:12px 0}#fWatch .box p{margin:0 0 12px}#fWatch .box .warn{margin:12px 0 0}
 .bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start;margin:12px 0}
 .bot{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:10px}
 .bot header{display:flex;justify-content:space-between;align-items:start;gap:12px}
@@ -367,6 +368,7 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
       <button class="ghost" id="fReload">Refresh</button>
     </div>
     <div id="fHead"></div>
+    <div id="fWatch"></div>
     <div id="fBots"></div>
     <div id="fBoard"></div>
     <div id="fNights"></div>
@@ -743,7 +745,8 @@ async function loadAccount() {
 }
 
 // ---- Factory tab: the bots come from Vembit, the nightly reports from this page's own database
-const fac = { account: null, bots: null, details: {}, detailError: null, detailAt: 0, readAt: 0, error: null, runs: null, runsNote: "Reading the nightly results…", schedule: null };
+const fac = { account: null, bots: null, details: {}, detailError: null, detailAt: 0, readAt: 0, error: null, runs: null, runsNote: "Reading the nightly results…", schedule: null, watch: null, halt: null, asking: false, haltNote: "" };
+let store = null;
 const drawn = {};
 let view = "play", facLoading = null;
 
@@ -787,6 +790,17 @@ setInterval(freshen, 300000);
 $("fReload").addEventListener("click", loadFactory);
 $("fRules").innerHTML = FactoryView.rules();
 FactoryView.wire($("view-factory"));
+// The stop switch only leaves a note in this page's database. The hourly check reads it and does the stopping.
+$("fWatch").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-halt]"); if (!b) return;
+  const what = b.dataset.halt; fac.haltNote = "";
+  if (what === "ask" || what === "no") { fac.asking = what === "ask"; return drawFactory(); }
+  if (!store) { fac.haltNote = "This view can't save the switch. Open the page in the Claude app, or stop the bots at vembit.com/bots."; return drawFactory(); }
+  b.disabled = true;
+  const next = { on: what === "yes", at: Date.now() };
+  try { await store.doc("settings/halt").set(next); fac.halt = next; fac.asking = false; } catch (err) { fac.haltNote = "That wasn't saved, so nothing has changed. Try again, or stop the bots at vembit.com/bots."; }
+  delete drawn.fWatch; drawFactory();
+});
 
 function watchRuns(db) {
   const note = (text) => { fac.runsNote = text; drawFactory(); };
@@ -799,6 +813,8 @@ function watchRuns(db) {
     Play.setRuns(fac.runs);
     note("");
   }, () => { clearTimeout(slow); note("The nightly results can't be read right now. Reload the page to try again."); });
+  store = db;
+  for (const k of ["watch", "halt"]) db.doc("settings/" + k).onSnapshot((d) => { fac[k] = d.exists ? d.data() : null; drawFactory(); }, () => { /* said as "hasn't reported" */ });
   db.doc("settings/schedule").onSnapshot((d) => { fac.schedule = d.exists ? d.data() : null; drawFactory(); }, () => { /* the tab works without a next-run time */ });
 }
 

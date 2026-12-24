@@ -4,6 +4,9 @@
  *   node trading/factory-run.cjs --go            creates bots and trials them on paper
  *   node trading/factory-run.cjs --go --live     also uses real money
  *
+ *   --settings FILE                              the page's "settings" documents, one JSON object a line: carries the
+ *                                                owner's stop switch and the hourly watch's practice results
+ *
  * Every run leaves its report in trading/.factory/last-run.json (not in git) for the page's Factory tab.
  * The key comes from VEMBIT_API_KEY, or from the environment's network secret for vembit.com.
  */
@@ -12,6 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const factory = require("./factory.js");
+const { readDocs, valueOf } = require("./watch.js");
 
 const BASE = "https://vembit.com/api/v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,7 +75,9 @@ const api = {
 const documentFor = (report) => "runs/" + new Date(report.at).toISOString().slice(0, 16).replace(/[T:]/g, "-");
 
 async function main(flags) {
-  const { log, report, equity, realPnl } = await factory.run(api, { act: flags.includes("--go"), live: flags.includes("--live") });
+  const docs = readDocs(valueOf(flags, "--settings")), halt = docs && docs.get("halt"), watch = docs && docs.get("watch");
+  const { log, report, equity, realPnl } = await factory.run(api, { act: flags.includes("--go"), live: flags.includes("--live"),
+    hold: flags.includes("--settings") && !docs, halted: !!(halt && halt.data.on), practice: (watch && watch.data.practice) || [] });
   if (equity !== null) console.log(`Balance $${equity}. Factory real-money result so far: $${realPnl}.`);
   console.log(log.join("\n"));
   const test = (s) => (s ? `${s.returnPct}% (${s.trades} trades, drop ${s.maxDrawdownPct}%)` : "not run");

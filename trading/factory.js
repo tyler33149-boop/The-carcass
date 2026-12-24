@@ -23,7 +23,7 @@
     minTrades: 30, minProfitFactor: 1.1, maxDrawdownPct: 15, minNudgeWins: 0.7,
     shortlist: 6, checkDays: 90,
     // paper trial
-    maxPaper: 3, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
+    maxPaper: 3, maxPaperPerMarket: 2, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
     // real money
     maxLive: 1, minTradeUsd: 1.2, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
     // Vembit's caps, with one bot slot left for the owner
@@ -162,8 +162,24 @@
     return null;
   }
 
+  // The hourly watch and the nightly run stop bots the same way. The owner's switch stops everything the factory runs.
+  // One refusal from Vembit must not keep the other bots running.
+  async function stopAll(api, bots, act, why) {
+    const done = [], failed = [];
+    for (const b of bots.filter((x) => isFactory(x) && isRunning(x)).sort((a, c) => isLive(c) - isLive(a))) {
+      try { if (act) await api.stop(b.id, isLive(b)); done.push({ id: b.id, name: b.name, why }); } catch (e) { failed.push(`${b.name}: ${e.message}`); }
+    }
+    return { done, failed };
+  }
+
+  // Practice results from the hourly watch, by strategy, market and candle size. A clear loser there gets no trial.
+  const spot = (x) => [x.templateId, x.slug || x.symbol, x.timeframe].join("|");
+  const losing = (p) => !!p && p.trades >= 10 && p.days >= 5 && p.returnPct < 0;
+
   // ---------------------------------------------------------------- one night
   // opts: act = create bots and trial them on paper; live = also use real money. Both off is a dry run.
+  // halted = the owner's switch is on: stop every factory bot and start nothing. hold = the switch couldn't be
+  // read: look after the running bots but start nothing. practice = the hourly watch's results.
   // Always answers with what it did. If Vembit fails halfway, report.error says so and the log keeps
   // everything done up to then. The report is what the Factory tab shows: it never holds the balance.
   async function run(api, opts = {}, R = RULES, now = Date.now()) {
@@ -171,14 +187,14 @@
     const report = { at: now, mode: live ? "live" : act ? "paper" : "dry", tested: 0, heldUp: 0, checked: 0, passed: 0, skipped: [],
       started: [], wentLive: [], stopped: [], board: [], log: [], error: null };
     const out = { log: report.log, report, equity: null, realPnl: null };
-    try { await night(api, act, live, R, now, out); } catch (e) {
+    try { await night(api, act, live && !opts.hold, R, now, out, opts); } catch (e) {
       report.error = e.message;
       report.log.push(`The run stopped early: ${e.message}`);
     }
     return out;
   }
 
-  async function night(api, act, live, R, now, out) {
+  async function night(api, act, live, R, now, out, opts) {
     const { report } = out, say = (s) => report.log.push(s);
     const account = await api.account();
     if (account.tradingHalted || account.apiTradingHalted) { say("Vembit has trading paused, so nothing was done."); return; }
@@ -188,6 +204,14 @@
     const end = async (b, closeOpen, why) => { await api.stop(b.id, closeOpen); report.stopped.push({ id: b.id, name: b.name, why }); };
     const trip = factoryTripped(bots, equity, R);
     out.realPnl = trip.pnl;
+    if (opts.halted) {
+      const r = await stopAll(api, bots, act, "you stopped the factory");
+      report.stopped.push(...(act ? r.done : []));
+      say(`You stopped the factory, so nothing new was looked for. ${many(r.done.length, "bot")} ${act ? "stopped" : "would be stopped"}.`);
+      if (r.failed.length) throw new Error(`could not stop ${r.failed.join("; ")}`);
+      return;
+    }
+    if (opts.hold) say("The page's stop switch couldn't be read, so nothing new was started tonight.");
 
     // 1. protect real money first
     for (const b of bots.filter((x) => isFactory(x) && isLive(x))) {
@@ -272,9 +296,16 @@
     report.checked = fresh.length;
     report.passed = fresh.filter((c) => c.status === "passed").length;
 
-    const busy = new Set(paperNow.map((b) => b.templateId + b.slug));
-    for (const c of fresh.filter((x) => x.status === "passed")) {
+    // markets with the fewest trials first, so the bots don't all lose on the same bad day
+    const busy = new Set(paperNow.map((b) => b.templateId + b.slug)), onMarket = {};
+    for (const b of paperNow) onMarket[b.slug] = (onMarket[b.slug] || 0) + 1;
+    const practice = new Map((opts.practice || []).map((p) => [spot(p), p]));
+    const next = fresh.filter((x) => x.status === "passed").sort((a, b) => (onMarket[a.symbol] || 0) - (onMarket[b.symbol] || 0));
+    for (const c of next) {
+      if (opts.hold) { c.why = "the stop switch couldn't be read"; continue; }
       if (busy.has(c.templateId + c.symbol)) { c.why = "the same strategy is already on trial on this market"; continue; }
+      if (losing(practice.get(spot(c)))) { c.why = "it's losing in practice on live prices"; continue; }
+      if ((onMarket[c.symbol] || 0) >= R.maxPaperPerMarket) { c.why = `${R.maxPaperPerMarket} bots are already on trial on this market`; continue; }
       if (room <= 0) { c.why = "no free place for another trial"; continue; }
       if (act) {
         const d = await api.draft({ name: `${PREFIX} · ${c.templateId} · ${c.symbol} ${c.timeframe}`.slice(0, 60), templateId: c.templateId,
@@ -283,14 +314,14 @@
         c.status = "trial";
         report.started.push({ id: d.id, name: d.name });
       }
-      busy.add(c.templateId + c.symbol); room--;
+      busy.add(c.templateId + c.symbol); room--; onMarket[c.symbol] = (onMarket[c.symbol] || 0) + 1;
       say(`${act ? "Started" : "Would start"} a paper trial: ${c.templateId} on ${c.symbol} ${c.timeframe}.`);
     }
     if (bots.length >= R.maxBots) say("Vembit's 20-bot list is nearly full. Delete old bots on vembit.com/bots so new ones can be tried.");
   }
 
   const Factory = { RULES, PREFIX, isFactory, isRunning, isLive, isTrial, signature, weakness, passes, nudges, findCandidates, net, closedTrades,
-    trial, judgePaper, livePnl, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
+    trial, stopAll, spot, losing, judgePaper, livePnl, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
   if (inNode) module.exports = Factory;
   else root.Factory = Factory;
 })(typeof self !== "undefined" ? self : this);

@@ -6,7 +6,8 @@
  * rules the nightly run uses. Every value that comes from outside goes through esc().
  *
  * The state s: { now, account, bots, details: {id: {bot, positions, history}}, detailError, readAt, error,
- *                runs (newest first), runsNote, schedule: {time: "HH:MM", tz, since} }
+ *                runs (newest first), runsNote, schedule: {time: "HH:MM", tz, since},
+ *                watch: the last hourly check (watch.js), halt: {on, at}, asking, haltNote }
  */
 (function (root) {
   "use strict";
@@ -165,13 +166,13 @@
       <p class="res"><b class="${tone(pnl)}">${esc(gain(pnl))}</b> <span>after fees, over ${esc(many(n, "trade"))}</span></p>
       ${trades.length ? line(curve(trades, 0, (b.live && +b.live.realised) || 0, s.now, pnl, b.startedAt), 0, "break even", s.now) : ""}
       <div class="meters">${limit ? meter("Loss limit", down, limit, `${money(down)} of ${money(limit)}`, down > limit / 2 ? "hot" : "") : ""}${progress("Trades", n, R.liveReviewTrades)}</div>
-      ${hold ? `<p>${esc(hold)}</p>` : ""}<p>${n < R.liveReviewTrades ? `It has to be in profit by trade ${R.liveReviewTrades}, or the nightly run stops it.` : "It stays on while it's in profit."}</p>
+      ${hold ? `<p>${esc(hold)}</p>` : ""}<p>${n < R.liveReviewTrades ? `It has to be in profit by trade ${R.liveReviewTrades}, or the next hourly check stops it.` : "It stays on while it's in profit."}</p>
       ${tradeList(b, trades, s.now)}</article>`;
   }
 
   function finished(s) {
     const why = (b) => {
-      for (const r of s.runs || []) for (const x of r.stopped || []) if (x.id === b.id) return x.why;
+      for (const r of (s.runs || []).concat({ stopped: (s.watch && s.watch.events) || [] })) for (const x of r.stopped || []) if (x.id === b.id) return x.why;
       return b.status === "draft" ? "never started" : b.pausedReason || "stopped";
     };
     const rows = s.done.map((b) => {
@@ -267,6 +268,24 @@
       <p class="note">Strategies that passed both tests come first, then the rest by the weaker of their two results. When Vembit's number is much worse, the first one was probably luck. Vembit checks the best ${R.shortlist} new ones each night.</p>` : "<p>Nothing held up this time. Most ideas fail, and no new bot is better than a bad one.</p>"}</section>`;
   }
 
+  // ---------------------------------------------------------------- the hourly watch and the stop switch
+  function hourly(s) {
+    const w = s.watch, on = !!(s.halt && s.halt.on), late = w && s.now - w.at > 150 * MIN, btn = (d, text, kind = "") => `<button class="${kind}" data-halt="${d}">${esc(text)}</button>`;
+    const said = !w ? "The hourly check hasn't reported yet." : late ? `The last hourly check was ${when(w.at, s.now)}, so it's overdue. Ask Claude to look at it.` : `Last checked ${when(w.at, s.now)}. ${w.live + w.paper ? `${many(w.live + w.paper, "bot")} running, ${w.live ? `${w.live} with real money` : "none with real money"}.` : "No factory bots running."}`;
+    const list = (w && w.practice) || [], tried = list.filter((p) => p.trades), quiet = list.length - tried.length;
+    const row = (p) => `<tr><td>${esc(agent(p.templateId))}<br><span class="mute">${esc(where(p))}</span></td><td class="${tone(p.returnPct)}">${esc(pct(p.returnPct))}</td><td>${esc(p.trades)}</td><td>${esc(Math.floor(p.days || 0))}</td></tr>`;
+    const table = (rows) => `<div class="scroll"><table><thead><tr><th>Idea</th><th>Result</th><th>Trades</th><th>Days</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
+    const events = ((w && w.events) || []).slice(0, 5);
+    return `<section><h2>Round the clock</h2><p${late ? ` class="warn"` : ""}>${esc(said)}</p>${w && w.error ? `<p class="warn">${esc(dot(w.error))}</p>` : ""}
+      ${events.length ? `<ul>${events.map((e) => `<li>Stopped ${esc(e.name)}: ${esc(e.why)}. <span class="mute">${esc(when(e.at, s.now))}</span></li>`).join("")}</ul>` : ""}
+      <div class="box">${on ? `<p><b>The factory is switched off.</b> ${w && w.at > s.halt.at && w.halted ? w.live + w.paper ? "Some bots are still running. The next check tries again." : "All its bots have stopped." : "Its bots stop at the next hourly check."} Anything the nightly run starts is stopped too.</p><div class="row">${btn("off", "Switch it back on", "ghost")}</div>`
+        : s.asking ? `<p>Stop every factory bot and close its trades? It happens at the next hourly check. Your own bots carry on. To stop one right now, use <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p><div class="row">${btn("yes", "Stop the factory")}${btn("no", "Keep it running", "ghost")}</div>`
+        : `<div class="row">${btn("ask", "Stop the factory", "ghost")}</div>`}${s.haltNote ? `<p class="warn">${esc(s.haltNote)}</p>` : ""}</div>
+      ${list.length ? `<h3>Practice on live prices</h3><p class="mute">${esc(many(list.length, "idea"))} followed with pretend money, each judged only on prices since it joined. ${tried.length ? "" : "None has finished a trade yet."}</p>
+      ${tried.length ? table(tried.slice(0, 5)) : ""}${tried.length > 5 ? `<details data-k="practice"><summary>${esc(`${tried.length - 5} more`)}</summary>${table(tried.slice(5))}</details>` : ""}
+      ${tried.length && quiet ? `<p class="note">${esc(quiet)} more ${quiet === 1 ? "hasn't" : "haven't"} finished a trade yet.</p>` : ""}` : ""}</section>`;
+  }
+
   function nights(s) {
     const list = realRuns(s);
     if (!list.length) return "";
@@ -281,12 +300,12 @@
     const steps = [
       ["Find", `Every night it tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw.`],
       ["Check", `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test: a profit, at least ${R.minTrades} trades, $${num(R.minProfitFactor)} won for each $1 lost, and no drop over ${R.maxDrawdownPct}%.`],
-      ["Trial", `Up to ${R.maxPaper} bots trade pretend money for at least ${R.paperDays} days and ${R.paperTrades} trades. A drop of ${R.paperMaxLossPct}% ends the trial.`],
+      ["Trial", `Up to ${R.maxPaper} bots, ${R.maxPaperPerMarket} on any one market, trade pretend money for at least ${R.paperDays} days and ${R.paperTrades} trades. A drop of ${R.paperMaxLossPct}% ends the trial.`],
       ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade at ${R.leverage}x, a ${R.slPct}% stop and a ${R.dailyLossPct}% daily loss limit. Never on a market where one of your own bots is live.`],
       ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money.`],
     ];
     return `<section><h2>How a bot earns real money</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
-      <p class="note">These checks run once a night, so a loss can go past them in between. To stop the factory, tell Claude "stop the factory". To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p></section>`;
+      <p class="note">The search runs once a night. The stop rules are checked every hour, so a loss can go a little past them in between. To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p></section>`;
   }
 
   // One bad record must not blank the whole tab.
@@ -297,7 +316,7 @@
       trip: s.account && s.bots ? F.factoryTripped(s.bots, s.account.equity) : null });
     const blocks = s.live.length ? [] : s.trials.map((b) => blockOf(b, s));
     s.sharedBlock = blocks[0] && blocks.every((w) => w === blocks[0]) ? blocks[0] : null; // said once at the top, not on every card
-    return { fHead: safe(head, s), fBots: safe(bots, s), fBoard: safe(board, s), fNights: safe(nights, s) };
+    return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s), fBoard: safe(board, s), fNights: safe(nights, s) };
   }
 
   // Finger, mouse or arrow keys over a balance line: show the nearest point's balance and time.
