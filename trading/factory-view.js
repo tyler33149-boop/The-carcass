@@ -256,8 +256,10 @@
     const step = (n, text) => `<li><b>${esc(n ?? "–")}</b><span>${esc(text)}</span></li>`;
     const table = (rows, from) => `<table class="lb" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">#</th><th role="columnheader">Strategy</th><th role="columnheader" class="plot">${axis}</th><th role="columnheader">Unseen prices</th><th role="columnheader">Vembit's test</th><th role="columnheader">Worst drop</th><th role="columnheader">Result</th></tr></thead><tbody role="rowgroup">${rows.map((c, i) => row(c, from + i)).join("")}</tbody></table>`;
     const checked = list.filter((c) => c.vembit), rest = list.filter((c) => !c.vembit);
-    const missing = [...new Set((run.skipped || []).map((k) => market(k.symbol)))];
-    return `<section>${title}<p class="mute">${run.mode === "dry" ? "Test run" : "Tested"} ${esc(when(run.at, s.now))}, on $1,000 of pretend money with ${R.pct}% in each trade at ${R.leverage}x.${missing.length ? ` ${esc(missing.join(" and "))} had to be skipped: Vembit had no prices for it.` : ""}</p>
+    const skips = {};
+    for (const k of run.skipped || []) (skips[k.symbol] = skips[k.symbol] || []).push(k.timeframe);
+    const missing = Object.entries(skips).map(([sym, tfs]) => market(sym) + (tfs.length < R.frames.length ? ` on ${tfs.map((tf) => CANDLES[tf] || tf).join(" and ")}` : ""));
+    return `<section>${title}<p class="mute">${run.mode === "dry" ? "Test run" : "Tested"} ${esc(when(run.at, s.now))}, on $1,000 of pretend money with ${R.pct}% in each trade at ${R.leverage}x.${missing.length ? ` ${esc(missing.join(" and "))} had to be skipped: Vembit didn't give enough prices.` : ""}</p>
       <ol class="steps">${step(run.tested, "ideas tested")}${step(run.heldUp, "held up on unseen prices")}${step(run.checked, "new ones checked by Vembit")}${step(run.passed, "of those passed")}</ol>
       ${list.length ? `<p class="key" aria-hidden="true"><span><i class="o"></i>On prices it never trained on</span><span><i class="v"></i>In Vembit's own ${R.checkDays}-day test</span><span class="nar"><i class="z"></i>0%</span></p>
       ${checked.length ? table(checked, 0) : ""}

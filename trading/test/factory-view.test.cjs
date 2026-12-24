@@ -114,6 +114,7 @@ test("a test run is labelled as one and stays out of the nightly log", () => {
 test("runs that failed, skipped a market or found nothing are said plainly", () => {
   const t = read(state({ runs: [run({ error: "Vembit said no", skipped: [{ symbol: "SPX500", timeframe: "15m" }, { symbol: "SPX500", timeframe: "1h" }], board: [], heldUp: 0, checked: 0, passed: 0 })] }));
   assert.match(t, /The last run stopped early: Vembit said no\./); assert.match(t, /S&P 500 had to be skipped/); assert.match(t, /Nothing held up this time/);
+  assert.match(read(state({ runs: [run({ skipped: [{ symbol: "SPX500", timeframe: "15m" }] })] })), /S&P 500 on 15-minute candles had to be skipped/, "only what was skipped");
 });
 
 test("a night that never reported is flagged, but not a late one or one before the schedule began", () => {

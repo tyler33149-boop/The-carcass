@@ -370,7 +370,7 @@ async function loadBars() {
     bars = out.filter((b) => !seen.has(b.t) && seen.add(b.t)).sort((a, b) => a.t - b.t);
     // drop the candle that is still forming
     if (bars.length && bars[bars.length - 1].t + IV[tf] > Date.now()) bars.pop();
-    status(`${bars.length} ${tf} candles of ${sym} from Vembit, read at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
+    status(`${bars.length} ${tf} candles of ${sym} from Vembit, read at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
     refresh();
   } catch (e) {
     status(explain(e));
