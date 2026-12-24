@@ -1,0 +1,44 @@
+# Where all the code goes
+
+Checked 2026-12-24. One base, everything else either merged into it, linked from it, or kept apart on purpose.
+
+## Folders in this repo
+
+| Folder | What | Direction |
+|---|---|---|
+| `carcass/` | The server: crew, approvals, money, quotes, console | The base. New server features go here |
+| `carcass/console.py`, `static/console.html` | The iPhone console | The front door on a phone |
+| `live/` | The 3D station page | Edit `live/src/`, then run `tools/build_live.py` |
+| `trading/` | Trading Desk, bot factory, hourly watch | Stays separate. The console only reads Vembit |
+| `game/` | Browser games | Stays separate. The console links to the ones that need no build step |
+| `game/runworld/` | A Vite game | Needs a build before it can be linked |
+| `foundry/` | CRM sheet builder | Stand-alone tool, leave as is |
+| `tools/`, `CLOUDSHIFT.md` | Build scripts and the cloud shift | Used by Claude sessions, not by the server |
+
+## Branches
+
+| Branch | Direction |
+|---|---|
+| `claude/autonomous-money-setup-jylp2g` | Has everything. Should become `main` |
+| `main`, `trades` | Fully contained in the branch above. `trades` no longer differs, so decide whether to keep it |
+| `claude/project-thread-ovfzmz` (cloud shift) | Merged |
+| `claude/takeoff-roof`, `gc-quote-writer`, `change-orders`, `job-scheduler`, `invoices` | Merged, safe to delete |
+| `claude/trading-desk`, `claude/security-and-launch-fixes`, `docs/ollama-local-setup` | Merged, safe to delete |
+| The other ten `claude/project-thread-*` | Merged, safe to delete |
+| `claude/foundry-ai-services-qd0h0r` | Its one file is already in `foundry/`, unchanged. Safe to delete |
+
+## Outside this repo
+
+| Code | Direction |
+|---|---|
+| The Base44 build of Carcass | A different system (React on Base44). Keep for screen ideas; don't merge |
+| The two Mintlify starter-template repos | Unedited templates. This repo already has its own docs pages; archive them |
+| `xtool-org/xtool` | Somebody else's tool. Never copy it in |
+
+## Order from here
+
+1. Put the server online and use the console for real (`docs/CONSOLE.md`).
+2. Merge the branch at the top into `main`, then delete the merged branches.
+3. Fill in the price list and rates.
+4. Later: job start, signed change orders and invoices as console screens. The maths is done
+   (`change_order.py`, `invoice.py`); the owner has no screen for them yet.

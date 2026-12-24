@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from carcass import change_order as co
+from carcass import change_order as co, db
 from carcass.quote import Rates
 
 # TEST PRICES ONLY: made up to check the arithmetic.
@@ -48,21 +48,22 @@ def test_missing_price_and_work_already_done_are_flagged():
 
 
 def test_contract_total_counts_signed_changes_only(tmp_path, monkeypatch):
-    monkeypatch.setattr(co.config, "DATA_DIR", tmp_path)
-    co.start_job("ROOF-1", "Test customer", "5891.22")
+    monkeypatch.setattr(db.config, "ALLOW_ANONYMOUS_OWNER", True)
+    db.init(tmp_path / "t.db")
+    co.start_job(1, "ROOF-1", "Test customer", "5891.22")
     c = co.price_change(_items(), PRICES, _rates())
-    first = co.add_change_order("ROOF-1", "Rot repair, drop ridge cap", c)
+    first = co.add_change_order(1, "ROOF-1", "Rot repair, drop ridge cap", c)
     assert first["number"] == "CO-1"
-    s = co.contract_summary("ROOF-1")
+    s = co.contract_summary(1, "ROOF-1")
     assert s["current_before_tax"] == Decimal("5891.22") and s["pending_changes"] == Decimal("437.20")
-    co.set_status("ROOF-1", "CO-1", "signed")
-    s = co.contract_summary("ROOF-1")
+    co.set_status(1, "ROOF-1", "CO-1", "signed")
+    s = co.contract_summary(1, "ROOF-1")
     assert s["current_before_tax"] == Decimal("6328.42")
     assert s["current_total"] == Decimal("7277.68")
     with pytest.raises(ValueError):
-        co.set_status("ROOF-1", "CO-1", "draft")
+        co.set_status(1, "ROOF-1", "CO-1", "draft")
     with pytest.raises(ValueError):
-        co.start_job("ROOF-1", "again", 1)
+        co.start_job(1, "ROOF-1", "again", 1)
 
 
 def test_bad_items_are_refused():

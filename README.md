@@ -10,6 +10,7 @@ sign up for their own private workspace, and they pay you in credits.
 
 | Piece | What it does |
 |---|---|
+| **Console** | Run it all from an iPhone: chat, approvals, quotes, view-only trading. See [docs/CONSOLE.md](docs/CONSOLE.md). |
 | **Station** | Your agents, their status, and a box to give each one a task. |
 | **Market** | Agent listings in three tiers (free / pro / apex) bought with credits, plus skills. |
 | **Skills** | `SKILL.md` know-how files loaded into an agent's prompt. Write your own in the UI. |

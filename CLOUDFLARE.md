@@ -62,6 +62,7 @@ None are needed. **the-carcass** Worker -> **Settings** -> **Variables and Secre
 |---|---|
 | `CARCASS_OWNER_TOKEN` | replaces the setup password (use it if you forget yours) |
 | `ANTHROPIC_API_KEY` | instead of pasting the key on the setup page |
+| `CARCASS_VEMBIT_KEY` | shows your Vembit bots on the console's Trading tab (use a key without the trade scope) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | old-style backups with R2 keys (not needed) |
 
 **The AI brain** (pick one):
@@ -93,7 +94,8 @@ Then **Deployments** -> **Retry build** (or push any commit).
 
 Your address is shown on the Worker page, like `https://the-carcass.<you>.workers.dev`.
 The first visit takes ~10-30 seconds while the container starts, then shows the setup page.
-After that, sign in with the password you picked. The starter crew (including Atlas) is already installed.
+After that, sign in with the password you picked. On an iPhone, open `/console` in Safari and add it to the
+home screen ([docs/CONSOLE.md](docs/CONSOLE.md)). The starter crew (including Atlas) is already installed.
 
 ---
 

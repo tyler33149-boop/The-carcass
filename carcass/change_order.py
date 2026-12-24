@@ -15,9 +15,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
-from pathlib import Path
 
-from . import config
+from . import trades_store
 from .quote import Rates, _money
 
 STATUSES = ("draft", "approved", "signed", "void")
@@ -111,36 +110,34 @@ def price_change(items: list[ChangeItem], prices: dict[str, Decimal], rates: Rat
 
 # ---------- the job's contract log ----------
 
-def _job_path(job_id: str) -> Path:
+def _job_doc(job_id: str) -> str:
     safe = "".join(c for c in job_id if c.isalnum() or c in "-_")
     if not safe:
         raise ValueError("job_id needs letters or numbers")
-    return config.DATA_DIR / "jobs" / f"{safe}.json"
+    return f"job:{safe}"
 
 
-def load_job(job_id: str) -> dict | None:
-    p = _job_path(job_id)
-    return json.loads(p.read_text()) if p.exists() else None
+def load_job(ws_id: int, job_id: str) -> dict | None:
+    body = trades_store.load(ws_id, _job_doc(job_id))
+    return json.loads(body) if body else None
 
 
-def _save(job: dict) -> None:
-    p = _job_path(job["job_id"])
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(job, indent=1, default=str))
+def _save(ws_id: int, job: dict) -> None:
+    trades_store.save(ws_id, _job_doc(job["job_id"]), json.dumps(job, default=str))
 
 
-def start_job(job_id: str, customer: str, original_price_before_tax, tax_pct=15) -> dict:
-    if load_job(job_id):
+def start_job(ws_id: int, job_id: str, customer: str, original_price_before_tax, tax_pct=15) -> dict:
+    if load_job(ws_id, job_id):
         raise ValueError(f"job {job_id} already exists")
     job = {"job_id": job_id, "customer": customer,
            "original_price_before_tax": str(_money(original_price_before_tax)),
            "tax_pct": str(tax_pct), "change_orders": []}
-    _save(job)
+    _save(ws_id, job)
     return job
 
 
-def add_change_order(job_id: str, description: str, change: dict) -> dict:
-    job = load_job(job_id)
+def add_change_order(ws_id: int, job_id: str, description: str, change: dict) -> dict:
+    job = load_job(ws_id, job_id)
     if not job:
         raise ValueError(f"no job {job_id}: start it from the signed quote first")
     if not change["complete"]:
@@ -150,28 +147,28 @@ def add_change_order(job_id: str, description: str, change: dict) -> dict:
           "net_before_tax": str(change["totals"]["net_before_tax"]),
           "days_added": str(change["totals"]["days_added"])}
     job["change_orders"].append(co)
-    _save(job)
+    _save(ws_id, job)
     return co
 
 
-def set_status(job_id: str, number: str, status: str) -> dict:
+def set_status(ws_id: int, job_id: str, number: str, status: str) -> dict:
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
-    job = load_job(job_id)
+    job = load_job(ws_id, job_id)
     for co in (job or {}).get("change_orders", []):
         if co["number"] == number:
             order = {"draft": 0, "approved": 1, "signed": 2}
             if status in order and order[status] < order.get(co["status"], 0):
                 raise ValueError(f"{number} is already {co['status']}")
             co["status"] = status
-            _save(job)
+            _save(ws_id, job)
             return co
     raise ValueError(f"no {number} on job {job_id}")
 
 
-def contract_summary(job_id: str) -> dict:
+def contract_summary(ws_id: int, job_id: str) -> dict:
     """Current contract = original + signed change orders. Drafts and approvals are listed apart."""
-    job = load_job(job_id)
+    job = load_job(ws_id, job_id)
     if not job:
         raise ValueError(f"no job {job_id}")
     original = Decimal(job["original_price_before_tax"])

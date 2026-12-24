@@ -393,12 +393,12 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
                 overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
                 markup_pct=args["markup_pct"], extras=extras)
-            prices = quote.load_price_list()
+            prices = quote.load_price_list(agent["workspace_id"])
             q = quote.build_quote(roof, prices, rates, quote.roof_labour(roof, args["squares_per_crew_day"]))
             text = takeoff.to_text(roof) + "\n\n" + quote.to_internal_text(q)
             if not prices:
-                text += ("\n\nThere is no price list yet. Ask the owner to fill in this one and save it as "
-                         f"{quote.price_list_path()}:\n" + quote.price_list_template(roof))
+                text += ("\n\nThere is no price list yet. Ask the owner to fill in the prices on the console's "
+                         "Quotes tab (/console):\n" + quote.price_list_template(roof))
             return text, False
 
         if name == "change_order":
@@ -410,12 +410,12 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
                 labour_rate_per_hour=args["labour_rate_per_hour"], crew_size=args["crew_size"],
                 overhead_pct=args["overhead_pct"], contingency_pct=args["contingency_pct"],
                 markup_pct=args["markup_pct"])
-            c = change_order.price_change(items, quote.load_price_list(), rates,
+            c = change_order.price_change(items, quote.load_price_list(agent["workspace_id"]), rates,
                                           admin_fee=args["admin_fee"], credit_markup=args["credit_markup"],
                                           work_already_done=args["work_already_done"])
             text = change_order.to_internal_text(c)
-            if c["complete"] and change_order.load_job(args["job_id"]):
-                logged = change_order.add_change_order(args["job_id"], args["description"], c)
+            if c["complete"] and change_order.load_job(agent["workspace_id"], args["job_id"]):
+                logged = change_order.add_change_order(agent["workspace_id"], args["job_id"], args["description"], c)
                 text += f"\nLogged as {logged['number']} (draft) on job {args['job_id']}."
             return text, False
 
@@ -431,9 +431,9 @@ def run_tool(ctx: ToolContext, name: str, args: dict) -> tuple[str, bool]:
             return schedule.to_text(sched), False
 
         if name == "invoice_preview":
-            st = invoice.statement(args["job_id"])
+            st = invoice.statement(agent["workspace_id"], args["job_id"])
             try:
-                nxt = invoice.to_text(invoice.make_invoice(args["job_id"], save=False), st)
+                nxt = invoice.to_text(invoice.make_invoice(agent["workspace_id"], args["job_id"], save=False), st)
             except ValueError as e:
                 nxt = f"No next draw: {e}"
             return (f"Contract ${st['contract_total']:,} | invoiced ${st['invoiced']:,} | paid ${st['paid']:,} | "

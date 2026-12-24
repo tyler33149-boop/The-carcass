@@ -20,9 +20,8 @@ import csv
 import io
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
-from pathlib import Path
 
-from . import config
+from . import trades_store
 
 CENT = Decimal("0.01")
 PRICE_LIST_COLUMNS = ["item", "unit_price", "per", "source", "date"]
@@ -65,10 +64,6 @@ class LabourTask:
 
 # ---------- price list ----------
 
-def price_list_path() -> Path:
-    return config.DATA_DIR / "price_list.csv"
-
-
 def read_price_list(text: str) -> dict[str, Decimal]:
     """CSV with columns item, unit_price, per, source, date. Blank prices are skipped."""
     prices: dict[str, Decimal] = {}
@@ -79,9 +74,8 @@ def read_price_list(text: str) -> dict[str, Decimal]:
     return prices
 
 
-def load_price_list() -> dict[str, Decimal]:
-    p = price_list_path()
-    return read_price_list(p.read_text()) if p.exists() else {}
+def load_price_list(ws_id: int) -> dict[str, Decimal]:
+    return read_price_list(trades_store.load(ws_id, "prices") or "")
 
 
 def price_list_template(takeoff_result: dict) -> str:

@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Console">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/console.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Carcass Console</title>
+<style>
+:root{--bg:#0d0f12;--card:#161a20;--line:#2a313b;--text:#eceff3;--muted:#9ca6b4;--accent:#ff7a1a;--ink:#17110b;--ok:#46c46a;--bad:#ff7b72;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
+body{color:var(--text);font:16px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif}
+#app{position:fixed;left:0;right:0;top:0;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;flex:1}
+h2{font-size:17px;margin:0 0 4px}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 16px}
+.wrap{max-width:680px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#20262e;cursor:pointer}
+button.go{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700}
+button.plain{background:none;border:0;color:var(--muted);padding:8px}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0c0f}
+label{display:block;font-size:14px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.muted{color:var(--muted);font-size:14px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.acts{display:flex;gap:10px;margin-top:12px}.acts button{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;align-items:end}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg{margin:0 0 14px;max-width:88%;width:fit-content}
+.msg.me{margin-left:auto;background:#2b333e;border-radius:16px 16px 4px 16px;padding:9px 13px}
+.msg.ai{max-width:100%}
+.msg.err{color:var(--bad)}
+.need{border-color:var(--accent)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chips button{text-align:left}
+form#say{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;border-top:1px solid var(--line)}
+#box{resize:none;max-height:132px;border-radius:20px;line-height:1.35;padding:11px 15px}
+#send{border-radius:22px}
+nav{display:flex;border-top:1px solid var(--line);padding:4px 4px calc(env(safe-area-inset-bottom) + 4px)}
+nav button{flex:1;min-width:0;background:none;border:0;border-radius:10px;color:var(--muted);font-size:13px;padding:6px 2px}
+nav button[aria-current=page]{color:var(--text);font-weight:700;box-shadow:inset 0 2px 0 var(--accent);border-radius:0}
+.kb nav{display:none}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;gap:8px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+summary::after{content:'';flex:none;width:8px;height:8px;margin:0 4px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+details[open]>summary::after{transform:rotate(45deg)}
+summary .grow{flex:1;min-width:0}
+summary .one{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Menlo,monospace;margin:8px 0 0}
+.big{font-size:28px;font-weight:700}
+a.link{display:flex;min-height:44px;align-items:center;color:var(--text);text-decoration:none;border-bottom:1px solid var(--line)}
+a.link:last-child{border:0}
+#login{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;place-items:center;padding:20px}
+#login form{width:min(380px,100%);display:grid;gap:12px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 130px);margin:auto;max-width:420px;background:#2b333e;border:1px solid var(--line);border-radius:12px;padding:12px 14px;z-index:6}
+@media (prefers-reduced-motion:no-preference){.dots{animation:p 1.2s infinite ease-in-out}@keyframes p{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="title">Console</h1><button class="plain" id="fresh">New chat</button></header>
+  <main id="main"><div class="wrap">
+    <section id="t-chat"><div id="needs"></div><div id="log" aria-live="polite"></div></section>
+    <section id="t-crew" hidden></section>
+    <section id="t-quotes" hidden></section>
+    <section id="t-trading" hidden></section>
+    <section id="t-more" hidden></section>
+  </div></main>
+  <form id="say"><textarea id="box" rows="1" maxlength="8000" placeholder="Ask, or give the crew a job" aria-label="Message"></textarea><button class="go" id="send">Send</button></form>
+  <nav aria-label="Sections">
+    <button data-tab="chat" aria-current="page">Console</button><button data-tab="crew">Crew</button>
+    <button data-tab="quotes">Quotes</button><button data-tab="trading">Trading</button><button data-tab="more">Files</button>
+  </nav>
+</div>
+<div id="login" hidden><form><h1>Carcass Console</h1>
+  <label>Your password<input id="tok" type="password" autocomplete="current-password"></label>
+  <span class="bad" id="loginMsg" role="alert"></span><button class="go">Sign in</button></form></div>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rich = s => esc(s).replace(/^#{1,4} (.+)$/gm, "<b>$1</b>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ");
+const cash = (n, cur) => n == null || n === "" || isNaN(n) ? "–" : (n < 0 ? "-" : "") + "$" + Math.abs(+n).toLocaleString("en-CA", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + (cur ? " " + cur : "");
+let token = ""; try { token = localStorage.getItem("carcass_token") || ""; } catch {}
+let tab = "chat", timer = 0, thinking = false, drawn = "", needsDrawn = "", results = [];
+
+function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => e.hidden = true, 4000); }
+async function call(path, method = "GET", body) {
+  let r; try { r = await fetch(path, {method, headers: {"content-type": "application/json", "x-token": token}, body: body && JSON.stringify(body)}); }
+  catch { throw new Error("Can't reach the server. Check your connection."); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { $("#login").hidden = false; throw new Error("Sign in first."); }
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : Array.isArray(d.detail) ? "Check the numbers you typed." : (d.detail && d.detail.message) || "Something went wrong.");
+  return d;
+}
+async function busy(b, fn) { b.disabled = true; try { return await fn(); } catch (e) { toast(e.message); } finally { b.disabled = false; } }
+
+/* ---- chat ---- */
+const TRY = ["What needs me today?", "What did the crew finish?", "Quote a 24x30 gable steel roof, 4/12 pitch", "How are my trading bots doing?"];
+function draw(d) {
+  const key = JSON.stringify(d.messages); if (key === drawn) return;
+  const m = $("#main"), atEnd = !drawn || m.scrollHeight - m.scrollTop - m.clientHeight < 140; drawn = key;
+  $("#log").innerHTML = d.messages.length ? d.messages.map(x => x.role === "user" ? `<div class="msg me text">${esc(x.body)}</div>`
+    : x.status === "thinking" ? `<div class="msg ai muted dots">Working on it…</div>`
+    : `<div class="msg ai text ${x.status === "error" ? "err" : ""}">${rich(x.body)}</div>`).join("")
+    : `<h2>What do you need?</h2><p class="muted">Ask a question or hand the crew a job. To talk instead of type, tap the mic on your keyboard.</p><div class="chips">${TRY.map(t => `<button data-try="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+  if (atEnd && tab === "chat" && d.messages.length) m.scrollTop = m.scrollHeight;
+}
+function drawNeeds(list) {
+  const key = JSON.stringify(list); if (key === needsDrawn) return; needsDrawn = key;
+  $("#needs").innerHTML = list.map(p => `<div class="card need"><h2>${esc(p.agent)} needs your OK</h2><div class="text">${esc(p.summary)}</div>
+    ${p.est_cost_usd ? `<p class="muted">Estimated cost ${cash(p.est_cost_usd, "USD")}</p>` : ""}
+    <details><summary class="muted">What exactly happens</summary><div class="text muted">${esc(p.details)}</div></details>
+    <div class="acts"><button data-no="${+p.id}">No</button><button class="go" data-yes="${+p.id}">Yes</button></div></div>`).join("");
+}
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const [d, needs] = await Promise.all([call("/api/console"), call("/api/approvals")]);
+    thinking = d.thinking; draw(d); drawNeeds(needs); $("#send").disabled = thinking;
+  } catch (e) { if (!drawn) $("#log").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  if ($("#login").hidden && !document.hidden) timer = setTimeout(refresh, thinking ? 1500 : 15000);
+}
+async function send(text) {
+  if (!text.trim() || thinking) return;
+  thinking = true; $("#send").disabled = true;
+  try { await call("/api/console", "POST", {text}); $("#box").value = ""; grow(); drawn = ""; }
+  catch (e) { toast(e.message); }
+  await refresh();
+}
+function grow() { const b = $("#box"); b.style.height = "auto"; b.style.height = b.scrollHeight + 2 + "px"; }
+$("#say").addEventListener("submit", e => { e.preventDefault(); send($("#box").value); });
+$("#box").addEventListener("input", grow);
+$("#log").addEventListener("click", e => { const b = e.target.closest("[data-try]"); if (b) send(b.dataset.try); });
+$("#fresh").addEventListener("click", e => { if (confirm("Start a new chat? This clears the current one.")) busy(e.target, async () => { await call("/api/console", "DELETE"); drawn = ""; await refresh(); }); });
+// Two taps to decide, so a thumb on the wrong spot approves nothing.
+$("#needs").addEventListener("click", e => {
+  const b = e.target.closest("[data-yes],[data-no]"); if (!b) return;
+  const yes = "yes" in b.dataset;
+  if (!b.dataset.sure) { b.dataset.sure = 1; const was = b.textContent; b.textContent = yes ? "Tap again to approve" : "Tap again to refuse"; setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 4000); return; }
+  busy(b, async () => { await call("/api/approvals/" + (b.dataset.yes || b.dataset.no), "POST", {decision: yes ? "approved" : "denied"}); toast(yes ? "Approved. The agent has been told." : "Refused. The agent has been told."); await refresh(); });
+});
+
+/* ---- crew ---- */
+async function crew() {
+  const [s, agents, tasks] = await Promise.all([call("/api/state"), call("/api/agents"), call("/api/tasks?limit=20")]);
+  $("#t-crew").innerHTML = `<div class="card"><h2>${agents.length} agents, ${s.queued_tasks} job${s.queued_tasks === 1 ? "" : "s"} in progress</h2>
+    <p class="muted">AI spend today ${cash(s.spent_today, "USD")} of ${cash(s.daily_cap, "USD")}</p></div>
+    ${agents.map(a => `<details class="card"><summary><span class="grow"><b>${esc(a.name)}</b><span class="one muted">${esc(a.department)}</span></span><span class="${a.status === "working" ? "ok" : "muted"}">${esc(a.status)}</span></summary>
+      <label>Give ${esc(a.name)} a job<textarea rows="3" maxlength="8000"></textarea></label><div class="acts"><button class="go" data-job="${+a.id}">Send job</button></div></details>`).join("") || `<p class="muted">No agents yet. Open the station from the Files tab to hire your crew.</p>`}
+    <h2>Latest jobs</h2>${tasks.map(t => `<details class="card"><summary><span class="grow"><b>${esc(t.agent)}</b><span class="one muted">${esc(t.prompt)}</span></span><span class="${t.status === "done" ? "ok" : ["queued", "running"].includes(t.status) ? "muted" : "bad"}">${esc(t.status.replace("_", " "))}</span></summary><div class="text">${rich(t.result || "No result yet.")}</div></details>`).join("") || `<p class="muted">Nothing yet.</p>`}`;
+}
+$("#t-crew").addEventListener("click", e => { const b = e.target.closest("[data-job]"); if (!b) return;
+  const box = b.closest("details").querySelector("textarea"); if (!box.value.trim()) return toast("Type the job first.");
+  busy(b, async () => { await call(`/api/agents/${b.dataset.job}/tasks`, "POST", {prompt: box.value}); toast("Job sent."); await crew(); }); });
+
+/* ---- quotes ---- */
+const RATES = [["labour_rate_per_hour", "Labour, $ per hour"], ["crew_size", "Crew size"], ["squares_per_crew_day", "Squares the crew does a day"], ["overhead_pct", "Overhead %"], ["contingency_pct", "Contingency %"], ["markup_pct", "Markup %"], ["tax_pct", "HST %"]];
+let lastRoof = null, settings = null, sheet = "";
+async function quotes() {
+  settings = await call("/api/console/quotes"); const r = settings.rates, have = Object.keys(r).length;
+  if ($("#roof")) return;
+  $("#t-quotes").innerHTML = `<form class="card" id="roof"><h2>Steel roof quote</h2><div class="grid">
+      <label>Length, ft<input name="length_ft" inputmode="decimal" required></label><label>Width, ft<input name="width_ft" inputmode="decimal" required></label>
+      <label>Pitch, rise per 12<input name="pitch_rise" inputmode="decimal" required></label><label>Overhang, inches<input name="overhang_in" inputmode="decimal" value="12" required></label>
+      <label>Style<select name="style"><option value="gable">Gable</option><option value="shed">Shed</option></select></label></div>
+      <button class="go" style="width:100%">Work it out</button></form><div id="quoteOut"></div>
+    <details class="card" ${have ? "" : "open"}><summary><b class="grow">Your rates</b><span class="${have ? "ok" : "bad"}">${have ? "saved" : "needed"}</span></summary><form id="rates"><div class="grid">
+      ${RATES.map(([k, l]) => `<label>${l}<input name="${k}" inputmode="decimal" required value="${esc(r[k] ?? (k === "tax_pct" ? 15 : ""))}"></label>`).join("")}</div><button class="go" style="width:100%">Save rates</button></form></details>`;
+}
+const nums = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, k === "style" ? v : Number(String(v).replace(/[$,%\s]/g, "") || NaN)]));
+function priceForm(items) { return `<form id="prices"><div class="grid">${items.map(i => `<label>${esc(i)}<input data-item="${esc(i)}" inputmode="decimal" placeholder="$ each" value="${esc(settings.prices[i.toLowerCase()] ?? "")}"></label>`).join("")}</div><button class="go" style="width:100%">Save prices and update</button></form>`; }
+async function runRoof() {
+  settings = await call("/api/console/quotes");
+  const d = await call("/api/console/quote", "POST", lastRoof), q = d.quote, t = q && q.totals; sheet = d.takeoff + (q ? "\n\n" + q.sheet : "");
+  $("#quoteOut").innerHTML = `<div class="card">${!q ? `<h2>Takeoff ready</h2><p class="muted">Save your rates below to get a price.</p>`
+    : q.complete ? `<div class="muted">Price with HST</div><div class="big">${cash(t.total)}</div><p class="muted">${cash(t.price_before_tax)} before HST. Your markup is ${cash(t.markup)} (${esc(t.margin_pct)}% of the price).</p>`
+    : `<h2 class="bad">${q.missing_prices.length} price${q.missing_prices.length === 1 ? "" : "s"} missing</h2><p class="muted">Fill in the blanks and the total appears here.</p>`}
+    <details ${q && !q.complete ? "open" : ""}><summary><b>Material prices</b></summary>${priceForm(d.items)}</details>
+    <details><summary><b>Full sheet, for your eyes only</b></summary><pre>${esc(sheet)}</pre><div class="acts"><button type="button" id="copySheet">Copy sheet</button></div></details></div>`;
+}
+$("#t-quotes").addEventListener("submit", e => { e.preventDefault(); const f = e.target, b = f.querySelector("button.go");
+  if (f.id === "prices") { const p = {}; f.querySelectorAll("[data-item]").forEach(i => { if (i.value.trim()) p[i.dataset.item] = i.value; });
+    return busy(b, async () => { await call("/api/console/prices", "PUT", {prices: p}); await runRoof(); toast("Prices saved."); }); }
+  const v = nums(f); if (Object.values(v).some(x => typeof x === "number" && isNaN(x))) return toast("Fill in every box with a number.");
+  if (f.id === "roof") { lastRoof = v; busy(b, async () => { await runRoof(); $("#quoteOut").scrollIntoView({block: "start"}); }); }
+  if (f.id === "rates") busy(b, async () => { await call("/api/console/rates", "PUT", v); toast("Rates saved."); f.closest("details").open = false; const s = f.closest("details").querySelector("summary span"); s.className = "ok"; s.textContent = "saved"; if (lastRoof) await runRoof(); });
+});
+async function copy(t) { try { await navigator.clipboard.writeText(t); toast("Copied."); } catch { toast("Couldn't copy. Press and hold the text instead."); } }
+$("#t-quotes").addEventListener("click", e => { if (e.target.id === "copySheet") copy(sheet); });
+
+/* ---- trading, view only ---- */
+async function trading() {
+  const d = await call("/api/console/trading"), el = $("#t-trading");
+  if (!d.connected) { el.innerHTML = `<div class="card"><h2>Trading isn't showing yet</h2><p class="muted">${esc(d.message)}</p></div>`; return; }
+  const live = d.bots.filter(b => b.mode === "live" && b.status === "running").length;
+  el.innerHTML = `<div class="card"><div class="muted">Vembit equity</div><div class="big">${cash(d.equity, d.currency)}</div>
+    <p class="muted">${esc(d.open_positions ?? 0)} open position${d.open_positions === 1 ? "" : "s"}. ${live} bot${live === 1 ? "" : "s"} running with real money.${d.halted ? ' <span class="bad">Trading is halted.</span>' : ""}</p>
+    <p class="muted">View only. Start and stop bots at vembit.com.</p></div>
+    ${d.bots.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="${b.status === "running" ? "ok" : "muted"}">${esc(b.status)}</span></div>
+      <p class="muted">${esc([b.mode === "live" ? "Real money" : b.mode ? "Paper" : "Not started", b.market, b.timeframe, b.leverage ? b.leverage + "x" : ""].filter(Boolean).join(", "))}</p>
+      <div class="row"><span>${esc(b.trades ?? 0)} trades, ${esc(b.wins ?? 0)} won</span><b class="${b.realised > 0 ? "ok" : b.realised < 0 ? "bad" : ""}">${cash(b.realised)}</b></div></div>`).join("") || `<p class="muted">No bots yet.</p>`}`;
+}
+
+/* ---- files, games and the rest ---- */
+async function more() {
+  results = (await call("/api/tasks?limit=100")).filter(t => t.status === "done" && t.result);
+  $("#t-more").innerHTML = `<div class="card"><h2>Finished work</h2>${results.map((t, i) => `<details><summary><span class="grow"><b>${esc(t.agent)}</b><span class="one muted">${esc(t.prompt)}</span></span></summary>
+      <div class="text">${rich(t.result)}</div><div class="acts"><button data-share="${i}">Share or save</button><button data-copy="${i}">Copy</button></div></details>`).join("") || `<p class="muted">When the crew finishes a job, it lands here.</p>`}</div>
+    <div class="card"><h2>Games</h2><a class="link" href="/play/cave">Renaissance Cave</a><a class="link" href="/play/mmo">MMO prototype</a></div>
+    <div class="card"><h2>Rest of Carcass</h2><a class="link" href="/station">3D station</a><a class="link" href="/dashboard">Crew dashboard</a><a class="link" href="/sales">Sales and orders</a><a class="link" href="/shop">Shop floor</a><a class="link" href="/connect">Connect another AI</a></div>
+    <button class="plain" id="out">Sign out</button>`;
+}
+$("#t-more").addEventListener("click", async e => {
+  if (e.target.id === "out") { token = ""; try { localStorage.removeItem("carcass_token"); } catch {} location.reload(); return; }
+  const c = e.target.closest("[data-copy]"), s = e.target.closest("[data-share]");
+  if (c) copy(results[c.dataset.copy].result);
+  if (s) { const t = results[s.dataset.share], file = new File([t.result], `${t.agent}-job-${t.id}.txt`.replace(/\s+/g, "-"), {type: "text/plain"});
+    try { if (navigator.canShare && navigator.canShare({files: [file]})) await navigator.share({files: [file]});
+      else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } }
+    catch (err) { if (err.name !== "AbortError") toast("Couldn't share that."); } }
+});
+
+/* ---- tabs, keyboard, start ---- */
+const LOAD = {crew, quotes, trading, more}, TITLE = {chat: "Console", crew: "Crew", quotes: "Quotes", trading: "Trading", more: "Files"};
+async function show(t) {
+  tab = t; document.querySelectorAll("nav button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  for (const k in TITLE) $("#t-" + k).hidden = k !== t;
+  $("#title").textContent = TITLE[t]; $("#say").hidden = $("#fresh").hidden = t !== "chat"; $("#main").scrollTop = t === "chat" && drawn.length > 2 ? 1e9 : 0;
+  if (LOAD[t]) { const el = $("#t-" + t); if (!el.innerHTML) el.innerHTML = '<p class="muted">Loading…</p>'; try { await LOAD[t](); } catch (e) { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; } }
+}
+document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) show(b.dataset.tab); });
+$("#login form").addEventListener("submit", async e => { e.preventDefault(); token = $("#tok").value.trim(); $("#loginMsg").textContent = "";
+  try { await call("/api/state"); } catch (err) { $("#loginMsg").textContent = err.message === "Sign in first." ? "That password didn't work." : err.message; return; }
+  try { localStorage.setItem("carcass_token", token); } catch {} $("#tok").value = ""; $("#login").hidden = true; refresh(); if (tab !== "chat") show(tab); });
+// iOS slides the page under the keyboard: size the app to what is actually visible.
+if (window.visualViewport) { const fit = () => { const v = visualViewport, kb = innerHeight - v.height > 120; document.body.classList.toggle("kb", kb);
+    $("#app").style.height = kb ? v.height + "px" : ""; $("#app").style.top = kb ? v.offsetTop + "px" : ""; };
+  visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+refresh();
+</script>
+</body>
+</html>

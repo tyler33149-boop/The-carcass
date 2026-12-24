@@ -16,11 +16,13 @@ message board, an approvals queue (the human's gate), credits and a money ledger
 
 ```bash
 uv sync
-uv run pytest                      # must stay green (94 tests)
+uv run pytest                      # must stay green
 CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 ```
 
 ## Map
+
+Where every folder, branch and outside repo should go: `docs/CODE-MAP.md`.
 
 | File | What |
 |---|---|
@@ -30,6 +32,8 @@ CARCASS_ALLOW_ANONYMOUS_OWNER=1 uv run uvicorn carcass.app:app --port 8787
 | `carcass/config.py` | every setting (env vars), plans, model ceilings |
 | `carcass/checkoutpage.py` | CheckoutPage subscriptions (Base/Mid-tier/Lux) and the master shut-off |
 | `carcass/orders.py`, `sales_web.py`, `static/sales.html` | e-Transfer shop `/buy`, download gate, owner page `/sales` |
+| `carcass/console.py`, `static/console.html` | the iPhone console at `/console`: chat, approvals, quotes, view-only trading (`docs/CONSOLE.md`) |
+| `carcass/trades_store.py`, `takeoff.py`, `quote.py`, `change_order.py`, `schedule.py`, `invoice.py` | contractor tools; prices, rates and jobs are kept per workspace in the database |
 | `carcass/mcp_server.py` | `/mcp`: any AI app connects with an AI key from `/connect` |
 | `carcass/local_llm.py` | any OpenAI-compatible AI as the brain (`CARCASS_PROVIDER=openai`) |
 | `carcass/payments.py`, `STRIPE-PLAN.md` | Stripe credit packs and the plan for Payments, Invoicing and Tax |

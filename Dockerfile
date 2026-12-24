@@ -5,6 +5,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY carcass ./carcass
 COPY live ./live
+COPY game ./game
 ENV CARCASS_DATA_DIR=/data
 VOLUME /data
 EXPOSE 8787

@@ -162,6 +162,14 @@ def usage_credits(cost_usd: float) -> int:
     return math.ceil(cost_usd * MARKUP / CREDIT_USD) if cost_usd > 0 else 0
 
 
+# ---- the phone console (/console) -------------------------------------------
+# The model that answers in the console. It mostly looks things up and hands work out, so it
+# doesn't need the biggest one; a subscription plan's ceiling still applies.
+CONSOLE_MODEL = _env("CARCASS_CONSOLE_MODEL", "claude-sonnet-5-5")
+# Shows your Vembit bots on the console's Trading tab. The console only ever sends GET requests;
+# give it a key without the trade scope.
+VEMBIT_KEY = _env("CARCASS_VEMBIT_KEY", "")
+
 # ---- learning, skill evolution, seats and industrial modules ----------------
 # Model spend for the whole platform, checked inside every run (the platform cap above is only
 # checked before a run starts). Defaults to the platform cap, so nothing changes unless you set it.
