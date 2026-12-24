@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading Desk</title>
-<meta name="claude:search" content="A phone trading desk that reads live Vembit prices and lets a crew of strategy agents vote on long, short or flat, and races them against each other in an arena game on prices they never trained on. It backtests the desk with fees and liquidation, runs a leverage lab from 1x to 1000x, tunes an agent, and saves a winner as a stopped Vembit bot draft. Clean bulletin look with a price chart, vote chips and tables of results; like a trading bot dashboard or algo trading terminal.">
+<meta name="claude:search" content="A phone trading desk on live Vembit prices. A crew of strategy agents votes long, short or flat and races in an arena on prices they never trained on. It backtests with fees and liquidation, compares leverage from 1x to 1000x, and saves a tuned agent as a stopped Vembit bot draft. A Factory tab follows an automatic bot factory: a leaderboard of tested strategies, paper trials with balance lines and progress bars, live bots against their loss limits, and a nightly log. Clean bulletin look with charts and tables; like a trading bot dashboard or algo trading terminal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -55,16 +55,81 @@ th{font-weight:600;color:var(--mute);font-size:13px}
 #board tr.me td{font-weight:700}
 a{color:var(--teal)}
 pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:14px}
+.tabs a{display:flex;align-items:center;min-height:44px;padding:0 14px;margin-bottom:-1px;border-bottom:3px solid transparent;color:var(--mute);font-weight:600;text-decoration:none}
+.tabs a[aria-current]{color:var(--ink);border-color:var(--teal)}
+/* Factory tab */
+.lead{font-size:clamp(25px,4.6vw,36px)}
+#fHead .grid{margin:16px 0 22px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#fHead .kpi span{display:block;line-height:1.35}
+.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start;margin:12px 0}
+.bot{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:10px}
+.bot header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.bot h3{font:700 20px/1.2 "Libre Caslon Text",Georgia,serif;margin:0}
+.bot p{margin:0;font-size:15px}.bot p.mute{font-size:14px}
+.tag{display:inline-block;flex:none;font-size:13px;font-weight:600;line-height:1.3;padding:4px 10px;border-radius:99px;border:1px solid var(--rule);background:var(--bg);color:var(--mute)}
+.tag.good{color:var(--up);border-color:currentColor}.tag.bad{color:var(--dn);border-color:currentColor}
+.res b{font:700 34px/1.1 "Libre Caslon Text",Georgia,serif;margin-right:4px}.res span{color:var(--mute)}
+.meters{display:grid;gap:6px}
+.meter{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;font-size:14px}
+.meter span:last-child{font-variant-numeric:tabular-nums}
+.meter i{height:8px;border-radius:99px;background:var(--rule);overflow:hidden}
+.meter i b{display:block;height:100%;border-radius:99px;background:var(--teal)}.meter i.hot b{background:var(--dn)}
+.eq{position:relative;height:120px;margin-right:6px;cursor:crosshair;touch-action:pan-y}
+.eq svg{position:absolute;inset:0;width:100%;height:100%}
+.eq path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.eq .ln{stroke:var(--teal)}.eq .wash{fill:var(--teal);opacity:.1}.eq .ref{stroke:var(--mute);stroke-width:1;stroke-dasharray:4 4}
+.eq i{position:absolute}.eq .end{width:10px;height:10px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
+.eq .hair{top:0;bottom:0;width:1px;background:var(--mute)}
+.tip{position:absolute;top:0;transform:translateX(-50%);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;pointer-events:none}
+.tip b,.tip small{display:block;font-size:13px}.tip small{color:var(--mute)}
+.eqx{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute)}
+summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--teal);font-weight:600;font-size:15px}
+#fNights summary b{color:var(--ink)}#fNights summary span{font-weight:400}
+#fNights details{border-top:1px solid var(--rule)}#fNights details:first-of-type{border:0}
+#fNights ul{margin:0 0 14px;padding-left:20px;font-size:15px;overflow-wrap:anywhere}
+.steps,.rules{list-style:none;padding:0}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.steps b{display:block;font:700 24px/1.2 "Libre Caslon Text",Georgia,serif}.steps span{font-size:13px;color:var(--mute);line-height:1.35;display:block}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--mute)}
+.key i,.db .o,.db .v{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--teal);background:var(--bg)}
+.key i{vertical-align:-2px;margin-right:7px}.key .v,.db .v{background:var(--teal)}.key .nar{display:none}.key .z{width:1px;height:14px;border:0;border-radius:0;background:var(--mute)}
+.lb th,.lb td{vertical-align:top;padding:12px 8px}.lb th{vertical-align:bottom}
+.lb .who,.lb .st,.lb th:nth-child(2),.lb th:last-child{text-align:left}
+.lb b{font-weight:600;font-size:15px}.lb small{display:block;font-size:13px;color:var(--mute);line-height:1.4}
+.lb .n{color:var(--mute);width:28px}.lb .plot{width:28%;padding-left:0;padding-right:0}.lb td.plot{position:relative}.lb .st{width:21%}.lb .st small{margin-top:4px}
+.lb td:not(.who):not(.st){font-variant-numeric:tabular-nums}
+.ax{position:relative;height:18px}.ax span{position:absolute;transform:translateX(-50%);font-weight:400}
+.db{height:24px}.db i{position:absolute;top:24px;transform:translate(-50%,-50%)}
+.db .zero{top:0;bottom:0;width:1px;background:var(--rule);transform:none}
+.db .gap{height:2px;background:var(--teal);opacity:.45;transform:translateY(-50%)}
+.db .o,.db .v{box-shadow:0 0 0 2px var(--bg)}
+.rules{display:grid;gap:12px;margin:8px 0;max-width:75ch}
+.rules li{display:grid;grid-template-columns:76px 1fr;gap:12px}
+@media(max-width:820px){
+  .steps{grid-template-columns:1fr 1fr}
+  .lb,.lb tbody{display:block}.lb thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .lb tr{display:grid;grid-template-columns:24px repeat(6,1fr);gap:8px 6px;padding:14px 0;border-bottom:1px solid var(--rule)}
+  .lb td,.lb td.plot,.lb .st{border:0;padding:0;width:auto;text-align:left}
+  .lb .who{grid-column:2/6}.lb .st{grid-column:6/-1;grid-row:1;text-align:right}
+  .lb td.plot{grid-column:2/-1;height:20px}.db{height:20px}.db i{top:10px}
+  .lb td[data-l]{grid-column:span 2}.lb td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--mute)}
+  .lb td:nth-child(4){grid-column:2/4}.lb .d{display:none}
+  .key .nar{display:inline}.db .zero{background:var(--mute);opacity:.6}
+}
+@media(max-width:480px){.rules li{grid-template-columns:1fr;gap:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <main>
+  <h1>Trading Desk</h1>
+  <nav class="tabs" aria-label="Views"><a href="#desk" aria-current="page">Desk</a><a href="#factory">Factory</a></nav>
+
+  <div id="view-desk">
   <div class="top">
-    <div>
-      <h1>Trading Desk</h1>
-      <p class="mute" id="status">Connecting to Vembit…</p>
-    </div>
+    <p class="mute" id="status" role="status">Connecting to Vembit…</p>
     <div class="ctrl">
       <label>Market<select id="sym"><option>BTCUSD</option></select></label>
       <label>Candles<select id="tf"><option>5m</option><option>15m</option><option selected>1h</option><option>4h</option></select></label>
@@ -179,9 +244,24 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
     <div class="row"><button id="ask" class="ghost">Ask the firm</button></div>
     <div id="askOut" class="box" hidden></div>
   </section>
+  </div>
+
+  <div id="view-factory" hidden>
+    <div class="top">
+      <p class="mute" id="fStatus" role="status">Connecting to Vembit…</p>
+      <button class="ghost" id="fReload">Refresh</button>
+    </div>
+    <div id="fHead"></div>
+    <div id="fBots"></div>
+    <div id="fBoard"></div>
+    <div id="fNights"></div>
+    <div id="fRules"></div>
+  </div>
 </main>
 
 <script src="desk.js"></script>
+<script src="factory.js"></script>
+<script src="factory-view.js"></script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
@@ -519,22 +599,82 @@ $("save").addEventListener("click", () => {
   });
 });
 
-// ---- account
+// ---- account: one read of Vembit feeds this section and the Factory tab
 async function loadAccount() {
-  try {
-    const a = await call("get_account", {});
-    $("acct").innerHTML = [kpi(money(a.equity || 0), "equity"), kpi(money(a.available || 0), "free to trade"), kpi(String(a.openPositions || 0), "open positions")].join("") +
-      ((a.available || 0) < 1 ? `<p class="warn">Under $1 free: your live bots skip every trade until you add money.</p>` : "");
-  } catch (e) { $("acct").innerHTML = `<p class="mute">${esc(explain(e))}</p>`; }
-  try {
-    const p = await call("list_bots", {});
-    const list = (p && p.bots) || [];
+  const [a, p] = await Promise.allSettled([call("get_account", {}), call("list_bots", {})]);
+  const acct = a.status === "fulfilled" && a.value, list = p.status === "fulfilled" && p.value && p.value.bots;
+  $("acct").innerHTML = acct ? [kpi(money(acct.equity || 0), "equity"), kpi(money(acct.available || 0), "free to trade"), kpi(String(acct.openPositions || 0), "open positions")].join("") +
+    ((acct.available || 0) < 1 ? `<p class="warn">Under $1 free: your live bots skip every trade until you add money.</p>` : "") : `<p class="mute">${esc(explain(a.reason))}</p>`;
+  if (list) {
     $("bots").querySelector("tbody").innerHTML = list.map((b) => {
       const live = b.live || {};
       const mode = b.status === "draft" ? "Stopped draft" : b.mode === "live" ? "Live money" : "Paper";
       return `<tr><td>${esc(b.name)}</td><td>${esc(b.slug)} ${esc(b.timeframe || "")}</td><td>${esc(mode)}</td><td>${esc((b.risk && b.risk.leverage) || "–")}x</td><td>${esc(money(+(live.realised || 0) + +(live.unrealised || 0)))}</td></tr>`;
     }).join("") || `<tr><td colspan="5">No bots yet.</td></tr>`;
-  } catch (e) { /* account message already shown */ }
+  }
+  if (acct) fac.account = acct;
+  if (list) fac.bots = list;
+  if (acct && list) fac.readAt = Date.now();
+  fac.error = acct && list ? null : explain(list ? a.reason : p.reason);
+  drawFactory();
+}
+
+// ---- Factory tab: the bots come from Vembit, the nightly reports from this page's own database
+const fac = { account: null, bots: null, details: {}, detailError: null, detailAt: 0, readAt: 0, error: null, runs: null, runsNote: "Reading the nightly results…", schedule: null };
+const drawn = {};
+let view = "desk", facLoading = null;
+
+function drawFactory() {
+  if (view !== "factory") return;
+  $("fStatus").textContent = fac.readAt ? `Read from Vembit ${FactoryView.when(fac.readAt, Date.now())}` : fac.error ? "Not connected to Vembit." : "Reading from Vembit…";
+  for (const [id, html] of Object.entries(FactoryView.sections(fac))) {
+    if (drawn[id] === html) continue;
+    const was = new Map([...$(id).querySelectorAll("details")].map((d) => [d.dataset.k, d.open]));
+    $(id).innerHTML = drawn[id] = html;
+    for (const d of $(id).querySelectorAll("details")) if (was.has(d.dataset.k)) d.open = was.get(d.dataset.k);
+  }
+}
+
+function loadFactory() {
+  if (facLoading) return facLoading;
+  $("fReload").disabled = true;
+  facLoading = (async () => {
+    await loadAccount();
+    const running = (fac.bots || []).filter((b) => Factory.isFactory(b) && Factory.isRunning(b));
+    const got = await Promise.allSettled(running.map((b) => call("get_bot", { id: b.id })));
+    fac.detailError = null; fac.detailAt = Date.now();
+    got.forEach((r, i) => { if (r.status === "fulfilled" && r.value && r.value.bot) fac.details[running[i].id] = r.value; else fac.detailError = explain(r.reason); });
+    drawFactory();
+  })().finally(() => { facLoading = null; $("fReload").disabled = false; });
+  return facLoading;
+}
+const freshen = () => { if (mcp && view === "factory" && !document.hidden && Date.now() - fac.detailAt > 60000) loadFactory(); };
+
+function showView(name) {
+  view = name === "factory" ? "factory" : "desk";
+  $("view-desk").hidden = view !== "desk"; $("view-factory").hidden = view !== "factory";
+  for (const a of document.querySelectorAll(".tabs a")) if (a.hash === "#" + view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  drawFactory(); freshen();
+}
+for (const a of document.querySelectorAll(".tabs a")) a.addEventListener("click", () => showView(a.hash.slice(1)));
+addEventListener("hashchange", () => showView(location.hash.slice(1)));
+document.addEventListener("visibilitychange", freshen);
+setInterval(freshen, 300000);
+$("fReload").addEventListener("click", loadFactory);
+$("fRules").innerHTML = FactoryView.rules();
+FactoryView.wire($("view-factory"));
+
+function watchRuns(db) {
+  const note = (text) => { fac.runsNote = text; drawFactory(); };
+  if (!db) return note("Open this page in the Claude app to see the nightly results.");
+  const slow = setTimeout(() => note("The nightly results can't be reached yet. They'll show up here once they can."), 10000);
+  db.collection("runs").orderBy("at", "desc").limit(14).onSnapshot((snap) => {
+    if (snap.empty && snap.metadata.fromCache) return; // the store hasn't answered yet
+    clearTimeout(slow);
+    fac.runs = snap.docs.map((d) => d.data());
+    note("");
+  }, () => { clearTimeout(slow); note("The nightly results can't be read right now. Reload the page to try again."); });
+  db.doc("settings/schedule").onSnapshot((d) => { fac.schedule = d.exists ? d.data() : null; drawFactory(); }, () => { /* the tab works without a next-run time */ });
 }
 
 // ---- analyst
@@ -561,15 +701,17 @@ $("ask").addEventListener("click", async () => {
 });
 
 // ---- start
-syncMode(); refresh();
-use("mcp").then(async (m) => {
+syncMode(); refresh(); showView(location.hash.slice(1));
+use("db").catch(() => null).then(watchRuns);
+use("mcp").catch(() => null).then(async (m) => {
   mcp = m;
-  if (!mcp) { status("Open this page in the Claude app with Vembit connected to load live prices."); return; }
+  if (!mcp) { status("Open this page in the Claude app with Vembit connected to load live prices."); fac.error = explain({ code: "no_mcp" }); drawFactory(); return; }
   await loadMarkets();
   loadBars();
-  loadAccount();
-}).catch(() => status("Open this page in the Claude app with Vembit connected to load live prices."));
+  if (view === "factory") loadFactory(); else loadAccount();
+});
 }
 </script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

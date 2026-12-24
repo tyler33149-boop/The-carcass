@@ -1,0 +1,149 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const F = require("../factory.js");
+const V = require("../factory-view.js");
+const R = F.RULES, DAY = 86400000, HOUR = 3600000, NOW = Date.UTC(2026, 11, 28, 15);
+const TZ = "America/New_York", schedule = { time: "20:15", tz: TZ, since: NOW - 10 * DAY };
+
+const bot = (o = {}) => Object.assign({ id: "p1", name: "Factory · psar-trend · BTCUSD 1h", templateId: "psar-trend", slug: "BTCUSD", timeframe: "1h", params: { a: 1 },
+  status: "paper", mode: "paper", startedAt: NOW - 4.2 * DAY, paper: { cash: 1000, startCash: 1000, positions: [], totals: { trades: 0 } }, live: { equity: 1000, unrealised: 0, trades: 0 } }, o);
+const live = (o = {}) => bot(Object.assign({ id: "l1", name: "Factory LIVE · psar-trend · BTCUSD 1h", status: "live", mode: "live", live: { realised: -0.5, unrealised: 0.1, trades: 3 } }, o));
+const own = (o = {}) => Object.assign({ id: "o1", name: "My bot", slug: "BTCUSD", status: "live", mode: "live", live: {} }, o);
+const trades = (pnls) => pnls.map((pnl, i) => ({ side: "long", openTime: NOW - (pnls.length - i) * 9 * HOUR, closeTime: NOW - (pnls.length - i) * 9 * HOUR + HOUR, pnl, gross: pnl + 0.1, reason: "sl" }));
+const traded = (pnls, o = {}) => { const sum = pnls.reduce((a, b) => a + b, 0); return bot(Object.assign({ paper: { startCash: 1000, cash: 1000 + sum, totals: { trades: pnls.length } }, live: { equity: 1000 + sum, unrealised: 0, trades: pnls.length } }, o)); };
+const stat = (returnPct, o = {}) => Object.assign({ returnPct, trades: 60, maxDrawdownPct: 7, profitFactor: 1.4 }, o);
+const idea = (o = {}) => Object.assign({ templateId: "psar-trend", symbol: "BTCUSD", timeframe: "1h", params: { a: 1 }, unseen: stat(20), unseenDays: 54, nudgeWins: 1, score: 2, status: "trial", vembit: stat(15, { trades: 90 }) }, o);
+const run = (o = {}) => Object.assign({ at: V.nextRun(NOW - DAY, schedule), mode: "live", tested: 72, heldUp: 1, checked: 1, passed: 1, skipped: [], started: [], wentLive: [], stopped: [], board: [idea()], log: ["Tuned and tested 72."], error: null }, o);
+const state = (o = {}) => Object.assign({ now: NOW, account: { equity: 20 }, bots: [bot()], details: {}, detailError: null, readAt: NOW, error: null, runs: [run()], runsNote: "", schedule }, o);
+const detail = (b, history) => ({ [b.id]: { bot: b, positions: [], history } });
+
+// every section as plain words, after checking nothing broken leaked into it
+function read(s) {
+  const html = Object.values(V.sections(s)).join("\n");
+  assert.doesNotMatch(html, /undefined|NaN|\[object|Infinity|couldn't be shown/);
+  return html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+}
+
+test("before Vembit or the database answer, the tab says so", () => {
+  const t = read(state({ bots: null, account: null, runs: null, runsNote: "Reading the nightly results…" }));
+  assert.match(t, /Reading your factory bots/); assert.match(t, /Reading the nightly results/);
+  assert.match(read(state({ bots: null, account: null, error: "Vembit isn't connected" })), /Can't read your Vembit bots right now Vembit isn't connected\./);
+});
+
+test("no factory bots and no runs yet", () => {
+  const t = read(state({ bots: [own()], runs: [] }));
+  assert.match(t, /No factory bots running/); assert.match(t, /No trials running/); assert.match(t, /No results yet/); assert.doesNotMatch(t, /Nightly log/);
+});
+
+test("a new trial shows its progress, how often to expect trades, and what blocks it", () => {
+  const t = read(state({ bots: [bot(), own()] }));
+  assert.match(t, /1 bot on paper trial, none live yet/);
+  assert.match(t, /Days 4 of 14/); assert.match(t, /Trades 0 of 15/);
+  assert.match(t, /It hasn't traded yet\. In Vembit's test it traded about once a day\./);
+  assert.match(t, /it couldn't go live: one of your own bots is live on BTC\/USD\./);
+  assert.equal(t.match(/one of your own bots/g).length, 1, "said once, not on the card as well");
+});
+
+test("a reason that only holds for one of the trials sits on that card", () => {
+  const V1 = V.sections(state({ bots: [bot(), bot({ id: "p2", slug: "SOLUSD" }), own()] }));
+  assert.doesNotMatch(V1.fHead, /one of your own bots/); assert.match(V1.fBots, /one of your own bots/);
+});
+
+test("a trial is judged by the factory's own rules", () => {
+  const good = traded([30, -10, 12]), bad = traded([5, -10, 4]);
+  assert.match(read(state({ bots: [good], details: detail(good, trades([30, -10, 12])) })), /Passing so far \+3\.20%.*Won \$ ?4\.20 for each \$1/);
+  assert.match(read(state({ bots: [bad], details: detail(bad, trades([5, -10, 4])) })), /Not passing so far -0\.10%.*Won \$ ?0\.90/);
+  const clean = traded([5]);
+  assert.match(read(state({ bots: [clean], details: detail(clean, trades([5])) })), /No losing trades yet/);
+  // without the trade list there's nothing to judge on, so no verdict is shown
+  const t = read(state({ bots: [good], detailError: "That needs your OK." }));
+  assert.match(t, /On trial \+3\.20%/); assert.match(t, /Couldn't read every bot's trade list: That needs your OK\./);
+  // Vembit may keep a paper bot's trades inside the bot instead of beside it
+  const inside = Object.assign({}, good, { paper: Object.assign({}, good.paper, { history: trades([30, -10, 12]) }) });
+  assert.match(read(state({ bots: [good], details: { p1: { bot: inside, positions: [], history: [] } } })), /3 closed trades/);
+});
+
+test("a trial past its two weeks says what it is waiting for", () => {
+  const few = traded([5, 5], { startedAt: NOW - 16 * DAY });
+  assert.match(read(state({ bots: [few] })), /needs 14.*It needs 13 more trades\./);
+  const done = traded(Array(16).fill(2), { startedAt: NOW - 16 * DAY });
+  assert.match(read(state({ bots: [done] })), /The next nightly run decides on this one/);
+});
+
+test("the balance line starts at the start and ends at the balance now", () => {
+  const all = V.curve(trades([10, -4]), 1000, 1006, NOW, 1009, NOW - DAY);
+  assert.deepEqual(all.map((p) => Math.round(p[1])), [1000, 1010, 1006, 1009]); assert.equal(all[0][0], NOW - DAY);
+  // only the latest trades kept: the line starts from what the balance was then
+  assert.deepEqual(V.curve(trades([-4]), 1000, 1006, NOW, 1006, NOW - DAY).map((p) => Math.round(p[1])), [1010, 1006, 1006]);
+});
+
+test("a live bot shows its result and how close it is to the loss limit", () => {
+  const t = read(state({ bots: [live(), bot({ id: "p2", slug: "SOLUSD" })] }));
+  assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /-\$0\.40 after fees, over 3 trades/); assert.match(t, /Loss limit \$0\.40 of \$2\.00/);
+});
+
+test("past the total loss limit the tab says real money is off", () => {
+  assert.match(read(state({ bots: [live({ status: "paused", live: { realised: -9, trades: 9 } }), bot()] })), /The factory has stopped using real money/);
+});
+
+test("finished bots say why they stopped", () => {
+  const t = read(state({ bots: [bot({ id: "a", status: "paused", pausedReason: "Paused by you" }), bot({ id: "b", status: "paused" }), bot({ id: "c", status: "draft", mode: undefined })], runs: [run({ stopped: [{ id: "b", why: "-10.5% over 9 trades in 6 days" }] })] }));
+  assert.match(t, /3 finished bots/); assert.match(t, /Paused by you/); assert.match(t, /-10\.5% over 9 trades in 6 days/); assert.match(t, /Never started/);
+});
+
+test("the leaderboard puts passes first, then the weaker of the two results", () => {
+  const names = (list, bots = []) => [...V.sections(state({ bots, runs: [run({ board: list })] })).fBoard.matchAll(/class="who"[^>]*><b>([^<]+)/g)].map((m) => m[1]);
+  assert.deepEqual(names([idea({ templateId: "supertrend", status: "failed", unseen: stat(40), vembit: stat(9) }), idea({ templateId: "rsi-reversal", status: "queued", vembit: undefined, unseen: stat(50) }),
+    idea({ templateId: "breakout", status: "failed", unseen: stat(12), vembit: stat(11) }), idea({ status: "passed", unseen: stat(4), vembit: stat(6) })]),
+  ["Parabolic SAR", "Channel Breakout", "Supertrend Flip", "RSI Reversal"]);
+});
+
+test("the leaderboard follows what is running now, not just what the run said", () => {
+  const status = (st, b) => V.sections(state({ bots: b, runs: [run({ board: [idea({ status: st })] })] })).fBoard.match(/class="tag[^>]*>([^<]+)/)[1];
+  assert.equal(status("trial", [bot()]), "On trial"); assert.equal(status("trial", [bot({ status: "paused" })]), "Tried before");
+  assert.equal(status("trial", [live()]), "Live"); assert.equal(status("passed", [own()]), "Passed");
+});
+
+test("a test run is labelled as one and stays out of the nightly log", () => {
+  const V1 = V.sections(state({ runs: [run({ mode: "dry", at: NOW - HOUR, board: [idea({ status: "passed", templateId: "breakout" })] }), run()] }));
+  assert.match(V1.fBoard, /Test run today/); assert.match(V1.fBoard, /Test run, so not started/);
+  assert.equal(V1.fNights.match(/<details/g).length, 1);
+});
+
+test("runs that failed, skipped a market or found nothing are said plainly", () => {
+  const t = read(state({ runs: [run({ error: "Vembit said no", skipped: [{ symbol: "SPX500", timeframe: "15m" }, { symbol: "SPX500", timeframe: "1h" }], board: [], heldUp: 0, checked: 0, passed: 0 })] }));
+  assert.match(t, /The last run stopped early: Vembit said no\./); assert.match(t, /S&P 500 had to be skipped/); assert.match(t, /Nothing held up this time/);
+});
+
+test("a night that never reported is flagged, but not a late one or one before the schedule began", () => {
+  const due = V.nextRun(NOW - DAY, schedule), at = (now, runs, since = 0) => V.missedRun({ now, runs, schedule: Object.assign({}, schedule, { since }) });
+  assert.equal(at(due + 3 * HOUR, []), due);
+  assert.equal(at(due + 3 * HOUR, [run({ at: due + 60000 })]), null);
+  assert.equal(at(due + 3 * HOUR, [run({ at: due + 60000, mode: "dry" })]), due, "a test run isn't the nightly run");
+  assert.equal(at(due + 30 * 60000, []), null); assert.equal(at(due + 3 * HOUR, [], due + 1), null); assert.equal(at(due + 3 * HOUR, null), null);
+});
+
+test("the next run lands on the right hour in winter, in summer and across the clock change", () => {
+  const next = (...d) => new Date(V.nextRun(Date.UTC(...d), schedule)).toISOString().slice(0, 16);
+  assert.equal(next(2027, 0, 6, 12), "2027-01-07T01:15"); assert.equal(next(2027, 6, 6, 12), "2027-07-07T00:15");
+  assert.equal(next(2027, 2, 14, 3), "2027-03-15T00:15"); assert.equal(next(2027, 0, 7, 1, 15), "2027-01-08T01:15");
+  assert.equal(V.nextRun(NOW, null), null); assert.equal(V.nextRun(NOW, { time: "20:15", tz: "Not/AZone" }), null);
+});
+
+test("text from Vembit or the database can't inject markup", () => {
+  const evil = '<img src=x onerror="alert(1)">';
+  const html = Object.values(V.sections(state({ error: evil, detailError: evil, bots: [bot({ id: evil, templateId: evil, slug: evil, timeframe: evil }), bot({ id: "z", status: "paused", pausedReason: evil })],
+    runs: [run({ log: [evil], error: evil, board: [idea({ templateId: evil, symbol: evil, timeframe: evil, status: evil, why: evil, params: { [evil]: evil } })] })] }))).join("");
+  assert.doesNotMatch(html, /<img/); assert.match(html, /&lt;img/);
+});
+
+test("one broken record doesn't blank the rest of the tab", () => {
+  const V1 = V.sections(state({ runs: [run({ board: [{ status: "failed" }] })] }));
+  assert.match(V1.fBoard, /This part couldn't be shown/); assert.match(V1.fHead, /on paper trial/); assert.match(V1.fNights, /Nightly log/);
+});
+
+test("the rules on the page come from the factory's rules", () => {
+  const t = V.rules().replace(/<[^>]+>/g, " ");
+  for (const x of [`${R.paperDays} days`, `${R.paperTrades} trades`, `${R.pct}% of your balance`, `${R.leverage}x`, `lost ${R.liveMaxLossPct}%`, `lose ${R.factoryMaxLossPct}%`]) assert.ok(t.includes(x), x);
+});

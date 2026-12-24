@@ -11,8 +11,8 @@ himself at vembit.com/bots.
 | `index.html` | The phone page. Published as a private claude.ai artifact that uses the owner's Vembit connector (read tools, backtests and `create_bot_draft` only) and Claude for the analyst. |
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
-| `test/factory.test.cjs` | Factory tests against a fake Vembit. |
-| `test/desk.test.cjs` | Engine tests: `node --test trading/test/desk.test.cjs` (also run by `tests/test_trading_desk.py`). |
+| `factory-view.js` | What the page's Factory tab shows. Pure functions that turn bots and nightly reports into HTML, judged by the same rules in `factory.js`. |
+| `test/` | Tests for the engine, the factory (against a fake Vembit) and the Factory tab: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
 
 ## Where the ideas come from
 
@@ -67,6 +67,18 @@ also uses real money. The owner switched on fully automatic real money on 2026-1
 Limits are checked once a night; between runs only Vembit's own stop and daily limit protect the balance.
 It only touches bots whose name starts with "Factory". It never retries a write. The key needs the trade
 scope and is read from `VEMBIT_API_KEY` or the environment's network secret for `vembit.com`.
+
+### The Factory tab
+
+The page's second tab shows the factory's trials, live bot, leaderboard and nightly log. It has two sources:
+
+- **Vembit**, read each time the tab opens and every five minutes after: what each bot is doing now.
+- **The page's own database**, which only the owner can read: `runs/<time>` holds each night's report, and
+  `settings/schedule` holds `{time, tz, since}`, when the nightly run is due.
+
+A run writes its report to `.factory/last-run.json` (not in git, and without the account balance) and prints
+the document it belongs in. Claude saves it there after each nightly run. If no report turns up 90 minutes
+after a run was due, the tab says so. When the schedule changes, change `settings/schedule` too.
 
 ## What the page never does
 
