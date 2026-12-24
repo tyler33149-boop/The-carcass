@@ -80,37 +80,6 @@ pre{white-space:pre-wrap;font:14px/1.5 Inter,sans-serif;margin:0}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin:0 -16px 14px;padding:0 16px;position:sticky;top:0;z-index:12;background:var(--bg);overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs a{flex:none}
 .tabs a{display:flex;align-items:center;min-height:44px;padding:0 14px;margin-bottom:-1px;border-bottom:3px solid transparent;color:var(--mute);font-weight:600;text-decoration:none}
 .tabs a[aria-current]{color:var(--ink);border-color:var(--teal)}
-/* Trade tab */
-[data-view=trade] main{padding-top:0}[data-view=trade] h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}[data-view=trade] .tabs{margin-bottom:10px}
-.tgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-#tPick,.join{flex-wrap:nowrap}#tPick{margin-bottom:10px}#tPick label{flex:1}#tPick label span{justify-content:center;padding:0 4px;gap:6px}
-#tPick i{flex:none;width:8px;height:8px;border-radius:50%;font-size:0;overflow:hidden;background:var(--mute);box-shadow:0 0 0 2px var(--bg)}#tPick i.long{background:var(--up)}#tPick i.short{background:var(--dn)}
-.thead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}.thead p{margin:0}.thead b{color:var(--ink);font-variant-numeric:tabular-nums}#tName{font:700 20px/1.3 "Libre Caslon Text",Georgia,serif;margin-right:6px}
-.tchart{position:relative;margin-top:4px}#tChart{display:block;width:100%;height:clamp(104px,17vh,150px);touch-action:pan-y;cursor:crosshair}
-#tChart text{font:13px Inter,system-ui,sans-serif;fill:var(--mute);font-variant-numeric:tabular-nums}#tChart line{stroke:var(--rule)}#tChart path.up{fill:var(--up)}#tChart path.dn{fill:var(--dn)}
-#tChart line.px{stroke:var(--teal);stroke-dasharray:2 4}#tChart rect.px{fill:var(--teal)}#tChart text.px{fill:var(--bg);font-weight:600}#tChart line.in{stroke:var(--ink);stroke-dasharray:6 4}#tChart text.in{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
-.tchart .hair{position:absolute;top:0;bottom:20px;width:1px;background:var(--mute);pointer-events:none}
-.tnote{display:flex;gap:12px;align-items:center;font-size:14px}.tnote p{margin:0}.tnote p:not(:empty){margin:6px 0}
-.tright{position:relative}.lad{position:relative;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:opacity .3s}.lad.old li{opacity:.45}
-.lad ol{list-style:none;margin:0;padding:0}.lad li{position:relative;display:flex;align-items:center;gap:8px;height:24px;padding:0 8px;font-size:14px;transition:opacity .3s}.lad li>*{position:relative}
-.lad li span:last-child{margin-left:auto}.lad li em{font:600 13px/1.4 Inter,sans-serif;padding:0 7px;border-radius:99px;background:var(--ink);color:var(--bg)}.lad li em:empty{display:none}
-.lad li i{position:absolute;inset:1px 0 1px auto;width:0;border-radius:4px 0 0 4px;transition:width .35s}.asks i{background:color-mix(in srgb,var(--dn) 26%,transparent)}.bids i{background:color-mix(in srgb,var(--up) 28%,transparent)}
-.lad .gone{opacity:.3}
-.grab{position:relative;z-index:2;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;margin:4px 0;padding:19px 16px 18px;border-radius:14px;background:var(--teal);color:var(--bg);box-shadow:0 4px 14px #0003;cursor:grab;touch-action:none;transition:transform .3s cubic-bezier(.2,1.3,.4,1),background-color .2s,box-shadow .2s}
-.grab.drag{cursor:grabbing;transition:background-color .15s,box-shadow .15s;box-shadow:0 10px 26px #0004}.grab.off{opacity:.6;cursor:default}
-.grab.win{background:var(--up)}.grab.lose{background:var(--dn)}.grab.end{background:var(--ink)}.grab.ready{box-shadow:0 0 0 3px var(--bg),0 0 0 6px currentColor}.grab.ready.win{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--up)}.grab.ready.lose{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--dn)}.grab.ready.end{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
-.grab b{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.01em}#tRight{font-size:20px;text-align:right}.grab.win #tRight,.grab.lose #tRight{font-size:24px}.grab>span{font-size:14px;line-height:1.35}#tSub{text-align:right}
-.grab::before,.grab::after{content:"";position:absolute;left:50%;width:11px;height:11px;margin-left:-6px;border:solid currentColor;border-width:3px 0 0 3px;border-radius:2px}.grab::before{top:9px;transform:rotate(45deg)}.grab::after{bottom:9px;transform:rotate(225deg)}
-#tDir{display:inline-block;width:0;height:0;margin-left:8px;vertical-align:5px;border:6px solid transparent}#tDir.up{border-width:0 6px 9px;border-bottom-color:currentColor}#tDir.down{border-width:9px 6px 0;border-top-color:currentColor}
-.grab.nudge{animation:nudge 1.3s .5s ease-in-out}@keyframes nudge{0%,60%,100%{transform:none}20%{transform:translateY(-14px)}42%{transform:translateY(14px)}}
-#tTrail{position:absolute;left:0;right:0;z-index:1;border-radius:14px;pointer-events:none;opacity:.3;background:var(--ink)}#tTrail.win{background:var(--up)}#tTrail.lose{background:var(--dn)}
-.tmsg{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px;color:var(--mute)}.tmsg p{margin:6px 0}.tmsg p:empty{display:none}.tmsg button{flex:none}
-.lad.none+.tmsg{position:absolute;inset:0 0 auto;height:calc(var(--rows,6)*24px);flex-direction:column;justify-content:center;gap:6px;text-align:center;padding:0 20px;pointer-events:none}.lad.none+.tmsg button{pointer-events:auto}
-.tshare{margin-top:6px;font-size:13px;color:var(--mute)}.tshare>i{display:flex;gap:2px;height:6px;border-radius:99px;overflow:hidden}.tshare i b{flex:1;background:var(--dn)}#tBuyBar{flex:none;background:var(--up);transition:width .35s}.tshare p{display:flex;justify-content:space-between;gap:10px;margin:4px 0 0;font-variant-numeric:tabular-nums}
-.tset{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 12px;margin-top:12px}.join{gap:0}.join legend{float:none;font-size:13px;padding:0 0 4px}.join label span{justify-content:center;min-width:44px;padding:0 9px;border-radius:0;margin-left:-1px;font-variant-numeric:tabular-nums}.join label:first-of-type span{border-radius:99px 0 0 99px;margin-left:0;padding-left:13px}.join label:last-of-type span{border-radius:0 99px 99px 0;padding-right:13px}
-.buy{color:var(--up)!important}.sell{color:var(--dn)!important}.thelp{margin-top:4px}.thelp p{font-size:15px;margin:0 0 10px}
-.tacct{margin-top:16px}.tacct .trio{font-variant-numeric:tabular-nums}.tacct li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center}.tacct li.mute{display:block}.tacct li div span{display:block;font-size:14px;color:var(--mute)}.tacct li>b{font-variant-numeric:tabular-nums}#tReset{margin-top:10px}
-@media(min-width:821px){.tgrid{grid-template-columns:minmax(0,1.6fr) minmax(360px,1fr);gap:32px}#tPick{max-width:520px}#tChart{height:min(60vh,520px)}}
 /* Groups tab */
 #gBody{margin-top:14px;scroll-margin-top:8px}#gBody>h2{margin-top:22px}
 @media(max-width:480px){.tabs{gap:0;justify-content:space-between}.tabs a{padding:0 7px}}@media(max-width:380px){.tabs a{padding:0 4px;font-size:15px}}
@@ -255,44 +224,14 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
 @media(max-width:480px){.rules li{grid-template-columns:1fr;gap:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
+<link rel="stylesheet" href="trade.css">
 </head>
 <body data-view="trade">
 <main>
   <h1>Trading Desk</h1>
   <nav class="tabs" aria-label="Views"><a href="#trade" aria-current="page">Trade</a><a href="#play">Play</a><a href="#city">City</a><a href="#groups">Groups</a><a href="#desk">Desk</a><a href="#factory">Factory</a></nav>
 
-  <div id="view-trade">
-    <fieldset class="seg" id="tPick"><legend class="sr">Market</legend></fieldset>
-    <div class="tgrid">
-      <div>
-        <div class="thead"><p><b id="tName">Bitcoin</b> <span id="tChange"></span></p><p class="mute">Paper money <b id="tCash">$1,000.00</b></p></div>
-        <div class="tchart"><svg id="tChart" role="img" aria-label="Price over the last hour"></svg><i class="hair" id="tHair" hidden></i><span class="tip" id="tTip" hidden><b></b><small></small></span></div>
-        <div class="tnote"><p id="tNote" role="status"></p><button class="ghost" id="tRetry" hidden>Try again</button></div>
-      </div>
-      <div class="tright">
-        <div class="lad none" id="tLad">
-          <ol class="asks" id="tAsks" aria-label="Sellers waiting above the price"></ol>
-          <i id="tTrail" hidden></i>
-          <div class="grab off" id="tGrab"><b><span id="tPrice">–</span><i id="tDir"></i></b><b id="tRight">$100 at 3x</b><span id="tHint">Getting the live price…</span><span id="tSub">paper money</span></div>
-          <ol class="bids" id="tBids" aria-label="Buyers waiting below the price"></ol>
-        </div>
-        <div class="tmsg"><p id="tBookNote"></p><button class="ghost" id="tBookBtn" hidden>Try again</button></div>
-        <div class="tshare" id="tShare" hidden><i aria-hidden="true"><b id="tBuyBar"></b><b></b></i><p><span id="tBuy"></span><span id="tAge"></span><span id="tSell"></span></p></div>
-        <div class="tset"><fieldset class="seg join" id="tStake"><legend>Put in</legend></fieldset><fieldset class="seg join" id="tLever"><legend>Leverage</legend></fieldset></div>
-        <p class="note" id="tRisk"></p>
-        <div class="acts"><button class="ghost buy" id="tLong">Long</button><button class="ghost sell" id="tShort">Short</button><button class="ghost" id="tClose" hidden>Close this trade</button></div>
-        <details class="thelp"><summary>How to read the ladder</summary>
-          <p>Each row is money waiting at a price. Sellers sit above the live price, buyers below, and a longer bar is more money.</p>
-          <p>A big row can slow the price down, or give way. Traders can pull their orders at any moment, so treat it as a clue, not a promise.</p>
-          <p>Prices are Vembit's. The order book is Binance's public one, because Vembit doesn't share its own.</p></details>
-      </div>
-    </div>
-    <section class="tacct"><h2>Your paper account</h2>
-      <div class="trio" id="tTrio"></div>
-      <ul class="plain" id="tOpen"></ul>
-      <ul class="plain" id="tLog"></ul>
-      <button class="ghost" id="tReset" hidden>Start again with $1,000</button></section>
-  </div>
+  <div id="view-trade"></div>
 
   <div id="view-play" hidden>
     <div class="top" style="padding-bottom:0"><h2 id="pLead" class="lead">What's your next move?</h2><button class="ghost" id="pDeal">Deal again</button></div>
@@ -1047,7 +986,7 @@ BotLab.wire({
     syncMode(); refresh(); $("chart").scrollIntoView?.({ behavior: "smooth", block: "center" });
   },
 });
-CityUI.wire(); Play.wire(); GroupsUI.wire(); Trade.wire(); syncMode(); refresh(); showView(location.hash.slice(1));
+CityUI.wire(); Play.wire(); GroupsUI.wire(); Trade.wire({ toast: Play.toast }); syncMode(); refresh(); showView(location.hash.slice(1));
 use("db").catch(() => null).then((db) => { watchRuns(db); Trade.openStore(db); Play.openStore(db); CityUI.openStore(db); GroupsUI.openStore(db); });
 use("mcp").catch(() => null).then(async (m) => {
   mcp = m;

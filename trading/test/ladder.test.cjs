@@ -161,8 +161,10 @@ t("no new candle for ten minutes means the market is shut too", () => {
   const live = Array.from({ length: 10 }, (_, k) => bar(k, 5, 6, 5, 6));
   a.equal(L.shut(live, T0 + 11 * MIN), false); a.equal(L.shut(live, T0 + 40 * MIN), true);
 });
-t("Level 2 is read quickly while you're using it, then slower, then it rests", () => {
-  a.equal(L.pace(0), 3000); a.equal(L.pace(3 * MIN), 6000); a.equal(L.pace(11 * MIN), null);
+t("Level 2 refreshes itself every 30 seconds and no faster, and rests once the screen is left alone", () => {
+  a.equal(L.AUTO, 30000); // Claude's own floor for a page that refreshes itself
+  for (const idle of [0, 1000, 3 * MIN, 19 * MIN]) a.equal(L.pace(idle), L.AUTO);
+  a.equal(L.pace(21 * MIN), null);
 });
 t("a day's Level 2 reads are counted, so the free allowance isn't used up", () => {
   const day = Date.UTC(2026, 11, 24, 21), one = L.spend(null, day); a.deepEqual(one, { day: "2026-12-24", n: 1 });

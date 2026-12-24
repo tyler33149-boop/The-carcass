@@ -141,13 +141,15 @@
     const last = candles.slice(-10);
     return last.length === 10 && (last.every((c) => c.h === c.l && c.c === last[0].c) || now - last[9].t > 15 * MIN);
   }
-  // How long to wait before the next Level 2 read, by how long the screen has been left alone. null: rest.
-  const pace = (idle) => (idle < 45e3 ? 3000 : idle < 10 * MIN ? 6000 : null);
+  // Claude lets a page refresh itself about every 30 seconds and no faster. Touching the screen is a request of
+  // its own, so it reads at once. pace: the wait before the next Level 2 read, by how long the screen has been
+  // left alone. null: rest.
+  const AUTO = 30000, pace = (idle) => (idle < 20 * MIN ? AUTO : null);
   const utcDay = (now) => new Date(now).toISOString().slice(0, 10); // the allowance starts over at midnight UTC
   const spend = (used, now) => ({ day: utcDay(now), n: used && used.day === utcDay(now) ? used.n + 1 : 1 });
   const left = (used, now) => (used && used.day === utcDay(now) ? Math.max(0, DAILY - used.n) : DAILY);
 
-  const Ladder = { MARKETS, START, STAKES, LEVERS, CUT, DAILY, market, cents, usd, bookUrl, readBook, digits, rows, passed, short, slide, open, worth, hit, close, frame, catchUp, account, shut, pace, spend, left };
+  const Ladder = { MARKETS, START, STAKES, LEVERS, CUT, DAILY, AUTO, market, cents, usd, bookUrl, readBook, digits, rows, passed, short, slide, open, worth, hit, close, frame, catchUp, account, shut, pace, spend, left };
   if (inNode) module.exports = Ladder;
   else root.Ladder = Ladder;
 })(typeof self !== "undefined" ? self : this);
