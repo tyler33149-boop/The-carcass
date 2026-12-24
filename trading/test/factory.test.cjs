@@ -118,3 +118,77 @@ test("a full bot list or a full set of running bots blocks new ones", async () =
   const busy = fake(Array.from({ length: 5 }, (_, i) => ({ id: "x" + i, name: "Own", status: "live", mode: "paper" })), { bars: wave, stats: good });
   await go(busy); assert.equal(busy.calls.length, 0);
 });
+
+test("the balance and the profit after fees are read the same way for either kind of trade record", () => {
+  const t = F.trial(paper({ history: [{ pnl: 78, gross: 80, fees: 2 }, { pnl: -32, gross: -30, fees: 2 }] }), NOW);
+  assert.equal(t.returnPct, 5); assert.equal(t.trades, 20); assert.equal(Math.round(t.days), 15);
+  assert.equal(t.profitFactor, 78 / 32); // fees already taken out
+  assert.equal(F.trial(paper({ history: [{ pnl: 80, fee: 1, closeFee: 1 }, { pnl: -30, fee: 1, closeFee: 1 }] }), NOW).profitFactor, 78 / 32); // fees listed beside it
+  assert.equal(F.trial(paper({ paper: { startCash: 1000, totals: { trades: 0 }, history: [] } }), NOW).profitFactor, null);
+});
+
+test("a run that fails partway still reports what it had already done", async () => {
+  const api = fake([paper()]);
+  let reads = 0; const bots = api.bots;
+  api.bots = async () => { if (++reads > 2) throw new Error("Vembit answered 503"); return bots(); };
+  const { report, log } = await go(api);
+  assert.equal(went(api), 1);
+  assert.equal(report.wentLive.length, 1);
+  assert.ok(log.some((l) => l.startsWith("WENT LIVE")));
+  assert.match(report.error, /503/); assert.match(log[log.length - 1], /stopped early/);
+});
+
+test("if Vembit won't save the live copy, the paper trial carries on", async () => {
+  const api = fake([paper()]);
+  api.draft = async () => { throw new Error("Vembit answered 500"); };
+  const { report } = await go(api);
+  assert.deepEqual(api.calls, []); assert.match(report.error, /500/);
+});
+
+test("the report says what became of every idea", async () => {
+  const api = fake([], { bars: wave, stats: good }); const { report } = await go(api);
+  const by = (st) => report.board.filter((c) => c.status === st);
+  assert.equal(report.heldUp, report.board.length);
+  assert.equal(by("trial").length, report.started.length);
+  assert.ok(by("passed").every((c) => c.why), "a pass that isn't on trial says why");
+  assert.equal(by("queued").length, Math.max(0, report.heldUp - R.shortlist));
+  assert.ok(report.board.every((c, i, a) => !i || a[i - 1].score >= c.score), "best first");
+  const bad = fake([], { bars: wave, stats: Object.assign({}, good, { returnPct: -1 }) });
+  assert.ok((await go(bad)).report.board.filter((c) => c.vembit).every((c) => c.status === "failed" && /lost money/.test(c.why)));
+});
+
+test("one failed Vembit backtest or price read doesn't cost the others", async () => {
+  const api = fake([], { bars: wave, stats: good });
+  let n = 0; api.backtest = async () => { if (++n === 1) throw new Error("Vembit answered 503"); return { stats: good }; };
+  const candles = api.candles; api.candles = async (s, tf) => { if (s === "SPX500") throw new Error("no prices"); return candles(); };
+  const { report } = await go(api, {});
+  assert.equal(report.error, null);
+  assert.equal(report.board.filter((c) => c.status === "error").length, 1);
+  assert.equal(report.passed, report.checked - 1);
+  assert.deepEqual(report.skipped.map((x) => x.symbol), ["SPX500", "SPX500"]);
+});
+
+test("a bot already on trial keeps its place on the board, with Vembit's latest numbers", async () => {
+  const c = F.findCandidates(wave, "BTCUSD", "1h").found[0];
+  const { report } = await go(fake([paper({ templateId: c.templateId, slug: "BTCUSD", params: c.params, startedAt: NOW - DAY })], { bars: wave, stats: good }));
+  const row = report.board.find((x) => F.signature(x) === F.signature(c));
+  assert.equal(row.status, "trial"); assert.equal(row.vembit.returnPct, 10);
+});
+
+test("the report never holds the account balance", async () => {
+  for (const equity of [12.53, 5.17]) {
+    const out = await go(fake([paper(), liveBot({ slug: "XAUUSD", status: "stopped" })], { account: { equity }, bars: wave, stats: good }));
+    assert.equal(out.equity, equity);
+    assert.ok(!JSON.stringify(Object.assign({}, out.report, { board: [] })).includes(String(equity)));
+  }
+});
+
+test("only a bot paused by hand is mentioned as paused", async () => {
+  const said = async (o) => (await go(fake([paper(Object.assign({ status: "paused" }, o))]))).log.some((l) => l.includes("is paused"));
+  assert.equal(await said({ startedAt: NOW - 3 * DAY }), true);
+  assert.equal(await said({ live: { equity: 880 } }), false); // the factory retired this one
+});
+
+test("each run gets its own document in the page's database", () => {
+  assert.equal(require("../factory-run.cjs").documentFor({ at: Date.UTC(2026, 11, 24, 1, 41, 9) }), "runs/2026-12-24-01-41");
+});

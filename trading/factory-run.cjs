@@ -4,9 +4,12 @@
  *   node trading/factory-run.cjs --go            creates bots and trials them on paper
  *   node trading/factory-run.cjs --go --live     also uses real money
  *
+ * Every run leaves its report in trading/.factory/last-run.json (not in git) for the page's Factory tab.
  * The key comes from VEMBIT_API_KEY, or from the environment's network secret for vembit.com.
  */
 "use strict";
+const fs = require("node:fs");
+const path = require("node:path");
 const { execFile } = require("node:child_process");
 const factory = require("./factory.js");
 
@@ -37,8 +40,8 @@ async function call(method, path, body) {
     try { data = JSON.parse(out.slice(0, cut)); } catch { /* reported below */ }
     if (status >= 200 && status < 300) return data;
     // only reads are ever repeated: a repeated write could trade twice
-    if (method === "GET" && (status === 429 || status >= 500) && attempt < 3) { await sleep(15000 * (attempt + 1)); continue; }
-    throw new Error(`Vembit answered ${status} to ${method} ${path.split("?")[0]}: ${(data.error && data.error.message) || "no details"}`);
+    if (method === "GET" && (status === 429 || status >= 500) && attempt < 3) { await sleep(status === 429 ? 20000 : 4000 * 2 ** attempt); continue; }
+    throw new Error(`Vembit said "${(data.error && data.error.message) || "no details"}" (${status} on ${method} ${path.split("?")[0]})`);
   }
 }
 
@@ -46,7 +49,8 @@ const STEP = { "15m": 900000, "1h": 3600000, "4h": 14400000 };
 const api = {
   account: () => call("GET", "/account"),
   bots: async () => (await call("GET", "/bots")).bots,
-  bot: async (id) => (await call("GET", `/bots/${id}`)).bot,
+  // the list beside the bot has fees taken out of each trade, the one inside it may not
+  bot: async (id) => { const d = await call("GET", `/bots/${id}`); return Object.assign({}, d.bot, { history: d.history }); },
   async candles(symbol, tf, days, now) {
     const from = now - days * 86400000, seen = new Map();
     for (let end = now; end > from; ) {
@@ -63,13 +67,23 @@ const api = {
   stop: (id, closeOpen) => call("POST", `/bots/${id}/stop`, { closeOpen }),
 };
 
-if (require.main === module) {
-  const has = (f) => process.argv.includes(f);
-  factory.run(api, { act: has("--go"), live: has("--live"), detail: true }).then(({ log, report }) => {
-    console.log(log.join("\n"));
-    for (const c of report.board || []) {
-      console.log(`${c.ok ? "PASS" : "fail"} ${c.templateId} ${c.symbol} ${c.timeframe} ${JSON.stringify(c.params)} | unseen ${c.unseen.returnPct}% (${c.unseen.trades} trades, drop ${c.unseen.maxDrawdownPct}%), nudged settings that still won ${Math.round(c.nudgeWins * 100)}% | Vembit 90d ${c.vembit.returnPct}% (${c.vembit.trades} trades, drop ${c.vembit.maxDrawdownPct}%, PF ${c.vembit.profitFactor})`);
-    }
-  }).catch((e) => { console.error("Factory run stopped: " + e.message); process.exitCode = 1; });
+// Where the page's database keeps this run: one document a night, named by its UTC time.
+const documentFor = (report) => "runs/" + new Date(report.at).toISOString().slice(0, 16).replace(/[T:]/g, "-");
+
+async function main(flags) {
+  const { log, report, equity, realPnl } = await factory.run(api, { act: flags.includes("--go"), live: flags.includes("--live") });
+  if (equity !== null) console.log(`Balance $${equity}. Factory real-money result so far: $${realPnl}.`);
+  console.log(log.join("\n"));
+  const test = (s) => (s ? `${s.returnPct}% (${s.trades} trades, drop ${s.maxDrawdownPct}%)` : "not run");
+  for (const c of report.board) {
+    console.log(`${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | unseen ${test(c.unseen)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
+  }
+  const file = path.join(__dirname, ".factory", "last-run.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(report));
+  console.log(`Report for the Factory tab: ${file} -> document ${documentFor(report)}`);
+  if (report.error) process.exitCode = 1;
 }
-module.exports = { api };
+
+if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error("Factory run stopped: " + e.message); process.exitCode = 1; });
+module.exports = { api, documentFor };
