@@ -12,7 +12,11 @@ himself at vembit.com/bots.
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
 | `factory-view.js` | What the page's Factory tab shows. Pure functions that turn bots and nightly reports into HTML, judged by the same rules in `factory.js`. |
-| `test/` | Tests for the engine, the factory (against a fake Vembit) and the Factory tab: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
+| `deck.js`, `play.js` | The Play tab: market cards the agents vote on, played with play money, plus the Bot Forge, levels and badges. |
+| `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
+| `town.js`, `city.js`, `cityui.js` | The City tab: the town plan and building rules (pure), the 3D drawing and walking, and the panels, leaderboard and builder. |
+| `three.min.js` | Three.js r128 (MIT), loaded only when the City tab opens. |
+| `test/` | Tests for the engine, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
 
 ## Where the ideas come from
 
@@ -36,6 +40,18 @@ himself at vembit.com/bots.
 - **TradingAgents (multi-agent LLM firm):** "Ask the firm" runs a technical analyst, a bull and a bear
   researcher, a trader, aggressive / neutral / conservative risk managers and a fund manager, from the
   desk's numbers only.
+
+## The City and how it learns
+
+- **Reviews:** each finished trade gets a reason (too much leverage, fought the trend, stop too close,
+  gave the win back, and so on) and what to do next time.
+- **Rules:** a lesson changes the next cards only after three sightings, and only if the fix helped on
+  both the older 60% and the newer 40% of prices.
+- **Agents:** 12 compete for five seats. At most one swap a day; a clear leader becomes Chief with two votes.
+- **Bots:** ranked from their own finished trades. Anything over 10x leverage is benched.
+- **Limits:** a rank never starts, stops or changes a bot on Vembit. The city places no orders; the most it
+  can save is a stopped bot draft, after the owner confirms. Coins come from play points, never from
+  bigger or more trades.
 
 ## Risk rules the desk enforces
 
