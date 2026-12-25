@@ -10,6 +10,7 @@ Checked 2026-12-24. One base, everything else either merged into it, linked from
 | `carcass/console.py`, `static/console.html` | The iPhone console | The front door on a phone |
 | `live/` | The 3D station page | Edit `live/src/`, then run `tools/build_live.py` |
 | `trading/` | Trading Desk, bot factory, hourly watch | Stays separate. The console only reads Vembit |
+| `haul/` | Haul, a play-money trading game, as a claude.ai page. Tests: `node --test haul/test/*.test.cjs` | Stays separate. Play money only: it has no way to place a real order |
 | `game/` | Browser games | Stays separate. The console links to the ones that need no build step |
 | `game/runworld/` | A Vite game | Needs a build before it can be linked |
 | `foundry/` | CRM sheet builder | Stand-alone tool, leave as is |

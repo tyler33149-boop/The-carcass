@@ -45,10 +45,10 @@
   // ---- the account
   const blank = () => ({ v: 4, at: 0, cash: START, goals: null, active: "", open: [], done: [], won: 0, lost: 0, n: 0, wins: 0, resets: 0, shelf: [], start: START });
   const free = (s) => r2(s.cash - s.open.reduce((a, t) => a + t.stake, 0) - (s.tied || 0)); // tied: what the traders are holding out of the same bank
-  function place(s, p, x, now) {
+  function place(s, p, x, now, most = 20) {
     if (!(p.stake >= 1)) return "The smallest trade is $1.";
     if (p.stake > free(s) + 1e-9) return `You have $${Math.max(0, free(s)).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} free. Lower the amount.`;
-    if (s.open.length >= 20) return "20 trades is the most at once. Close one first.";
+    if (s.open.length >= most) return `${most} trades is the most at once. Close one first.`;
     const t = { id: `${now}-${Math.random().toString(36).slice(2, 6)}`, symbol: x.symbol, tf: x.tf, goal: x.goal, side: p.side, entry: p.entry, stake: p.stake, lev: p.lev, sl: p.sl, tp: p.tp, wiped: p.wiped, sl0: p.sl, kind: x.waits ? kindOf(p.side, p.entry, x.market) : "market", live: !x.waits, from: x.waits ? x.market : 0, at: now, seen: now };
     s.open.push(t); return t;
   }
@@ -84,15 +84,15 @@
     const k = lock(t); if (k && t.side * (price - k) <= 0) return "caught"; rise(t, price);
     return t.side * (price - t.tp) >= 0 ? "target" : "";
   }
-  // The same, from 1-minute candles since the last look. A candle that touched both counts as the stop.
+  // The same, from 1-minute candles since the last look. A candle that touched both counts as the stop. at: when that candle closed.
   function replay(t, bars, ms) {
     for (const b of bars) {
       if (b.t + ms <= t.seen || b.t < t.at) continue;
-      if (!t.live) { if (t.from > t.entry ? b.l <= t.entry : b.h >= t.entry) { fill(t, t.side > 0 ? Math.max(t.entry, b.o) : Math.min(t.entry, b.o), b.t); const w = touch(t, b.c); if (w) return { why: w, price: w === "target" ? t.tp : t.sl }; } continue; }
+      if (!t.live) { if (t.from > t.entry ? b.l <= t.entry : b.h >= t.entry) { fill(t, t.side > 0 ? Math.max(t.entry, b.o) : Math.min(t.entry, b.o), b.t); const w = touch(t, b.c); if (w) return { why: w, price: w === "target" ? t.tp : t.sl, at: b.t + ms }; } continue; }
       const bad = t.side > 0 ? b.l : b.h, nice = t.side > 0 ? b.h : b.l;
-      if (t.side * (bad - t.sl) <= 0) return { why: stopWhy(t), price: t.wiped ? t.sl : t.side > 0 ? Math.min(t.sl, b.o) : Math.max(t.sl, b.o) };
-      const k = lock(t); if (k && t.side * (bad - k) <= 0) return { why: "caught", price: t.side > 0 ? Math.min(k, b.o) : Math.max(k, b.o) }; rise(t, nice);
-      if (t.side * (nice - t.tp) >= 0) return { why: "target", price: t.tp };
+      if (t.side * (bad - t.sl) <= 0) return { why: stopWhy(t), price: t.wiped ? t.sl : t.side > 0 ? Math.min(t.sl, b.o) : Math.max(t.sl, b.o), at: b.t + ms };
+      const k = lock(t); if (k && t.side * (bad - k) <= 0) return { why: "caught", price: t.side > 0 ? Math.min(k, b.o) : Math.max(k, b.o), at: b.t + ms }; rise(t, nice);
+      if (t.side * (nice - t.tp) >= 0) return { why: "target", price: t.tp, at: b.t + ms };
     }
     return null;
   }
@@ -150,7 +150,7 @@
   }
   // Review: what a finished trade's own candles say about why it passed or failed. Everything is measured in R, the
   // distance from the way in to the first stop. bars run from before the trade to as long after it as there is.
-  function dissect(d, bars, ms, events) {
+  function dissect(d, bars, ms, events, look = {}) { // look.trend: false when the trade was meant to go against the trend
     const R = Math.abs(d.entry - (d.sl0 || d.sl)) || d.entry * 0.001, from = d.filled || d.at, inside = bars.filter((b) => b.t + ms > from && b.t <= d.end), before = bars.filter((b) => b.t + ms <= from), after = bars.filter((b) => b.t > d.end).slice(0, 20);
     if (!inside.length) return null; const hi = Math.max(...inside.map((b) => b.h), d.exit), lo = Math.min(...inside.map((b) => b.l), d.exit), up = (d.side > 0 ? hi - d.entry : d.entry - lo) / R, down = (d.side > 0 ? d.entry - lo : hi - d.entry) / R, notes = [], tags = [];
     const say = (tag, t) => { tags.push(tag); notes.push(t); }; let trend = 0, noise = 0; if (before.length >= 55) { trend = ema(before, 20) > ema(before, 50) ? 1 : -1; noise = atr(before) * d.entry; }
@@ -158,11 +158,12 @@
     else { if (up >= 1) say("gave", `It was ahead by ${up.toFixed(1)} times the risk, then gave it all back. Catch the high would have kept some.`); else if (up < 0.25 && d.pnl + d.stake * d.lev * FEE <= 0) say("wrong", "It went the wrong way from the start."); }
     if (d.wiped || d.why === "wiped") say("lever", `At ${d.lev}x there was only ${(wipe(d.lev) * 100).toFixed(2)}% of room. The leverage lost this one, not the idea.`);
     if (noise && R < noise * 0.9 && d.pnl <= 0) say("tight", "The stop was closer than one normal candle, so ordinary movement could hit it.");
-    if (trend && trend !== d.side) say("against", d.pnl > 0 ? "It won while going against the trend." : "It went against the trend.");
+    if (trend && trend !== d.side && look.trend !== false) say("against", d.pnl > 0 ? "It won while going against the trend." : "It went against the trend.");
     const ev = (events || []).find((e) => from > e.t - 36e5 && from < e.t + 36e5); if (ev) say("news", `It was opened within an hour of ${ev.n}.`);
     const fees = d.stake * d.lev * FEE; if (d.pnl <= 0 && d.pnl + fees > 0) say("fees", "The idea made money, but fees took more than it made.");
     if (d.pnl <= 0 && d.why !== "you" && after.length && after.some((b) => d.side * ((d.side > 0 ? b.h : b.l) - d.tp) >= 0)) say("early", "After it was stopped out, price went on to the target. The stop was too close.");
     if (d.why === "you" && after.length) { const best = Math.max(...after.map((b) => d.side * ((d.side > 0 ? b.h : b.l) - d.exit))) / R; if (best > 1) say("soon", `It was closed by hand, and price then ran another ${best.toFixed(1)} times the risk.`); }
+    if (d.why === "time") notes.push(d.pnl > 0 ? "Time ran out while it was ahead." : "Time ran out while it was behind.");
     if (!notes.length) notes.push(d.pnl > 0 ? "It worked as planned." : d.why === "you" ? "It was closed by hand at a loss, before the stop." : "A normal loss. The stop did its job."); return { up: r2(up), down: r2(down), tags, notes, full: after.length >= 20 };
   }
   function learn(b, d) { const m = b.skill[d.k] || (b.skill[d.k] = { n: 0, r: 0 }); m.n++; m.r = r2(m.r + d.pnl / d.risk); }
