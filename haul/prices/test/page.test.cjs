@@ -52,6 +52,12 @@ test.describe("The real-time price window", { concurrency: 4 }, () => {
     await p.done();
   });
 
+  test("the big price and the row it comes from never disagree, and the other rows are just as fresh", on, async () => {
+    const p = await open(), row = async (s) => /^\w+ ([\d,.]+) /.exec(await p.row(s))[1]; await p.vembit(SNAP, 100, 0.5, true); await p.binance("BTCUSDT", 49400); await p.run(600);
+    for (let i = 1; i < 6; i++) { await p.vembit({ BTCUSD: 49430 + i }); assert.equal(await row("vembit"), `49,43${i}.00`); assert.equal(await p.text("#price"), `49,43${i}.00`); await p.binance("BTCUSDT", 49400 + i); assert.equal(await row("binance"), `49,40${i}.00`); }
+    await p.done();
+  });
+
   test("the quick picks tick live too, and one tap changes the whole window", on, async () => {
     const p = await open(); await p.vembit(SNAP, 100, 0.5, true); await p.vembit({ ETHUSD: 1577.25 }, 100, -1.2);
     const eth = p.page.locator("#strip button", { hasText: "ETH" }); assert.match(await eth.innerText(), /1,577\.25/); assert.match(await eth.innerText(), /1\.2%/);

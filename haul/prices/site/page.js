@@ -155,6 +155,7 @@
       r.i.disabled = none; r.l.classList.toggle("off", none); r.say.hidden = !w; r.p.hidden = r.d.hidden = r.r.hidden = !!w; if (w) { put(r.say, w); continue; } const d = delay(s); put(r.p, F.px(l.p)); put(r.d, d === null ? "–" : `${d.toLocaleString("en-US")} ms`); put(r.r, s.k.rate(now()).toFixed(1));
     }
   }
+  const fresh = () => { for (const id of IDS) { const l = S[id].k.last(), r = rows[id]; if (l && !r.p.hidden) put(r.p, F.px(l.p)); } }; // each row's price goes up with the big one, so the two never disagree
   function log() {
     const { at: end, k } = held || live(), want = held ? 200 : 12, out = [], box = $("log"); let L = [];
     for (const w of [8000, 60000, F.LONG]) { L = k.list(end - w, end); if (L.length > want + 1) break; }
@@ -171,7 +172,7 @@
   function frame() {
     if (!awake) return; const t = Date.now(), was = dirty; if (t - touched > 3600000) { tired = true; stamp(); return look(); } requestAnimationFrame(frame);
     if (t - slow >= 250 || t < slow) { slow = t; choose(); table(); worth(); strip(); stamp(); }
-    if (dirty) { dirty = false; price(); strip(); stamp(); }
+    if (dirty) { dirty = false; price(); fresh(); strip(); stamp(); }
     blade(); if (was || finger !== null || t - drawn >= Math.max(32, span / 2000) || t < drawn) { drawn = t; chart(); }
     if (t - listed >= 120 || t < listed) { listed = t; log(); }
   }
