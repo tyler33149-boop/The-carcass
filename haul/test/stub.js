@@ -1,5 +1,6 @@
 /* What stands around the page when it's tested: a market, the account store, a clock the test moves by hand, and a connector
-   that answers late, the way the real one does. It runs in the browser before the page's own scripts. window.__cfg sets it up. */
+   that answers late, the way the real one does. It runs in the browser before the page's own scripts. window.__cfg sets it up.
+   With C.vembit there's an account on Vembit too, the stand-in from vembit.js, as window.__v. */
 (() => {
   "use strict";
   const C = window.__cfg, Q = 9e5, RealDate = Date;
@@ -70,13 +71,15 @@
     let hi = p, lo = p; const e = Math.floor(now / Q); for (let q = e - 96; q < e; q++) { const b = bar(s, q); if (b) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); } }
     return { symbol: s, price: p, change24h: (p / (price(s, now - 864e5) || p) - 1) * 100, high24h: hi, low24h: lo, at: now };
   };
+  const vembit = C.vembit ? (window.__v = window.FakeVembit.make(Object.assign({}, C.vembit, { now: () => now, price: (s) => (list.includes(s) ? price(s, now) : undefined) }))) : null;
+  if (vembit) add(() => vembit.tick(), 1000, 1000, []);
   window.__price = (s) => price(s, now);
   window.__now = () => now;
 
   // ---- the connectors
-  const calls = (window.__calls = []), fail = C.fail || {};
+  const calls = (window.__calls = []), fail = (window.__fail = C.fail || {}), copy = (x) => JSON.parse(JSON.stringify(x));
   const answers = {
-    get_ticker: () => ({ tickers: list.concat("XAUUSD", "NAS100", "EURUSD", "USOIL").filter((s) => !(C.dead || []).includes(s)).map(ticker).filter(Boolean) }),
+    get_ticker: (x) => ({ tickers: (x.symbols ? x.symbols.split(",") : list.concat("XAUUSD", "NAS100", "EURUSD", "USOIL")).filter((s) => !(C.dead || []).includes(s)).map(ticker).filter(Boolean) }),
     get_candles: (x) => { if (x.limit > 500) throw Object.assign(new Error("limit"), { code: "tool_error" }); return { candles: candles(x.symbol, x.interval, x.limit, x.end) }; },
     list_markets: () => ({ markets: list.map((s) => ({ symbol: s, name: s.replace(/USD$/, "") })) }),
     fetch_content: (x) => ({ results: x.urls.map((u) => {
@@ -88,17 +91,20 @@
     }) }),
     "get-crypto-news": () => ({ articles: [] }),
   };
-  const mcp = { callTool: async (server, tool, input) => {
-    calls.push({ at: now, tool, s: input && input.symbol, f: input && input.interval, n: input && input.limit });
+  // Everything that has to do with money: the whole order, and whether the page put a time limit on waiting for the answer.
+  const money = (window.__money = []), MONEY = ["get_account", "list_positions", "get_history", "list_bots", "open_position", "close_position", "set_tp_sl", "close_all_positions"];
+  const mcp = { callTool: async (server, tool, input, how) => {
+    calls.push({ at: now, tool, s: input && (input.symbol || input.symbols), f: input && input.interval, n: input && input.limit });
+    const own = MONEY.includes(tool); if (own) money.push({ at: now, server, tool, input: copy(input || {}), limited: !!(how && how.signal), kept: !(how && how.cache === false) });
     const slow = (C.slow || {})[tool] || 900;
     await later(slow + ((calls.length * 7919) % 700));
     const f = fail[tool] || (input && fail[input.symbol]); if (f) throw Object.assign(new Error(f.message || "no"), f);
-    return { payload: answers[tool](input || {}) };
+    if (own && !vembit) throw Object.assign(new Error("not allowed"), { code: "consent_required" });
+    return { payload: own ? vembit.call(tool, input) : answers[tool](input || {}) };
   } };
 
   // ---- the account store
   const docs = (window.__docs = C.stored ? { [`data/users/u1/state`]: C.stored } : {}), hear = []; window.__sets = 0;
-  const copy = (x) => JSON.parse(JSON.stringify(x));
   const snap = (ref) => ({ exists: ref in docs, metadata: { fromCache: false }, data: () => copy(docs[ref]) });
   const db = { doc: (ref) => ({
     onSnapshot: (cb, bad) => { hear.push([ref, cb]); if (C.dbDown) add(() => bad && bad(new Error("offline")), 500, 0, []); else add(() => cb(snap(ref)), C.dbDelay || 120, 0, []); return () => {}; },
@@ -110,7 +116,8 @@
   if (C.local) localStorage.setItem("goal-trader", JSON.stringify(C.local));
   window.claude = { use: async (name) => {
     await later(name === "mcp" ? C.mcpDelay || 60 : 40);
-    const x = { mcp: C.noMcp ? null : mcp, db: C.noDb ? null : db, user: { id: async () => "u1" }, sample: null }[name];
+    const ask = C.answer ? Object.assign(async (text) => { (window.__asked = window.__asked || []).push(text); await later(800); return { text: C.answer }; }, {}) : null;
+    const x = { mcp: C.noMcp ? null : mcp, db: C.noDb ? null : db, user: { id: async () => "u1" }, sample: ask }[name];
     if (!x) throw new Error("not available"); return x;
   } };
   window.__saved = () => JSON.parse(localStorage.getItem("goal-trader") || "null");

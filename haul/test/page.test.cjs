@@ -27,6 +27,7 @@ async function open(cfg, size = { width: 390, height: 844 }) {
   page.setDefaultTimeout(8000);
   await page.route((u) => !u.href.startsWith(base), (r) => r.abort());
   await page.addInitScript((c) => { window.__cfg = c; }, Object.assign({ now: START * Q + 5000, list: T.ALL }, cfg));
+  await page.addInitScript({ path: path.join(__dirname, "vembit.js") });
   await page.addInitScript({ path: path.join(__dirname, "stub.js") });
   await page.goto(base + "/index.html");
   const p = { page, run: (ms) => page.evaluate((x) => window.__run(x), ms), saved: () => page.evaluate(() => window.__saved()), stored: () => page.evaluate(() => window.__stored()), text: (sel) => page.locator(sel).innerText(), errors: () => page.evaluate(() => window.__errors), calls: () => page.evaluate(() => window.__calls) };
@@ -325,6 +326,14 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.go("haul"); const g = p.page.locator(".goal").first();
     assert.match(await g.innerText(), /earned\. \$[\d.]+ to go\. \+\$[\d.]+ more in open trades\./); assert.ok((await g.locator(".track").evaluate((e) => parseFloat(e.children[1].style.width))) > 0.5);
     assert.equal(await p.page.locator(".goal").nth(1).locator(".track").evaluate((e) => parseFloat(e.children[1].style.width)), 0);
+    await p.done();
+  });
+
+  test("a question to the firm gets an answer, with which way the markets are going among the facts it's given", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await open({ now, stored: was, local: was, answer: "It was stopped out.", kicks: { BTCUSD: [[START - 15, 1.1]] } });
+    await p.run(130000); await p.go("firm"); await p.page.locator("#qIn").fill("Why did the last trade fail?"); await p.page.locator("#qGo").click(); await p.run(3000);
+    assert.equal(await p.text("#qOut"), "It was stopped out.");
+    const asked = (await p.page.evaluate(() => window.__asked)).join(" "); assert.match(asked, /Why did the last trade fail\?/); assert.match(asked, /"BTCUSD":\{"15m":"up"/);
     await p.done();
   });
 
