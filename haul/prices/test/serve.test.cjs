@@ -18,7 +18,7 @@ test("the stream comes through it, and hanging up hangs up on Vembit too", async
   const { server, url } = await start(); let signal = null;
   globalThis.fetch = async (u, o) => { signal = o.signal; return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('event: snap\ndata: {"q":{}}\n\n')); } }), { headers: { "content-type": "text/event-stream" } }); };
   try {
-    const stop = new AbortController(), r = await real(url + "stream", { signal: stop.signal }), got = await r.body.getReader().read(); assert.match(new TextDecoder().decode(got.value), /event: snap/);
+    const stop = new AbortController(), r = await real(url + "stream?s=BTCUSD", { signal: stop.signal }), got = await r.body.getReader().read(); assert.match(new TextDecoder().decode(got.value), /event: snap/);
     stop.abort(); for (let i = 0; i < 50 && !signal.aborted; i++) await new Promise((ok) => setTimeout(ok, 20)); assert.ok(signal.aborted);
   } finally { globalThis.fetch = real; server.close(); }
 });

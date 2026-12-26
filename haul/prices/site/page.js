@@ -25,8 +25,8 @@
   }
 
   // ---------------------------------------------------------------- the sources
-  let sym = "", who = "vembit", show = "vembit", awake = false, dirty = true;
-  const vembit = new Map(), S = {}; // Vembit sends every market, so each one's last few minutes are kept
+  let sym = "", who = "vembit", show = "vembit", awake = false, tired = false, dirty = true;
+  const vembit = new Map(), S = {}, more = []; // Vembit is asked for the ticker's markets and the last few others you picked, and each one's last few minutes are kept
   const book = (s) => { let b = vembit.get(s); if (!b) vembit.set(s, (b = { k: F.track(), at: 0, ch: 0, dir: 0, lit: 0 })); return b; };
   function got(s, k, p, at, live) {
     const here = Date.now(), dir = k.add(+p.toFixed(F.places(p)), at); // only changes you can see
@@ -42,7 +42,7 @@
   const dialer = (url, hello) => (on) => { const w = new WebSocket(url); w.onopen = () => { if (hello) w.send(JSON.stringify(hello)); }; w.onmessage = (e) => on.data(e.data); w.onclose = w.onerror = () => on.drop(); return () => { w.onclose = w.onerror = w.onmessage = null; w.close(); }; };
   let snap = false; // the first message is every market as it stands, so its times aren't delays
   S.vembit = source("vembit", 3000, () => [...vembit.values()].map((b) => b.k),
-    (on) => { const es = new EventSource("/stream"); es.addEventListener("snap", (e) => { snap = true; on.data(e.data); snap = false; }); es.onmessage = (e) => on.data(e.data); es.onerror = () => on.drop(); return () => es.close(); },
+    (on) => { const es = new EventSource("/stream?s=" + QUICK.concat(more).join(",")); es.addEventListener("snap", (e) => { snap = true; on.data(e.data); snap = false; }); es.onmessage = (e) => on.data(e.data); es.onerror = () => on.drop(); return () => es.close(); },
     (s, text) => { const L = F.read.vembit(text); for (const x of L) { const b = book(x.s), d = got(s, b.k, x.p, x.at, !snap && x.at > b.at); b.at = Math.max(b.at, x.at); b.ch = x.ch; if (d) { b.dir = d; b.lit = Date.now(); } } return L.length > 0; });
   const nobody = (id) => ({ id, k: F.track(), late: [], state: "none", down: 0, link: null });
   function exchanges(p) {
@@ -66,7 +66,8 @@
   // ---------------------------------------------------------------- the market
   function go(s) {
     if (s === sym) return; sym = s; if (!F.coin(s)) who = "vembit"; show = who; held = null; big.text = ""; view.on = false; tape.unit = 0; dirty = true;
-    S.vembit.k = book(s).k; S.vembit.late = []; exchanges(F.pair(s)); history.replaceState(null, "", "#" + s); $("pick").value = s; $("hold").setAttribute("aria-pressed", "false");
+    S.vembit.k = book(s).k; S.vembit.late = []; if (!QUICK.includes(s) && !more.includes(s)) { more.push(s); if (more.length > 8) more.shift(); if (awake) { S.vembit.link.rest(); S.vembit.link.wake(); } }
+    exchanges(F.pair(s)); history.replaceState(null, "", "#" + s); $("pick").value = s; $("hold").setAttribute("aria-pressed", "false");
     for (const b of $("strip").children) { const on = b.dataset.s === s; b.setAttribute("aria-pressed", String(on)); if (on) $("strip").scrollTo({ left: b.offsetLeft - ($("strip").clientWidth - b.offsetWidth) / 2, behavior: calm.matches ? "auto" : "smooth" }); }
     for (const e of $("from").querySelectorAll("input")) e.checked = e.value === who;
   }
@@ -86,7 +87,8 @@
   function stamp() {
     const s = S[show], l = s.k.last(), box = $("stamp"), mine = SRC[who]; let h;
     const cut = S[who].k.last() ? `${mine}'s stream dropped` : `${mine}'s stream isn't answering`, dead = IDS.every((id) => S[id].state === "none" || isDown(id));
-    if (!l) h = dead ? "No prices are getting through. Check your connection. This page keeps trying by itself." : `Connecting to ${mine}…`;
+    if (tired) h = `<b>Paused.</b> Nobody has touched this page for an hour, so it stopped using your data. Tap anywhere to carry on.`;
+    else if (!l) h = dead ? "No prices are getting through. Check your connection. This page keeps trying by itself." : `Connecting to ${mine}…`;
     else {
       const old = now() - l.at > 600000, d = delay(s), when = `<time>${old ? new Date(l.at).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) + ", " : ""}${time(l.at)}</time>`, took = d === null || old ? "" : `Took ${d.toLocaleString("en-US")} ms to get here.`;
       if (dead) h = `<b>No prices are getting through.</b> The last one came at ${when}<br>This page keeps trying by itself.`;
@@ -167,15 +169,16 @@
   // ---------------------------------------------------------------- one loop draws it all, and only while you're looking
   let slow = 0, drawn = 0, listed = 0;
   function frame() {
-    if (!awake) return; requestAnimationFrame(frame); const t = Date.now(), was = dirty;
+    if (!awake) return; const t = Date.now(), was = dirty; if (t - touched > 3600000) { tired = true; stamp(); return look(); } requestAnimationFrame(frame);
     if (t - slow >= 250 || t < slow) { slow = t; choose(); table(); worth(); strip(); stamp(); }
     if (dirty) { dirty = false; price(); strip(); stamp(); }
     blade(); if (was || finger !== null || t - drawn >= Math.max(32, span / 2000) || t < drawn) { drawn = t; chart(); }
     if (t - listed >= 120 || t < listed) { listed = t; log(); }
   }
-  let again = 0;
+  // A phone hangs up when its screen goes off. A computer left on would go on using data, so after an hour with no touch this stops by itself.
+  let again = 0, touched = Date.now();
   function look() {
-    const on = document.visibilityState !== "hidden"; if (on === awake) return; awake = on; clearInterval(again);
+    const on = document.visibilityState !== "hidden" && !tired; if (on === awake) return; awake = on; clearInterval(again);
     for (const id of IDS) if (S[id].link) S[id].link[on ? "wake" : "rest"]();
     if (on) { for (const id of IDS) if (S[id].down) S[id].down = Date.now(); setClock(4); again = setInterval(() => setClock(noClock ? 4 : 1), 60000); dirty = true; requestAnimationFrame(frame); }
   }
@@ -191,7 +194,9 @@
   cv.onpointerdown = (e) => { froze = grab(); at(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* it's gone already */ } }; cv.onpointermove = (e) => { if (froze || (mouse.matches && e.pointerType === "mouse")) at(e); };
   cv.onpointerup = cv.onpointercancel = lift; cv.onpointerleave = () => { if (!froze) lift(); };
   const wanted = () => { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); return ALL.has(s) ? s : "BTCUSD"; };
-  addEventListener("hashchange", () => go(wanted())); document.addEventListener("visibilitychange", look);
+  const here = () => { touched = Date.now(); if (tired) { tired = false; look(); } };
+  for (const e of ["pointerdown", "keydown", "wheel", "touchmove"]) addEventListener(e, here, { passive: true, capture: true });
+  addEventListener("hashchange", () => go(wanted())); document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") here(); look(); });
   const paint = () => { colours(); tape.sig = ""; dirty = true; }; matchMedia("(prefers-color-scheme:dark)").addEventListener("change", paint); addEventListener("resize", paint); if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
   colours(); go(wanted()); look();
 })();
