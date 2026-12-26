@@ -255,6 +255,15 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await q.done();
   });
 
+  test("with too little in the bank to trade it says so, and how to put some in", on, async () => {
+    const now = START * Q + 5000, was = account(now, { cash: 0.01 }), p = await open({ now, stored: was, local: was });
+    await p.run(20000); assert.match(await p.text("#rackS"), /^There's under \$1 in the bank, so nothing can trade\. Tap \+ up top to add play money\.$/); await p.go("live"); assert.match(await p.text("#liveT"), /The bank is too low for the team to trade/);
+    const add = async (x) => { await p.page.locator("#fund").click(); await p.page.locator("#fdA").fill(String(x)); await p.page.locator("#sheet .go").click(); await p.run(2000); };
+    await add(5); await p.run(70000); assert.doesNotMatch(await p.text("#rackS"), /under/); assert.match(await p.text("#liveT"), /breakouts only, because a jump takes about \$9/);
+    await add(100); assert.doesNotMatch(await p.text("#liveT"), /too low|breakouts only/);
+    await p.done();
+  });
+
   test("it says what's been gained once, when the running trades first get there", on, async () => {
     const now = START * Q + 5000, was = account(now, { cash: 3000, peak: 3000, bot: Object.assign(G.hatch("Sprout & Partners"), { on: false, risk: 1, limit: 50 }) });
     const p = await open({ now, stored: was, local: was, kicks: { BTCUSD: [[START + 1, 1.012], [START + 2, 0.99], [START + 3, 1.0101], [START + 4, 1.012]] } });

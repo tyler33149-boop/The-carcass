@@ -44,7 +44,7 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     await p.run(9000); await sheet(p);
     const said = await p.text("#rsheet");
     for (const x of [/\$0\.00/, /lose all of it/i, /one year out of three/, /18%[\s\S]*21%[\s\S]*32%/, /isn't licensed/, /Fast <one> at 84x/, /while Haul is open/, /US dollars/]) assert.match(said, x);
-    assert.doesNotMatch(said, /Paper one/); assert.ok(await p.page.locator("#rKnob").isDisabled());
+    assert.doesNotMatch(said, /Paper one/); assert.ok(await p.page.locator("#rKnob").isDisabled()); assert.ok(said.indexOf("at least $1") < said.indexOf("Fast <one>") && said.indexOf("Fast <one>") < said.indexOf("lose all of it"), "why you can't start, then what's already trading the money, come first");
     assert.ok(await p.page.locator("#mny-play").isChecked(), "it isn't on yet, so it doesn't look on");
     const read = (await p.sent("get_account"))[0]; assert.equal(read.limited, false, "it waits as long as it takes you to answer Claude's question");
     await p.page.keyboard.press("Escape"); await p.run(300); assert.ok(!(await p.page.locator("#rsheet").isVisible()));
@@ -226,6 +226,13 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     const up = () => p.v(() => window.__v.tools.get_account().unrealisedPnl); let x = dollars(await p.text("#rackV"));
     assert.ok(x > 2 && Math.abs(x - (await up())) < 0.3, `${x} on the shelf, ${await up()} on Vembit`); assert.match(await p.text("#rackS"), /^1 trade open/);
     await slide(p, -64); await p.run(6000); assert.match(await p.text("#rackS"), /^2 trades open/); x = dollars(await p.text("#rackV")); assert.ok(x > 2, `${x}`);
+    await p.done();
+  });
+
+  test("with too little real money to trade it says so, and that it goes in at vembit.com", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { book: { cash: 0.4 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 0.4 } });
+    await p.run(20000); assert.match(await p.text("#rackS"), /^There's under \$1 on Vembit, so nothing can trade\. You put money in at vembit\.com\.$/); await p.go("live"); assert.match(await p.text("#liveT"), /The team has too little to trade with/);
+    await p.v(() => window.__v.deposit(50)); await p.run(100000); assert.doesNotMatch(await p.text("#rackS"), /under/); assert.doesNotMatch(await p.text("#liveT"), /too little|breakouts only/);
     await p.done();
   });
 
