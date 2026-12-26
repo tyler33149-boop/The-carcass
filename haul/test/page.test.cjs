@@ -7,6 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { START, Q, T, G } = require("./world.cjs");
 const Desk = require("../desk.js");
+const L = require("../ladder.js");
 let pw = null; try { pw = require("playwright"); } catch (e) { /* not on this machine */ }
 const on = { skip: pw ? false : "needs Playwright", timeout: 120000 };
 const APP = path.join(__dirname, ".."), MIME = { ".html": "text/html", ".js": "text/javascript", ".webp": "image/webp", ".css": "text/css" };
@@ -128,7 +129,7 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.run(60);
     assert.match(await p.text("body"), /LDO|WIF|TIA/); assert.doesNotMatch(await p.text("body"), /\b[A-Z0-9]{2,}USD\b/);
     assert.ok(await p.page.locator("#cv").evaluate((cv) => cv.width > 0 && cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data.some((v, i) => i % 4 === 3 && v)), "the chart is blank");
-    assert.match(await p.text("#strip"), /\$3\.00 behind\. \$643\.00 to go\./);
+    assert.match(await p.text("#strip"), /Track saw\s+\$643 to go/);
     await p.done();
   });
 
@@ -236,8 +237,9 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.run(120000); await p.go("live"); await p.run(1000);
     assert.equal(await p.page.locator("#wins .wcard").count(), 12);
     const drawn = (y) => p.page.evaluate(async (to) => { const P = CanvasRenderingContext2D.prototype, was = P.clearRect, seen = new Set(); P.clearRect = function (...a) { if (this.canvas.closest("#wins")) seen.add(this.canvas); return was.apply(this, a); }; scrollTo(0, to); dispatchEvent(new Event("scroll")); await window.__run(20); P.clearRect = was; return seen.size; }, y);
-    assert.equal(await drawn(8), 0);
-    const n = await drawn(1000); assert.ok(n >= 2 && n <= 6, `${n} charts drawn`);
+    await drawn(8); assert.equal(await drawn(0), 0, "a chart that was already drawn is drawn again");
+    const n = await drawn(1000), close = await p.page.evaluate(() => [...document.querySelectorAll("#wins .wcard")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > -600 && r.top < innerHeight + 600; }).length);
+    assert.ok(n >= 2 && n <= close && close < 12, `${n} charts drawn, ${close} close by`);
     assert.equal(await p.page.evaluate(() => [...document.querySelectorAll("#wins canvas")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && !c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); }).length), 0, "a chart on the screen is blank");
     await p.done();
   });
@@ -248,6 +250,88 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     const row = (n) => p.page.locator(".mkts tbody tr", { hasText: n }).innerText();
     assert.match(await row("Bitcoin"), /up[\s\S]*up[\s\S]*up/); assert.match(await row("Ethereum"), /down[\s\S]*down[\s\S]*down/);
     await p.done();
+  });
+
+  // ---- products that fill as the trades gain
+  const money = (t) => { const v = dollars(t.replace("¢", "")); return /¢/.test(t) ? v / 100 : v; };
+  const shelf = (p) => p.page.$$eval("#rack .tile:not(#strip)", (l) => l.map((e) => ({ name: e.querySelector("b").textContent, price: e.querySelector("small").textContent, bar: parseFloat(e.querySelector(".track i").style.width) })));
+
+  test("while trades are going, products fill with what they've made so far, on the Trade page and on Live", on, async () => {
+    const now = (START + 2) * Q - 90000, was = account(now, { cash: 5000, peak: 5000 }), p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08], [START + 3, 0.975]] } });
+    await p.to((START + 2) * Q + 50000);
+    assert.match(await p.text("#rackT"), /behind|^Down|Filling|^A /); assert.match(await p.text("#rackS"), /^1 trade open\./);
+    await p.to((START + 3) * Q); const seen = [];
+    for (let i = 0; i < 6; i++) {
+      await p.run(140000); await p.go("live"); await p.run(300);
+      const x = money(await p.text("#rackV")), rows = (await p.page.locator("#wins .wcard .wt .num").allInnerTexts()).map(money), tiles = await shelf(p);
+      assert.ok(Math.abs(x - rows.reduce((a, b) => a + b, 0)) < 0.011 * rows.length, `the shelf says ${x}, the trades say ${rows}`);
+      assert.equal(tiles.length, 4);
+      for (const t of tiles) assert.ok(Math.abs(t.bar - Math.min(100, (Math.max(0, x) / money(t.price)) * 100)) < 1.2, `${t.name} at ${t.price} is ${t.bar}% full with ${x}`);
+      const got = L.at(x, L.steps(GOALS)).got; if (got) assert.equal((await p.text("#rackT")).toLowerCase(), got.name); seen.push(got && got.price);
+      await p.go("trade"); assert.deepEqual((await shelf(p)).map((t) => t.name), tiles.map((t) => t.name));
+    }
+    assert.ok(seen[seen.length - 1] >= 5, `it got to ${seen}`); assert.ok(new Set(seen).size >= 3, "it went up a step at a time");
+    await p.go("firm"); assert.ok(!(await p.page.locator("#rack").isVisible()));
+    await p.done();
+  });
+
+  test("each open trade fills a product of its own, and a finished winner shows what it was enough for", on, async () => {
+    const now = (START + 2) * Q - 90000, was = account(now, { cash: 5000, peak: 5000 }), p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08], [START + 3, 0.975]] } });
+    await p.to((START + 3) * Q + 500000); await p.go("live"); await p.run(300);
+    const row = p.page.locator("#wins .wcard", { hasText: "GALA" }), x = money(await row.locator(".wt .num").innerText()), a = L.at(x, L.steps(GOALS));
+    assert.ok(a.got, `it's only up ${x}`); const said = await row.locator(".rung").innerText();
+    assert.ok(said.includes(`${a.got.short} so far`), said); assert.ok(said.includes(L.money(a.next.price)), said);
+    assert.ok(Math.abs((await row.locator(".rung .track i").evaluate((e) => parseFloat(e.style.width))) - a.part * 100) < 1.5);
+    await row.click(); await p.run(300); assert.ok((await p.text("#wB")).includes(L.words(x, L.steps(GOALS))[0]));
+    await p.page.locator("#win [data-pull]").click(); await p.run(1500); await p.page.locator("#wX").click(); await p.run(300);
+    const st = await p.stored(), made = st.bot.done.filter((t) => t.symbol === "GALAUSD").reduce((q, t) => q + t.pnl, 0), won = L.at(made, L.steps(GOALS)).got;
+    assert.match(await p.text("#toast"), new RegExp(`GALA \\+.*${won.name}`));
+    const best = st.bot.done.find((t) => t.symbol === "GALAUSD"), b = L.at(best.pnl, L.steps(GOALS)).got;
+    assert.ok((await p.page.locator("#liveD li", { hasText: "GALA" }).first().locator(".sr").textContent()).includes(b.name));
+    await p.done();
+  });
+
+  test("with nothing open the shelf shows how the day is going", on, async () => {
+    const now = START * Q + 5000, d = new Date(now).toDateString(), up = account(now, { cash: 104.5, day: { d, from: 100, put: 0 } }), p = await open({ now, stored: up, local: up });
+    await p.run(20000);
+    assert.equal(await p.text("#rackT"), "A chocolate bar"); assert.equal(await p.text("#rackV"), "+$4.50"); assert.match(await p.text("#rackS"), /^Today so far\. 50¢ more is an ice cream cone\./);
+    await p.done();
+    const down = account(now, { cash: 97.9, day: { d, from: 100, put: 0 } }), q = await open({ now, stored: down, local: down });
+    await q.run(20000);
+    assert.equal(await q.text("#rackT"), "Down a cup of coffee"); assert.deepEqual((await shelf(q)).map((t) => t.bar), [0, 0, 0, 0]);
+    await q.done();
+  });
+
+  test("it says what's been gained once, when the running trades first get there", on, async () => {
+    const now = START * Q + 5000, was = account(now, { cash: 3000, peak: 3000, bot: Object.assign(G.hatch("Sprout & Partners"), { on: false, risk: 1, limit: 50 }) });
+    const p = await open({ now, stored: was, local: was, kicks: { BTCUSD: [[START + 1, 1.012], [START + 2, 0.99], [START + 3, 1.0101], [START + 4, 1.012]] } });
+    await p.run(12000);
+    await p.page.locator("#how label", { hasText: "Order ticket" }).click(); await p.page.locator("#amt").fill("500"); await p.page.locator("#levN").fill("10"); await p.page.locator("#levN").blur(); await p.run(200);
+    const at = await p.page.evaluate(() => window.__price("BTCUSD")); await p.page.locator("#iS").fill(String((at * 0.95).toFixed(4))); await p.page.locator("#iS").blur(); await p.page.locator("#iT").fill(String((at * 1.09).toFixed(4))); await p.page.locator("#iT").blur(); await p.run(300);
+    await p.page.locator("#place").click(); await p.run(3000); assert.equal((await p.stored()).open.length, 1);
+    const said = []; let was2 = ""; for (let i = 0; i < 400; i++) { await p.run(10000); const t = await p.page.locator("#toast").textContent(); if (t !== was2) { was2 = t; said.push(t); } if (i === 60 || i === 200) await p.page.evaluate(() => { document.dispatchEvent(new Event("keydown")); }); }
+    const ups = said.filter((t) => /^Up /.test(t)); assert.ok(ups.length >= 2, said.join(" | "));
+    const names = ups.map((t) => t.replace(/^Up [^.]*?\d\. /, "")); assert.equal(new Set(names).size, names.length, `said twice: ${names.join(" | ")}`);
+    assert.match(ups[0], /^Up \$?[\d.,]+¢?\. That's an? .+\.$/);
+    await p.done();
+  });
+
+  test("what you're saving for fills with what its open trades have made, on top of what's already banked", on, async () => {
+    const now = (START + 2) * Q - 90000, was = account(now, { cash: 5000, peak: 5000, goals: [{ id: "g1", name: "Track saw", price: 640, pot: 64, cat: "tools" }, { id: "g2", name: "Trip to the coast", price: 900, pot: 0 }] });
+    const p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08], [START + 3, 0.975]] } });
+    await p.to((START + 3) * Q + 500000);
+    const st = await p.stored(), pot = st.goals[0].pot, on2 = await p.page.locator("#strip .track").evaluate((e) => [...e.children].map((i) => parseFloat(i.style.width)));
+    assert.ok(Math.abs(on2[0] - (pot / 640) * 100) < 0.2, `${on2} with ${pot}`); assert.ok(on2[1] > 0.5, `${on2}`);
+    await p.go("haul"); const g = p.page.locator(".goal").first();
+    assert.match(await g.innerText(), /earned\. \$[\d.]+ to go\. \+\$[\d.]+ more in open trades\./); assert.ok((await g.locator(".track").evaluate((e) => parseFloat(e.children[1].style.width))) > 0.5);
+    assert.equal(await p.page.locator(".goal").nth(1).locator(".track").evaluate((e) => parseFloat(e.children[1].style.width)), 0);
+    await p.done();
+  });
+
+  test("every product drawing is lit from where it really starts to where it really ends", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await open({ now, stored: was, local: was });
+    const off = await p.page.evaluate(() => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), e = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.append(e); document.body.append(s); const o = []; for (const [k, a] of Object.entries(Ladder.ART)) { e.setAttribute("d", a.d); const b = e.getBBox(); if (Math.abs(b.y - a.top) > 1 || Math.abs(b.y + b.height - a.foot) > 1 || b.x < 0 || b.x + b.width > 100) o.push(`${k}: ${b.y} to ${b.y + b.height}`); } return o; });
+    assert.deepEqual(off, []); await p.done();
   });
 
   for (const [width, mode] of [[360, "light"], [390, "dark"]]) test(`every page fits a ${width} pixel phone, with nothing too small to read or tap, on a ${mode} background`, on, async () => {

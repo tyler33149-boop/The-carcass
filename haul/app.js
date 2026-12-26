@@ -1,7 +1,7 @@
 /* Haul: play-money trading toward things you want. Rules and odds are in core.js, the starter shop list in hot.js. */
 {
 const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-const G = Goal, P = Pit, T3 = Team, TF = G.TF, TFA = Object.assign({ "1s": 1000 }, G.TF), $ = (id) => document.getElementById(id), KEY = "goal-trader";
+const G = Goal, P = Pit, T3 = Team, LD = Ladder, TF = G.TF, TFA = Object.assign({ "1s": 1000 }, G.TF), $ = (id) => document.getElementById(id), KEY = "goal-trader";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (x, d) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -16,7 +16,7 @@ const put = (el, t) => { t = dots(t); if (el.textContent !== t) el.textContent =
 let pressed = null; addEventListener("pointerdown", (e) => { pressed = e.target.closest && e.target.closest("button,input,select,a,label,summary"); }, true); for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { pressed = null; }, 60), true);
 // Canvas text in the page's own typeface. A browser that can't read the narrow form keeps the plain one set just before it.
 const face = (g, w, s) => { g.font = `${w} ${s}px Archivo,system-ui,sans-serif`; g.font = `${w} condensed ${s}px Archivo,system-ui,sans-serif`; };
-let tt = 0; const toast = (t) => { put($("toast"), t); $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), 4500); };
+let tt = 0, toldAt = 0; const toast = (t) => { toldAt = Date.now(); put($("toast"), t); $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), 4500); };
 
 // ---------------------------------------------------------------- colours the owner can change
 const THEMES = [["Chambers", "#12294b", "#9db8de"], ["Oxblood", "#4a1220", "#dcb9ae"], ["Bottle", "#12382d", "#a6cbb8"], ["Onyx", "#15181c", "#c3c9d1"], ["Lagoon", "#0c4a4e", "#ff7a59"], ["Berry", "#7a1440", "#ffb38a"], ["Graphite", "#24292e", "#5fc3ff"], ["Pine", "#1f4d2e", "#f2c14e"], ["Clay", "#a4452c", "#ffd9a0"], ["Royal", "#1d3fa6", "#ffc83d"], ["Rose", "#d6336c", "#2b2d42"], ["Sunshine", "#ffd60a", "#14130e"]];
@@ -29,10 +29,10 @@ function paint() {
 // ---------------------------------------------------------------- goals and saved state
 const CATS = { all: "Everything", tech: "Tech", beauty: "Beauty", home: "Home", gaming: "Gaming", tools: "Tools", big: "Big stuff" }, TINT = { tech: "#1d5fa6", beauty: "#b03a6f", home: "#8a5a1c", gaming: "#2f7a3f", tools: "#b3471d", big: "#5a4a9c" };
 const ART = {
-  car: "M6 48V38l12-4 14-15h30l16 15 14 4v10h-8a8 8 0 0 1-16 0H32a8 8 0 0 1-16 0zM30 34h38L58 24H37z", game: "M24 18h52c14 0 20 40 12 44-7 3-13-14-20-14H32c-7 0-13 17-20 14C4 58 10 18 24 18zM28 26v6h-6v6h6v6h6v-6h6v-6h-6v-6zM68 28a4 4 0 1 0 .1 0zM76 36a4 4 0 1 0 .1 0z",
-  phone: "M34 4h32v62H34zM38 10h24v44H38zM47 60a3 3 0 1 0 6 0 3 3 0 1 0-6 0z", ears: "M18 46a32 32 0 0 1 64 0v14a7 7 0 0 1-14 0V48a7 7 0 0 1 7-7 25 25 0 0 0-50 0 7 7 0 0 1 7 7v12a7 7 0 0 1-14 0z", laptop: "M22 10h56v38H22zM28 16v26h44V16zM10 52h80l-4 8H14z", tv: "M10 8h80v46H10zM16 14v34h68V14zM36 58h28v6H36z",
+  car: LD.ART.car.d, game: "M24 18h52c14 0 20 40 12 44-7 3-13-14-20-14H32c-7 0-13 17-20 14C4 58 10 18 24 18zM28 26v6h-6v6h6v6h6v-6h6v-6h-6v-6zM68 28a4 4 0 1 0 .1 0zM76 36a4 4 0 1 0 .1 0z",
+  phone: LD.ART.phone.d, ears: "M18 46a32 32 0 0 1 64 0v14a7 7 0 0 1-14 0V48a7 7 0 0 1 7-7 25 25 0 0 0-50 0 7 7 0 0 1 7 7v12a7 7 0 0 1-14 0z", laptop: "M22 10h56v38H22zM28 16v26h44V16zM10 52h80l-4 8H14z", tv: "M10 8h80v46H10zM16 14v34h68V14zM36 58h28v6H36z",
   jar: "M34 8h32v12H34zM28 24h44v36a6 6 0 0 1-6 6H34a6 6 0 0 1-6-6zM36 36v14h28V36z", dryer: "M18 12h44a17 17 0 0 1 0 34H50l4 20H40l-4-20H18zM26 21v16h6V21z", pot: "M20 26h60v30a8 8 0 0 1-8 8H28a8 8 0 0 1-8-8zM8 32h8v8H8zM84 32h8v8h-8zM24 14h22V8h8v6h22v8H24z", tool: "M12 14h42l14 6v10H54v36H42V30H12z", watch: "M38 4h24l2 14H36zM36 52h28l-2 14H38zM32 18h36v34H32zM39 25v20h22V25z",
-  house: "M50 5l42 30-5 6-5-3v28H18V38l-5 3-5-6zM42 44h16v22H42z", trip: "M6 40l10-3 9 6 18-5L24 14l8-2 27 21 19-6c9-3 15 3 6 8L30 53c-8 2-13 0-16-4z", box: "M12 20L50 6l38 14v36L50 68 12 56zM14 21l36 13v32h2V34l34-13-2-2-34 13-34-13z",
+  house: LD.ART.house.d, trip: LD.ART.trip.d, box: "M12 20L50 6l38 14v36L50 68 12 56zM14 21l36 13v32h2V34l34-13-2-2-34 13-34-13z",
 };
 const KIND = [["car", /tesla|\bcar\b|truck|honda|toyota|ford|jeep|suv|\bvan\b|model [3sxy]\b/i], ["ears", /headphone|airpod|earbud|headset|speaker|soundbar/i], ["laptop", /laptop|macbook|chromebook|notebook/i], ["tv", /\btv\b|monitor|television|projector/i], ["game", /xbox|playstation|ps5|nintendo|switch|gaming|controller|console|quest/i], ["phone", /phone|galaxy|pixel|tablet|ipad|kindle/i], ["watch", /watch|garmin|fitbit/i], ["dryer", /dryer|airwrap|straighten|styler|curl/i], ["jar", /cream|serum|perfume|makeup|mascara|lip|skin|shampoo|bond|lotion|parfum|balm|mask/i], ["pot", /fryer|oven|blender|coffee|espresso|mug|pan\b|pot\b|vacuum|kitchen/i], ["tool", /drill|saw|tool|hammer|nailer|dewalt|milwaukee|makita|battery|impact/i], ["house", /house|home|cottage|land|cabin|rent|mortgage/i], ["trip", /trip|flight|vacation|travel|holiday/i]];
 const BYCAT = { tech: "phone", beauty: "jar", home: "pot", gaming: "game", tools: "tool", big: "car" };
@@ -75,12 +75,12 @@ function save() { stamp(); edited = true; keepHere(); clearTimeout(saving); savi
 // A phone can stop the page the moment it's put away, so anything unsaved goes out right then.
 addEventListener("visibilitychange", () => { if (!document.hidden) return; if (dirty || saving) { dirty = false; stamp(); keepHere(); send(); } if (!gone) gone = Desk.mark(st, Date.now()); });
 const goal = () => st.goals.find((g) => g.id === st.active) || st.goals[0], shareOf = (g) => Math.max(0, Math.min(1, (g.pot || 0) / g.price));
-const stock = () => (st.hot && st.hot.items && st.hot.items.length ? st.hot.items : HOT), the = (n) => (/^(the|my|a|an|your)\b/i.test(n) ? n : /^\$/.test(n) ? "your " + n : "the " + n);
+const stock = () => (st.hot && st.hot.items && st.hot.items.length ? st.hot.items : HOT), could = (x) => st.goals.concat(stock(), LD.THINGS).filter((q) => q.price <= x + 0.005).sort((a, b) => b.price - a.price)[0], the = (n) => (/^(the|my|a|an|your)\b/i.test(n) ? n : /^\$/.test(n) ? "your " + n : "the " + n);
 // What an amount would buy: the goal itself, then the dearest thing it covers, and always the share of the goal.
 function buys(x, brief) {
   if (!(x > 0)) return ""; const g = goal(), s = (x / g.price) * 100, part = `${s < 0.1 ? "under 0.1" : num(s, s < 10 ? 1 : 0)}% of ${the(g.name)}`;
   if (x >= g.price - 0.005) return `This trade buys ${the(g.name)}`; if (brief) return `Pays ${part}`;
-  const can = st.goals.concat(stock()).filter((q) => q.price <= x + 0.005).sort((a, b) => b.price - a.price)[0]; return can ? `This trade buys ${the(can.name)}, or ${part}` : `This trade pays ${part}`;
+  const can = could(x); return can ? `This trade buys ${the(can.name)}, or ${part}` : `This trade pays ${part}`;
 }
 
 // ---------------------------------------------------------------- prices: Vembit's, or made-up ones to practise on
@@ -151,7 +151,7 @@ async function missed(me, book, bot, t) {
   if (t.live && !lv) pair(t); if (hit) { if (hit.price > 0) (bot ? endBot : end)(t, hit.price, hit.why, Math.min(now, hit.at)); return; } t.seen = now; if (p) look(book, bot, t, p, now);
 }
 const WHY = { target: "hit its target", stop: "hit its stop", wiped: "was wiped out", you: "cashed out by you", caught: "caught near its high", time: "ran out of time", copy: "closed when the trader did" };
-function end(t, p, w, at) { const d = G.settle(st, t, p, w, at || nowOf(t.symbol)); if (d && st.day && new Date(d.end).toDateString() === st.day.d) { st.day.n = (st.day.n || 0) + 1; if (d.pnl > 0) st.day.w = (st.day.w || 0) + 1; } if (d) toast(`${NAME(d.symbol)} ${WHY[w]}: ${gain(d.pnl)}`); else toast("Order cancelled"); if (focus === t.id) focus = "draft"; save(); reviewSoon(); }
+function end(t, p, w, at) { const d = G.settle(st, t, p, w, at || nowOf(t.symbol)); if (d && st.day && new Date(d.end).toDateString() === st.day.d) { st.day.n = (st.day.n || 0) + 1; if (d.pnl > 0) st.day.w = (st.day.w || 0) + 1; } if (d) toast(`${NAME(d.symbol)} ${WHY[w]}: ${gain(d.pnl)}${thats(d.pnl)}`); else toast("Order cancelled"); if (focus === t.id) focus = "draft"; save(); reviewSoon(); }
 async function load() { const me = ++seq; draw(); try { await bars(sym, tf); fault = ""; } catch (e) { fault = why(e); } if (me === seq) { view.off = 0; draw(); } second(); suggests(); }
 
 // ---------------------------------------------------------------- second by second: Binance's public one-second candles
@@ -275,7 +275,7 @@ function endBot(t, p, w, at, quiet) {
   const z = at || Math.max(t.at + 1000, nowOf(t.symbol)), d = Desk.leave(st, t, p, w, z); if (!d) return null; const who = whoIs(t.tr || 0).name; dirty = true;
   if (Desk.ours(t) && E.scored(t, d.pnl, z)) tell("risk", `Frost sat ${who}'s ${RULE[t.r.rule]} out for two days after a bad run.`);
   say3(z, d.symbol, d.side, who, "out", { pnl: d.pnl, why: w, key: "f" + d.id }); if (quiet) return d;
-  tell("floor", `${who}: ${NAME(d.symbol)} ${WHY[w]}, ${gain2(d.pnl)}.`); toast(`${who}: ${NAME(d.symbol)} ${gain2(d.pnl)}`); save(); reviewSoon(); return d;
+  tell("floor", `${who}: ${NAME(d.symbol)} ${WHY[w]}, ${gain2(d.pnl)}.`); toast(`${who}: ${NAME(d.symbol)} ${gain2(d.pnl)}${thats(d.pnl)}`); save(); reviewSoon(); return d;
 }
 
 // ---- the clocks that keep it going
@@ -314,12 +314,12 @@ function statusT() {
   if (bank() < dayStart() * (1 - st.bot.limit / 100)) return `Done for today: the ${st.bot.limit}% loss limit was reached`;
   const next = v.behind > 2 ? `Checking the new candles, ${v.behind} to go` : `Next look in ${len(left())}`; return n ? `${n} open. ${next}` : `Watching ${markets.length} markets. ${next}`;
 }
-const openRow = (l) => { const t = l[0], v = plOf(l); return `<li><button data-key="f${esc(t.id)}"><b>${esc(whoIs(t.tr || 0).name)}</b> ${t.side > 0 ? "bought" : "sold"} <b>${esc(NAME(t.symbol))}</b> <span class="mute">${esc(brief(stakesOf(l)))} at ${t.lev}x</span></button><b class="${tone(v)}">${esc(gain2(v))}</b></li>`; };
+const openRow = (l) => { const t = l[0], v = profitOf(mine(t, 1)); return `<li><button data-key="f${esc(t.id)}"><b>${esc(whoIs(t.tr || 0).name)}</b> ${t.side > 0 ? "bought" : "sold"} <b>${esc(NAME(t.symbol))}</b> <span class="mute">${esc(brief(stakesOf(l)))} at ${t.lev}x</span></button><b class="${tone(v)}">${esc(gain2(v))}</b></li>`; };
 // Long lists stay folded until they're wanted. The page is redrawn often, so which ones are open is kept here.
 const opened2 = new Set(), fold = (k, name, inside) => `<details data-fold="${k}" ${opened2.has(k) ? "open" : ""}><summary>${name}</summary>${inside}</details>`;
 addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.fold; if (k) opened2[e.target.open ? "add" : "delete"](k); }, true);
 function pitBox() {
-  const L = groups(teamL()).sort((a, b) => Math.abs(plOf(b)) - Math.abs(plOf(a))).slice(0, 3), v = G.r2(plOf(teamL())); html($("pitH"), `<span>${esc(statusT())}</span><b class="${tone(v)}">${L.length ? esc(gain2(v)) : ""}</b>`);
+  const all = groups(teamL()).map((l) => [l, profitOf(mine(l[0], 1))]), L = all.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map((x) => x[0]), v = G.r2(all.reduce((a, x) => a + x[1], 0)); html($("pitH"), `<span>${esc(statusT())}</span><b class="${tone(v)}">${L.length ? esc(gain2(v)) : ""}</b>`);
   html($("pitF"), L.map(openRow).join("") + (feed.slice(0, Math.max(2, 5 - L.length)).map(feedRow).join("") || `<li class="mute">${esc(st.bot.on ? "The scouts are reading their first candles." : "Turn the team on from its page.")}</li>`));
 }
 const sizeSeg = () => `<div class="seg" role="group" aria-label="How many traders" data-size>${[1, 2, 3, 4].map((n) => `<label><input type="radio" name="tsz" id="tsz-${n}" value="${n}" ${TM().size === n ? "checked" : ""}><span>${n}</span></label>`).join("")}</div>`;
@@ -411,7 +411,7 @@ const ENDW = { target: "It hit its target and took the profit.", stop: "It hit i
 const THIRD = ["First third", "Second third", "Last third"];
 function winHtml(x, ex) {
   const v = profitOf(x), R = reasons(x), n = nowOf(x.sym), held2 = (x.end || n) - x.at, many = x.all.length > 1, at = (p) => (x.end ? G.r2(x.all.reduce((a, t) => a + G.worth(t, p), 0)) : each(x, (t) => G.worth(t, p))), plan = (k) => G.r2(x.all.reduce((a, t) => a + (t.end && !x.end ? t.pnl : G.worth(t, t[k])), 0)), win = plan("tp"), lose = plan("sl"), best = ex ? at(x.side > 0 ? ex.hi : ex.lo) : null, worst = ex ? at(x.side > 0 ? ex.lo : ex.hi) : null, f = (k, a, c) => `<div><dt>${k}</dt><dd${c ? ` class="${c}"` : ""}>${esc(a)}</dd></div>`, t = x.w;
-  return `<div class="wl">${x.end ? `<b>Finished</b><span>${esc(many ? "Every piece has been bought back." : x.why === "stop" && x.pnl > 0 ? "Its stop had followed the price, so it came out with a win." : ENDW[x.why] || "")}</span>` : !x.live ? `<b>Waiting</b><span>It goes in at ${esc(px(x.entry))}.</span>` : clocked(x) ? `<b>${esc(len(x.till - n))} left</b><span class="track"><i style="width:${Math.max(0, Math.min(100, ((n - x.at) / (x.till - x.at)) * 100)).toFixed(1)}%"></i></span>` : `<b>Open for ${esc(len(held2))}</b>`}</div>
+  return `${x.live ? worthHtml(v) : ""}<div class="wl">${x.end ? `<b>Finished</b><span>${esc(many ? "Every piece has been bought back." : x.why === "stop" && x.pnl > 0 ? "Its stop had followed the price, so it came out with a win." : ENDW[x.why] || "")}</span>` : !x.live ? `<b>Waiting</b><span>It goes in at ${esc(px(x.entry))}.</span>` : clocked(x) ? `<b>${esc(len(x.till - n))} left</b><span class="track"><i style="width:${Math.max(0, Math.min(100, ((n - x.at) / (x.till - x.at)) * 100)).toFixed(1)}%"></i></span>` : `<b>Open for ${esc(len(held2))}</b>`}</div>
   ${many ? `<ul class="plain bits">${x.all.map((z) => { const w2 = z.end ? z.pnl : valOf(z); return `<li class="bit"><span><b>${z.of === 3 ? THIRD[z.pc - 1] : `Piece ${z.pc} of ${z.of}`}</b> <span>${esc(z.end ? `bought back at ${px(z.exit)}` : `buys back at ${px(z.tp)}`)}</span></span><b class="num ${tone(w2)}">${esc(gain2(w2))}</b></li>`; }).join("")}</ul>` : ""}
   <dl class="fx3">${f("Put in", brief(x.stake))}${f("Leverage", x.lev + "x")}${f("Full size", brief(x.stake * x.lev))}${f("Wins if right", gain2(win), tone(win))}${f(!x.end && lose > 0 ? "Locked in" : "Loses if wrong", gain2(lose), tone(lose))}${f("Fees, in and out", brief(x.stake * x.lev * G.FEE))}${f("Went in", x.live ? stampT(x.at, !x.w) : "Not yet")}${f(x.end ? "Got out" : "Out by", x.end ? stampT(x.end, !x.w) : x.till ? stampT(x.till) : "No limit")}${f(x.end ? "Held for" : "Open for", x.live ? len(held2) : "–")}${best !== null && x.live ? f("Best it got", gain2(best), tone(best)) + f("Worst it got", gain2(worst), tone(worst)) : ""}${t ? f(`${t.name}'s record`, t.n ? `${t.w} of ${t.n} won` : "First trade") : ""}</dl>
   <h3>Why ${x.kind === "you" ? "this trade" : "it took the trade"}</h3><p>${esc(R.why)}</p>${R.lev2 ? `<h3>Why that stop and ${many ? "those prices" : "that target"}</h3><p>${esc(R.lev2)}</p>` : ""}${R.time ? `<h3>Why this long</h3><p>${esc(R.time)}</p>` : ""}${x.end && x.raw.rv ? `<h3>What Review found</h3><p>${esc(x.raw.rv.notes.join(" "))}</p>` : ""}
@@ -423,7 +423,7 @@ function drawWin() {
 // Cash out everything that's left of one of the team's trades, at the price it's at now.
 function pullOut(id) {
   const t = teamL().find((z) => z.id === id); if (!t) return; if (fault || !price(t.symbol)) return toast(fault || "No live price yet."); const l = Desk.pieces(st.bot, t).filter((z) => !z.end), p = atNow(t.symbol, t); let made = 0; for (const z of l) { const d = endBot(z, p, "you", 0, l.length > 1); if (d) made += d.pnl; }
-  if (l.length > 1) { tell("floor", `${whoIs(t.tr || 0).name}: ${NAME(t.symbol)} ${WHY.you}, ${gain2(made)}.`); toast(`${whoIs(t.tr || 0).name}: ${NAME(t.symbol)} ${gain2(made)}`); save(); reviewSoon(); }
+  if (l.length > 1) { tell("floor", `${whoIs(t.tr || 0).name}: ${NAME(t.symbol)} ${WHY.you}, ${gain2(made)}.`); toast(`${whoIs(t.tr || 0).name}: ${NAME(t.symbol)} ${gain2(made)}${thats(made)}`); save(); reviewSoon(); }
 }
 let wFrom = null; function openWin(k) { if (!find(k)) return toast("That trade has scrolled off the record."); wFrom = document.activeElement; winKey = k; winWas = null; $("win").hidden = false; document.documentElement.classList.add("lock"); $("win").scrollTop = 0; drawWin(); $("wX").focus({ preventScroll: true }); }
 function shutWin() { if ($("win").hidden) return; winKey = ""; $("win").hidden = true; document.documentElement.classList.remove("lock"); if (wFrom && wFrom.isConnected) wFrom.focus({ preventScroll: true }); draw(); }
@@ -442,15 +442,15 @@ function plots(all) {
   for (const c of cards) if (c.due) tradeChart(c.el.querySelector(".plot"), c.x, false, c.size);
 }
 function live() {
-  const L = rowsNow(), box = $("wins"), k = L.map((x) => x.slot).join(); if (box._k !== k && !(pressed && box.contains(pressed))) { box._k = k; box.innerHTML = L.map((x) => `<button class="wcard" data-slot="${esc(x.slot)}"><span class="wt"><b></b><b class="num"></b></span><span class="say"></span><span class="plot"><canvas aria-hidden="true"></canvas><span class="pins"></span></span><span class="wm"><span></span><span></span></span></button>`).join(""); }
+  const L = rowsNow(), box = $("wins"), k = L.map((x) => x.slot).join(); if (box._k !== k && !(pressed && box.contains(pressed))) { box._k = k; box.innerHTML = L.map((x) => `<button class="wcard" data-slot="${esc(x.slot)}"><span class="wt"><b></b><b class="num"></b></span><span class="rung"><span></span><span class="track"><i></i></span><span class="box"></span><span></span></span><span class="say"></span><span class="plot"><canvas aria-hidden="true"></canvas><span class="pins"></span></span><span class="wm"><span></span><span></span></span></button>`).join(""); }
   cards = [];
   for (const x of L) {
     const el = box.querySelector(`[data-slot="${CSS.escape(x.slot)}"]`); if (!el) continue; cards.push({ el, x }); const [name, pl] = el.querySelector(".wt").children, [a, b] = el.querySelector(".wm").children, v = profitOf(x), n = nowOf(x.sym); el.dataset.key = x.key;
-    put(name, titleOf(x)); put(pl, gain2(v)); pl.className = "num " + tone(v); put(el.querySelector(".say"), sayOf(x)); put(a, sizeT(x)); put(b, !x.live ? "Waiting" : clocked(x) ? `${len(x.till - n)} left` : `Open ${len(n - x.at)}`);
+    put(name, titleOf(x)); put(pl, gain2(v)); pl.className = "num " + tone(v); const R = el.querySelector(".rung"); R.hidden = !x.live; if (x.live) rung(R, v, x.slot); put(el.querySelector(".say"), sayOf(x)); put(a, sizeT(x)); put(b, !x.live ? "Waiting" : clocked(x) ? `${len(x.till - n)} left` : `Open ${len(n - x.at)}`);
   }
   put($("liveT"), [statusT(), doneToday(), away && Date.now() - awayAt < 6e5 ? away.replace(/\.$/, "") : L.length ? "Tap a trade for the full story" : "Each trade shows up here the moment it opens"].filter(Boolean).join(". ") + "."); html($("liveS"), sizeSeg()); $("winsNone").hidden = !!L.length;
   const H = [...st.done.slice(0, 30).map((d) => ["y", "You", d]), ...st.bot.done.slice(0, 30).map((d) => ["f", whoIs(d.tr || 0).name, d])].sort((p, q2) => q2[2].end - p[2].end).slice(0, 30); $("liveM").hidden = H.length <= doneN; put($("liveM"), `Show ${H.length - doneN} more`);
-  html($("liveD"), H.slice(0, doneN).map(([w, who, d]) => `<li><button data-key="${w}${esc(d.id)}"><span><span><b>${esc(who)}</b> ${d.side > 0 ? "bought" : "sold"} <b>${esc(NAME(d.symbol))}</b></span><span class="mute">${esc(px(d.entry))} to ${esc(px(d.exit))}, ${esc(clock(d.end))}</span></span><b class="num ${tone(d.pnl)}">${esc(gain2(d.pnl))}</b></button></li>`).join("") || `<li class="mute" style="padding:12px 0">Nothing finished yet.</li>`);
+  html($("liveD"), H.slice(0, doneN).map(([w, who, d]) => `<li><button data-key="${w}${esc(d.id)}"><span><span><b>${esc(who)}</b> ${d.side > 0 ? "bought" : "sold"} <b>${esc(NAME(d.symbol))}</b></span><span class="mute">${esc(px(d.entry))} to ${esc(px(d.exit))}, ${esc(clock(d.end))}</span></span>${wonHtml(d.pnl)}<b class="num ${tone(d.pnl)}">${esc(gain2(d.pnl))}</b></button></li>`).join("") || `<li class="mute" style="padding:12px 0">Nothing finished yet.</li>`);
   html($("liveF"), feed.filter((m) => m.k !== "out").slice(0, 8).map(feedRow).join("") || `<li class="mute">The helpers are reading their first candles.</li>`);
   plots(true);
 }
@@ -799,11 +799,53 @@ $("veil").addEventListener("click", shut); addEventListener("keydown", (e) => { 
 $("sheet").addEventListener("submit", (e) => { e.preventDefault(); const v = worthOf($("fdA").value), me = fundTo === "me"; if (!(v >= 1)) return put($("fdN"), "Type an amount of $1 or more, like 50 or 2k."); if (me && st.cash + v > 1e12) return put($("fdN"), "That's over $1 trillion."); if (!me && v > avail()) return put($("fdN"), `You have ${brief(avail())} free.`); if (me) { dayStart(); Desk.move(st, v); st.start = G.r2(st.start + v); } else { st.cash = G.r2(st.cash - v); st.start = G.r2(st.start - v); st.bot.cash = G.r2(st.bot.cash + v); st.bot.put = G.r2(st.bot.put + v); } shut(); toast(`${brief(v)} added`); save(); });
 setInterval(review, 20000); setInterval(plans, 5000); setInterval(() => { if (page === "trade" && onTop("whales")) readTape(sym); }, 60000);
 
+// ---------------------------------------------------------------- what the gain would buy
+// A shelf of products that fill as the trades do: a cup of coffee at $2, a meal from Subway at $20 (ladder.js). It counts every trade
+// that's open, with the pieces already bought back, so it agrees with the rows on Live. With nothing open it's the day so far.
+const steps = () => every("steps", 2000, () => LD.steps(st.goals, the)), thats = (v) => { const g = v > 0 && LD.at(v, steps()).got; return g ? `. That's ${g.name}.` : ""; };
+// A product's picture, lit from the bottom as far as k. where: which part of the page it's for, since each one needs a name of its own.
+function thing(s, k, where) {
+  const f = s.goal && photo(s.goal); if (f) return `<span class="ph"><img class="dim" src="${f.src}" alt=""><img class="lit" src="${f.src}" alt="" style="clip-path:inset(${((1 - k) * 100).toFixed(1)}% 0 0 0)"></span>`;
+  const a = s.goal ? Object.values(LD.ART).find((x) => x.d === ART[shape(s.goal)]) || { top: 4, foot: 66, d: ART[shape(s.goal)] } : LD.ART[s.art], id = `${where}-${s.price}`.replace(/[^\w-]/g, "_"), h = (a.foot - a.top) * k;
+  return `<svg class="thing" viewBox="0 ${a.foot - 70} 100 70" preserveAspectRatio="xMinYMax meet" data-top="${a.top}" data-foot="${a.foot}" aria-hidden="true"><clipPath id="${esc(id)}"><rect x="0" y="${(a.foot - h).toFixed(1)}" width="100" height="${h.toFixed(1)}"/></clipPath><path fill-rule="evenodd" d="${a.d}"/><path class="f" fill-rule="evenodd" clip-path="url(#${esc(id)})" d="${a.d}"/></svg>`;
+}
+function light(el, k) { // the same picture, filled further. It isn't drawn again, so it moves smoothly
+  const s = el.querySelector(".thing"), i = el.querySelector(".lit"), r = s && s.querySelector("rect"); if (r) { const h = (s.dataset.foot - s.dataset.top) * k; r.setAttribute("y", (s.dataset.foot - h).toFixed(1)); r.setAttribute("height", h.toFixed(1)); } if (i) i.style.clipPath = `inset(${((1 - k) * 100).toFixed(1)}% 0 0 0)`;
+}
+const wide = (el, k) => { const w = (k * 100).toFixed(1) + "%"; if (el.style.width !== w) el.style.width = w; };
+// What's in the pot for a goal, and what its open trades would add or take. Only the banked part ever pays for it.
+const openFor = (g) => G.r2(plOf(st.open.filter((t) => t.goal === g.id)) + (g.id === goal().id ? plOf(teamL()) : 0));
+function shares(g) { const p = g.pot || 0, open = openFor(g), c = (v) => Math.max(0, Math.min(1, v / g.price)), solid = c(Math.min(p, p + open)); return { solid, run: c(p + open) - solid, open }; }
+let rackAt = -1, rackK = "", stripK = "";
+function rack() {
+  const box = $("rack"), on = page === "trade" || page === "live"; box.hidden = !on; if (!on) return;
+  const known = acct && okAt > 0, T = known ? rowsNow().filter((x) => x.live) : [], n = T.length, x = !known ? 0 : G.r2(n ? T.reduce((a, t) => a + profitOf(t), 0) : bank() - dayStart()), all = steps(), g = goal(), L = all.filter((s) => !s.goal || s.goal.id !== g.id), [what, next] = LD.words(x, all);
+  put($("rackT"), known ? what : "Getting the prices"); put($("rackV"), known ? gain2(x) : ""); $("rackV").className = "num " + tone(x); put($("rackS"), known ? `${n ? `${n} ${n === 1 ? "trade" : "trades"} open` : x ? "Today so far" : "Nothing is open"}. ${next ? next + "." : ""}` : "These fill as your trades gain.");
+  const R = LD.shelf(x, L, innerWidth < 560 ? 4 : innerWidth < 1000 ? 7 : 11, rackAt), k = R.list.map((r) => r.step.name).join("|"); rackAt = R.from; $("rackL").parentNode.style.setProperty("--n", R.list.length);
+  if (k !== rackK) { rackK = k; $("rackL").innerHTML = R.list.map((r) => `<div class="tile"><span class="box">${thing(r.step, r.fill, "rack")}</span><span class="track"><i></i></span><b>${esc(r.step.short)}</b><small>${esc(r.step.price < 1 ? LD.money(r.step.price) : brief(r.step.price))}</small></div>`).join(""); }
+  R.list.forEach((r, i) => { const el = $("rackL").children[i]; light(el, r.fill); wide(el.querySelector(".track i"), r.fill); });
+  const S = shares(g), k2 = [g.id, g.name, g.pic, g.col, (g.photo || "").length].join("|"), B = $("strip"), left2 = g.price - (g.pot || 0) - S.open;
+  if (k2 !== stripK) { stripK = k2; B.innerHTML = `<span class="box">${thing({ goal: g, price: g.price }, 0, "goal")}</span><span class="track"><i></i><i class="run"></i></span><b>${esc(g.name)}</b><small></small>`; }
+  light(B, S.solid + S.run); wide(B.querySelector(".track i"), S.solid); wide(B.querySelector(".run"), S.run); put(B.lastChild, left2 > 0 ? `${brief(left2)} to go` : (g.pot || 0) >= g.price ? "Paid for" : "Covered, once cashed"); B.setAttribute("aria-label", `You're trading for ${the(g.name)}, ${B.lastChild.textContent}. Change it`);
+  if (n) cheer(x, all, R);
+}
+// The first time today the running trades get to something new, it's said once and its picture gives a hop.
+function cheer(x, all, R) {
+  const d = st.day, top = LD.at(x, all).got, to = top ? top.price : 0; if (!d) return; if (!(d.best >= 0)) { d.best = to; return; } if (to <= d.best || Date.now() - toldAt < 4000) return;
+  d.best = to; dirty = true; toast(`Up ${brief(x)}. That's ${top.name}.`); const i = R.list.findIndex((r) => r.step.price === to), el = $("rackL").children[i]; if (el) { el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); }
+}
+// One trade's own product: the last one it's covered, a bar filling toward the next, and what that costs.
+function rung(el, v, slot) {
+  const a = LD.at(v, steps()), [t, bar, box, to] = el.children, k = a.next ? a.next.name : ""; put(t, a.got ? `${a.got.short} so far` : v < 0 ? "Behind" : "Nothing yet"); wide(bar.firstChild, a.part);
+  if (box._k !== k) { box._k = k; box.innerHTML = a.next ? thing(a.next, a.part, "c" + slot) : ""; } light(box, a.part); put(to, a.next ? LD.money(a.next.price) : "");
+}
+function worthHtml(v) { const a = LD.at(v, steps()), [what, next] = LD.words(v, steps()), s = a.next || a.got; return `<div class="wo"><span class="box">${thing(s, a.part, "win")}</span><span><b>${esc(what)}</b><span class="track"><i style="width:${(a.part * 100).toFixed(1)}%"></i></span><small>${esc(next ? next + "." : "")}</small></span></div>`; }
+const wonHtml = (v) => { const g = v > 0 && LD.at(v, steps()).got; return g ? `<span class="won">${thing(g, 1, "won")}<span class="sr">Enough for ${esc(g.name)}.</span></span>` : ""; };
+
 // ---------------------------------------------------------------- trades, goals, results
 function lists() {
-  bankBar();
+  bankBar(); rack();
   if (page === "trade") {
-    const g = goal(); html($("strip"), `${pic(g, shareOf(g))}<span><b>${esc(g.name)}</b><span class="track"><i style="width:${(shareOf(g) * 100).toFixed(1)}%"></i></span><small>${esc((g.pot || 0) < 0 ? `${usd(-g.pot)} behind. ${usd(g.price - g.pot)} to go.` : `${usd(g.pot || 0)} of ${tidy(g.price)}`)}</small></span><small>Change</small>`);
     ticket(); chip(); pitBox(); const n = st.open.length; put($("openH"), n ? `Your ${n} open ${n === 1 ? "trade" : "trades"}` : "Your open trades"); if (!st.open.some((t) => t.id === picked)) picked = n ? st.open[n - 1].id : "";
     html($("list"), st.open.slice().reverse().map((t) => { const p = price(t.symbol), v = t.live && p ? G.worth(t, p) : 0, k = (z) => Math.max(0, Math.min(100, ((z - t.sl) / (t.tp - t.sl)) * 100)), w = G.worth(t, t.tp), on = t.id === picked;
       return `<li data-t="${esc(t.id)}" aria-current="${on}"><span><b class="${tone(t.side)}">${side(t.side)}</b> <b>${esc(NAME(t.symbol))}</b> <span class="mute">${esc(brief(t.stake))} at ${t.lev}x</span></span><span class="num ${tone(v)}">${t.live ? esc(gain2(v)) : `${t.kind === "stop" ? "Stop" : "Limit"} order`}</span>
@@ -817,12 +859,12 @@ $("strip").addEventListener("click", () => { location.hash = "#haul"; });
 const shutOne = (id) => { const t = st.open.find((x) => x.id === id); if (!t) return true; if (t.live && (fault || !price(t.symbol))) { toast(fault || "No live price yet."); return false; } end(t, price(t.symbol), "you"); return true; };
 $("list").addEventListener("click", async (e) => { const b = e.target.closest("[data-end]"), l = e.target.closest("[data-t]"), h = e.target.closest("[data-hold]"); if (h) { const t = st.open.find((x) => x.id === h.dataset.hold); if (t) { t.trail = !t.trail; t.peak = t.trail && price(t.symbol) ? price(t.symbol) : 0; toast(t.trail ? "Catching the high: it closes after giving back 30% of its best gain" : "Back to its normal stop and target"); save(); } return; } if (b) { b.disabled = true; const T1 = st.open.find((x) => x.id === b.dataset.end); if (T1 && !tapeOn(T1.symbol)) await refresh(); if (!shutOne(b.dataset.end)) b.disabled = false; return; } const wn = e.target.closest("[data-win]"); if (wn) return openWin(wn.dataset.win); const sh = e.target.closest("[data-show]"); if (sh && focus === sh.dataset.show) { focus = "draft"; return draw(); } if (l) { picked = l.dataset.t; if (sh) { focus = picked; view.off = 0; $("box").scrollIntoView({ block: "center", behavior: "auto" }); } const t = st.open.find((x) => x.id === picked); if (t && t.symbol !== sym) { clean(); pickS(t.symbol, true); if (sh) focus = picked; } draw(); } });
 function haul() {
-  html($("goals"), st.goals.map((g) => { const on = g.id === goal().id, pot = g.pot || 0; return `<div class="goal">${pic(g, shareOf(g))}<div><h3>${esc(g.name)}</h3><p>${esc(tidy(g.price))}</p><span class="track"><i style="width:${(shareOf(g) * 100).toFixed(1)}%"></i></span><p class="mute">${pot >= g.price ? "Paid for, in play money." : pot < 0 ? `${esc(usd(-pot))} behind. ${esc(usd(g.price - pot))} to go.` : `${esc(usd(pot))} earned. ${esc(usd(g.price - pot))} to go.`}</p>
+  html($("goals"), st.goals.map((g) => { const on = g.id === goal().id, pot = g.pot || 0; const S = shares(g), more = Math.abs(S.open) < 0.005 ? "" : S.open > 0 ? ` ${esc(gain2(S.open))} more in open trades.` : ` Open trades are ${esc(brief(-S.open))} behind.`; return `<div class="goal">${pic(g, S.solid + S.run)}<div><h3>${esc(g.name)}</h3><p>${esc(tidy(g.price))}</p><span class="track"><i style="width:${(S.solid * 100).toFixed(1)}%"></i><i class="run" style="width:${(S.run * 100).toFixed(1)}%"></i></span><p class="mute">${pot >= g.price ? "Paid for, in play money." : pot < 0 ? `${esc(usd(-pot))} behind. ${esc(usd(g.price - pot))} to go.${more}` : `${esc(usd(pot))} earned. ${esc(usd(g.price - pot))} to go.${more}`}</p>
     <div class="row">${pot >= g.price ? `<button class="go" data-a="buy" data-g="${esc(g.id)}">Put it on the shelf</button>` : on ? `<button disabled>Trading for this</button>` : `<button class="go" data-a="on" data-g="${esc(g.id)}">Trade for this</button>`}<button data-a="edit" data-g="${esc(g.id)}">Edit</button>${st.goals.length > 1 ? `<button data-a="del" data-g="${esc(g.id)}">Remove</button>` : ""}</div></div></div>`; }).join(""));
   html($("sum"), `<div><b>${st.n ? `${st.wins} of ${st.n}` : "0"}</b><span class="mute">trades won</span></div><div><b class="up">${esc(brief(st.won))}</b><span class="mute">won</span></div><div><b class="dn">${esc(brief(st.lost))}</b><span class="mute">lost</span></div>`);
   const dn = st.done.slice().reverse(); let base = G.r2(st.cash - dn.reduce((a, d) => a + d.pnl, 0)); const first = base, pts = [base].concat(dn.map((d) => (base = G.r2(base + d.pnl)))), lo = Math.min(...pts), hi = Math.max(...pts), y = (v) => (hi > lo ? 92 - ((v - lo) / (hi - lo)) * 84 : 50).toFixed(1); $("curve").style.display = pts.length > 2 ? "" : "none";
   html($("curve"), `<line x1="0" x2="100" y1="${y(first)}" y2="${y(first)}"/><path d="${pts.map((v, i) => `${i ? "L" : "M"}${((i / Math.max(1, pts.length - 1)) * 100).toFixed(1)},${y(v)}`).join("")}"/>`);
-  const net = G.r2(st.won - st.lost), lost = st.goals.concat(stock()).filter((x) => x.price <= st.lost).sort((a, b) => b.price - a.price)[0], run = st.done.findIndex((d) => d.pnl > 0), bad = run < 0 ? st.done.length : run;
+  const net = G.r2(st.won - st.lost), lost = could(st.lost - 0.005), run = st.done.findIndex((d) => d.pnl > 0), bad = run < 0 ? st.done.length : run;
   put($("mirror"), [st.n ? `Overall you're ${net >= 0 ? "up" : "down"} ${usd(Math.abs(net))}.` : "Your results show up here after your first trade.", lost ? `The money lost would have bought ${the(lost.name)}.` : "", bad >= 3 ? `That's ${bad} losses in a row. A break costs nothing.` : "", st.resets ? `You've started over ${st.resets} ${st.resets === 1 ? "time" : "times"}.` : "", st.shelf.length ? `On your shelf: ${st.shelf.map((x) => x.name).join(", ")}.` : ""].filter(Boolean).join(" "));
   html($("done"), st.done.slice(0, 25).map((d) => doneRow(d)).join("") || `<li class="mute">None yet.</li>`); $("reset").hidden = !(st.n || st.open.length);
 }
