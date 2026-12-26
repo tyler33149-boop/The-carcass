@@ -4,7 +4,9 @@
    - Every market keeps its own place in the queue. One slow market never holds up the rest, and closing the app halfway
      neither repeats a trade nor skips one.
    - It asks for as little as it can: the main markets each quarter-hour, and any other market only when it could have jumped.
-   Everything outside (the clock, the prices, the account) is handed in, so all of it can be tested. */
+   Everything outside (the clock, the prices, the account) is handed in, so all of it can be tested.
+   With real money (io.real) Vembit closes a trade at its stop or its target by itself, whoever is watching, so the candles never close one
+   here. The engine still finds the trades and still moves the stops. */
 (function (root) {
   "use strict";
   const T = typeof module !== "undefined" && module.exports ? require("./team.js") : root.Team;
@@ -27,6 +29,7 @@
     const lastQ = (at = io.now()) => Math.floor((at - SETTLE) / Q) - 1;
     const end = (c) => c.q0 + c.c.length - 1;
     const ours = (t) => !!(t.r && t.r.v === 7 && RULES[t.r.rule]);
+    const real = () => !!(io.real && io.real());
     const mineOn = (s) => io.open().filter((t) => t.symbol === s && ours(t));
 
     // ---- how far each market has been played through, for each kind of rule
@@ -120,6 +123,7 @@
     function bar(t, c, q) {
       const i = q - c.q0, up = t.side > 0, at = Math.min((q + 1) * Q, io.now());
       t.q = q; t.seen = Math.max(t.seen || 0, at);
+      if (real()) return false;
       if (up ? c.l[i] <= t.sl : c.h[i] >= t.sl) return leave(t, up ? Math.min(t.sl, c.o[i]) : Math.max(t.sl, c.o[i]), "stop", at), true;
       // It went in partway through its first quarter-hour, so that candle's best price may have come before it did.
       if (!(t.now && q === t.b0) && (up ? c.h[i] >= t.tp : c.l[i] <= t.tp)) return leave(t, t.tp, "target", at), true;
@@ -160,7 +164,8 @@
             for (const t of stepped) {
               if (t.r.rule !== id) continue;
               const c = at.get(t.symbol).c, F = framesOf(c, id), i = F ? (q + 1) / R.k - 1 - F.i0 : -1; if (i < 0) continue;
-              const was = t.moved || 0, r = T.trail(t, R.m, { h: F.h[i], l: F.l[i], c: F.c[i] }, F.a[i]), now = q === L && io.now() - (q + 1) * Q <= LATE;
+              const was = t.moved || 0, r = T.trail(t, R.m, { h: F.h[i], l: F.l[i], c: F.c[i] }, F.a[i]), now = real() ? q + R.k > L : q === L && io.now() - (q + 1) * Q <= LATE; // a real trade can only get out now, so only the newest candle counts
+              if (r.out && real() && !now) continue;
               if (r.out) { stepped.delete(t); leave(t, now ? fresh(c) || r.out : r.out, "stop", now ? io.now() : (q + 1) * Q); } else if ((t.moved || 0) > was) io.moved(t, now);
             }
           }
@@ -202,7 +207,7 @@
       for (const t of mineOn(c.s)) {
         if (t.q < c.real || (k && t.b0 > k.q)) continue;
         const alone = now - t.seen > 45000, up = t.side > 0; t.seen = Math.max(t.seen, now);
-        if (!k || !alone) continue;
+        if (!k || !alone || real()) continue;
         if (up ? k.l <= t.sl : k.h >= t.sl) leave(t, up ? Math.min(t.sl, k.o) : Math.max(t.sl, k.o), "stop", now);
         else if (!(t.now && k.q === t.b0) && (up ? k.h >= t.tp : k.l <= t.tp)) leave(t, t.tp, "target", now);
         else if (now >= t.till) leave(t, k.c, "time", now);
@@ -214,7 +219,7 @@
         if (t.q + 1 >= c.q0) continue;
         const up = t.side > 0;
         let out = false;
-        for (const b of hours) {
+        if (!real()) for (const b of hours) {
           const q = Math.round(b.t / Q), at = (q + 4) * Q; if (q + 3 <= t.q || q < t.b0 || q >= c.q0) continue;
           if (up ? b.l <= t.sl : b.h >= t.sl) { leave(t, up ? Math.min(t.sl, b.o) : Math.max(t.sl, b.o), "stop", at); out = true; break; }
           if (up ? b.h >= t.tp : b.l <= t.tp) { leave(t, t.tp, "target", at); out = true; break; }

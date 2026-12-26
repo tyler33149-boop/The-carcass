@@ -1,4 +1,5 @@
-/* The rules behind Goal Trader: goals, trades at any leverage, and honest odds. Pure functions. Play money only. */
+/* The rules behind Haul: goals, trades at any leverage, and honest odds. Pure functions. Nothing here places an order. A trade that is
+   real carries cost, and Vembit's own figures count over anything worked out here. */
 (function (root) {
   "use strict";
   const START = 100, FEE = 0.0004; // fee: Vembit's 0.02% each way, as a share of the whole position
@@ -63,11 +64,14 @@
     else { const edge = t.live ? price : t.entry; t.tp = t.side > 0 ? Math.max(to, edge + gap) : Math.min(to, edge - gap); }
     const out = t.entry * (1 - t.side * wipe(t.lev)); t.wiped = t.side * (t.sl - out) <= t.entry * 1e-9; if (t.wiped) t.sl = out;
   }
-  const worth = (t, price) => profit(t.stake, t.lev, t.side * (price / t.entry - 1));
-  function settle(s, t, price, why, now) {
+  // cost: only a real trade has it. The way in is already in the price it got, so what's left is the share it costs to get out, and a loss
+  // can go past what was put in, because Vembit takes it from the whole balance.
+  const worth = (t, price) => { const move = t.side * (price / t.entry - 1); return t.cost === undefined ? profit(t.stake, t.lev, move) : r2(t.stake * t.lev * (move - t.cost)); };
+  // net: what Vembit says it made, for a real one.
+  function settle(s, t, price, why, now, net) {
     s.open = s.open.filter((x) => x.id !== t.id);
     if (!t.live) return null;
-    const pnl = why === "wiped" ? -t.stake : worth(t, price);
+    const pnl = net !== undefined ? r2(net) : why === "wiped" ? -t.stake : worth(t, price);
     s.cash = r2(s.cash + pnl); s.n++; if (pnl > 0) { s.wins++; s.won = r2(s.won + pnl); } else s.lost = r2(s.lost - pnl);
     const g = (s.goals || []).find((q) => q.id === t.goal); if (g) g.pot = r2((g.pot || 0) + pnl);
     const d = Object.assign({}, t, { exit: price, pnl, why, end: now, bal: s.cash }); s.done = [d].concat(s.done).slice(0, 60); return d;

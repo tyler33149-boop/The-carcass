@@ -41,3 +41,22 @@ test("playing a trade back says when it ended, so one that ended hours ago isn't
   assert.deepEqual(G.replay(t, b, 6e4), { why: "target", price: 104, at: 3 * 6e4 });
   assert.deepEqual(G.replay(Object.assign({}, t, { sl: 99.5 }), b, 6e4), { why: "stop", price: 99.5, at: 6e4 });
 });
+
+// ---- real money: Vembit's own figures are the ones that count
+const bought = (o) => Object.assign({ id: "r1", live: true, symbol: "BTCUSD", goal: "g", side: 1, entry: 100, stake: 1, lev: 10, sl: 92, tp: 110, cost: 0.0002 }, o);
+
+test("a real trade is worth its price move less what it costs to get out, and can lose more than was put in", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
+  near(G.worth(bought(), 102), 10 * (0.02 - 0.0002)); // the way in is already in the price it got
+  near(G.worth(bought({ side: -1 }), 102), 10 * (-0.02 - 0.0002));
+  near(G.worth(bought(), 80), 10 * (-0.2 - 0.0002)); // Vembit takes it from the whole balance, not just the dollar
+  near(G.worth(bought({ cost: undefined }), 80), -1); // play money still stops at what was put in
+});
+
+test("a finished real trade takes the result Vembit gives, whatever the price says", () => {
+  const s = Object.assign(G.blank(), { cash: 50, goals: [{ id: "g", pot: 1 }], open: [bought()] });
+  const d = G.settle(s, s.open[0], 110, "target", 5, 0.9713);
+  assert.deepEqual([d.pnl, s.cash, s.goals[0].pot, s.open.length], [0.9713, 50.9713, 1.9713, 0]);
+  s.open = [bought({ id: "r2" })];
+  assert.equal(G.settle(s, s.open[0], 91, "wiped", 6, -1.2417).pnl, -1.2417);
+});

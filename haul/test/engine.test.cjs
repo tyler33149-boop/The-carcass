@@ -453,3 +453,61 @@ test("while it waits for the first markets it doesn't claim to be ready", async 
   await w.run(E, 5000);
   assert.equal(E.view().ready, false);
 });
+
+// ---- real money: Vembit closes real trades at their stop or target by itself, so the engine must never do it from the candles
+const really = (w) => { w.io.real = () => true; return w; };
+
+test("with real money it never closes a trade from the candles, whatever they say", async () => {
+  const w = really(world({ st: { open: [
+    short(), // its stop was passed overnight
+    short({ id: "x2", symbol: "NOTUSD", tp: 99 }), // so was this one's target
+    short({ id: "x3", symbol: "SANDUSD", at: (START - 40) * Q, b0: START - 40, q: START - 41, till: (START - 8) * Q }), // and this one's time is up
+    short({ id: "x4", symbol: "BTCUSD", side: 1, sl: 95, tp: 130, r: { v: 7, rule: "b4" }, at: (START - 900) * Q, b0: START - 900, q: START - 901, till: (START + 60) * Q }), // older than the candles
+  ] } }));
+  w.wick("GALAUSD", START - 10, { h: 112 }).kick("NOTUSD", START - 5, 0.94).wick("BTCUSD", START - 700, { l: 94 });
+  await w.run(make(w), 30000);
+  assert.deepEqual(w.log.filter((x) => x.k === "out"), []);
+  assert.equal(w.st.open.length, 4);
+  for (const t of w.st.open) assert.equal(t.q, START - 1, `${t.symbol} is up to date`);
+});
+
+test("with real money the part of a quarter-hour nobody watched doesn't close anything either", async () => {
+  const w = really(world({ st: { open: [short({ tp: 95, b0: START - 1, q: START - 1, at: (START - 1) * Q, seen: START * Q + 1000 })] } }));
+  w.now = START * Q + 8 * MIN;
+  w.kick("GALAUSD", START, 0.9);
+  await w.run(make(w), 3000);
+  assert.deepEqual(w.closed("GALAUSD"), []);
+  assert.ok(w.st.open[0].seen >= START * Q + 8 * MIN, "and it isn't read again and again");
+});
+
+const rider = (o) => short(Object.assign({ symbol: "BTCUSD", side: 1, sl: 99.3, tp: 130, best: 100, r: { v: 7, rule: "b1" }, at: (START - 20) * Q, b0: START - 20, q: START - 21, till: (START + 900) * Q }, o));
+
+test("with real money a stop still catches up with the hours nobody watched, and is passed on once", async () => {
+  const w = really(world({ st: { open: [rider()] } })), sent = [];
+  w.io.moved = (t, now) => sent.push([t.id, t.sl, now]);
+  w.kick("BTCUSD", START - 15, 1.05);
+  await w.run(make(w), 5000);
+  const t = w.st.open[0];
+  assert.ok(t.sl > 102, `stop at ${t.sl}`);
+  assert.equal(sent[sent.length - 1][1], t.sl);
+});
+
+test("with real money, a dip hours ago that has come back doesn't close the trade now", async () => {
+  const w = really(world({ st: { open: [rider({ sl: 90 })] } }));
+  w.kick("BTCUSD", START - 15, 1.05).kick("BTCUSD", START - 10, 0.97).kick("BTCUSD", START - 6, 1.04); // up, down through where the stop would have been, up again
+  await w.run(make(w), 5000);
+  assert.deepEqual(w.closed("BTCUSD"), []);
+  assert.ok(w.st.open[0].sl > 90);
+});
+
+test("with real money, if price is under where the stop should be by now, it gets out at the price now", async () => {
+  const w = really(world({ st: { open: [rider({ sl: 90 })] } }));
+  w.kick("BTCUSD", START - 15, 1.05).kick("BTCUSD", START - 10, 0.97);
+  w.now += 6 * MIN; // opened well after the quarter-hour
+  await w.run(make(w), 5000);
+  const c = w.closed("BTCUSD");
+  assert.equal(c.length, 1);
+  assert.equal(c[0].why, "stop");
+  assert.ok(Math.abs(c[0].at - w.now) < 6000, "now, not back then");
+  near(c[0].price / w.price("BTCUSD"), 1, 0.002);
+});

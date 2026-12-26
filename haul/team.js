@@ -3,7 +3,7 @@
    them sell those jumps and buy back in three small pieces. And a price that breaks every high or low of the last few days
    sometimes keeps going, so the other two go with it and let a stop follow. The rules came out of three years of
    fifteen-minute prices on 150 markets; the jump rule was then checked on 458 coins it had never seen.
-   Pure rules, play money only. Every trade pays Vembit's fee both ways. */
+   Pure rules: nothing here places an order. Every trade pays Vembit's fee both ways. */
 (function (root) {
   "use strict";
   const Q = 9e5, H = 36e5, FEE = 0.0004, DAY = 96; // Q: a quarter-hour, the step everything here works in
@@ -107,11 +107,12 @@
   }
 
   // How much to put in each piece. A jump puts a share of the bank to work; a breakout is sized from what its stop would lose.
-  function size({ cash, free, peak, mult }, stop, R) {
+  // lev: the owner's own leverage limit, when it's lower than the team's.
+  function size({ cash, free, peak, mult, lev: top }, stop, R) {
     const jumps = R.fam === "jump", parts = jumps ? LIM.back.length : 1;
     if (!(stop > 0) || (jumps && stop < 0.004)) return null;
     const half = cash < peak * (1 - LIM.drop), full = ((jumps ? cash * LIM.jump : (cash * LIM.risk) / stop) * mult * (half ? 0.5 : 1)) / parts;
-    const max = Math.max(1, Math.min(LIM.lev, Math.floor(0.7 / stop)));
+    const max = Math.max(1, Math.min(LIM.lev, top || LIM.lev, Math.floor(0.7 / stop)));
     let lev = max, stake = full / max;
     if (stake < 1) { stake = 1; lev = Math.max(1, Math.min(max, Math.floor(full))); }
     stake = Math.ceil(stake * 100) / 100;

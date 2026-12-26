@@ -334,3 +334,47 @@ test("the times under a trade's chart fall on its candles", () => {
   assert.ok(l[0] > a && l[0] < l[1] && l[1] < l[2] && l[2] < a + 10 * 36e5);
   assert.deepEqual(Desk.marks(0, 1e9, 864e5), [0.18e9, 0.5e9, 0.82e9]); // days are written as dates, so those stay where they are
 });
+
+// ---- real money
+test("what Vembit says a real trade made is what goes in the books", () => {
+  const st = account({ bot: Object.assign(G.hatch("Firm"), { cash: 100 }) }), [t] = D.enter(st, breakout(), ctx()).trades;
+  const was = st.cash, d = Desk.leave(st, t, 19.1, "wiped", NOW + 60000, -1.317);
+  assert.equal(d.pnl, -1.317);
+  near(st.cash, was - 1.317); near(st.goals[0].pot, -1.317); near(st.team.traders[t.tr].made, -1.317);
+});
+
+test("the two accounts share how the app looks and what you're saving for, and nothing about money", () => {
+  const play = account({ cash: 80, look: "dark", how: "slide" }), cash = account({ cash: 12, look: "light", how: "ticket", reads: { d: "today", n: 7 } });
+  play.goals[0].pot = 30; cash.goals = [{ id: "g1", name: "Bigger drill", price: 260, pot: 1.5 }, { id: "g2", name: "Saw", price: 90, pot: 0.5 }]; cash.active = "g2";
+  Object.assign(play.bot, { name: "Old", risk: 2, limit: 50, on: true }); Object.assign(cash.bot, { name: "New", risk: 0.5, limit: 10, on: false });
+  cash.team.size = 2; cash.at = 99; play.at = 5;
+  const to = Desk.shared(play, cash);
+  assert.deepEqual(to.goals.map((g) => [g.id, g.name, g.price, g.pot]), [["g1", "Bigger drill", 260, 30], ["g2", "Saw", 90, 0]]);
+  assert.deepEqual([to.active, to.look, to.how, to.at, to.reads], ["g2", "light", "ticket", 99, { d: "today", n: 7 }]);
+  assert.deepEqual([to.cash, to.bot.name, to.bot.risk, to.bot.limit, to.bot.on, to.team.size], [80, "New", 2, 50, true, 4]);
+  assert.deepEqual([play.look, play.goals[0].name, play.bot.name], ["dark", "Drill", "Old"]); // a new one, the old one is left as it was
+});
+
+test("a trade picked up from Vembit without its notes says so, instead of making reasons up", () => {
+  const t = { id: "x", symbol: "GALAUSD", side: -1, entry: 10, sl: 12, tp: 9.4, sl0: 12, stake: 1, lev: 2, live: true, tr: 0, pc: 1, of: 3, risk: 0.4, r: { v: 7, rule: "j2", lost: 1 } };
+  const r = D.reasons({ r: t.r, raw: t, all: [t], on: [t], sym: t.symbol, side: -1, entry: 10, sl: 12, tp: 9.4, stake: 1, lev: 2, who: "Mercer" });
+  assert.match(r.why, /notes/i);
+  assert.ok(!/NaN|undefined|Infinity/.test(JSON.stringify(r)));
+  assert.match(D.line(t), /notes/i);
+});
+
+test("orders that never went in come back out of the account, and the file says how many did", () => {
+  const st = account({ cash: 100 }), r = D.enter(st, jump(), ctx()), [one, two, three] = r.trades;
+  assert.deepEqual(Desk.scrap(st, [two, three], "That market is closed right now."), { in: 1, of: 3 });
+  assert.deepEqual([st.bot.open.map((t) => t.id), r.c.left, r.c.state], [[one.id], 1, "live"]); near(st.tied, one.stake);
+  assert.match(r.c.steps[r.c.steps.length - 1].t, /Only 1 of 3 pieces went in\. That market is closed right now\./);
+});
+
+test("a file with nothing in it is closed as turned away, and one whose only piece is done keeps its result", () => {
+  const a = account({ cash: 100 }), r = D.enter(a, jump(), ctx()); assert.deepEqual(Desk.scrap(a, r.trades, "No."), { in: 0, of: 3 });
+  assert.deepEqual([a.bot.open.length, r.c.state, a.tied], [0, "refused", 0]);
+  const b = account({ cash: 100 }), q = D.enter(b, jump(), ctx()); Desk.leave(b, q.trades[0], 9.8, "target", NOW + 1000); Desk.scrap(b, q.trades.slice(1), "");
+  assert.deepEqual([b.bot.open.length, q.c.left, q.c.state], [0, 0, "won"]);
+  const c = account({ cash: 100 }), t = G.place(c, G.plan({ side: 1, entry: 100, stake: 5, lev: 10, stop: 0.02, target: 0.04 }, []), { symbol: "BTCUSD", tf: "5m", goal: "g1", waits: false, market: 100 }, NOW);
+  assert.deepEqual(Desk.scrap(c, [t], "No."), { in: 0, of: 1 }); assert.deepEqual([c.open.length, c.cash], [0, 100]);
+});

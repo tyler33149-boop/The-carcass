@@ -191,3 +191,13 @@ test("every market has a scout, and no scout is left without one", () => {
   assert.equal(all.length, 150);
   assert.ok(T.scouts().every((s) => T.covers(s.id, T.ALL).length >= 6));
 });
+
+test("a lower leverage limit holds for the team too", () => {
+  const J = T.RULES.j4, B = T.RULES.b1, m = { cash: 1000, free: 1000, peak: 1000, mult: 1 };
+  assert.equal(T.size(m, 0.05, B).lev, 10);
+  const z = T.size(Object.assign({ lev: 5 }, m), 0.05, B);
+  assert.equal(z.lev, 5);
+  assert.ok(Math.abs(z.stake * z.lev - 20) < 0.06, "the same full size, with more put in");
+  assert.equal(T.size(Object.assign({ lev: 100 }, m), 0.05, B).lev, 10); // it can only bring it down
+  assert.equal(T.size(Object.assign({ lev: 2 }, m), 0.16, J).lev, 2);
+});

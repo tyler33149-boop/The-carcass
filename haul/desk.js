@@ -1,5 +1,5 @@
 /* The desk: what happens in the account when the engine says get in or get out, and the reasons each trade shows. The account,
-   the clock and the way numbers are written are all handed in, so every bit of it can be tested. Play money only. */
+   the clock and the way numbers are written are all handed in, so every bit of it can be tested. Nothing here places an order. */
 (function (root) {
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
@@ -37,13 +37,19 @@
   }
 
   // ---- practising, and two copies of the account
-  // Practising on made-up prices leaves the real account alone. Only the choices made meanwhile carry over.
+  // The play account and the real one share how the app looks and what's being saved for. Nothing about money crosses over: each keeps its
+  // own bank, trades, pots, records and limits.
+  function shared(to, from) {
+    const pots = new Map(to.goals.map((g) => [g.id, g.pot || 0])), st = Object.assign({}, to, { goals: from.goals.map((g) => Object.assign({}, g, { pot: pots.get(g.id) || 0 })) });
+    for (const k of ["at", "active", "look", "hot", "over", "cmp", "how", "follow", "brief", "past", "reads"]) if (k in from) st[k] = from[k];
+    st.bot = Object.assign({}, to.bot, { name: from.bot.name });
+    return st;
+  }
+  // Practising on made-up prices leaves the account alone. The choices made meanwhile carry over, how the team trades among them.
   function choices(real, shown) {
-    const pots = new Map(real.goals.map((g) => [g.id, g.pot || 0])), st = Object.assign({}, real, { goals: shown.goals.map((g) => Object.assign({}, g, { pot: pots.get(g.id) || 0 })) });
-    for (const k of ["at", "active", "look", "hot", "over", "cmp", "how", "follow", "brief", "past"]) if (k in shown) st[k] = shown[k];
+    const st = shared(real, shown);
     st.team = Object.assign({}, real.team, { size: shown.team.size });
-    st.bot = Object.assign({}, real.bot);
-    for (const k of ["name", "risk", "limit", "on"]) st.bot[k] = shown.bot[k];
+    for (const k of ["risk", "limit", "on"]) st.bot[k] = shown.bot[k];
     return st;
   }
   // Does the copy in storage count over the one on the screen? Until storage has answered once, anything this page has done
@@ -55,11 +61,12 @@
   const mark = (st, at) => ({ at, n: st.bot.n, w: st.bot.wins, net: r2(st.bot.won - st.bot.lost) });
   const away = (m, st, now) => (now - m.at < 6e5 || st.bot.n === m.n ? null : { ms: now - m.at, n: st.bot.n - m.n, won: st.bot.wins - m.w, made: r2(st.bot.won - st.bot.lost - m.net) });
 
-  // ---- out of a trade. at: when it ended, which can be a while ago. Gives back the finished trade, or null if it was already out.
-  function leave(st, t, price, why, at) {
+  // ---- out of a trade. at: when it ended, which can be a while ago. net: what Vembit says it made, for a real one. Gives back the finished
+  // trade, or null if it was already out.
+  function leave(st, t, price, why, at, net) {
     if (!st.bot.open.includes(t)) return null;
     tie(st);
-    const was = st.cash, d = G.settle(st.bot, t, price, why, at); if (!d) return null;
+    const was = st.cash, d = G.settle(st.bot, t, price, why, at, net); if (!d) return null;
     st.cash = r2(st.cash + d.pnl);
     const g = (st.goals || []).find((x) => x.id === st.active) || (st.goals || [])[0]; if (g) g.pot = r2((g.pot || 0) + d.pnl);
     tie(st);
@@ -75,6 +82,14 @@
     if (c) { c.pnl = r2((c.pnl || 0) + d.pnl); c.left = (c.left || 1) - 1; if (c.left < 1) c.state = c.pnl > 0 ? "won" : "lost"; }
     const l = st.bot.done; if (l[1] && l[1].end > d.end) l.sort((a, b) => b.end - a.end);
     return d;
+  }
+
+  // Orders that never went in: they come back out of the account, and the file says so. in: how many pieces of the idea did go in.
+  function scrap(st, list, why) {
+    const out = new Set(list), t = list[0]; st.open = st.open.filter((x) => !out.has(x)); st.bot.open = st.bot.open.filter((x) => !out.has(x)); tie(st);
+    const n = t.cs ? st.bot.open.concat(st.bot.done).filter((x) => x.cs === t.cs).length : 0, c = t.cs && st.bot.cases.find((x) => x.id === t.cs);
+    if (c) { c.left = Math.max(0, (c.left || 0) - list.length); if (!c.left) c.state = !n ? "refused" : c.pnl > 0 ? "won" : "lost"; if (why) c.steps.push({ d: "floor", ok: 0, t: `${n ? `Only ${n} of ${t.of} pieces went in.` : "It didn't go in."} ${why}` }); }
+    return { in: n, of: t.of || 1 };
   }
 
   // ---- how trades are laid out on the screen
@@ -151,7 +166,7 @@
       if (R.fam === "jump") return `${by} saw ${n} jump ${f.pc(d.move)} in ${R.say}, about ${Math.max(2, Math.round(d.move / d.usual))} times what it usually does. The rest of the market was calm.`;
       return `${by} saw ${n} close ${d.side > 0 ? "above" : "below"} every price of the last ${R.say}. The line it had to beat was ${f.px(d.lvl)}.${d.vol > 1.5 ? ` Volume was ${f.num(d.vol, 1)} times normal.` : ""}`;
     };
-    const HALF = " The bet is half the usual size, because the bank is well below its best.";
+    const HALF = " The bet is half the usual size, because the bank is well below its best.", LOST = "The team opened this one, but its notes were lost, so it was picked up again from Vembit.";
     // How long each kind lasted on average, and how often a jump got to its price, in three years of tests.
     const LASTS = { b1: "10 hours", b2: "8 hours", b4: "18 hours", b16: "6 days" }, GOT = { j2: "about half", j4: "about half", j8: "about 4 in 10", j16: "about a third" };
     const risked = (all) => {
@@ -160,6 +175,8 @@
     };
     // x: the trade as the windows show it. x.all: every piece of it.
     function reasons(x) {
+      const lost = x.r.lost && RULES[x.r.rule].fam;
+      if (lost) return { why: `${LOST} ${lost === "jump" ? "It's a sudden jump that was sold to buy back lower." : "It went with a price that broke out."}`, lev2: "Its stop and its target are the ones Vembit is holding.", time: lost === "jump" ? "It gets up to 8 hours, like every jump." : "It gets up to 10 days, like every breakout." };
       const r = x.r, R = RULES[r.rule], o = x.raw, first = Math.abs((o.sl0 || x.sl) / x.entry - 1), idea = saw({ rule: r.rule, sym: x.sym, side: x.side, move: r.move, usual: r.usual, lvl: r.lvl, vol: r.vol }, r.by);
       if (R.fam === "jump") return {
         why: `${idea} That makes it one coin on its own, and a jump like that usually gives some back, so ${x.who} sold it to buy back lower. In three years of tests about 7 in 10 of these made money. The ones that lose cost more than twice what a win makes.`,
@@ -174,10 +191,10 @@
       };
     }
     // The same reason in one line, for the list of open trades.
-    const line = (t) => { const r = t.r, R = ours(t) && RULES[r.rule]; return !R ? "" : R.fam === "jump" ? `Up ${f.pc(r.move)} in ${R.say} while the market was calm.` : `Closed ${t.side > 0 ? "above" : "below"} every price of the last ${R.say}.`; };
+    const line = (t) => { const r = t.r, R = ours(t) && RULES[r.rule]; return !R ? "" : r.lost ? "Picked up again from Vembit, without its notes." : R.fam === "jump" ? `Up ${f.pc(r.move)} in ${R.say} while the market was calm.` : `Closed ${t.side > 0 ? "above" : "below"} every price of the last ${R.say}.`; };
     return { enter, leave, reasons, saw, line };
   }
 
-  const Desk = { make, fresh, renew, tie, day, move, choices, theirs, mark, away, leave, ours, ideas, pieces, spread, fit, marks, older };
+  const Desk = { make, fresh, renew, tie, day, move, shared, choices, theirs, mark, away, leave, scrap, ours, ideas, pieces, spread, fit, marks, older };
   if (node) module.exports = Desk; else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);
