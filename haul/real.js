@@ -103,7 +103,10 @@
         refused = 0; took(j.oid, p);
       } catch (e) {
         const k = kind(e); t = byOid(j.oid); if (!t || t.v !== "sending") return soon();
-        if (k.no) { if (++refused >= 3) hold = io.now() + REST; return drop([t].concat(rest(t).filter((x) => x !== t)), k.say); }
+        if (k.no) {
+          const small = /minimum margin is \$(\d+(?:\.\d+)?)/i.exec(k.say); if (small) io.learn(t.symbol, +small[1]); else if (++refused >= 3) hold = io.now() + REST;
+          return drop([t].concat(rest(t).filter((x) => x !== t)), k.say);
+        }
         t.v = "checking"; t.lost = io.now(); const l = rest(t); if (l.length) drop(l, "Vembit stopped answering partway through."); soon(); keep();
       }
     }
@@ -111,7 +114,8 @@
     function tooBig(t) {
       const rm = io.rm(), b = io.book(), team = sum(b.bot.open, (x) => x.stake);
       if (!Number.isInteger(t.lev) || t.lev < 1 || t.lev > (rm.lev || 1000)) return `${t.lev}x is over your limit of ${rm.lev || 1000}x.`;
-      if (!(t.stake >= 1) || !(t.sl > 0) || !(t.tp > 0)) return "It wasn't put together right.";
+      if (!(t.stake > 0) || !(t.sl > 0) || !(t.tp > 0)) return "It wasn't put together right.";
+      const least = io.least(t.symbol); if (t.stake < least - 1e-9) return `Vembit's smallest trade is ${G.plain(least)}.`;
       return (isTeam(t) ? team > pot(rm, b) + 0.005 : sum(b.open, (x) => x.stake) + team > b.cash + 0.005) ? `It's over your limit on how much can go in${isTeam(t) ? " for the team" : ""}.` : "";
     }
     // The pieces of the same idea that haven't gone in yet.

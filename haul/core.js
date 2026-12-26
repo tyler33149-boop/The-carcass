@@ -46,8 +46,9 @@
   // ---- the account
   const blank = () => ({ v: 4, at: 0, cash: START, goals: null, active: "", open: [], done: [], won: 0, lost: 0, n: 0, wins: 0, resets: 0, shelf: [], start: START });
   const free = (s) => r2(s.cash - s.open.reduce((a, t) => a + t.stake, 0) - (s.tied || 0)); // tied: what the traders are holding out of the same bank
-  function place(s, p, x, now, most = 20) {
-    if (!(p.stake >= 1)) return "The smallest trade is $1.";
+  const plain = (x) => "$" + (x % 1 ? x.toFixed(2) : x); // $2, or $2.50
+  function place(s, p, x, now, most = 20, least = 1) {
+    if (!(p.stake >= least)) return `The smallest trade is ${plain(least)}.`;
     if (p.stake > free(s) + 1e-9) return `You have $${Math.max(0, free(s)).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} free. Lower the amount.`;
     if (s.open.length >= most) return `${most} trades is the most at once. Close one first.`;
     const t = { id: `${now}-${Math.random().toString(36).slice(2, 6)}`, symbol: x.symbol, tf: x.tf, goal: x.goal, side: p.side, entry: p.entry, stake: p.stake, lev: p.lev, sl: p.sl, tp: p.tp, wiped: p.wiped, sl0: p.sl, kind: x.waits ? kindOf(p.side, p.entry, x.market) : "market", live: !x.waits, from: x.waits ? x.market : 0, at: now, seen: now };
@@ -172,6 +173,6 @@
   }
   function learn(b, d) { const m = b.skill[d.k] || (b.skill[d.k] = { n: 0, r: 0 }); m.n++; m.r = r2(m.r + d.pnl / d.risk); }
 
-  const Goal = { SEED, MOVES, SIZES, LEVELS, hatch, upBy, level, series, call, drill, score, lead, size, dissect, learn, lock, kindOf, fill, amend, ema, START, FEE, LEVERS, TF, r2, wipe, profit, atr, suggest, odds, plan, leverFor, priceFor, blank, free, place, worth, settle, touch, replay };
+  const Goal = { SEED, MOVES, SIZES, LEVELS, hatch, upBy, level, series, call, drill, score, lead, size, dissect, learn, lock, kindOf, fill, amend, ema, START, FEE, LEVERS, TF, r2, wipe, profit, atr, suggest, odds, plan, leverFor, priceFor, blank, free, plain, place, worth, settle, touch, replay };
   if (typeof module !== "undefined" && module.exports) module.exports = Goal; else root.Goal = Goal;
 })(typeof self !== "undefined" ? self : this);

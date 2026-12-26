@@ -175,6 +175,15 @@ test("a trade is refused when the money isn't free, or when it would take over a
   assert.equal(T.size({ cash: 76, free: 76, peak: 76, mult: 1 }, 0.003, J), null); // nothing left after the fee
 });
 
+test("when the smallest trade is bigger, each piece is that big, with less leverage to match", () => {
+  const m = (cash) => ({ cash, free: cash, peak: cash, mult: 2, min: 2 }), z = T.size(m(60), 0.07, J), w = T.size(m(18), 0.07, J);
+  assert.deepEqual([z.stake, z.lev, z.parts], [2, 2, 3]); near(z.stake * z.lev, (60 * T.LIM.jump * 2) / 3, 0.01);
+  assert.deepEqual([w.stake, w.lev], [2, 1]);
+  assert.equal(T.size(m(17), 0.07, J), null); // three $2 pieces are over its share of $17
+  assert.equal(T.size(m(9.68), 0.07, B).stake, 2);
+  assert.equal(T.size(m(5.7), 0.07, B), null); // $2 of $5.70
+});
+
 test("a rule that loses ten bets' worth over thirty trades sits out two days", () => {
   const b = {};
   for (let i = 0; i < 29; i++) assert.equal(T.score(b, -0.5, 1000), false);

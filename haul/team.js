@@ -107,14 +107,14 @@
   }
 
   // How much to put in each piece. A jump puts a share of the bank to work; a breakout is sized from what its stop would lose.
-  // lev: the owner's own leverage limit, when it's lower than the team's.
-  function size({ cash, free, peak, mult, lev: top }, stop, R) {
+  // lev: the owner's own leverage limit, when it's lower than the team's. min: the smallest trade there is.
+  function size({ cash, free, peak, mult, lev: top, min = 1 }, stop, R) {
     const jumps = R.fam === "jump", parts = jumps ? LIM.back.length : 1;
     if (!(stop > 0) || (jumps && stop < 0.004)) return null;
     const half = cash < peak * (1 - LIM.drop), full = ((jumps ? cash * LIM.jump : (cash * LIM.risk) / stop) * mult * (half ? 0.5 : 1)) / parts;
     const max = Math.max(1, Math.min(LIM.lev, top || LIM.lev, Math.floor(0.7 / stop)));
     let lev = max, stake = full / max;
-    if (stake < 1) { stake = 1; lev = Math.max(1, Math.min(max, Math.floor(full))); }
+    if (stake < min) { stake = min; lev = Math.max(1, Math.min(max, Math.floor(full / min))); }
     stake = Math.ceil(stake * 100) / 100;
     if (stake * parts > free + 1e-9 || stake * parts > cash * LIM.share) return null;
     return { stake, lev, parts, half, risk: stake * lev * stop };

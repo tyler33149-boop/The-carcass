@@ -81,7 +81,7 @@
   const answers = {
     get_ticker: (x) => ({ tickers: (x.symbols ? x.symbols.split(",") : list.concat("XAUUSD", "NAS100", "EURUSD", "USOIL")).filter((s) => !(C.dead || []).includes(s)).map(ticker).filter(Boolean) }),
     get_candles: (x) => { if (x.limit > 500) throw Object.assign(new Error("limit"), { code: "tool_error" }); return { candles: candles(x.symbol, x.interval, x.limit, x.end) }; },
-    list_markets: () => ({ markets: list.map((s) => ({ symbol: s, name: s.replace(/USD$/, "") })) }),
+    list_markets: () => ({ markets: list.map((s) => ({ symbol: s, name: s.replace(/USD$/, ""), minMargin: vembit ? vembit.listed || vembit.min : 1 })) }),
     fetch_content: (x) => ({ results: x.urls.map((u) => {
       const p = new URL(u).searchParams, s = String(p.get("symbol")).replace(/USDT$/, "USD"), n = +p.get("limit"), l = [];
       if (!list.includes(s)) return { text: "Not found" };

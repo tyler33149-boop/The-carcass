@@ -95,6 +95,8 @@ function buys(x, brief) {
 
 // ---------------------------------------------------------------- prices: Vembit's, or made-up ones to practise on
 const names = { BTCUSD: "Bitcoin", ETHUSD: "Ethereum", SOLUSD: "Solana", XRPUSD: "XRP", DOGEUSD: "Dogecoin", XAUUSD: "Gold", NAS100: "Nasdaq 100", ADAUSD: "Cardano", LINKUSD: "Chainlink", LTCUSD: "Litecoin", AVAXUSD: "Avalanche", SUIUSD: "Sui", NEARUSD: "Near", BNBUSD: "BNB", EURUSD: "Euro", USOIL: "Oil" };
+// The smallest trade on each market, as Vembit gives it. Until it has, $2, which is what it was at the end of 2026. Play money has its own, $1.
+const mins = {}, taught = {}, vmin = (s) => Math.max(mins[s] || mins.BTCUSD || 2, taught[s] || 0), least = (s) => (aside ? vmin(s) : 1);
 const last = { stake: 1, lev: 10 }, capL = () => (aside && aside.rm.lev) || 1000;
 // qt: the newest price Vembit gave for each market. tick: the price on the screen, which runs a little behind where it plays second by second.
 // markets: the ones the team can trade right now. askedAt, okAt: when prices were last asked for, and when they last came back.
@@ -248,7 +250,7 @@ const JOBS = [["Tarn", "Keeps the list of markets"], ["Umber", "Watches volume"]
 const io = {
   now: () => Date.now(), list: () => markets, quote: (s) => qt[s], read: (s, f, n) => candles(s, f, n, 0, Object.assign({ cache: false }, within(24000))),
   team: () => st.team, open: () => st.bot.open, done: () => st.bot.done,
-  money: () => Object.assign(aside ? Real.money(aside.rm, st, avail()) : { cash: st.cash, free: avail(), peak: Math.max(st.peak || 0, st.cash), mult: +st.bot.risk || 1 }, { on: st.bot.on }), real: isReal,
+  money: (s) => Object.assign(aside ? Real.money(aside.rm, st, avail()) : { cash: st.cash, free: avail(), peak: Math.max(st.peak || 0, st.cash), mult: +st.bot.risk || 1 }, { on: st.bot.on, min: least(s) }), real: isReal,
   enter: getIn, leave: (t, p, w, at) => (aside ? RM.close(t, w) : endBot(t, p, w, at, Date.now() - at > 75000)), refused: (d, w) => { turned[w]++; }, change: () => draw(),
   moved: (t, now) => { dirty = true; if (aside) RM.move(t); if (now) tell("risk", `Zane moved ${whoIs(t.tr).name}'s ${NAME(t.symbol)} stop to ${px(t.sl)}.`); },
 };
@@ -261,7 +263,7 @@ const RIO = {
   now: () => Date.now(), book: () => (aside ? st : null), rm: () => (aside ? aside.rm : {}), price: (s) => qt[s] || null, name: (s) => NAME(s), bank: () => bank(), floor: () => dayStart() * (1 - st.bot.limit / 100),
   // Claude may ask you about an order, and it only waits for your answer while this does. So an order has no time limit; reading does.
   call: (t, x, read) => (mcp ? call(t, x, "Vembit", read ? Object.assign({ cache: false }, within(25000)) : {}) : Promise.reject({ code: "server_not_connected" })),
-  save: () => save(), change: () => draw(),
+  save: () => save(), change: () => draw(), least: vmin, learn: (s, x) => { taught[s] = x; allMarkets(); },
   say: (t, bad) => { toast(t); if (bad) { heard = { at: Date.now(), t }; feed = feed.filter((m) => m.k !== "in" || !m.key || find(m.key)); if (backing) { backing = false; if (face2 === "back") faceR("back"); } } },
   opened: (t) => { if (!Desk.ours(t)) toast(`Your ${NAME(t.symbol)} ${side(t.side).toLowerCase()} is in at ${px(t.entry)}`); else if (t.pc === 1) toast(`${whoIs(t.tr).name} ${t.side > 0 ? "bought" : "sold"} ${NAME(t.symbol)} at ${px(t.entry)}`); },
   put: (x) => { dayStart(); Desk.move(st, x); st.start = G.r2(st.start + x); toast(`${usd(x)} came into your Vembit account`); },
@@ -374,12 +376,12 @@ const feedRow = (m) => `<li>${m.key ? `<button data-key="${esc(m.key)}">${line2(
 const doneToday = () => (st.day && st.day.n && st.day.d === new Date().toDateString() ? `${st.day.n} finished today, ${st.day.w || 0} won` : "");
 function statusT() {
   const n = groups(teamL()).length, v = V(); if (!acct) return "Getting your account"; if (!st.bot.on) return "The team is off";
-  // The smallest trade is $1, a jump takes three of them, and no idea may tie up more than its share of the team's money.
-  const has = (aside ? Real.pot(aside.rm, st) : st.cash) * T3.LIM.share; if (!n && has < 1) return aside ? "The team has too little to trade with" : "The bank is too low for the team to trade";
+  // A jump takes three of the smallest trade there is, and no idea may tie up more than its share of the team's money.
+  const has = (aside ? Real.pot(aside.rm, st) : st.cash) * T3.LIM.share, one = least(); if (!n && has < one) return aside ? "The team has too little to trade with" : "The bank is too low for the team to trade";
   if (!v.ready) return !v.need ? "Getting the prices" : v.read < v.need ? `Reading the markets, ${v.read} of ${v.need}` : "Reading the longer history";
   if (aside && noGo()) return `On hold. ${noGo().replace(/\.$/, "")}`;
   if (bank() < dayStart() * (1 - st.bot.limit / 100)) return `Done for today: the ${st.bot.limit}% loss limit was reached`;
-  const next = v.behind > 2 ? `Checking the new candles, ${v.behind} to go` : `Next look in ${len(left())}`; return n ? `${n} open. ${next}` : `Watching ${markets.length} markets${has < 3 ? ` for breakouts only, because a jump takes about ${brief(Math.ceil(3 / T3.LIM.share))}` : ""}. ${next}`;
+  const next = v.behind > 2 ? `Checking the new candles, ${v.behind} to go` : `Next look in ${len(left())}`; return n ? `${n} open. ${next}` : `Watching ${markets.length} markets${has < 3 * one ? ` for breakouts only, because a jump takes about ${brief(Math.ceil((3 * one) / T3.LIM.share))}` : ""}. ${next}`;
 }
 const openRow = (l) => { const t = l[0], v = profitOf(mine(t, 1)); return `<li><button data-key="f${esc(t.id)}"><b>${esc(whoIs(t.tr || 0).name)}</b> ${t.side > 0 ? "bought" : "sold"} <b>${esc(NAME(t.symbol))}</b> <span class="mute">${esc(brief(stakesOf(l)))} at ${t.lev}x</span></button><b class="${tone(v)}">${esc(gain2(v))}</b></li>`; };
 // Long lists stay folded until they're wanted. The page is redrawn often, so which ones are open is kept here.
@@ -654,7 +656,12 @@ $("ticket").addEventListener("change", (e) => { const n = e.target.name, id = e.
 $("ticket").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
 // Amounts can be typed any way: 25000, 250k, 1.5m, 2b.
 function worthOf(t) { const m = /^\s*\$?\s*([\d,]*\.?\d+)\s*([kmb])?\w*\s*$/i.exec(String(t)); return m ? G.r2(+m[1].replace(/,/g, "") * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || "").toLowerCase()] || 1)) : NaN; }
-const PCS = ["$1", "$5", "$10", "$25", "50%", "All"]; $("pcs").innerHTML = PCS.map((p) => `<button type="button" data-p="${p}">${p}</button>`).join("");
+// The first button is the smallest trade there is, which depends on whose money it is. An amount that has become too small goes up to it, unless it's being typed.
+const PCS = ["$5", "$10", "$25", "50%", "All"]; let low = 0;
+function showPcs() {
+  if (low === least(sym)) return; low = least(sym); $("pcs").innerHTML = [G.plain(low)].concat(PCS.filter((p) => p[0] !== "$" || +p.slice(1) > low)).map((p) => `<button type="button" data-p="${p}">${p}</button>`).join("");
+  if (last.stake < low && document.activeElement !== $("amt")) { last.stake = low; showAmt(); }
+}
 $("pcs").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const v = b.dataset.p, fr = Math.max(0, avail()); last.stake = v[0] === "$" ? +v.slice(1) : Math.floor(fr * (v === "All" ? 100 : 50)) / 100; showAmt(); draw(); });
 const showAmt = () => { $("amt").value = last.stake ? tidy(last.stake) : ""; }; $("amt").addEventListener("input", (e) => { const v = worthOf(e.target.value); last.stake = v > 0 ? v : 0; draw(); }); $("amt").addEventListener("focus", (e) => e.target.select()); $("amt").addEventListener("blur", showAmt); $("amt").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 $("lever").addEventListener("input", (e) => { last.lev = G.LEVERS[+e.target.value]; $("levN").value = last.lev + "x"; e.target.setAttribute("aria-valuetext", last.lev + "x"); draw(); });
@@ -664,14 +671,14 @@ async function suggests() { const s = sym; for (const f of Object.keys(TF)) { tr
 $("sug").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; const f = b.dataset.f, g = G.suggest((cache[key(sym, f)] || { list: [] }).list); if (!g || !price()) return; focus = "draft"; clean(); const p = price(); dr.side = g.side; dr.entry = p; dr.sl = p * (1 - g.side * g.stop); dr.tp = p * (1 + g.side * g.target); if (f !== tf) { tf = f; $("tf-" + f).checked = true; load(); } draw(); });
 const box2 = (id, v) => { if (document.activeElement !== $(id) && $(id).value !== v) $(id).value = v; };
 function ticket() {
-  const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
+  showPcs(); const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
   const no = aside ? noGo() : ""; $("rWhy").hidden = !no; put($("rWhy"), no && `On hold. ${no}`); for (const id of ["ty-limit", "ty-stop", "iE"]) $(id).disabled = !!aside; if (last.lev > capL()) showLev();
   $("side" + (dr.side > 0 ? "B" : "S")).checked = true; $("ty-" + dr.type).checked = true; const nm = NAME(sym), dn = side(dr.side);
   put($("typeT"), aside ? `${dn}s right away at Vembit's live price. Orders that wait for a price are play money only.` : dr.type === "market" ? `${dn}s right away at the live price.` : dr.type === "limit" ? `Waits for a better price: ${dr.side > 0 ? "buys if it drops" : "sells if it rises"} to your price.` : `Waits for a breakout: ${dr.side > 0 ? "buys if it climbs" : "sells if it falls"} past your price. A fast move can fill it a little worse.`);
   if (x) { box2("iE", px(x.entry)); box2("iS", px(x.sl)); box2("iT", px(x.tp)); put($("iEt"), dr.type === "market" ? "Live price" : `${pc(Math.abs(x.entry / p - 1))} ${x.entry > p ? "above" : "below"}`); put($("iSt"), `${pc(x.cut)} away`); put($("iTt"), `${pc(x.target)} away`); }
   html($("sug"), Object.keys(TF).map((f) => { const g = G.suggest((cache[key(sym, f)] || { list: [] }).list); return `<button type="button" data-f="${f}" ${g ? "" : "disabled"} aria-label="${f} candles: ${g ? side(g.side) : "loading"}">${f}<small class="${g ? tone(g.side) : ""}">${g ? side(g.side) : "…"}</small></button>`; }).join(""));
-  const fr = avail(); put($("amtT"), last.stake > fr + 0.001 ? `That's more than the ${usd(fr)} you have free.` : `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free. ${last.stake < 1 ? "The smallest trade is $1." : "Type any amount from $1."}`); const a = G.atr(list()); put($("leverT"), `A ${pc(G.wipe(last.lev))} move against you takes all ${brief(last.stake)}.${a > 0 ? ` A normal ${tf} candle moves ${pc(a)}.` : ""}${capL() < 1000 ? ` Your limit is ${capL()}x.` : ""}`);
-  const b = $("place"); b.className = dr.side > 0 ? "b" : "s"; b.disabled = !x || !(x.win > 0) || !(last.stake >= 1) || last.stake > fr + 0.001 || !!no; put(b, `${dr.type === "market" ? dn : `Place ${dn.toLowerCase()} ${dr.type}`} ${last.stake ? brief(last.stake) : ""} at ${last.lev}x${aside ? ", real money" : ""}`);
+  const fr = avail(); put($("amtT"), last.stake > fr + 0.001 ? `That's more than the ${usd(fr)} you have free.` : `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free. ${last.stake < low ? `The smallest trade is ${G.plain(low)}.` : `Type any amount from ${G.plain(low)}.`}`); const a = G.atr(list()); put($("leverT"), `A ${pc(G.wipe(last.lev))} move against you takes all ${brief(last.stake)}.${a > 0 ? ` A normal ${tf} candle moves ${pc(a)}.` : ""}${capL() < 1000 ? ` Your limit is ${capL()}x.` : ""}`);
+  const b = $("place"); b.className = dr.side > 0 ? "b" : "s"; b.disabled = !x || !(x.win > 0) || !(last.stake >= low) || last.stake > fr + 0.001 || !!no; put(b, `${dr.type === "market" ? dn : `Place ${dn.toLowerCase()} ${dr.type}`} ${last.stake ? brief(last.stake) : ""} at ${last.lev}x${aside ? ", real money" : ""}`);
   html($("res"), x ? `<p class="mute">If it hits the target</p><p class="mute">${x.wiped ? "Wiped out" : "If it hits the stop"}</p><p class="num up">${esc(gain2(Math.max(0, x.win)))}</p><p class="num dn">${esc(gain2(x.lose))}</p>` : `<p class="mute">Reading the candles…</p>`);
   put($("resT"), x ? [x.win > 0 ? buys(x.win) + "." : "Fees would eat the whole win.", x.p === null ? "" : `On the last 500 ${tf} candles this won ${Math.round(x.p * 100)} times in 100, averaging ${gain2(x.avg)} a try.`, `Fees ${brief(x.fee)}.`].filter(Boolean).join(" ") : "");
   if (st.how === "slide") { slideLook(); for (const [id, d, w] of [["upT", 1, "Buy: you think it goes up"], ["dnT", -1, "Sell: you think it goes down"]]) { const g = G.suggest(list()), z = g && p ? G.plan({ side: d, entry: p, stake: last.stake, lev: last.lev, stop: g.stop, target: g.target }, []) : null, o = z ? odd(d, z.cut, g.target) : null; html($(id), `${w}<small>${z ? `Win ${esc(brief(Math.max(0, z.win)))}, lose ${esc(brief(-z.lose))}. ${o === null ? "" : `Won ${Math.round(o * 100)} in 100.`}` : "Reading the candles…"}</small>`); } }
@@ -689,7 +696,7 @@ async function submit(quick) { // quick: the slide's side, at the live price wit
     if ((!aside && fault) || !price()) { toast(fault || "No live price came back. Try again."); return false; } if (asleep(sym)) { toast("This market is closed right now."); return false; }
     let x, type = "market"; if (quick) { const g = G.suggest(list()); x = g && G.plan({ side: quick, entry: price(), stake: last.stake, lev: last.lev, stop: g.stop, target: g.target }, []); } else { x = fit(); type = aside ? "market" : dr.type; } if (other()) return false;
     if (!x) { toast("Still reading the candles. Try again in a moment."); return false; } if (!(x.win > 0)) { toast("Fees would eat the whole win. Move the target further out."); return false; }
-    tieUp(); const t = G.place(st, x, { symbol: sym, tf, goal: goal().id, waits: type !== "market", market: price() }, nowOf(sym)); if (typeof t === "string") { toast(t); return false; }
+    tieUp(); const t = G.place(st, x, { symbol: sym, tf, goal: goal().id, waits: type !== "market", market: price() }, nowOf(sym), 20, least(sym)); if (typeof t === "string") { toast(t); return false; }
     { const L2 = list(), S2 = G.series(L2), e2 = L2.length - 1; t.r = { tr: S2.e20[e2] > S2.e50[e2] ? 1 : -1, rsi: G.r2(S2.rsi[e2]), p: x.p === undefined ? null : x.p, q: quick ? 1 : 0, ty: type === "market" ? "" : type, tt: P.pace(L2, e2, t.side, Math.abs(x.tp - x.entry) / x.entry, 20).tt }; }
     picked = focus = t.id; clean(); if (aside) { toast(`Sending your ${side(t.side).toLowerCase()} to Vembit…`); RM.send([t], { till: Date.now() + 30000 }); return true; }
     toast(t.live ? `${t.side > 0 ? "Bought" : "Sold"} at ${px(t.entry)}. Target ${gain2(x.win)}, risk ${brief(-x.lose)}` : `${side(t.side)} ${type} waiting at ${px(t.entry)}`); save(); return true;
@@ -830,7 +837,7 @@ const PAGES = {
     return `<div class="two2"><div><h2>Where your money is</h2><ul class="plain"><li><div><span>In your bank</span><b>${esc(usd(v))}</b></div></li><li><div><span>Available credit</span><b>${esc(usd(avail()))}</b></div></li><li><div><span>In your own trades</span><b>${esc(usd(stakesOf(st.open)))}</b></div></li><li><div><span>In the traders' hands</span><b>${esc(usd(stakesOf(b.open)))}</b></div></li>${aside ? `<li><div><span>The most they can use</span><b>${esc(usd(Real.pot(aside.rm, st)))}</b></div></li>` : ""}</ul>${aside ? `<button data-do="real" style="margin-top:10px">Real-money settings</button>` : ""}
     <h2>Every open position</h2>${ms.length ? `<div class="scroll"><table><thead><tr><th>Market</th><th>You</th><th>Traders</th></tr></thead><tbody>${ms.map((s) => `<tr><td><button data-go="${esc(s)}">${esc(NAME(s))}</button></td>${cell(ex(st, s))}${cell(ex(b, s))}</tr>`).join("")}</tbody></table></div><p class="mute" style="margin-top:8px">Full size with leverage. Plus means buying, minus means selling.</p>` : `<p>Nothing is open.</p>`}</div>
     <div><h2>Today</h2><p>Your bank is ${t >= 0 ? "up" : "down"} <b class="${tone(t)}">${esc(brief(Math.abs(t)))}</b>.</p><span class="track" style="height:8px"><i style="width:${(use2 * 100).toFixed(1)}%;background:var(--dn)"></i></span><p class="mute">${Math.round(use2 * 100)}% of the daily loss limit used. ${aside ? "At 100% nothing new goes in until tomorrow, from them or from you." : "At 100% the traders stop opening trades until tomorrow."}</p>
-    <h2>The traders' limits</h2><p class="fd" style="margin:0 0 6px">How big they trade</p><div class="seg" data-set="risk">${seg("rk", [["0.5", "Small"], ["1", "Normal"], ["2", "Big"]], String(b.risk))}</div><p class="mute" style="margin-top:6px">On Small, Normal and Big, a jump puts about 5%, 10% or 20% of ${aside ? "the team's money" : "the bank"} to work, split over three pieces. A breakout is sized to lose about 0.05%, 0.1% or 0.2% if its first stop is hit. No trade uses less than $1. In three years of tests the ${aside ? "" : "bank's "}worst drop was about 18%, 21% and 32%.</p><p class="fd" style="margin:16px 0 6px">Most they can lose in a day</p><div class="seg" data-set="limit">${seg("lm", (aside ? [["5", "5%"]] : []).concat([["10", "10%"], ["20", "20%"], ["50", "50%"]]), String(b.limit))}</div><p class="mute" style="margin-top:14px">No two trades share a market, except the three pieces of one jump, and no idea ties up more than 35% of ${aside ? "the team's money" : "the bank"}. When ${aside ? "that" : "the bank"} is 10% below its best, new bets are half size. A rule that loses too much over 30 trades sits out two days.</p></div></div>`;
+    <h2>The traders' limits</h2><p class="fd" style="margin:0 0 6px">How big they trade</p><div class="seg" data-set="risk">${seg("rk", [["0.5", "Small"], ["1", "Normal"], ["2", "Big"]], String(b.risk))}</div><p class="mute" style="margin-top:6px">On Small, Normal and Big, a jump puts about 5%, 10% or 20% of ${aside ? "the team's money" : "the bank"} to work, split over three pieces. A breakout is sized to lose about 0.05%, 0.1% or 0.2% if its first stop is hit. No trade uses less than ${G.plain(least())}. In three years of tests the ${aside ? "" : "bank's "}worst drop was about 18%, 21% and 32%.</p><p class="fd" style="margin:16px 0 6px">Most they can lose in a day</p><div class="seg" data-set="limit">${seg("lm", (aside ? [["5", "5%"]] : []).concat([["10", "10%"], ["20", "20%"], ["50", "50%"]]), String(b.limit))}</div><p class="mute" style="margin-top:14px">No two trades share a market, except the three pieces of one jump, and no idea ties up more than 35% of ${aside ? "the team's money" : "the bank"}. When ${aside ? "that" : "the bank"} is 10% below its best, new bets are half size. A rule that loses too much over 30 trades sits out two days.</p></div></div>`;
   },
   floor() {
     const b = st.bot, C = b.cases.map(caseCard), O = groups(b.open); return `<div class="two2"><div>${floorHtml()}</div><div><h2>Their open trades</h2><ul class="plain feed">${O.slice(0, 12).map(openRow).join("") || `<li class="mute">Nothing open.</li>`}</ul>${O.length > 12 ? `<p class="mute">The rest are on the Live page.</p>` : ""}<h2>Case files</h2><p class="mute">Each idea goes through every department. Any one of them can turn it down.</p>${C.slice(0, 3).join("") || `<p style="margin-top:12px">${b.on ? "No cases yet. One opens when a scout calls something." : "The team is off."}</p>`}${C.length > 3 ? fold("cases", `${C.length - 3} older cases`, C.slice(3).join("")) : ""}
@@ -892,11 +899,13 @@ $("sheet").addEventListener("submit", (e) => { e.preventDefault(); const v = wor
 const LIMITS = { size: [[0.5, "Small"], [1, "Normal"], [2, "Big"]], day: [[5, "5%"], [10, "10%"], [20, "20%"], [50, "50%"]], lev: [[5, "5x"], [10, "10x"], [25, "25x"], [100, "100x"], [0, "No limit"]] };
 let face2 = "", found = null, pick = {}, asked = 0, backing = false, sureR = 0, cameFrom = null;
 const segR = (id, k, name) => `<p class="fd" style="margin:16px 0 6px" id="${id}T">${name}</p><div class="seg fill" id="${id}" role="group" aria-labelledby="${id}T">${LIMITS[k].map(([v, t]) => `<label><input type="radio" name="${id}" data-k="${k}" value="${v}" ${pick[k] === v ? "checked" : ""}><span>${t}</span></label>`).join("")}</div>`;
-// What that much can and can't do. The smallest trade Vembit takes is $1, and each jump is three of them.
+// What that much can and can't do. Each jump is three of the smallest trade Vembit takes.
 function noteR(v, size) {
+  const one = vmin(), m = G.plain(one), need = (k) => (k * one) / T3.LIM.share, give = (k) => brief(Math.ceil(need(k)));
   if (!(v > 0)) return "The team won't trade with real money. Your own trades still can.";
-  if (v < 8.6) return `With ${tidy(v)} the team can't sell a jump at all: Vembit's smallest trade is $1 and each jump takes three. Give it at least $9.`;
-  if (v < 30 / size) return `With ${tidy(v)} each jump is three $1 trades, the smallest Vembit takes. That's ${Math.round(300 / v)}% of it at a time, more than the team was tested with.`;
+  if (v < need(1)) return `With ${tidy(v)} the team can't trade. Vembit's smallest trade is ${m}, and the team never puts more than about a third of its money into one idea. Give it at least ${give(1)}, or ${give(3)} for jumps too.`;
+  if (v < need(3)) return `With ${tidy(v)} the team can only trade breakouts. A jump takes three trades at once, and Vembit's smallest is ${m}. Give it at least ${give(3)} for jumps too.`;
+  if (v < (30 * one) / size) return `With ${tidy(v)} each jump is three ${m} trades, the smallest Vembit takes. That's ${Math.round((300 * one) / v)}% of it at a time, more than the team was tested with.`;
   return "It can use this and whatever it makes with it, never more. Your own trades aren't held to it.";
 }
 const limitsR = () => `<label class="fd" for="rUse" style="margin-top:16px">Money the team can use</label><input id="rUse" inputmode="decimal" autocomplete="off" aria-describedby="rUseT" value="${esc(tidy(pick.use))}" style="margin-top:6px"><p class="mute" id="rUseT" style="margin-top:6px"></p>
@@ -905,8 +914,8 @@ const FACES = {
   read: () => `<h2 id="rH">Trade with real money</h2><p role="status" style="margin:8px 0 16px">Reading your Vembit account. Claude may ask you if this page can look at it.</p><div class="row"><button type="button" data-no>Close</button></div>`,
   bad: () => `<h2 id="rH">Trade with real money</h2><p role="status" style="margin:8px 0 6px">${esc(found.say)}</p><p class="mute" style="margin-bottom:16px">Prices and play money carry on as they were.</p><div class="row"><button type="button" class="go" data-again>Try again</button><button type="button" data-no>Close</button></div>`,
   ready() {
-    const c = found.cash, B = found.bots, few = c < 1;
-    return `<h2 id="rH">Trade with real money</h2><div class="rbal"><span>On Vembit now</span><b class="num">${esc(usd(c))}</b></div><p class="mute">US dollars. ${few ? "There has to be at least $1 there before you can start. You put money in, and take it out, at vembit.com. Haul can't do either." : "The shop's prices are Canadian, so your money goes a bit further than the bars show."}</p>
+    const c = found.cash, B = found.bots, few = c < vmin();
+    return `<h2 id="rH">Trade with real money</h2><div class="rbal"><span>On Vembit now</span><b class="num">${esc(usd(c))}</b></div><p class="mute">US dollars. ${few ? `There has to be at least ${G.plain(vmin())} there before you can start. You put money in, and take it out, at vembit.com. Haul can't do either.` : "The shop's prices are Canadian, so your money goes a bit further than the bars show."}</p>
     <ul class="plain facts">${B === null ? "<li>Vembit didn't say whether any of your bots there are trading this same money. Look at vembit.com/bots before you start.</li>" : B.length ? `<li><b>${B.length === 1 ? "One of your Vembit bots is" : `${B.length} of your Vembit bots are`} trading this same money:</b> ${esc(and(B.map((b) => `${b.name}${b.lev ? ` at ${b.lev}x` : ""}`)))}. Pause ${B.length === 1 ? "it" : "them"} on Vembit if you don't want that.</li>` : ""}<li>You can lose all of it. Every trade you or the team makes becomes a real order on Vembit.</li><li>The team isn't a sure thing. In tests it lost money in one year out of three. At its worst it was down 18% on Small, 21% on Normal and 32% on Big.</li><li>Vembit isn't licensed or supervised, and nobody insures money you keep there. Start small, and take a little out before you put more in.</li><li>New trades only go in while Haul is open on your screen. Stops and targets stay with Vembit, so they work while it's closed. The 8-hour limit on a jump doesn't.</li><li>Claude may ask you to allow an order. The team's orders wait under two minutes for that. If you choose to always allow it, they go in by themselves.</li></ul>
     ${few ? "" : `<h3 style="margin-top:20px">Your limits</h3>${limitsR()}`}
     <div class="rail" id="rRail"><i></i><span>Slide to use real money</span><button type="button" class="knob" id="rKnob" aria-label="Slide right to start using real money. Or press the right arrow key." ${few ? "disabled" : ""}>»</button></div><div class="row"><button type="button" data-no>Not now</button></div>`;
@@ -937,7 +946,7 @@ async function readR() {
   const m = st.rm || {}, o = (m.book && m.book.bot) || {}, cash = Math.max(0, G.r2(a.equity - a.unrealisedPnl)); found = { a, bots: B, cash };
   pick = { use: Math.min(m.use >= 0 ? m.use : 25, cash), lev: m.lev >= 0 ? m.lev : 10, size: o.risk || 0.5, day: o.limit || 10 }; faceR("ready");
 }
-function goReal() { if (aside || !found || !found.a || found.cash < 1 || !mcp || !acct) return; const a = found.a; found = null; shutR(); realOn(a, pick); toast("Real money is on"); scrollTo(0, 0); }
+function goReal() { if (aside || !found || !found.a || found.cash < vmin() || !mcp || !acct) return; const a = found.a; found = null; shutR(); realOn(a, pick); toast("Real money is on"); scrollTo(0, 0); }
 // What changes while the sheet is open, without touching anything that's being typed.
 function liveR() {
   if ($("rsheet").hidden || !aside) return; if (face2 === "back") { const n = st.open.length + st.bot.open.length; if (backing) put($("rLeft"), `Closing ${n} real ${n === 1 ? "trade" : "trades"} on Vembit…`); return; } if (face2 !== "on") return;
@@ -990,7 +999,7 @@ function rack() {
   const box = $("rack"), on = page === "trade" || page === "live"; box.hidden = !on; if (!on) return;
   const known = acct && okAt > 0 && (!aside || seenR()), T = known ? rowsNow().filter((x) => x.live) : [], out = known && aside ? RM.view().outside.length : 0, n = T.length + out; // out: opened outside Haul, on the same Vembit account
   const x = !known ? 0 : G.r2(n ? T.reduce((a, t) => a + profitOf(t), 0) + (out ? RM.other() : 0) : bank() - dayStart()), all = steps(), g = goal(), L = all.filter((s) => !s.goal || s.goal.id !== g.id), [what, next] = LD.words(x, all);
-  put($("rackT"), known ? what : "Getting the prices"); put($("rackV"), known ? gain2(x) : ""); $("rackV").className = "num " + tone(x); put($("rackS"), !known ? "These fill as your trades gain." : !n && st.cash < 1 ? (aside ? "There's under $1 on Vembit, so nothing can trade. You put money in at vembit.com." : "There's under $1 in the bank, so nothing can trade. Tap + up top to add play money.") : `${n ? `${n} ${n === 1 ? "trade" : "trades"} open` : x ? "Today so far" : "Nothing is open"}. ${next ? next + "." : ""}`);
+  put($("rackT"), known ? what : "Getting the prices"); put($("rackV"), known ? gain2(x) : ""); $("rackV").className = "num " + tone(x); put($("rackS"), !known ? "These fill as your trades gain." : !n && st.cash < least() ? (aside ? `There's under ${G.plain(vmin())} on Vembit, so nothing can trade. You put money in at vembit.com.` : "There's under $1 in the bank, so nothing can trade. Tap + up top to add play money.") : `${n ? `${n} ${n === 1 ? "trade" : "trades"} open` : x ? "Today so far" : "Nothing is open"}. ${next ? next + "." : ""}`);
   const R = LD.shelf(x, L, innerWidth < 560 ? 4 : innerWidth < 1000 ? 7 : 11, rackAt), k = R.list.map((r) => r.step.name).join("|"); rackAt = R.from; $("rackL").parentNode.style.setProperty("--n", R.list.length);
   if (k !== rackK) { rackK = k; $("rackL").innerHTML = R.list.map((r) => `<div class="tile"><span class="box">${thing(r.step, r.fill, "rack")}</span><span class="track"><i></i></span><b>${esc(r.step.short)}</b><small>${esc(r.step.price < 1 ? LD.money(r.step.price) : brief(r.step.price))}</small></div>`).join(""); }
   R.list.forEach((r, i) => { const el = $("rackL").children[i]; light(el, r.fill); wide(el.querySelector(".track i"), r.fill); });
@@ -1117,11 +1126,19 @@ function practise() {
   if (mcp || fake) return; if (!acct) return void setTimeout(practise, 1000); if (aside) { fault = NOLINK; return draw(); } if (st.open.length || st.bot.open.length) { fault = "Live prices aren't connected here, so open trades are on hold."; return draw(); }
   fake = true; real = st; practice(); refresh(); load(); restart(); draw();
 }
+// Every market Vembit has, with its name and its smallest trade.
+async function allMarkets() {
+  try {
+    const p = await call("list_markets", {}, "Vembit", Object.assign({ cache: false }, within(25000))), l = ((p && p.markets) || []).filter((x) => /^[A-Z0-9]+$/.test(x.symbol));
+    for (const x of l) { names[x.symbol] = names[x.symbol] || x.name || x.symbol.replace(/USD$/, ""); if (x.minMargin > 0) mins[x.symbol] = x.minMargin; }
+    if (l.length && l.length !== $("sym").options.length) fill(l.map((x) => x.symbol)); draw();
+  } catch (e) { /* the short list still works, and so does the smallest trade as it was */ }
+}
 use("mcp").then(async (m) => {
   clearTimeout(slow); if (!m) return practise();
   if (fake) { fake = false; st = Desk.choices(real, st); real = null; clean(); begin(); gone = st.at ? Desk.mark(st, st.at) : null; }
   mcp = m; await refresh(); load(); restart(); beat();
-  try { const p = await call("list_markets", {}); const l = ((p && p.markets) || []).filter((x) => /^[A-Z0-9]+$/.test(x.symbol)); for (const x of l) names[x.symbol] = names[x.symbol] || x.name || x.symbol.replace(/USD$/, ""); if (l.length) fill(l.map((x) => x.symbol)); } catch (e) { /* the short list still works */ }
+  allMarkets();
 });
 Promise.all([use("db"), use("user")]).then(async ([db, user]) => {
   const id = db && user && (await user.id()); if (!id) return opened(); ref = `data/users/${id}/state`; let first = true; setTimeout(opened, 9000); // if it can't be reached, carry on with what's on this phone

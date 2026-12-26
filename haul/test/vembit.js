@@ -7,7 +7,7 @@
 
   // o: {now: () => ms, price: (symbol) => number, cash, bots}, and open and done for an account that has been traded on before.
   function make(o) {
-    const v = { cash: o.cash || 0, open: o.open || [], done: o.done || [], bots: o.bots || [], halted: false, apiHalted: false, readOnly: false, fail: {}, late: 0, calls: [], echo: true };
+    const v = { cash: o.cash || 0, open: o.open || [], done: o.done || [], bots: o.bots || [], min: o.min || 1, halted: false, apiHalted: false, readOnly: false, fail: {}, late: 0, calls: [], echo: true };
     const used = new Map(), waiting = []; // used: order ids and what they opened
     let n = v.open.length + v.done.length;
     const no = (code, message) => { throw Object.assign(new Error(`${code}: ${message}`), { code: "tool_error", result: { isError: true, content: [{ type: "text", text: `${code}: ${message}` }] } }); };
@@ -44,14 +44,14 @@
         if (v.halted) no("trading_halted", "Trading is paused"); if (v.apiHalted) no("api_trading_halted", "Opening trades through the API is paused");
         if (v.readOnly) no("forbidden_scope", "This key can only read"); if ((v.shut || []).includes(x.symbol)) no("market_closed", "This market is closed right now");
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(x.clientOrderId || "")) no("invalid_request", "clientOrderId is not valid"); if (!Number.isInteger(x.leverage) || x.leverage < 1 || x.leverage > 1000) no("invalid_request", "leverage must be a whole number from 1 to 1000");
-        if (!(x.margin >= 1 && x.margin <= 100000)) no("invalid_request", "margin must be $1 – $100,000"); if (!["long", "short"].includes(x.side)) no("invalid_request", "side must be long or short");
+        if (x.margin < v.min) no("invalid_request", `Minimum margin is $${v.min.toFixed(2)}.`); if (!(x.margin > 0 && x.margin <= 100000)) no("invalid_request", "margin must be at most $100,000"); if (!["long", "short"].includes(x.side)) no("invalid_request", "side must be long or short");
         const p0 = px(x.symbol), entry = fine(p0 * (1 + (x.side === "long" ? 1 : -1) * HALF)), margin = cents(x.margin); sides(x, entry); if (margin > tools.get_account().available + 1e-9) no("insufficient_funds", "Not enough free cash for this order");
         const p = { id: `p${++n}`, symbol: x.symbol, slug: x.symbol, side: x.side, margin, leverage: x.leverage, entry, liq: 0, openTime: o.now(), via: "api", keyId: "k1", clientOrderId: x.clientOrderId };
         if (x.tp) p.tp = x.tp; if (x.sl) p.sl = x.sl; v.cash = cents(v.cash - margin); v.open.push(p); used.set(x.clientOrderId, { at: o.now(), p: Object.assign({}, p) });
         return { position: Object.assign({}, p), cash: v.cash, clientOrderId: x.clientOrderId };
       },
       close_position: ({ id, fraction = 1 }) => {
-        const p = find(id); px(p.symbol); if (fraction < 1 && !(p.margin * fraction >= 1 && p.margin * (1 - fraction) >= 1)) no("invalid_request", "Both parts must be at least $1.00 of margin");
+        const p = find(id); px(p.symbol); if (fraction < 1 && !(p.margin * fraction >= v.min && p.margin * (1 - fraction) >= v.min)) no("invalid_request", `Both parts must be at least $${v.min.toFixed(2)} of margin`);
         const d = shut(p, mark(p) * (1 - (p.side === "long" ? 1 : -1) * HALF), "manual", fraction); return Object.assign({ closed: d, cash: v.cash, fraction }, fraction < 1 ? { position: seen(p) } : {});
       },
       set_tp_sl: (x) => {

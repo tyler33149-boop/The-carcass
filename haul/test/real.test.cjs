@@ -22,7 +22,7 @@ function world(o = {}) {
     call: async (tool, input) => { const s = (w.slowFor || {})[tool] || w.slow; await wait(s / 2); let r, bad; try { r = V.call(tool, input); } catch (e) { bad = e; } await wait(s / 2); if (bad) throw bad; return r; },
     save: () => { w.saves++; w.kept = copy(w.book); }, change: () => {}, say: (text, bad) => w.said.push(text), put: (x) => { w.put.push(x); Desk.move(w.book, x); }, gone: (x) => w.lost.push(x),
     out: (t, price, why, at, net) => { const d = w.book.bot.open.includes(t) ? Desk.leave(w.book, t, price, why, at, net) : G.settle(w.book, t, price, why, at, net); if (d) w.outs.push(d); return d; },
-    bank: () => w.book.cash, floor: () => w.floor || 0,
+    bank: () => w.book.cash, floor: () => w.floor || 0, least: () => w.least || 1, learn: (s, x) => { w.least = x; },
   };
   const settle = async () => { for (let i = 0; i < 25; i++) await null; };
   w.R = Real.make(w.io);
@@ -168,6 +168,24 @@ test("an order that breaks your own limits never goes out, whatever asked for it
   assert.equal(w.did("open_position").length, 1); assert.equal(w.book.bot.open.length, 0);
   w.jump({ b0: Q0 + 1, size: { stake: 1.2, lev: 12, parts: 3, half: false, risk: 1 } }); await w.run(5000); assert.equal(w.did("open_position").length, 1);
   w.rm.lev = 0; w.own({ symbol: "SOLUSD", lev: 50, stop: 0.01 }); await w.run(3000); assert.equal(w.did("open_position").length, 2, "no limit set means no limit");
+});
+
+test("an order under Vembit's smallest trade never goes out, and it says what the smallest is", async () => {
+  const w = await ready(); w.V.min = w.least = 2; w.own({ stake: 1 }); await w.run(3000);
+  assert.equal(w.did("open_position").length, 0); assert.equal(w.book.open.length, 0); assert.match(w.said[0], /smallest trade is \$2\./);
+  w.own({ stake: 2 }); await w.run(3000); assert.equal(w.V.open.length, 1);
+});
+
+test("if Vembit's smallest trade goes up while Haul is open, the first order it turns down is the last one that small", async () => {
+  const w = await ready(); w.V.min = 2.5; w.own({ stake: 1 }); await w.run(3000);
+  assert.deepEqual([w.did("open_position").length, w.book.open.length, w.least], [1, 0, 2.5]); assert.match(w.said[0], /Minimum margin is \$2\.50\./);
+  w.said = []; w.own({ stake: 2 }); await w.run(3000); assert.equal(w.did("open_position").length, 1); assert.match(w.said[0], /smallest trade is \$2\.50\./);
+});
+
+test("being told an order is too small doesn't count toward the ten-minute wait", async () => {
+  const w = await ready(); w.V.min = 2; w.io.learn = () => {}; // it never finds out
+  for (let i = 0; i < 4; i++) { w.own({ stake: 1 }); await w.run(3000); }
+  assert.equal(w.did("open_position").length, 4); assert.equal(w.R.block(), "");
 });
 
 test("sending an order again after its trade has closed doesn't count it twice", async () => {

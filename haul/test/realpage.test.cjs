@@ -236,6 +236,34 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     await p.done();
   });
 
+  test("with real money the smallest trade is the one Vembit gives, on the ticket and in the slide", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now), p = await real({ now, stored: was, local: was, vembit: { cash: 100, min: 2 } }), first = p.page.locator("#pcs button").first(), sent = async () => (await p.sent("open_position")).map((c) => c.input.margin);
+    await p.run(20000); assert.equal(await first.textContent(), "$2"); assert.equal(await p.page.locator("#amt").inputValue(), "$2", "a dollar was picked, and that's too small here");
+    await p.page.locator("#amt").fill("1"); await p.run(500); assert.match(await p.text("#amtT"), /The smallest trade is \$2\./); assert.ok(await p.page.locator("#place").isDisabled());
+    await p.page.locator("#amt").blur(); await slide(p, -90); await p.run(4000); assert.deepEqual(await sent(), []); assert.match(await p.toast(), /smallest trade is \$2\./);
+    await first.click(); await slide(p, -90); await p.run(6000); assert.deepEqual(await sent(), [2]);
+    await p.v(() => { window.__v.min = 3; }); await slide(p, -90); await p.run(6000); assert.deepEqual(await sent(), [2, 2]); assert.match(await p.toast(), /Minimum margin is \$3\.00/); assert.equal(await first.textContent(), "$3");
+    await p.page.locator("#sym").selectOption("ETHUSD"); await p.run(8000); assert.equal(await first.textContent(), "$3", "it asked again what the smallest is, for every market");
+    await p.v(() => { window.__v.listed = 3; window.__v.min = 4; }); await slide(p, -90); await p.run(8000); assert.match(await p.toast(), /Minimum margin is \$4\.00/); assert.equal(await first.textContent(), "$4", "the refusal counts for more than a list that's behind");
+    await p.done();
+  });
+
+  test("with real money the team's pieces are never under Vembit's smallest trade, and it says when it has too little for jumps", on, async () => {
+    const now = (START + 2) * Q - 90000, go = async (use) => {
+      const was = onAlready(now, { rm: { use } }), p = await real({ now, stored: was, local: was, kicks: JUMP, vembit: { cash: 100, min: 2 } }); await p.to((START + 2) * Q + 50000); await p.go("live");
+      const said = await p.text("#liveT"), l = (await p.sent("open_position")).map((c) => c.input.margin); await p.done(); return [said, l];
+    };
+    const [few, none] = await go(9.71), [all, three] = await go(20);
+    assert.match(few, /breakouts only, because a jump takes about \$18/); assert.deepEqual(none, []); assert.doesNotMatch(all, /breakouts only/); assert.deepEqual(three, [2, 2, 2]);
+  });
+
+  test("the limits say what Vembit's smallest trade means for the team", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was, vembit: { cash: 40, min: 2 } }); await p.run(5000); await sheet(p);
+    const say = async (v) => { await p.page.locator("#rUse").fill(String(v)); await p.page.locator("#rUse").blur(); await p.run(300); return p.text("#rUseT"); };
+    assert.match(await say(25), /each jump is three \$2 trades, the smallest Vembit takes\. That's 24% of it/); assert.match(await say(9.71), /only trade breakouts[\s\S]*at least \$18/); assert.match(await say(4), /can't trade[\s\S]*at least \$6/);
+    await p.done();
+  });
+
   test("the real-money sheet keeps the keyboard in it while it's open", on, async () => {
     const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was }), inside = () => p.v(() => !!document.activeElement.closest("#rsheet"));
     await p.run(12000); await sheet(p); for (let i = 0; i < 40; i++) { await p.page.keyboard.press("Tab"); assert.ok(await inside(), `after ${i + 1} tabs`); } for (let i = 0; i < 3; i++) { await p.page.keyboard.press("Shift+Tab"); assert.ok(await inside()); }

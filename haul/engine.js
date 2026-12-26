@@ -195,7 +195,7 @@
     }
     function take(d, id, q) {
       const c = d.c, R = RULES[id], x = nextPrice(c, q); if (!(x.p > 0)) return;
-      const jumps = R.fam === "jump", stop = jumps ? d.stop : d.away / x.p, size = T.size(io.money(), stop, R), hold = jumps ? LIM.hold : LIM.long;
+      const jumps = R.fam === "jump", stop = jumps ? d.stop : d.away / x.p, size = T.size(io.money(c.s), stop, R), hold = jumps ? LIM.hold : LIM.long;
       const idea = { sym: c.s, rule: id, side: d.side, price: x.p, at: x.at, live: x.live, stop, tgs: jumps ? d.tgs : [stop * LIM.far], b0: q + 1, till: (q + 1 + hold) * Q, w: d.w, size, move: d.move, mz: d.mz, usd: d.usd, usual: d.usual, lvl: d.lvl, atr: d.atr ? d.atr / x.p : 0, vol: jumps ? 0 : d.w };
       if (!(stop > 0 && stop < 1) || !size) return io.refused(idea, "size");
       if (io.open().length + size.parts > LIM.most) return io.refused(idea, "most");
