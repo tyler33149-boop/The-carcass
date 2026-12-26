@@ -3,13 +3,13 @@
    It can also be told to fail: before it does anything, or after, so the answer is lost on the way back. */
 (function (root) {
   "use strict";
-  const HALF = 0.0002, KEEP = 864e5, cents = (x) => Math.round(x * 100) / 100, fine = (x) => +x.toPrecision(12);
+  const HALF = 0.0002, KEEP = 864e5, cents = (x) => Math.round(x * 100) / 100 + 0, fine = (x) => +x.toPrecision(12);
 
-  // o: {now: () => ms, price: (symbol) => number, cash, bots}
+  // o: {now: () => ms, price: (symbol) => number, cash, bots}, and open and done for an account that has been traded on before.
   function make(o) {
-    const v = { cash: o.cash || 0, open: [], done: [], bots: o.bots || [], halted: false, apiHalted: false, readOnly: false, fail: {}, late: 0, calls: [], echo: true };
+    const v = { cash: o.cash || 0, open: o.open || [], done: o.done || [], bots: o.bots || [], halted: false, apiHalted: false, readOnly: false, fail: {}, late: 0, calls: [], echo: true };
     const used = new Map(), waiting = []; // used: order ids and what they opened
-    let n = 0;
+    let n = v.open.length + v.done.length;
     const no = (code, message) => { throw Object.assign(new Error(`${code}: ${message}`), { code: "tool_error", result: { isError: true, content: [{ type: "text", text: `${code}: ${message}` }] } }); };
     const px = (s) => { const p = o.price(s); if (p === undefined) no("invalid_request", `Unknown symbol "${s}" — GET /api/v1/markets lists them`); if (!(p > 0)) no("price_unavailable", "No live price for this market right now"); return p; };
     const plAt = (p, x) => p.margin * p.leverage * (p.side === "long" ? 1 : -1) * (x / p.entry - 1);

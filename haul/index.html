@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Haul</title>
-<meta name="claude:search" content="Haul is a play-money trading office built around things you want to buy, with one bank that slides along a tape measure as it moves. One to four rule-based traders sell sudden jumps in a calm crypto market to buy back lower, and ride breakouts with stops that follow, while 36 helpers watch 150 markets and check each idea. Every trade is drawn on its own chart with its way in, way out, stop and reasons, and you can trade too, by quick slide or order ticket. Nothing in it can place a real order.">
+<meta name="claude:search" content="Haul is a trading office built around things you want to buy, with play money or, once its owner switches it on, real money on their Vembit account, with one bank that slides along a tape measure as it moves. One to four rule-based traders sell sudden jumps in a calm crypto market to buy back lower, and ride breakouts with stops that follow, while 36 helpers watch 150 markets and check each idea. Every trade is drawn on its own chart with its way in, way out, stop and reasons, and you can trade too, by quick slide or order ticket. Products fill up as the trades gain. Real orders are off until the owner turns them on, with limits on size, leverage and a day's losses.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <style>
@@ -72,6 +72,12 @@ summary::before{content:"";width:7px;height:7px;border:solid currentColor;border
 #run button{background:none;border-radius:0;padding:0 11px;font-size:14px;font-weight:400}#run b{margin-right:6px;font-weight:700}#run i{font-style:normal;margin-left:6px;font-weight:600}
 @media(prefers-reduced-motion:reduce){#tape{overflow-x:auto;scrollbar-width:none}}
 
+/* ---- which money. With real money on, the tape gets the striped edge of a work site, and it stays in sight on every page. */
+#mny{padding-top:12px}#fund em{display:none;font-style:normal;font-size:14px;font-weight:700;margin-right:-1px}.real #fund em{display:block}
+#rStrip{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 14px;width:100%;min-height:46px;padding:12px 14px;background:var(--ink);color:var(--bg);text-align:left;font-weight:400}#rStrip b{font-size:16px}#rStrip.wait span{flex:1 1 100%}
+.real #blade{height:68px}.real #ticks{height:60px}.real #blade::after{content:"";position:absolute;inset:auto 0 0;height:8px;background:repeating-linear-gradient(-45deg,var(--pop) 0 9px,var(--main) 9px 18px)}
+#rWhy{background:var(--bg);margin:0 0 12px;font-weight:600}
+
 /* ---- what the gain would buy: each product stands on a bar of its own, and both fill as the trades gain. The last is what you're saving for. */
 #rack{padding-top:14px;padding-bottom:4px}#rackL{display:contents}#rackS{color:var(--mute);font-size:14px;margin-top:1px}
 .rt{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.rt b:first-child{font-size:20px;line-height:1.2;letter-spacing:-.01em}.rt .num{font-size:24px;flex:none}
@@ -119,8 +125,8 @@ summary::before{content:"";width:7px;height:7px;border:solid currentColor;border
 .rope{grid-column:1/-1;position:relative;height:5px;background:linear-gradient(90deg,var(--dn) 0 var(--e),var(--up) var(--e));margin:6px 0}.rope i{position:absolute;top:-6px;width:4px;height:17px;margin-left:-2px;background:var(--ink);outline:2px solid var(--bg);transition:left .5s}
 #dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--ink);color:var(--bg);padding:8px 14px calc(8px + env(safe-area-inset-bottom,0px))}#dock .wrap{padding:0;display:grid;gap:7px}#dock .t{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600;font-size:15px}#dock .t b{font-size:23px;font-stretch:80%}
 #dock .up{color:light-dark(#6fe0ab,#0b7a4b)}#dock .dn{color:light-dark(#ff9d95,#c9302c)}#dock .t button{background:color-mix(in srgb,var(--bg) 16%,transparent);color:inherit}
-#rail{position:relative;height:54px;border-radius:var(--r);background:color-mix(in srgb,var(--bg) 16%,transparent);display:grid;place-items:center;font-weight:600;overflow:hidden}#fillR{position:absolute;left:0;top:0;bottom:0;background:var(--main);opacity:.4}#rail span{position:relative}
-#knob{position:absolute;left:4px;top:4px;width:78px;height:46px;background:var(--main);color:var(--mainOn);touch-action:none;font-size:22px;padding:0;cursor:grab}#knob.back{transition:transform .25s}.docked main{padding-bottom:150px!important}
+.rail{position:relative;height:54px;border-radius:var(--r);background:color-mix(in srgb,currentColor 13%,transparent);display:grid;place-items:center;font-weight:600;overflow:hidden}.rail i{position:absolute;left:0;top:0;bottom:0;background:var(--main);opacity:.4}.rail span{position:relative}
+.knob{position:absolute;left:4px;top:4px;width:78px;height:46px;background:var(--main);color:var(--mainOn);touch-action:none;font-size:22px;padding:0;cursor:grab}.knob:active{background:var(--main)}.knob.back{transition:transform .25s}.docked main{padding-bottom:150px!important}
 @media(min-width:960px){#cols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px}#box{margin:0}#cv{height:calc(clamp(420px,60vh,720px) + var(--extra,0px))}#dock .wrap{grid-template-columns:1fr 420px;align-items:center;gap:28px}}
 
 /* ---- Live: every trade on its own chart, its prices written on the lines */
@@ -168,19 +174,21 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
 @media(min-width:860px){.fx{grid-template-columns:1fr 1fr;align-items:end}.two2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 48px}#depts{grid-template-columns:repeat(7,minmax(0,1fr))}#depts button:last-child:nth-child(odd){grid-column:auto;min-height:96px}}
 
 /* ---- things that sit on top */
-#veil{position:fixed;inset:0;background:#0009;z-index:9}#sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-radius:8px 8px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px))}@media(min-width:700px){#sheet{left:50%;right:auto;bottom:auto;top:16vh;width:460px;translate:-50% 0;padding:28px;border-radius:8px}}
-#sheet h2{margin-bottom:6px}#sheet .row button{flex:1 1 90px}#fdA{font-size:26px;font-weight:700;font-stretch:80%;min-height:58px;margin:14px 0 8px}
+#veil{position:fixed;inset:0;background:#0009;z-index:9}.sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-radius:8px 8px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px))}@media(min-width:700px){.sheet{left:50%;right:auto;bottom:auto;top:16vh;width:460px;translate:-50% 0;padding:28px;border-radius:8px}#rsheet{top:6vh;width:520px}}
+.sheet h2{margin-bottom:6px}.sheet .row button{flex:1 1 90px}#rsheet{outline:0}#rsheet .seg span{padding:0 8px}.rbal{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px}.rbal b{font-size:32px;font-stretch:76%}
+.facts{margin-top:12px;font-size:15px}.facts li{padding:10px 0}#rUse{font-size:22px;font-weight:700;font-stretch:80%;min-height:54px}#rRail{margin:12px 0}#rsheet .why{margin-top:10px}#fdA{font-size:26px;font-weight:700;font-stretch:80%;min-height:58px;margin:14px 0 8px}
 #toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translate(-50%,-16px);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);font-weight:600;padding:12px 16px;border-radius:var(--r);opacity:0;pointer-events:none;transition:.25s;z-index:20}#toast.on{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header id="head">
-  <div class="wrap bar"><h1>Haul<small>play money</small></h1><dl id="bRow"><div><dt>Available credit</dt><dd id="bAv">–</dd></div><div><dt>In trades</dt><dd id="bIn">–</dd></div><div><dt>Today</dt><dd id="bDay">–</dd></div></dl></div>
-  <div id="blade"><canvas id="ticks" aria-hidden="true"></canvas><button id="fund" aria-label="Your bank. Add play money"><b id="cash">–</b><i aria-hidden="true"></i></button></div>
+  <div class="wrap bar"><h1>Haul<small data-real="real money">play money</small></h1><dl id="bRow"><div><dt>Available credit</dt><dd id="bAv">–</dd></div><div><dt>In trades</dt><dd id="bIn">–</dd></div><div><dt>Today</dt><dd id="bDay">–</dd></div></dl></div>
+  <div id="blade"><canvas id="ticks" aria-hidden="true"></canvas><button id="fund" aria-label="Your bank. Add play money"><em>Real</em><b id="cash">–</b><i aria-hidden="true"></i></button></div>
   <div id="navr"><nav id="nav" class="wrap" aria-label="Pages"><a href="#trade" aria-current="page">Trade</a><a href="#live">Live</a><a href="#firm">The firm</a><a href="#shop">Shop</a><a href="#haul">My haul</a><a href="#style">Style</a></nav></div>
 </header>
 <div id="tape" aria-label="Live prices"><div id="run"></div></div>
+<div id="mny" class="wrap"><div class="seg fill" id="mnyS" role="radiogroup" aria-label="Which money"><label><input type="radio" name="mny" id="mny-play" value="play" checked><span>Play money</span></label><label><input type="radio" name="mny" id="mny-real" value="real"><span>Real money</span></label></div><button id="rStrip" hidden><b>Real money</b> <span id="rSay"></span></button></div>
 <section id="rack" class="wrap" aria-label="What your gain would buy"><div class="rt"><b id="rackT">Getting the prices</b><b class="num" id="rackV"></b></div><p id="rackS"></p>
   <div class="shelf"><div id="rackL"></div><button id="strip" class="tile" aria-label="Change what you're trading for"></button></div></section>
 <main class="wrap" id="view-trade"><div id="cols"><div>
@@ -193,7 +201,7 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
   <div class="seg one gap chips" id="over" role="group" aria-label="Lay over the chart"></div>
   <p class="mute" id="note" role="status" style="margin-top:6px">Connecting to live prices…</p>
 </div><div>
-  <div class="tk"><div class="seg" id="how" role="group" aria-label="How to trade"><label><input type="radio" name="how" id="how-ticket" value="ticket" checked><span>Order ticket</span></label><label><input type="radio" name="how" id="how-slide" value="slide"><span>Quick slide</span></label></div>
+  <div class="tk"><p class="why" id="rWhy" role="status" hidden></p><div class="seg" id="how" role="group" aria-label="How to trade"><label><input type="radio" name="how" id="how-ticket" value="ticket" checked><span>Order ticket</span></label><label><input type="radio" name="how" id="how-slide" value="slide"><span>Quick slide</span></label></div>
   <form id="ticket" class="in" autocomplete="off">
     <div class="bs" role="group" aria-label="Side"><label class="b"><input type="radio" name="side" id="sideB" value="1" checked><span>Buy</span></label><label class="s"><input type="radio" name="side" id="sideS" value="-1"><span>Sell</span></label></div>
     <div><div class="seg fill" id="types" role="group" aria-label="Order type"><label><input type="radio" name="type" id="ty-market" value="market" checked><span>Market</span></label><label><input type="radio" name="type" id="ty-limit" value="limit"><span>Limit</span></label><label><input type="radio" name="type" id="ty-stop" value="stop"><span>Stop</span></label></div><p class="mute" id="typeT" style="margin-top:6px"></p></div>
@@ -205,7 +213,7 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
     <div><label class="fd" for="lever">Leverage</label><div class="lvr"><input type="range" id="lever" min="0" step="1"><input id="levN" inputmode="numeric" aria-label="Exact leverage, 1 to 1000"></div><p class="mute" id="leverT"></p></div>
     <div id="tkEnd"><div class="res" id="res"></div><p class="mute" id="resT" style="margin:8px 0 12px"></p><button class="go" id="place" type="button" style="width:100%"></button></div></div></div>
   <div class="hd"><h2 id="openH">Your open trades</h2></div><ul id="list"></ul><button id="firmChip" aria-label="Go to the firm"></button>
-</div></div><p class="mute" style="padding:24px 0 48px">All play money. Prices are real when Vembit is connected, but nothing in this app can place a real order.</p></main>
+</div></div><p class="mute" style="padding:24px 0 48px" data-real="This is real money. Every trade that goes in from here is a real order on Vembit, and you can lose all of it.">All play money. Prices are real when Vembit is connected, but nothing in this app can place a real order.</p></main>
 <main class="wrap pg" id="view-shop" hidden>
   <div class="hd"><h2 style="margin:0">Hot right now</h2><button class="go" id="hot">Get today's list</button></div><p class="mute" id="hotT" role="status"></p>
   <div class="seg one" id="cats" role="group" aria-label="Kind of thing" style="margin-top:10px"></div><div class="shop" id="shop"></div><details style="margin-top:22px"><summary>Photo credits</summary><p class="mute">Photos are from Wikimedia Commons, cropped and shrunk. "Similar" means the photo shows a similar item, not that exact one.</p><ul class="plain mute" id="credits"></ul></details>
@@ -224,18 +232,18 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
   <div class="row"><button class="go" id="fOn"></button><button id="fCall">Rename</button></div><form id="fmForm" class="row" hidden><input id="fmNew" maxlength="28" aria-label="The firm's name" autocomplete="off" style="max-width:260px"><button class="go">Save</button></form></div>
   <div id="depts" role="tablist" aria-label="Departments"></div><section id="dept" role="tabpanel" tabindex="-1"></section>
   <h2>Ask the firm</h2><form id="qForm" class="row"><input id="qIn" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Why did the last trade fail?" style="flex:1 1 220px;width:auto"><button class="go" id="qGo">Ask</button></form><p id="qOut" role="status" style="margin-top:12px;white-space:pre-wrap;max-width:70ch"></p>
-  <p class="mute" style="margin-top:28px;max-width:75ch">It's all play money out of your one bank. The traders look for new trades every 15 minutes while Haul is open, and catch up on what they missed, up to two days of it, when you come back. They can lose, and a good run doesn't mean the next trade will win.</p>
+  <p class="mute" style="margin-top:28px;max-width:75ch" data-real="This is your real money on Vembit. The traders look for new trades every 15 minutes, but only while Haul is open on your screen, and they leave what they missed. Stops and targets stay with Vembit. They can lose, and a good run doesn't mean the next trade will win.">It's all play money out of your one bank. The traders look for new trades every 15 minutes while Haul is open, and catch up on what they missed, up to two days of it, when you come back. They can lose, and a good run doesn't mean the next trade will win.</p>
 </main>
-<main class="wrap pg" id="view-live" hidden><h2>Every trade, live</h2><p id="liveT" role="status"></p><p class="fd" style="margin:14px 0 6px">Traders at work</p><div id="liveS"></div><div id="wins"></div><p id="winsNone" class="mute" style="padding:26px 0">No trades open this second. The scouts are watching every coin for the next jump or breakout.</p><h2>What the team is up to</h2><ul class="plain feed" id="liveF"></ul><h2>Just finished</h2><ul class="plain" id="liveD"></ul><button id="liveM" style="margin-top:8px" hidden>Show more</button></main>
+<main class="wrap pg" id="view-live" hidden><h2>Every trade, live</h2><p id="liveT" role="status"></p><p class="fd" style="margin:14px 0 6px">Traders at work</p><div id="liveS"></div><div id="wins"></div><p id="winsNone" class="mute" style="padding:26px 0">No trades open this second. The scouts are watching every coin for the next jump or breakout.</p><section id="outS" hidden><h2>Opened outside Haul</h2><p class="mute">These use the same money. The bars count what they're up or down.</p><ul class="plain" id="outL"></ul></section><h2>What the team is up to</h2><ul class="plain feed" id="liveF"></ul><h2>Just finished</h2><ul class="plain" id="liveD"></ul><button id="liveM" style="margin-top:8px" hidden>Show more</button></main>
 <div id="win" role="dialog" aria-modal="true" aria-labelledby="wH" hidden><div><div class="wtop"><div id="wH"></div><button id="wX" aria-label="Close this window">✕</button></div><p id="wS"></p><div class="plot" id="wP"><canvas id="wC" role="img" aria-label="This trade's chart, with its way in, stop loss and target"></canvas><span class="pins"></span></div><div id="wB"></div></div></div>
-<div id="dock" hidden><div class="wrap"><div class="t"><span id="dT"></span><b id="dP"></b><button id="dW">Watch closely</button></div><div id="rail"><i id="fillR"></i><span id="dL">Slide to cash out</span><button id="knob" aria-label="Slide right to cash out every trade. Or press the right arrow key.">»</button></div></div></div>
+<div id="dock" hidden><div class="wrap"><div class="t"><span id="dT"></span><b id="dP"></b><button id="dW">Watch closely</button></div><div id="rail" class="rail"><i></i><span id="dL">Slide to cash out</span><button id="knob" class="knob" aria-label="Slide right to cash out every trade. Or press the right arrow key.">»</button></div></div></div>
 <main class="wrap pg" id="view-style" hidden>
   <h2>Pick your colours</h2><div class="sw" id="sw"></div>
   <h2>Or mix your own</h2><div class="f2" style="grid-template-columns:1fr 1fr;max-width:420px"><label class="mute">The tape and buttons<input type="color" id="cMain"></label><label class="mute">Behind your bank<input type="color" id="cPop"></label></div>
   <h2>Candles</h2><div class="seg" id="cand" role="group" aria-label="Candle colours"></div>
   <h2>Background</h2><div class="seg" id="mode" role="group" aria-label="Background"></div>
 </main>
-<div id="veil" hidden></div><form id="sheet" role="dialog" aria-modal="true" aria-labelledby="fdH" hidden></form><div id="toast" role="status"></div><i id="probe" hidden></i>
-<script src="core.js"></script><script src="pit.js"></script><script src="team.js"></script><script src="engine.js"></script><script src="desk.js"></script><script src="hot.js"></script><script src="ladder.js"></script><script src="app.js"></script>
+<div id="veil" hidden></div><form id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="fdH" hidden></form><form id="rsheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="rH" tabindex="-1" hidden></form><div id="toast" role="status"></div><i id="probe" hidden></i>
+<script src="core.js"></script><script src="pit.js"></script><script src="team.js"></script><script src="engine.js"></script><script src="desk.js"></script><script src="hot.js"></script><script src="ladder.js"></script><script src="real.js"></script><script src="app.js"></script>
 </body>
 </html>
