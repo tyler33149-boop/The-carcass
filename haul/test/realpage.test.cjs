@@ -248,19 +248,75 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     await p.done();
   });
 
+  test("20% puts a fifth of your whole balance on a trade, and keeps to it as the balance changes until you pick another amount", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { book: { cash: 48.35, start: 48.35 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 48.35, min: 2 } }), amt = () => p.page.locator("#amt").inputValue(), fifth = p.page.locator("#pcs [data-p='20%']"), sent = async () => (await p.sent("open_position")).map((c) => c.input.margin);
+    await p.run(20000); assert.deepEqual(await p.page.locator("#pcs button").allTextContents(), ["$2", "$5", "$10", "20%", "50%", "All"]);
+    await fifth.click(); await p.run(300); assert.equal(await amt(), "$9.67", "a fifth, rounded down to the cent"); assert.match(await p.text("#amtT"), /^20% of your \$48\.35\. Controls \$96\.70 of Bitcoin\. \$48\.35 free\./); assert.equal(await fifth.getAttribute("aria-pressed"), "true");
+    await slide(p, -90); await p.run(8000); assert.deepEqual(await sent(), [9.67]);
+    await p.run(35000); const bank = dollars(await p.text("#cash")); assert.ok(bank > 45 && bank < 55); assert.equal(dollars(await amt()), Math.floor(bank * 20) / 100, "a fifth of everything you have, not of what the first trade left over");
+    await p.v(() => { window.__v.deposit(50); }); await p.run(100000); const more = dollars(await p.text("#cash")); assert.ok(more > 95); assert.equal(dollars(await amt()), Math.floor(more * 20) / 100, "you put money in, so a fifth is more now");
+    await p.page.locator("#pcs [data-p='$5']").click(); await p.run(300); assert.equal(await amt(), "$5"); assert.equal(await fifth.getAttribute("aria-pressed"), "false"); await p.v(() => { window.__v.deposit(50); }); await p.run(100000); assert.equal(await amt(), "$5"); assert.doesNotMatch(await p.text("#amtT"), /20% of/);
+    await fifth.click(); await p.page.locator("#amt").fill("7"); await p.run(35000); await p.page.locator("#amt").blur(); await p.run(300); assert.equal(await amt(), "$7", "what you type wins"); assert.equal(await fifth.getAttribute("aria-pressed"), "false");
+    await p.done();
+  });
+
+  test("a balance that moves while an order is on its way doesn't change what you asked for, or stop it", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now), p = await real({ now, stored: was, local: was, vembit: { cash: 60, min: 2 } }), sent = async () => (await p.sent("open_position")).map((c) => c.input.margin);
+    await p.run(20000); await p.page.locator("#pcs [data-p='20%']").click(); await slide(p, -90); await p.run(8000); assert.equal((await sent()).length, 1);
+    for (let i = 1; i < 5; i++) { await p.run(30000); const said = dollars(await p.page.locator("#amt").inputValue()); await slide(p, i % 2 ? 90 : -90); await p.run(5000); const l = await sent(); assert.equal(l.length, i + 1, `${i}: ${await p.toast()}`); assert.ok(Math.abs(l[i] - said) < 0.05, `${l[i]} went, ${said} was on the screen`); if (i > 2) break; }
+    await p.done();
+  });
+
+  test("when a fifth is under Vembit's smallest trade it says how much you'd need, and won't place it", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { book: { cash: 7.4, start: 7.4 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 7.4, min: 2 } });
+    await p.run(20000); await p.page.locator("#pcs [data-p='20%']").click(); await p.run(300);
+    assert.equal(await p.text("#amtT"), "20% of your $7.40 is $1.48. The smallest trade is $2, so you need $10 for this."); assert.ok(await p.page.locator("#place").isDisabled());
+    await slide(p, -90); await p.run(5000); assert.deepEqual(await p.sent("open_position"), [], "it isn't quietly made bigger"); assert.match(await p.toast(), /smallest trade is \$2/);
+    await p.v(() => { window.__v.deposit(6); }); await p.run(100000); assert.match(await p.text("#amtT"), /^20% of your \$13\.40\. Controls/); assert.ok(!(await p.page.locator("#place").isDisabled())); await p.done();
+  });
+
+  test("the ticket says what the fee is out of what you put in, and how far the price has to move to cover it", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { rm: { lev: 0 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 100, min: 2 } }), lev = async (x) => { await p.page.locator("#levN").fill(String(x)); await p.page.locator("#levN").blur(); await p.run(300); return p.text("#feeT"); };
+    await p.run(20000); await p.page.locator("#pcs [data-p='$10']").click();
+    const need = `$${(dollars(await p.text("#px")) * 0.0004).toFixed(2)}`, ten = await lev(10), lots = await lev(1000);
+    assert.ok(ten.includes(`Fees 4.0¢, in and out. Bitcoin has to move ${need} your way just to cover them.`), `${ten} | ${need}`);
+    assert.ok(lots.includes(`Fees $4, in and out, which is 40% of what you're putting in. Bitcoin has to move ${need} your way just to cover them.`), lots); await p.done();
+  });
+
+  test("the price can be watched closely before you're in a trade: every few seconds for a minute, only when you ask", on, async () => {
+    const now = START * Q + 120000, was = onAlready(now), p = await real({ now, stored: was, local: was }), b = p.page.locator("#pxW"), asks = async (from) => (await p.calls()).filter((c) => c.tool === "get_ticker" && c.at >= from).length;
+    await p.run(200000); assert.match(await b.innerText(), /Watch closely/); let t = await seconds(p); await p.run(60000); const slow = await asks(t); assert.ok(slow <= 3, `${slow} in a minute by itself`);
+    await b.click(); t = await seconds(p); await p.run(1000); assert.match(await b.innerText(), /Watching, \d\ds/); await p.run(58000); const fast = await asks(t); assert.ok(fast >= 15 && fast <= 24, `${fast} in the minute you asked for`);
+    await p.run(5000); assert.match(await b.innerText(), /Watch closely/); t = await seconds(p); await p.run(60000); assert.ok((await asks(t)) <= 3, "it goes back to normal by itself");
+    await b.click(); await p.run(4000); await b.click(); await p.run(1000); assert.match(await b.innerText(), /Watch closely/, "a second tap stops it"); await p.done();
+  });
+
+  for (const [when, from] of [["over a quarter-hour", -60000], ["right after it's opened", 420000]]) test(`watching closely never takes the reads the team needs, ${when}`, on, async () => {
+    const now = START * Q + from, was = onAlready(now), p = await real({ now, stored: was, local: was }), b = p.page.locator("#pxW"); await p.run(15000);
+    for (let i = 0; i < 4; i++) { if (/Watch closely/.test(await b.innerText())) await b.click(); await p.run(61500); }
+    const at = (await p.calls()).filter((c) => /^(get|list)_/.test(c.tool)).map((c) => c.at), most = Math.max(...at.map((x, i) => at.filter((y, j) => j >= i && y < x + 60000).length)); assert.ok(most <= 118, `${most} in a minute`); await p.done();
+  });
+
+  test("while the team is reading, watching closely waits for it and says so, then still gives you the whole minute", on, async () => {
+    const now = START * Q + 420000, was = onAlready(now), p = await real({ now, stored: was, local: was }), b = p.page.locator("#pxW"); await p.run(25000);
+    await b.click(); await p.run(4000); assert.equal(await b.innerText(), "Waiting for the team"); let n = 0; while (/Waiting/.test(await b.innerText()) && n++ < 60) await p.run(3000);
+    assert.ok(n > 2 && n < 40, `${n * 3} seconds`); assert.match(await b.innerText(), /Watching, [56]\ds/); const t = await seconds(p); await p.run(50000); assert.match(await b.innerText(), /Watching, \ds/);
+    const l = (await p.calls()).filter((c) => c.tool === "get_ticker" && c.at >= t).length; assert.ok(l >= 14, `${l} in 50 seconds`); await p.run(12000); assert.equal(await b.innerText(), "Watch closely"); await p.done();
+  });
+
   test("with real money the team's pieces are never under Vembit's smallest trade, and it says when it has too little for jumps", on, async () => {
     const now = (START + 2) * Q - 90000, go = async (use) => {
       const was = onAlready(now, { rm: { use } }), p = await real({ now, stored: was, local: was, kicks: JUMP, vembit: { cash: 100, min: 2 } }); await p.to((START + 2) * Q + 50000); await p.go("live");
       const said = await p.text("#liveT"), l = (await p.sent("open_position")).map((c) => c.input.margin); await p.done(); return [said, l];
     };
-    const [few, none] = await go(9.71), [all, three] = await go(20);
+    const [few, none] = await go(12), [all, three] = await go(20);
     assert.match(few, /breakouts only, because a jump takes about \$18/); assert.deepEqual(none, []); assert.doesNotMatch(all, /breakouts only/); assert.deepEqual(three, [2, 2, 2]);
   });
 
   test("the limits say what Vembit's smallest trade means for the team", on, async () => {
     const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was, vembit: { cash: 40, min: 2 } }); await p.run(5000); await sheet(p);
     const say = async (v) => { await p.page.locator("#rUse").fill(String(v)); await p.page.locator("#rUse").blur(); await p.run(300); return p.text("#rUseT"); };
-    assert.match(await say(25), /each jump is three \$2 trades, the smallest Vembit takes\. That's 24% of it/); assert.match(await say(9.71), /only trade breakouts[\s\S]*at least \$18/); assert.match(await say(4), /can't trade[\s\S]*at least \$6/);
+    assert.match(await say(25), /each jump is three \$2 trades, the smallest Vembit takes\. That's 24% of it/); assert.match(await say(12), /only trade breakouts[\s\S]*at least \$18/); assert.match(await say(4), /can't trade[\s\S]*at least \$6/);
     await p.done();
   });
 

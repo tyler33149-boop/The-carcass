@@ -97,7 +97,7 @@ function buys(x, brief) {
 const names = { BTCUSD: "Bitcoin", ETHUSD: "Ethereum", SOLUSD: "Solana", XRPUSD: "XRP", DOGEUSD: "Dogecoin", XAUUSD: "Gold", NAS100: "Nasdaq 100", ADAUSD: "Cardano", LINKUSD: "Chainlink", LTCUSD: "Litecoin", AVAXUSD: "Avalanche", SUIUSD: "Sui", NEARUSD: "Near", BNBUSD: "BNB", EURUSD: "Euro", USOIL: "Oil" };
 // The smallest trade on each market, as Vembit gives it. Until it has, $2, which is what it was at the end of 2026. Play money has its own, $1.
 const mins = {}, taught = {}, vmin = (s) => Math.max(mins[s] || mins.BTCUSD || 2, taught[s] || 0), least = (s) => (aside ? vmin(s) : 1);
-const last = { stake: 1, lev: 10 }, capL = () => (aside && aside.rm.lev) || 1000;
+const last = { stake: 1, lev: 10, of: 0 }, capL = () => (aside && aside.rm.lev) || 1000;
 // qt: the newest price Vembit gave for each market. tick: the price on the screen, which runs a little behind where it plays second by second.
 // markets: the ones the team can trade right now. askedAt, okAt: when prices were last asked for, and when they last came back.
 let mcp = null, sym = "BTCUSD", tf = "5m", tick = {}, qt = {}, markets = [], tickAt = 0, askedAt = 0, okAt = 0, busy = 0, seq = 0, fault = "";
@@ -105,7 +105,8 @@ const cache = {}, key = (s, f) => s + f;
 const f0 = Date.now(); function made(s, t) { const h = [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 89, b = { BTCUSD: 50000, ETHUSD: 1600, XAUUSD: 3600, NAS100: 28000 }[s] || 60, m = t / 6e4; return b * (1 + 0.03 * Math.sin(m / 900 + h) + 0.012 * Math.sin(m / 131 + h * 2) + 0.004 * Math.sin(m / 23 + h) + 0.0015 * Math.sin(m / 4.7) + 0.0007 * Math.sin(m * 1.9 + h)); }
 function fakeBars(s, f, n) { const ms = TF[f], e = Math.floor(Date.now() / ms) * ms; return Array.from({ length: n }, (_, i) => { const t = e - (n - 1 - i) * ms, to = Math.min(t + ms, Date.now()), v = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => made(s, t + (to - t) * k)); return { t, o: v[0], c: v[5], h: Math.max(...v), l: Math.min(...v), v: 100 * (1.2 + Math.sin(t / ms * 2.7) + Math.abs(v[5] / v[0] - 1) * 400) }; }); }
 const within = (ms) => (window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});
-async function call(tool, input, server = "Vembit", how2 = within(25000)) { const r = await mcp.callTool(server, tool, input, how2); let p = r && r.payload; if (typeof p === "string") p = JSON.parse(p); return p; }
+const asks = [], lately = (ms) => asks.filter((t) => t > Date.now() - ms).length; // when Vembit was asked for something in the last minute. It answers 120 times a minute
+async function call(tool, input, server = "Vembit", how2 = within(25000)) { if (server === "Vembit") { while (asks.length && asks[0] <= Date.now() - 6e4) asks.shift(); asks.push(Date.now()); } const r = await mcp.callTool(server, tool, input, how2); let p = r && r.payload; if (typeof p === "string") p = JSON.parse(p); return p; }
 const EV = [["fed",1769626800000],["fed",1773856800000],["fed",1777485600000],["fed",1781719200000],["fed",1785348000000],["fed",1789581600000],["fed",1793210400000],["fed",1796842800000],["jobs",1799415000000],["cpi",1799847000000],["fed",1801076400000],["jobs",1801834200000],["cpi",1802352600000],["jobs",1804253400000],["cpi",1804685400000],["fed",1805306400000],["jobs",1806669000000],["cpi",1807619400000],["fed",1808935200000],["jobs",1809693000000],["cpi",1810125000000],["jobs",1812112200000],["fed",1812564000000],["cpi",1812630600000],["jobs",1814531400000],["cpi",1815568200000],["fed",1816797600000],["jobs",1817555400000],["cpi",1817987400000],["jobs",1819974600000],["cpi",1820925000000],["fed",1821031200000],["jobs",1822998600000],["cpi",1823517000000],["jobs",1825417800000],["cpi",1825853400000],["fed",1826478000000],["jobs",1827840600000],["cpi",1828445400000],["fed",1832526000000]].map(([k, t]) => ({ k, t }));
 async function candles(s, f, n, end, how2) {
   if (fake) return fakeBars(s, f, n);
@@ -657,13 +658,16 @@ $("ticket").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.prev
 // Amounts can be typed any way: 25000, 250k, 1.5m, 2b.
 function worthOf(t) { const m = /^\s*\$?\s*([\d,]*\.?\d+)\s*([kmb])?\w*\s*$/i.exec(String(t)); return m ? G.r2(+m[1].replace(/,/g, "") * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || "").toLowerCase()] || 1)) : NaN; }
 // The first button is the smallest trade there is, which depends on whose money it is. An amount that has become too small goes up to it, unless it's being typed.
-const PCS = ["$5", "$10", "$25", "50%", "All"]; let low = 0;
+const PCS = ["$5", "$10", "20%", "50%", "All"]; let low = 0;
+// 20% is a fifth of everything you have, not of what's free, and it keeps to that as your balance moves until you pick or type something else.
+// It holds still while you're typing, and while an order is on its way, so what goes is what was on the screen.
+const share = () => { if (!last.of || going || document.activeElement === $("amt")) return; const v = Math.max(0, Math.floor(bank() * last.of * 100 + 1e-6) / 100); if (v !== last.stake) { last.stake = v; showAmt(); } };
 function showPcs() {
   if (low === least(sym)) return; low = least(sym); $("pcs").innerHTML = [G.plain(low)].concat(PCS.filter((p) => p[0] !== "$" || +p.slice(1) > low)).map((p) => `<button type="button" data-p="${p}">${p}</button>`).join("");
-  if (last.stake < low && document.activeElement !== $("amt")) { last.stake = low; showAmt(); }
+  if (!last.of && last.stake < low && document.activeElement !== $("amt")) { last.stake = low; showAmt(); }
 }
-$("pcs").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const v = b.dataset.p, fr = Math.max(0, avail()); last.stake = v[0] === "$" ? +v.slice(1) : Math.floor(fr * (v === "All" ? 100 : 50)) / 100; showAmt(); draw(); });
-const showAmt = () => { $("amt").value = last.stake ? tidy(last.stake) : ""; }; $("amt").addEventListener("input", (e) => { const v = worthOf(e.target.value); last.stake = v > 0 ? v : 0; draw(); }); $("amt").addEventListener("focus", (e) => e.target.select()); $("amt").addEventListener("blur", showAmt); $("amt").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+$("pcs").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const v = b.dataset.p, fr = Math.max(0, avail()); last.of = v === "20%" ? 0.2 : 0; if (last.of) share(); else last.stake = v[0] === "$" ? +v.slice(1) : Math.floor(fr * (v === "All" ? 100 : 50)) / 100; showAmt(); draw(); });
+const showAmt = () => { $("amt").value = last.stake ? tidy(last.stake) : ""; }; $("amt").addEventListener("input", (e) => { const v = worthOf(e.target.value); last.of = 0; last.stake = v > 0 ? v : 0; draw(); }); $("amt").addEventListener("focus", (e) => e.target.select()); $("amt").addEventListener("blur", showAmt); $("amt").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 $("lever").addEventListener("input", (e) => { last.lev = G.LEVERS[+e.target.value]; $("levN").value = last.lev + "x"; e.target.setAttribute("aria-valuetext", last.lev + "x"); draw(); });
 const showLev = () => { last.lev = Math.min(last.lev, capL()); $("lever").max = G.LEVERS.filter((l) => l <= capL()).length - 1; $("levN").value = last.lev + "x"; $("lever").value = G.LEVERS.reduce((m, l, i) => (l <= last.lev ? i : m), 0); }; $("levN").addEventListener("change", (e) => { const v = Math.round(money(e.target.value)); if (v >= 1) last.lev = Math.min(capL(), v); showLev(); draw(); }); $("levN").addEventListener("focus", (e) => e.target.select()); $("levN").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 let sugM = {}; // every candle size's own suggestion, read once and then kept for its candle
@@ -671,17 +675,25 @@ async function suggests() { const s = sym; for (const f of Object.keys(TF)) { tr
 $("sug").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; const f = b.dataset.f, g = G.suggest((cache[key(sym, f)] || { list: [] }).list); if (!g || !price()) return; focus = "draft"; clean(); const p = price(); dr.side = g.side; dr.entry = p; dr.sl = p * (1 - g.side * g.stop); dr.tp = p * (1 + g.side * g.target); if (f !== tf) { tf = f; $("tf-" + f).checked = true; load(); } draw(); });
 const box2 = (id, v) => { if (document.activeElement !== $(id) && $(id).value !== v) $(id).value = v; };
 function ticket() {
-  showPcs(); const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
+  showPcs(); share(); $("pcs").querySelector("[data-p='20%']").setAttribute("aria-pressed", String(last.of > 0)); const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
   const no = aside ? noGo() : ""; $("rWhy").hidden = !no; put($("rWhy"), no && `On hold. ${no}`); for (const id of ["ty-limit", "ty-stop", "iE"]) $(id).disabled = !!aside; if (last.lev > capL()) showLev();
   $("side" + (dr.side > 0 ? "B" : "S")).checked = true; $("ty-" + dr.type).checked = true; const nm = NAME(sym), dn = side(dr.side);
   put($("typeT"), aside ? `${dn}s right away at Vembit's live price. Orders that wait for a price are play money only.` : dr.type === "market" ? `${dn}s right away at the live price.` : dr.type === "limit" ? `Waits for a better price: ${dr.side > 0 ? "buys if it drops" : "sells if it rises"} to your price.` : `Waits for a breakout: ${dr.side > 0 ? "buys if it climbs" : "sells if it falls"} past your price. A fast move can fill it a little worse.`);
   if (x) { box2("iE", px(x.entry)); box2("iS", px(x.sl)); box2("iT", px(x.tp)); put($("iEt"), dr.type === "market" ? "Live price" : `${pc(Math.abs(x.entry / p - 1))} ${x.entry > p ? "above" : "below"}`); put($("iSt"), `${pc(x.cut)} away`); put($("iTt"), `${pc(x.target)} away`); }
   html($("sug"), Object.keys(TF).map((f) => { const g = G.suggest((cache[key(sym, f)] || { list: [] }).list); return `<button type="button" data-f="${f}" ${g ? "" : "disabled"} aria-label="${f} candles: ${g ? side(g.side) : "loading"}">${f}<small class="${g ? tone(g.side) : ""}">${g ? side(g.side) : "…"}</small></button>`; }).join(""));
-  const fr = avail(); put($("amtT"), last.stake > fr + 0.001 ? `That's more than the ${usd(fr)} you have free.` : `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free. ${last.stake < low ? `The smallest trade is ${G.plain(low)}.` : `Type any amount from ${G.plain(low)}.`}`); const a = G.atr(list()); put($("leverT"), `A ${pc(G.wipe(last.lev))} move against you takes all ${brief(last.stake)}.${a > 0 ? ` A normal ${tf} candle moves ${pc(a)}.` : ""}${capL() < 1000 ? ` Your limit is ${capL()}x.` : ""}`);
+  const fr = avail(), of = last.of ? `${last.of * 100}% of your ${usd(bank())}` : "", ctl = `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free.`;
+  put($("amtT"), of && last.stake < low ? `${of} is ${brief(last.stake)}. The smallest trade is ${G.plain(low)}, so you need ${G.plain(Math.ceil(low / last.of * 100 - 1e-6) / 100)} for this.` : last.stake > fr + 0.001 ? (of ? `${of} is ${usd(last.stake)}, more than the ${usd(fr)} you have free.` : `That's more than the ${usd(fr)} you have free.`) : of ? `${of}. ${ctl}` : `${ctl} ${last.stake < low ? `The smallest trade is ${G.plain(low)}.` : `Type any amount from ${G.plain(low)}.`}`);
+  feeSay(x, nm); const a = G.atr(list()); put($("leverT"), `A ${pc(G.wipe(last.lev))} move against you takes all ${brief(last.stake)}.${a > 0 ? ` A normal ${tf} candle moves ${pc(a)}.` : ""}${capL() < 1000 ? ` Your limit is ${capL()}x.` : ""}`);
   const b = $("place"); b.className = dr.side > 0 ? "b" : "s"; b.disabled = !x || !(x.win > 0) || !(last.stake >= low) || last.stake > fr + 0.001 || !!no; put(b, `${dr.type === "market" ? dn : `Place ${dn.toLowerCase()} ${dr.type}`} ${last.stake ? brief(last.stake) : ""} at ${last.lev}x${aside ? ", real money" : ""}`);
   html($("res"), x ? `<p class="mute">If it hits the target</p><p class="mute">${x.wiped ? "Wiped out" : "If it hits the stop"}</p><p class="num up">${esc(gain2(Math.max(0, x.win)))}</p><p class="num dn">${esc(gain2(x.lose))}</p>` : `<p class="mute">Reading the candles…</p>`);
-  put($("resT"), x ? [x.win > 0 ? buys(x.win) + "." : "Fees would eat the whole win.", x.p === null ? "" : `On the last 500 ${tf} candles this won ${Math.round(x.p * 100)} times in 100, averaging ${gain2(x.avg)} a try.`, `Fees ${brief(x.fee)}.`].filter(Boolean).join(" ") : "");
+  put($("resT"), x ? [x.win > 0 ? buys(x.win) + "." : "Fees would eat the whole win.", x.p === null ? "" : `On the last 500 ${tf} candles this won ${Math.round(x.p * 100)} times in 100, averaging ${gain2(x.avg)} a try.`].filter(Boolean).join(" ") : "");
   if (st.how === "slide") { slideLook(); for (const [id, d, w] of [["upT", 1, "Buy: you think it goes up"], ["dnT", -1, "Sell: you think it goes down"]]) { const g = G.suggest(list()), z = g && p ? G.plan({ side: d, entry: p, stake: last.stake, lev: last.lev, stop: g.stop, target: g.target }, []) : null, o = z ? odd(d, z.cut, g.target) : null; html($(id), `${w}<small>${z ? `Win ${esc(brief(Math.max(0, z.win)))}, lose ${esc(brief(-z.lose))}. ${o === null ? "" : `Won ${Math.round(o * 100)} in 100.`}` : "Reading the candles…"}</small>`); } }
+}
+// What Vembit takes, in and out, and how far a coin has to move to pay for it. That distance is the same at any leverage. What changes is
+// how much of your money the fee eats. Gold, currencies and the rest are charged through their spread instead, so they only get the amount.
+function feeSay(x, nm) {
+  const part = last.lev * G.FEE, far = x && x.entry * G.FEE; if (!x || !(last.stake > 0)) return html($("feeT"), "");
+  html($("feeT"), `Fees ${brief(x.fee)}, in and out${part >= 0.0095 ? `, which is <b>${Math.round(part * 100)}% of what you're putting in</b>` : ""}.${BOTM.includes(sym) || T3.ALL.includes(sym) ? ` ${esc(nm)} has to move ${far >= 0.01 ? usd(far) : pc(G.FEE)} your way just to cover them.` : ""}`);
 }
 const asleep = (s) => !fake && tick[s] && Date.now() - tick[s].at > 9e5;
 async function submit(quick) { // quick: the slide's side, at the live price with the suggested stop and target
@@ -720,13 +732,24 @@ $("run").innerHTML = [0, 1].map((k) => TAPE.map((s) => `<button data-m="${s}" ${
 function tape() { for (const b of $("run").children) { const t = tick[b.dataset.m]; if (!t) continue; put(b.children[1], px(t.p)); const c = isFinite(t.change) ? t.change : 0; b.children[2].className = tone(c); put(b.children[2], `${c > 0 ? "▲" : c < 0 ? "▼" : ""}${num(Math.abs(c), 1)}%`); } }
 $("run").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; pickS(b.dataset.m); });
 function pickS(s, keep, auto) { if (!auto && s !== sym) st.follow = false; if (tf === "1s" && s !== sym) { tf = "1m"; $("tf-1m").checked = true; } if (s !== sym && !keep) clean(); if (!keep) focus = "draft"; sym = s; if (![...$("sym").options].some((o) => o.value === s)) $("sym").add(new Option(NAME(s), s)); $("sym").value = s; tickAt = 0; if (location.hash !== "#trade" && page !== "trade") location.hash = "#trade"; refresh(); load(); restart(); if (onTop("whales")) readTape(s); }
-const liveOnes = () => st.open.filter((t) => t.live); let watching = 0;
+const liveOnes = () => st.open.filter((t) => t.live); let watching = 0, watchNo = 0, waits4 = false;
 function dock() {
-  const l = liveOnes(), on = page === "trade" && l.length > 0; $("dock").hidden = !on; $("dW").hidden = tapeOn(); document.body.classList.toggle("docked", on); if (!on) return;
-  const sum = G.r2(l.reduce((a, t) => a + (aside ? valOf(t) : price(t.symbol) ? G.worth(t, price(t.symbol)) : 0), 0)); put($("dT"), `${l.length} running`); put($("dP"), gain2(sum)); $("dP").className = tone(sum); put($("dW"), watching > Date.now() ? `Watching, ${Math.ceil((watching - Date.now()) / 1000)}s` : "Watch closely"); put($("dL"), `Slide to cash out ${l.length > 1 ? "all" : ""}`);
+  const l = liveOnes(), on = page === "trade" && l.length > 0; $("dock").hidden = !on; const w = watching > Date.now() ? (waits4 ? "Waiting for the team" : `Watching, ${Math.ceil((watching - Date.now()) / 1000)}s`) : "Watch closely"; for (const id of ["dW", "pxW"]) { $(id).hidden = tapeOn(); put($(id), w); } document.body.classList.toggle("docked", on); if (!on) return;
+  const sum = G.r2(l.reduce((a, t) => a + (aside ? valOf(t) : price(t.symbol) ? G.worth(t, price(t.symbol)) : 0), 0)); put($("dT"), `${l.length} running`); put($("dP"), gain2(sum)); $("dP").className = tone(sum); put($("dL"), `Slide to cash out ${l.length > 1 ? "all" : ""}`);
 }
-// A minute of quick price checks, only when asked for.
-$("dW").addEventListener("click", async () => { if (watching > Date.now()) { watching = 0; return draw(); } watching = Date.now() + 60000; while (watching > Date.now() && liveOnes().length && !document.hidden) { await refresh(); if (fault) break; await wait(3000); } watching = 0; draw(); });
+// A minute of quick price checks, only when asked for. Every market on the page gets its new price, the ticker's too. Another tap stops it.
+// Just after opening, and after each quarter-hour, the team reads candles nearly as fast as Vembit allows. Its reads come first, so
+// this waits until it's done, and your minute starts then.
+async function watch() {
+  const me = ++watchNo, end = Date.now() + 3e5, on = () => me === watchNo && Date.now() < Math.min(watching, end) && !document.hidden;
+  if (watching > Date.now()) { watching = 0; return draw(); } watching = Date.now() + 60000; waits4 = false; draw();
+  while (on()) {
+    const next = Date.now() + 3000; waits4 = lately(5000) > 4 || lately(6e4) > 99; if (waits4) watching = next + 60000; else await refresh(); if (fault) break;
+    do { await wait(500); dock(); } while (on() && Date.now() < next);
+  }
+  if (me === watchNo) watching = 0; draw();
+}
+for (const id of ["dW", "pxW"]) $(id).addEventListener("click", watch);
 async function cashAll() { if (aside) { const l = liveOnes(); for (const t of l) RM.close(t, "you"); return toast(`Closing ${l.length} on Vembit…`); } if (!liveOnes().every((t) => tapeOn(t.symbol))) await refresh(); if (fault) return toast(fault); const was = st.cash, ids = liveOnes().map((t) => t.id); for (const id of ids) if (!shutOne(id)) break; toast(`Cashed out ${ids.length - liveOnes().length}: ${gain(G.r2(st.cash - was))}`); }
 // A handle that has to be slid all the way across before anything happens. r: the rail it runs in, whose first child fills up behind it.
 function slideTo(k, r, done, first = () => {}) {
