@@ -1,0 +1,15 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "site"
+  edge_functions = "netlify/edge-functions"
+
+# The page may run its own files, read prices from itself, Binance and Coinbase, and load one typeface. Nothing else.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' wss://data-stream.binance.vision https://data-api.binance.vision wss://ws-feed.exchange.coinbase.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"

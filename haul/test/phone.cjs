@@ -22,10 +22,15 @@ test.before(async () => {
 });
 test.after(async () => { if (browser) await browser.close(); if (server) server.close(); });
 
-async function open(cfg, size = { width: 390, height: 844 }) {
-  const ctx = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, locale: "en-CA", timezoneId: "America/New_York" }), page = await ctx.newPage();
+// A phone with nothing open on it yet. It can reach the files in haul/ and nothing else.
+async function phone(size = { width: 390, height: 844 }, o) {
+  const ctx = await browser.newContext(Object.assign({ viewport: size, hasTouch: true, isMobile: true, locale: "en-CA", timezoneId: "America/New_York" }, o)), page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   await page.route((u) => !u.href.startsWith(base), (r) => r.abort());
+  return { ctx, page, base };
+}
+async function open(cfg, size) {
+  const { ctx, page } = await phone(size);
   await page.addInitScript((c) => { window.__cfg = c; }, Object.assign({ now: START * Q + 5000, list: T.ALL }, cfg));
   await page.addInitScript({ path: path.join(__dirname, "vembit.js") });
   await page.addInitScript({ path: path.join(__dirname, "stub.js") });
@@ -73,4 +78,4 @@ async function fits(p, where) {
   assert.deepEqual(bad, [], where);
 }
 
-module.exports = { on, open, dollars, GOALS, account, older, slide, fits, START, Q, T, G, Desk };
+module.exports = { on, phone, open, dollars, GOALS, account, older, slide, fits, START, Q, T, G, Desk };

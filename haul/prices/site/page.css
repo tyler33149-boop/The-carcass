@@ -1,0 +1,53 @@
+/* The same colours and lettering as Haul, so it reads as one more room in the same place. */
+:root{color-scheme:light dark;
+--line:light-dark(#12294b,#9db8de);--bg:light-dark(#fff,#1b1e22);--soft:light-dark(#f0f1f3,#272b30);--press:light-dark(#e1e4e7,#343940);--rule:light-dark(#dcdfe3,#383d44);--mute:light-dark(#5a6067,#a8aeb6);--ink:light-dark(#17191c,#f2f3f5);
+--main:#12294b;--act:light-dark(#12294b,#4a6086);--stripe:light-dark(#e6e9ee,#2a2f36);--edge:light-dark(#8d97a5,#6f7a89);
+--up:light-dark(#1763b8,#6db3ff);--dn:light-dark(#b85a00,#ffa14d);--r:4px}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums;overflow-x:clip;padding-bottom:max(32px,env(safe-area-inset-bottom))}
+h1,h2,p,ol,ul{margin:0}h1{flex:none;font-size:clamp(19px,5.4vw,24px);font-weight:800;letter-spacing:-.015em;line-height:1.1;white-space:nowrap}h2{font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.2;margin:30px 0 6px}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:16px}.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute);font-size:14px}
+button,select{font:600 15px/1.2 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums;color:inherit;min-height:44px;border-radius:var(--r)}
+button{cursor:pointer;border:0;background:var(--soft);padding:0 14px}button:active{background:var(--press)}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+select{border:1px solid var(--rule);background:var(--bg);padding:0 10px;font-size:16px;max-width:300px;flex:0 1 auto;text-overflow:ellipsis}
+:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;height:64px}
+
+/* ---- the quick picks: a ticker that sits still, so its figures can be read while they change */
+#strip{display:flex;overflow-x:auto;scrollbar-width:none;border-block:1px solid var(--rule);padding-inline:6px}#strip::-webkit-scrollbar{display:none}
+#strip button{flex:none;display:flex;align-items:center;gap:7px;min-height:46px;padding:2px 10px 0;background:none;border-radius:0;border-bottom:3px solid transparent;font-size:14px;font-weight:500}
+#strip b{font-weight:700}#strip i{font-style:normal;font-weight:600}#strip button[aria-pressed=true]{background:none;color:inherit;border-color:var(--ink)}#strip :focus-visible{outline-offset:-3px}
+
+/* ---- the price, read off a tape measure */
+#price{min-height:1em;font-size:clamp(54px,17vw,96px);font-weight:700;font-stretch:72%;letter-spacing:-.012em;line-height:1;text-align:center;white-space:nowrap;margin:22px 0 8px}
+#price span{animation:lit 1.1s ease-in}@keyframes lit{0%,55%{color:var(--c)}to{color:var(--ink)}}#price .up{--c:var(--up)}#price .dn{--c:var(--dn)}#price span{color:var(--ink)}
+#blade{position:relative;height:58px;background:var(--main);color:#fff;overflow:hidden}#blade::after{content:"";position:absolute;left:50%;top:0;translate:-50% 0;border:9px solid transparent;border-top:11px solid var(--bg);border-bottom:0}
+canvas{display:block;width:100%;height:100%}
+#stamp{text-align:center;font-size:15px;padding-top:12px;min-height:58px;text-wrap:balance}#stamp b{font-weight:700}#stamp time{white-space:nowrap}
+
+/* ---- the chart */
+#view{position:relative;height:310px}#chart{touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#read{position:absolute;top:2px;left:0;padding:7px 10px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;pointer-events:none}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.seg{display:flex;gap:2px;border:0;margin:0;padding:0}.seg label{position:relative}.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:58px;padding:0 12px;background:var(--soft);font-weight:600;font-size:15px;white-space:nowrap}
+.seg label:first-child span{border-radius:var(--r) 0 0 var(--r)}.seg label:last-child span{border-radius:0 var(--r) var(--r) 0}.seg input:checked+span{background:var(--act);color:#fff}.seg input:focus-visible+span{outline:3px solid var(--up);outline-offset:1px;position:relative;z-index:1}
+#room{margin-top:14px;font-size:17px;line-height:1.4;font-weight:500;min-height:4.2em;max-width:60ch;text-wrap:pretty}
+
+/* ---- where it comes from */
+#from{border:0;margin:0;padding:0}#from label,.th{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.2fr) minmax(0,.75fr) minmax(0,.75fr);align-items:center;gap:8px}
+.th{color:var(--mute);font-size:13px;line-height:1.2;align-items:end;padding:4px 0 6px}.th span:not(:first-child),#from label span:not(:first-of-type){text-align:right}
+#from label{min-height:52px;border-top:1px solid var(--rule);cursor:pointer;font-size:15px}#from label:has(:disabled){cursor:default}
+#from label span:first-of-type{display:flex;align-items:center;gap:9px;font-weight:600}#from input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--act)}
+#from .p{font-weight:700;font-stretch:84%;font-size:17px;white-space:nowrap}#from .say{grid-column:2/-1;color:var(--mute);font-size:14px}#from .off .p{color:var(--mute);font-weight:500}
+
+/* ---- every change */
+#log{list-style:none;padding:0;min-height:408px;max-height:408px;overflow:hidden}#log.held{overflow-y:auto}
+#log li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.8fr);gap:8px;align-items:center;height:34px;border-top:1px solid var(--rule);font-size:15px;white-space:nowrap}#log li:first-child{border-top:0}
+#log time{color:var(--mute);font-size:14px}#log b{font-weight:700;font-stretch:84%;font-size:16px;text-align:right}#log span{text-align:right;font-weight:600;font-stretch:88%}
+#notes{padding:0 16px 0 34px;color:var(--mute);font-size:14px;margin:26px auto 0;max-width:1180px}#notes li{margin-top:8px;max-width:72ch}
+
+@media(min-width:900px){.main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:0 48px;align-items:start}#view{height:clamp(380px,100vh - 460px,540px)}.main h2:first-child{margin-top:10px}#price{font-size:104px}}
+@media(prefers-reduced-motion:reduce){#price span{animation:none;color:var(--c)}}
