@@ -94,7 +94,7 @@
     }
     async function put(j) {
       let t = byOid(j.oid); if (!t || t.v !== "sending") return;
-      if (j.till && io.now() > j.till) return drop(rest(t), "The rest took too long, so it was left out.");
+      if (j.till && io.now() > j.till) return drop(rest(t), `${isTeam(t) && all().some((x) => x.cs === t.cs && x.pid) ? "The rest" : "It"} waited too long to be sent.`);
       const over = tooBig(t); if (over) return drop([t].concat(rest(t).filter((x) => x !== t)), over);
       t.sent = io.now();
       try {

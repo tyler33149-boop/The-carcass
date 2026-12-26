@@ -1,4 +1,5 @@
-/* Haul: play-money trading toward things you want. Rules and odds are in core.js, the starter shop list in hot.js. */
+/* Haul: trading toward things you want, with play money until its owner turns on real money. Rules and odds are in core.js, the starter
+   shop list in hot.js, and everything that deals with real money in real.js. */
 {
 const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 const G = Goal, P = Pit, T3 = Team, LD = Ladder, TF = G.TF, TFA = Object.assign({ "1s": 1000 }, G.TF), $ = (id) => document.getElementById(id), KEY = "goal-trader";
@@ -261,7 +262,7 @@ const RIO = {
   // Claude may ask you about an order, and it only waits for your answer while this does. So an order has no time limit; reading does.
   call: (t, x, read) => (mcp ? call(t, x, "Vembit", read ? Object.assign({ cache: false }, within(25000)) : {}) : Promise.reject({ code: "server_not_connected" })),
   save: () => save(), change: () => draw(),
-  say: (t, bad) => { toast(t); if (bad) { heard = { at: Date.now(), t }; feed = feed.filter((m) => m.k !== "in" || !m.key || find(m.key)); } },
+  say: (t, bad) => { toast(t); if (bad) { heard = { at: Date.now(), t }; feed = feed.filter((m) => m.k !== "in" || !m.key || find(m.key)); if (backing) { backing = false; if (face2 === "back") faceR("back"); } } },
   opened: (t) => { if (!Desk.ours(t)) toast(`Your ${NAME(t.symbol)} ${side(t.side).toLowerCase()} is in at ${px(t.entry)}`); else if (t.pc === 1) toast(`${whoIs(t.tr).name} ${t.side > 0 ? "bought" : "sold"} ${NAME(t.symbol)} at ${px(t.entry)}`); },
   put: (x) => { dayStart(); Desk.move(st, x); st.start = G.r2(st.start + x); toast(`${usd(x)} came into your Vembit account`); },
   gone: (x) => RIO.say(`${usd(-x)} left your Vembit account without a trade. If you took it out, open Real money and tap Count today from now.`, true),
@@ -490,7 +491,10 @@ function pullOut(id) {
 }
 let wFrom = null; function openWin(k) { if (!find(k)) return toast("That trade has scrolled off the record."); wFrom = document.activeElement; winKey = k; winWas = null; $("win").hidden = false; document.documentElement.classList.add("lock"); $("win").scrollTop = 0; drawWin(); $("wX").focus({ preventScroll: true }); }
 function shutWin() { if ($("win").hidden) return; winKey = ""; $("win").hidden = true; document.documentElement.classList.remove("lock"); if (wFrom && wFrom.isConnected) wFrom.focus({ preventScroll: true }); draw(); }
-$("wX").addEventListener("click", shutWin); $("win").addEventListener("keydown", (e) => { if (e.key === "Tab") { const a = [...$("win").querySelectorAll("button")], i = a.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); a[a.length - 1].focus(); } else if (!e.shiftKey && i === a.length - 1) { e.preventDefault(); a[0].focus(); } } }); addEventListener("keydown", (e) => { if (e.key === "Escape") shutWin(); });
+$("wX").addEventListener("click", shutWin);
+// The keyboard stays inside whatever is open on top of the page.
+for (const id of ["win", "sheet", "rsheet"]) $(id).addEventListener("keydown", (e) => { if (e.key !== "Tab") return; const a = [...$(id).querySelectorAll("button,input,select")].filter((x) => !x.disabled && x.checkVisibility() && (x.type !== "radio" || x.checked)), i = a.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); a[a.length - 1].focus(); } else if (!e.shiftKey && i === a.length - 1) { e.preventDefault(); a[0].focus(); } });
+addEventListener("keydown", (e) => { if (e.key === "Escape") shutWin(); });
 $("win").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return; const D = b.dataset; if (D.w) { winKey = D.w; winWas = null; $("win").scrollTop = 0; drawWin(); } else if (D.pull) { pullOut(D.pull); drawWin(); } else if (D.out) { shutOne(D.out); drawWin(); } else if (D.lines) { const t = st.open.find((x) => x.id === D.lines); shutWin(); if (t) { pickS(t.symbol, true); picked = focus = t.id; view.off = 0; location.hash = "#trade"; draw(); } }
   else if (D.tick) { const x = find(D.tick); shutWin(); if (!x || !price(x.sym)) return; how("ticket"); focus = "draft"; clean(); const p = price(x.sym), a = Math.abs(x.sl - x.entry) / x.entry, z = Math.abs(x.tp - x.entry) / x.entry; dr.side = x.side; dr.entry = p; dr.sl = p * (1 - x.side * a); dr.tp = p * (1 + x.side * z); pickS(x.sym, true); location.hash = "#trade"; toast("On your ticket. Check it, then place it."); }
@@ -672,13 +676,15 @@ function ticket() {
 const asleep = (s) => !fake && tick[s] && Date.now() - tick[s].at > 9e5;
 async function submit(quick) { // quick: the slide's side, at the live price with the suggested stop and target
   if (going) return false; going = true;
+  // A real order waits a second for its price. If what you asked for isn't what's on the screen after that, nothing goes.
+  const asked = () => JSON.stringify([!!aside, sym, last.stake, last.lev, quick || [dr.side, dr.sl, dr.tp]]), R = !!aside, was = asked(), other = () => R && asked() !== was && (toast("Something changed while it was getting the price, so nothing was sent."), true);
   try {
     if (aside) { // a real one: nothing on hold, and a price from this second
       let no = noGo(); if (!no && last.stake > avail() + 1e-9) no = `You have ${usd(avail())} free. Lower the amount.`; if (no) { toast(no); return false; }
-      try { await quoteNow(sym); } catch (e) { toast(why(e)); return false; } no = noGo(); if (no) { toast(no); return false; }
+      try { await quoteNow(sym); } catch (e) { toast(why(e)); return false; } if (other()) return false; no = noGo(); if (no) { toast(no); return false; }
     } else if (!tapeOn()) await refresh();
     if ((!aside && fault) || !price()) { toast(fault || "No live price came back. Try again."); return false; } if (asleep(sym)) { toast("This market is closed right now."); return false; }
-    let x, type = "market"; if (quick) { const g = G.suggest(list()); x = g && G.plan({ side: quick, entry: price(), stake: last.stake, lev: last.lev, stop: g.stop, target: g.target }, []); } else { x = fit(); type = aside ? "market" : dr.type; }
+    let x, type = "market"; if (quick) { const g = G.suggest(list()); x = g && G.plan({ side: quick, entry: price(), stake: last.stake, lev: last.lev, stop: g.stop, target: g.target }, []); } else { x = fit(); type = aside ? "market" : dr.type; } if (other()) return false;
     if (!x) { toast("Still reading the candles. Try again in a moment."); return false; } if (!(x.win > 0)) { toast("Fees would eat the whole win. Move the target further out."); return false; }
     tieUp(); const t = G.place(st, x, { symbol: sym, tf, goal: goal().id, waits: type !== "market", market: price() }, nowOf(sym)); if (typeof t === "string") { toast(t); return false; }
     { const L2 = list(), S2 = G.series(L2), e2 = L2.length - 1; t.r = { tr: S2.e20[e2] > S2.e50[e2] ? 1 : -1, rsi: G.r2(S2.rsi[e2]), p: x.p === undefined ? null : x.p, q: quick ? 1 : 0, ty: type === "market" ? "" : type, tt: P.pace(L2, e2, t.side, Math.abs(x.tp - x.entry) / x.entry, 20).tt }; }
@@ -906,7 +912,7 @@ const FACES = {
     <h3 style="margin-top:22px">If you've moved money yourself</h3><p class="mute" style="margin:4px 0 8px">Money taken out looks like a loss for the day. This starts today's count again from what's there now.</p><div class="row"><button type="button" id="rDay0">Count today from now</button></div>
     <h3 style="margin-top:22px">Stop</h3><p class="mute" style="margin:4px 0 8px">Close everything stops the team and closes every trade on your Vembit account, the ones your bots or the website opened too.</p><div class="row"><button type="button" id="rAll">Close everything</button><button type="button" id="rOff">Go back to play money</button></div><div class="row" style="margin-top:22px"><button type="button" class="go" data-no>Done</button></div>`,
   back() {
-    const n = st.open.length + st.bot.open.length; return `<h2 id="rH">Go back to play money</h2><p id="rLeft" role="status" style="margin:8px 0 6px">${n} real ${n === 1 ? "trade is" : "trades are"} still open.</p><p class="mute" style="margin-bottom:16px">If you leave ${n === 1 ? "it" : "them"}, the stops and targets still work on Vembit, but Haul stops watching. The 8-hour limit on a jump goes too.</p><div class="row"><button type="button" class="go" id="rShut">Close ${n === 1 ? "it" : "them"} first</button><button type="button" id="rLeave">Leave ${n === 1 ? "it" : "them"} to the stops</button></div><div class="row" style="margin-top:8px"><button type="button" data-stay>Stay with real money</button></div>`;
+    const n = st.open.length + st.bot.open.length; return `<h2 id="rH">Go back to play money</h2><p id="rLeft" role="status" style="margin:8px 0 6px">${n} real ${n === 1 ? "trade is" : "trades are"} still open.</p>${heard && Date.now() - heard.at < 60000 ? `<p class="why" style="margin:0 0 10px">${esc(heard.t)}</p>` : ""}<p class="mute" style="margin-bottom:16px">If you leave ${n === 1 ? "it" : "them"}, the stops and targets still work on Vembit, but Haul stops watching. The 8-hour limit on a jump goes too.</p><div class="row"><button type="button" class="go" id="rShut">Close ${n === 1 ? "it" : "them"} first</button><button type="button" id="rLeave">Leave ${n === 1 ? "it" : "them"} to the stops</button></div><div class="row" style="margin-top:8px"><button type="button" data-stay>Stay with real money</button></div>`;
   },
 };
 function faceR(k) {
@@ -956,7 +962,7 @@ function mode() {
   const R = !!aside; document.body.classList.toggle("real", R); $("mny-play").checked = true; $("mnyS").hidden = R; $("rStrip").hidden = !R; for (const e of document.querySelectorAll("[data-real]")) { if (e._play === undefined) e._play = e.textContent; put(e, R ? e.dataset.real : e._play); }
   $("curve").setAttribute("aria-label", `Your ${R ? "real" : "play"} money after each trade`); $("cv").setAttribute("aria-label", R ? "Candle chart" : "Candle chart. Tap a price to set your way in there."); $("levN").setAttribute("aria-label", `Exact leverage, 1 to ${capL()}`); strip2(); blade.sig = "";
 }
-function strip2() { if (!aside) return; const no = noGo(), v = RM.view(); put($("rSay"), !no ? `Checked with Vembit at ${hms(v.seen)}` : mcp && !v.seen && !v.fault ? "Reading your account…" : `On hold. ${no}`); $("rStrip").classList.toggle("wait", !!no); }
+function strip2() { if (!aside) return; const no = noGo(), v = RM.view(); put($("rSay"), !no ? `Checked with Vembit at ${hms(v.seen)}` : mcp && !v.seen && !v.fault ? "Reading your account…" : `On hold. ${no}`); }
 setInterval(review, 20000); setInterval(plans, 5000); setInterval(() => { if (page === "trade" && onTop("whales")) readTape(sym); }, 60000);
 
 // ---------------------------------------------------------------- what the gain would buy
@@ -979,7 +985,8 @@ function shares(g) { const p = g.pot || 0, open = openFor(g), c = (v) => Math.ma
 let rackAt = -1, rackK = "", stripK = "";
 function rack() {
   const box = $("rack"), on = page === "trade" || page === "live"; box.hidden = !on; if (!on) return;
-  const known = acct && okAt > 0 && (!aside || seenR()), T = known ? rowsNow().filter((x) => x.live) : [], n = T.length, x = !known ? 0 : G.r2(n ? T.reduce((a, t) => a + profitOf(t), 0) : bank() - dayStart()), all = steps(), g = goal(), L = all.filter((s) => !s.goal || s.goal.id !== g.id), [what, next] = LD.words(x, all);
+  const known = acct && okAt > 0 && (!aside || seenR()), T = known ? rowsNow().filter((x) => x.live) : [], out = known && aside ? RM.view().outside.length : 0, n = T.length + out; // out: opened outside Haul, on the same Vembit account
+  const x = !known ? 0 : G.r2(n ? T.reduce((a, t) => a + profitOf(t), 0) + (out ? RM.other() : 0) : bank() - dayStart()), all = steps(), g = goal(), L = all.filter((s) => !s.goal || s.goal.id !== g.id), [what, next] = LD.words(x, all);
   put($("rackT"), known ? what : "Getting the prices"); put($("rackV"), known ? gain2(x) : ""); $("rackV").className = "num " + tone(x); put($("rackS"), known ? `${n ? `${n} ${n === 1 ? "trade" : "trades"} open` : x ? "Today so far" : "Nothing is open"}. ${next ? next + "." : ""}` : "These fill as your trades gain.");
   const R = LD.shelf(x, L, innerWidth < 560 ? 4 : innerWidth < 1000 ? 7 : 11, rackAt), k = R.list.map((r) => r.step.name).join("|"); rackAt = R.from; $("rackL").parentNode.style.setProperty("--n", R.list.length);
   if (k !== rackK) { rackK = k; $("rackL").innerHTML = R.list.map((r) => `<div class="tile"><span class="box">${thing(r.step, r.fill, "rack")}</span><span class="track"><i></i></span><b>${esc(r.step.short)}</b><small>${esc(r.step.price < 1 ? LD.money(r.step.price) : brief(r.step.price))}</small></div>`).join(""); }

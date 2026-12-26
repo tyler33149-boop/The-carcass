@@ -34,7 +34,7 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     const now = (START + 2) * Q - 90000, was = account(now), p = await real({ now, stored: was, local: was, kicks: JUMP });
     await p.to((START + 2) * Q + 60000);
     assert.equal((await p.stored()).bot.open.length, 3, "the team is trading, with play money"); assert.deepEqual(await p.sent(), []);
-    assert.ok(await p.page.locator("#mny-play").isChecked()); assert.ok(!(await p.page.locator("#rStrip").isVisible()));
+    assert.ok(await p.page.locator("#mny-play").isChecked()); assert.ok(!(await p.page.locator("#rStrip").isVisible())); assert.match(await p.text("#view-trade"), /All play money[\s\S]*unless you turn on real money/);
     assert.match(await p.text(".bar h1"), /play money/); assert.equal((await p.stored()).rm, undefined);
     await p.done();
   });
@@ -55,7 +55,7 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
   test("turning real money on shows your Vembit balance everywhere, keeps your limits, and puts the play account away untouched", on, async () => {
     const now = START * Q + 5000, was = account(now, { n: 9, wins: 4, won: 3 }), p = await real({ now, stored: was, local: was });
     await p.run(12000); await turnOn(p, { use: 40, size: "Big", day: "20%", lev: "25x" });
-    assert.ok(!(await p.page.locator("#rsheet").isVisible())); assert.match(await p.strip(), /^Real money/); assert.match(await p.strip(), /Checked with Vembit/);
+    assert.ok(!(await p.page.locator("#rsheet").isVisible())); assert.match(await p.strip(), /^Real money\s*Settings/); assert.match(await p.strip(), /Checked with Vembit/);
     assert.equal(dollars(await p.text("#cash")), 100); assert.match(await p.text(".bar h1"), /real money/); assert.equal(dollars(await p.text("#bAv")), 100);
     const st = await p.stored(), b = st.rm.book;
     assert.deepEqual([st.cash, st.n, st.goals.map((g) => g.pot), st.bot.risk], [84.2, 9, [-3, 0], 1]);
@@ -83,6 +83,16 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     assert.match(await p.toast(), /needs your OK/); assert.equal(await p.page.locator("#list li[data-t]").count(), 0);
     await p.v(() => { window.__v.fail.open_position = { when: "before", tool: "market_closed", times: 1 }; }); await slide(p, 64); await p.run(4000);
     assert.match(await p.toast(), /closed right now/); assert.deepEqual([(await p.book()).open.length, await p.v(() => window.__v.open.length), (await p.sent("open_position")).length], [0, 0, 2]);
+    await p.done();
+  });
+
+  test("if you change the market, the amount or the leverage while a real order is being priced, it isn't sent", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was });
+    await p.run(12000); await turnOn(p);
+    for (const change of [() => p.page.locator("#sym").selectOption("ETHUSD"), () => p.page.locator("#pcs [data-p='$5']").click(), () => p.page.locator("#levN").evaluate((e) => { e.value = "3"; e.dispatchEvent(new Event("change", { bubbles: true })); })]) {
+      await slide(p, -64); await change(); await p.run(4000); assert.match(await p.toast(), /changed.*nothing was sent/); assert.deepEqual(await p.sent("open_position"), []); assert.equal(await p.page.locator("#list li[data-t]").count(), 0);
+    }
+    await slide(p, -64); await p.run(4000); assert.deepEqual((await p.sent("open_position")).map((c) => [c.input.symbol, c.input.margin, c.input.leverage]), [["ETHUSD", 5, 3]]);
     await p.done();
   });
 
@@ -197,6 +207,32 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     await turnOn(p); assert.equal(await p.page.locator("#list li[data-t]").count(), 1); // the same trade is back
     await p.page.locator("#rStrip").click(); await p.run(300); await p.page.locator("#rOff").click(); await p.run(300); await p.page.locator("#rShut").click(); await p.run(9000);
     st = await p.stored(); assert.deepEqual([st.rm.on, st.rm.book.open.length, st.rm.book.done.length, await p.v(() => window.__v.open.length), (await p.sent("open_position")).length], [false, 0, 1, 0, 1]);
+    await p.done();
+  });
+
+  test("going back to play money, a close that Vembit refuses is said, and you can choose again", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was });
+    await p.run(12000); await turnOn(p); await slide(p, -64); await p.run(4000); await p.v(() => { window.__v.fail.close_position = { when: "before", tool: "market_closed", times: 1 }; });
+    await p.page.locator("#rStrip").click(); await p.run(300); await p.page.locator("#rOff").click(); await p.run(300); await p.page.locator("#rShut").click(); await p.run(5000);
+    assert.match(await p.text("#rsheet"), /closed right now[\s\S]*1 real trade is still open|1 real trade is still open[\s\S]*closed right now/); assert.ok((await p.page.locator("#rShut").isEnabled()) && (await p.page.locator("#rLeave").isEnabled())); assert.equal((await p.stored()).rm.on, true);
+    await p.run(30000); assert.equal((await p.stored()).rm.on, true, "it waits for you"); await p.page.locator("#rShut").click(); await p.run(6000);
+    const st = await p.stored(); assert.deepEqual([st.rm.on, st.rm.book.open.length, await p.v(() => window.__v.open.length)], [false, 0, 0]);
+    await p.done();
+  });
+
+  test("trades opened outside Haul fill the products too, since they're in the same account", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was });
+    await p.run(12000); await turnOn(p); await p.v(() => { window.__v.site({ symbol: "ETHUSD", side: "long", margin: 20, leverage: 5 }).entry *= 0.97; }); await p.run(40000);
+    const up = () => p.v(() => window.__v.tools.get_account().unrealisedPnl); let x = dollars(await p.text("#rackV"));
+    assert.ok(x > 2 && Math.abs(x - (await up())) < 0.3, `${x} on the shelf, ${await up()} on Vembit`); assert.match(await p.text("#rackS"), /^1 trade open/);
+    await slide(p, -64); await p.run(6000); assert.match(await p.text("#rackS"), /^2 trades open/); x = dollars(await p.text("#rackV")); assert.ok(x > 2, `${x}`);
+    await p.done();
+  });
+
+  test("the real-money sheet keeps the keyboard in it while it's open", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await real({ now, stored: was, local: was }), inside = () => p.v(() => !!document.activeElement.closest("#rsheet"));
+    await p.run(12000); await sheet(p); for (let i = 0; i < 40; i++) { await p.page.keyboard.press("Tab"); assert.ok(await inside(), `after ${i + 1} tabs`); } for (let i = 0; i < 3; i++) { await p.page.keyboard.press("Shift+Tab"); assert.ok(await inside()); }
+    await p.page.keyboard.press("Escape"); await p.run(300); assert.ok(!(await inside())); assert.deepEqual(await p.sent(...WRITES), []);
     await p.done();
   });
 

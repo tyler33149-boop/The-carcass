@@ -30,7 +30,7 @@ function world(o = {}) {
   w.did = (tool) => V.calls.filter((c) => c.tool === tool);
   w.all = () => w.book.open.concat(w.book.bot.open);
   // Your own order, the way the ticket places it.
-  w.own = (x = {}) => { const p = w.prices[x.symbol || "BTCUSD"], z = Object.assign({ symbol: "BTCUSD", side: 1, entry: p, stake: 5, lev: 10, stop: 0.02, target: 0.04 }, x), t = G.place(w.book, G.plan(z, []), { symbol: z.symbol, tf: "5m", goal: "g1", waits: false, market: p }, w.now); if (typeof t === "string") throw new Error(t); w.R.send([t]); return t; };
+  w.own = (x = {}) => { const p = w.prices[x.symbol || "BTCUSD"], z = Object.assign({ symbol: "BTCUSD", side: 1, entry: p, stake: 5, lev: 10, stop: 0.02, target: 0.04 }, x), t = G.place(w.book, G.plan(z, []), { symbol: z.symbol, tf: "5m", goal: "g1", waits: false, market: p }, w.now); if (typeof t === "string") throw new Error(t); w.R.send([t], x.till ? { till: w.now + x.till } : {}); return t; };
   // The team's, the way the desk does.
   w.jump = (x = {}) => { const d = Object.assign({ sym: "GALAUSD", rule: "j2", side: -1, price: w.prices.GALAUSD, at: w.now, live: true, stop: 0.18, tgs: [0.0198, 0.0396, 0.06], b0: Q0, till: (Q0 + 32) * Q, w: 8, size: { stake: 1.2, lev: 3, parts: 3, half: false, risk: 0.648 }, move: 0.06, mz: 0.4, usd: 3e6, usual: 0.0075 }, x), r = D.enter(w.book, d, { by: "Finch", whales: { any: false }, event: "", bank: 100, floor: 0 }); if (r.trades) w.R.send(r.trades, { till: d.at + 9e4 }); return r; };
   w.ride = (x = {}) => { const d = Object.assign({ sym: "SOLUSD", rule: "b4", side: 1, price: w.prices.SOLUSD, at: w.now, live: true, stop: 0.03, tgs: [0.18], b0: Q0, till: (Q0 + 960) * Q, w: 2.4, size: { stake: 2, lev: 3, parts: 1, half: false, risk: 0.18 }, lvl: 49.9, atr: 0.01, vol: 2.4 }, x), r = D.enter(w.book, d, { by: "Finch", whales: { any: false }, event: "", bank: 100, floor: 0 }); if (r.trades) w.R.send(r.trades, { till: d.at + 9e4 }); return r; };
@@ -147,7 +147,12 @@ test("if none of it goes in, the file is closed as refused", async () => {
 
 test("the team doesn't go in late: pieces still waiting after a minute and a half are left out", async () => {
   const w = await ready(); w.slowFor = { open_position: 100000 }; w.jump(); await w.run(220 * 1000);
-  assert.deepEqual([w.did("open_position").length, w.book.bot.open.length], [1, 1]);
+  assert.deepEqual([w.did("open_position").length, w.book.bot.open.length], [1, 1]); assert.match(w.said[0], /^Only 1 of 3 pieces of GALA went in\. The rest waited too long to be sent\.$/);
+});
+
+test("your own order that waits too long behind another is left out, and it says so", async () => {
+  const w = await ready(); w.slowFor = { open_position: 60000 }; w.own(); await w.run(300); w.own({ symbol: "SOLUSD", till: 30000 }); await w.run(130 * 1000);
+  assert.deepEqual([w.did("open_position").length, w.book.open.map((t) => t.symbol)], [1, ["BTCUSD"]]); assert.deepEqual(w.said, ["Your SOL trade didn't go in. It waited too long to be sent."]);
 });
 
 test("your own order doesn't wait behind one of the team's", async () => {
