@@ -87,10 +87,10 @@
     // The trades are already in the account. o.till: sooner than this, or not at all.
     function send(list, o = {}) {
       for (const t of list) {
-        Object.assign(t, { v: "sending", cost: OUT, oid: isTeam(t) ? idOf(t) : mineId(io.now()) });
+        Object.assign(t, { v: "sending", cost: OUT, stake: Math.floor(t.stake * 100 + 1e-6) / 100, oid: isTeam(t) ? idOf(t) : mineId(io.now()) }); // Vembit keeps whole cents
         notes.set(t.oid, copy(t)); lanes[isTeam(t) ? "team" : "me"].push({ oid: t.oid, till: o.till || 0 });
       }
-      keep(); run("me", put); run("team", put);
+      Desk.tie(io.book()); keep(); run("me", put); run("team", put);
     }
     async function put(j) {
       let t = byOid(j.oid); if (!t || t.v !== "sending") return;
@@ -128,7 +128,7 @@
       const t = was || pick(p); if (!t) return;
       Object.assign(t, { pid: p.id, v: "open" }); if (p.openTime) t.at = p.openTime; delete t.lost; told.set(p.id, io.now()); fit(t, p); soon();
       if (t.want) { const w = t.want; delete t.want; return close(t, w); }
-      keep();
+      keep(); if (io.opened) io.opened(t);
     }
     // How Vembit has a trade is how it is.
     function fit(t, p) {

@@ -53,6 +53,21 @@ test("your order goes out once, with its size, leverage, stop, target and an id,
   near(w.book.open[0].entry, 100.02); near(w.book.open[0].cost, 0.0002);
 });
 
+test("what goes in is whole cents, rounded down, because that's what Vembit keeps", async () => {
+  const w = await ready(), t = w.own({ stake: 7.6789 });
+  assert.equal(t.stake, 7.67);
+  await w.run(3000); assert.equal(w.did("open_position")[0].input.margin, 7.67); near(w.book.cash, 100, 0.02);
+  const j = w.jump({ size: { stake: 1.239, lev: 3, parts: 3, half: false, risk: 0.6 } }).trades; assert.deepEqual(j.map((x) => x.stake), [1.23, 1.23, 1.23]);
+  near(w.book.tied, 3.69); await w.run(9000); assert.deepEqual(w.did("open_position").slice(1).map((c) => c.input.margin), [1.23, 1.23, 1.23]);
+});
+
+test("it says when a trade is in, once for each order, and not for one that's only being closed again", async () => {
+  const w = world(), got = []; w.io.opened = (t) => got.push([t.symbol, t.pid, t.v]); await w.ready();
+  w.own(); assert.deepEqual(got, []); await w.run(40000); assert.deepEqual(got, [["BTCUSD", "p1", "open"]]);
+  w.V.fail.open_position = { when: "after", times: 1 }; w.own({ symbol: "SOLUSD" }); await w.run(40000); assert.deepEqual(got.slice(1), [["SOLUSD", "p2", "open"]]); // found by its id
+  const t = w.own({ symbol: "GALAUSD" }); await w.run(200); w.R.close(t, "you"); await w.run(6000); assert.equal(got.length, 2);
+});
+
 test("a sell goes out as a short", async () => {
   const w = await ready(); w.own({ side: -1 }); await w.run(3000);
   const c = w.did("open_position")[0].input;

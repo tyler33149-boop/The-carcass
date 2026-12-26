@@ -39,11 +39,18 @@
   // ---- practising, and two copies of the account
   // The play account and the real one share how the app looks and what's being saved for. Nothing about money crosses over: each keeps its
   // own bank, trades, pots, records and limits.
+  const BOTH = ["look", "hot", "over", "cmp", "how", "follow", "brief", "past", "reads"];
   function shared(to, from) {
     const pots = new Map(to.goals.map((g) => [g.id, g.pot || 0])), st = Object.assign({}, to, { goals: from.goals.map((g) => Object.assign({}, g, { pot: pots.get(g.id) || 0 })) });
-    for (const k of ["at", "active", "look", "hot", "over", "cmp", "how", "follow", "brief", "past", "reads"]) if (k in from) st[k] = from[k];
+    for (const k of ["at", "active"].concat(BOTH)) if (k in from) st[k] = from[k];
     st.bot = Object.assign({}, to.bot, { name: from.bot.name });
     return st;
+  }
+  // The account that's put away, less what the other one already keeps: two copies of every photo would soon fill the space there is.
+  function pack(st) {
+    const kept = Object.assign({}, st, { goals: (st.goals || []).map((g) => ({ id: g.id, pot: g.pot || 0 })) });
+    for (const k of BOTH.concat("rm")) delete kept[k];
+    return kept;
   }
   // Practising on made-up prices leaves the account alone. The choices made meanwhile carry over, how the team trades among them.
   function choices(real, shown) {
@@ -195,6 +202,6 @@
     return { enter, leave, reasons, saw, line };
   }
 
-  const Desk = { make, fresh, renew, tie, day, move, shared, choices, theirs, mark, away, leave, scrap, ours, ideas, pieces, spread, fit, marks, older };
+  const Desk = { make, fresh, renew, tie, day, move, shared, pack, choices, theirs, mark, away, leave, scrap, ours, ideas, pieces, spread, fit, marks, older };
   if (node) module.exports = Desk; else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);

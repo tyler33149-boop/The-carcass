@@ -355,6 +355,19 @@ test("the two accounts share how the app looks and what you're saving for, and n
   assert.deepEqual([play.look, play.goals[0].name, play.bot.name], ["dark", "Drill", "Old"]); // a new one, the old one is left as it was
 });
 
+test("the account that isn't on the screen is kept without what both share, so nothing is stored twice", () => {
+  const st = account({ cash: 12, look: { main: "#111111" }, how: "slide", hot: { at: 1 }, past: [{ id: 1 }], reads: { d: "x", n: 1 }, rm: { on: true }, led: { base: 12 } });
+  st.goals = [{ id: "g1", name: "Drill", price: 200, pot: 1.5, photo: "data:image/jpeg;base64,AAAA" }]; st.bot.risk = 0.5;
+  const kept = Desk.pack(st);
+  assert.deepEqual(kept.goals, [{ id: "g1", pot: 1.5 }]);
+  for (const k of ["look", "hot", "over", "cmp", "how", "follow", "brief", "past", "reads", "rm"]) assert.ok(!(k in kept), k);
+  assert.deepEqual([kept.cash, kept.led.base, kept.bot.risk, kept.team.size], [12, 12, 0.5, 4]);
+  assert.equal(st.goals[0].photo.length > 5 && !!st.look, true); // the one it was made from is left as it was
+  // Put back with the other account, it's whole again.
+  const back = Desk.shared(kept, account({ look: { main: "#222222" }, goals: [{ id: "g1", name: "Bigger drill", price: 260, pot: 9, photo: "data:x" }] }));
+  assert.deepEqual([back.goals[0], back.look.main, back.cash], [{ id: "g1", name: "Bigger drill", price: 260, pot: 1.5, photo: "data:x" }, "#222222", 12]);
+});
+
 test("a trade picked up from Vembit without its notes says so, instead of making reasons up", () => {
   const t = { id: "x", symbol: "GALAUSD", side: -1, entry: 10, sl: 12, tp: 9.4, sl0: 12, stake: 1, lev: 2, live: true, tr: 0, pc: 1, of: 3, risk: 0.4, r: { v: 7, rule: "j2", lost: 1 } };
   const r = D.reasons({ r: t.r, raw: t, all: [t], on: [t], sym: t.symbol, side: -1, entry: 10, sl: 12, tp: 9.4, stake: 1, lev: 2, who: "Mercer" });
