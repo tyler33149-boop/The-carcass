@@ -577,6 +577,7 @@ function chart() {
   const cv = $("cv"), subs = ["rsi", "macd", "press"].filter(onTop); $("box").style.setProperty("--extra", subs.length * 78 + "px"); const W = cv.clientWidth, H = cv.clientHeight, D = Math.min(3, devicePixelRatio || 1), g = cv.getContext("2d"), c = hue(), b = list(); if (!W) return;
   if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
   g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); face(g, 600, 13); geo = null;
+  if (liveAt && $("pxL").hash !== "#" + sym) { $("pxL").href = liveAt + "#" + sym; $("pxL").hidden = false; }
   const t = tick[sym]; flash(t); put($("px"), t ? px(t.p) : b.length ? px(b[b.length - 1].c) : "–"); $("chg").className = "mute " + (t ? tone(t.change) : ""); put($("chg"), t && isFinite(t.change) ? `${t.change > 0 ? "+" : ""}${num(t.change, 2)}% in 24h` : "");
   const old = t && !fake && Date.now() - t.at > 9e5; put($("note"), fault || (aside && t && !old ? `Live from Vembit, ${clock(tickAt)}. Drag a tag to move the stop or target.` : fake ? "Practice prices: these are made up, because live prices aren't connected here." : tapeOn() ? `Every second from Binance, about 35 seconds behind, lined up with Vembit's price. ${Math.floor(leftT() / 120)} h ${Math.floor((leftT() % 120) / 2)} min of it left today.` : secWhy === "idle" ? "Second-by-second prices paused because nobody's touched the screen. Tap to carry on." : secWhy === "spent" ? "Today's second-by-second prices are used up. They're back at " + clock(Math.ceil(Date.now() / 864e5) * 864e5) + ". Until then prices update twice a minute." : old ? "This market is closed right now, so its price isn't moving." : t ? `Live, ${clock(tickAt)}. Drag a tag to move it, or tap a price to set your way in.` : "Connecting to live prices…"));
   if (b.length < 2) { handles([]); if (!fault) { g.fillStyle = c.mute; g.textAlign = "center"; face(g, 500, 14); g.fillText("Reading the candles…", W / 2, H / 2); g.textAlign = "left"; } return; }
@@ -727,6 +728,8 @@ let slideLook = () => {};
 let page = "trade"; const NAME = (s) => names[s] || String(s).replace(/USD$/, "");
 
 // ---------------------------------------------------------------- the moving ticker, and the slide that cashes everything out
+// The real-time price page, once it's online (prices-url.js). A page inside Claude can't hold a live stream, so it's a page of its own.
+const liveAt = /^https:\/\//.test(window.PRICES || "") ? window.PRICES.replace(/\/*$/, "/") : "";
 let flashed = [0, ""]; function flash(t) { if (!t) return; if (flashed[1] === sym && flashed[0] && t.p !== flashed[0]) { const e = $("px"); e.classList.remove("fup", "fdn"); void e.offsetWidth; e.classList.add(t.p > flashed[0] ? "fup" : "fdn"); } flashed = [t.p, sym]; }
 $("run").innerHTML = [0, 1].map((k) => TAPE.map((s) => `<button data-m="${s}" ${k ? 'tabindex="-1" aria-hidden="true"' : ""}><b>${SHORT[s] || s.replace("USD", "")}</b><span></span><i></i></button>`).join("")).join("");
 function tape() { for (const b of $("run").children) { const t = tick[b.dataset.m]; if (!t) continue; put(b.children[1], px(t.p)); const c = isFinite(t.change) ? t.change : 0; b.children[2].className = tone(c); put(b.children[2], `${c > 0 ? "▲" : c < 0 ? "▼" : ""}${num(Math.abs(c), 1)}%`); } }

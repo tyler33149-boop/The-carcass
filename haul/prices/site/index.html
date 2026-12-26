@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Real-time prices for every market on Vembit, stamped to the millisecond, beside Binance and Coinbase. Prices only.">
+<meta name="description" content="Real-time prices for every market on Vembit, stamped to the millisecond, beside Binance and Coinbase, on a grid you build yourself. Prices only.">
 <title>Real-time prices</title>
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Prices">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,27 +19,22 @@
   <p id="price" aria-live="off"></p>
   <div id="blade" aria-hidden="true"><canvas id="ticks"></canvas></div>
   <p id="stamp" class="wrap">Connecting to Vembit…</p>
-  <div class="wrap main">
-    <section aria-label="Chart">
-      <div id="view"><canvas id="chart" role="img" aria-label="The price over the last minute"></canvas><div id="read" hidden></div></div>
-      <div class="row"><fieldset class="seg" id="span"><legend class="sr">How far back</legend><label><input type="radio" name="span" value="15000"><span>15 s</span></label><label><input type="radio" name="span" value="60000" checked><span>1 min</span></label><label><input type="radio" name="span" value="300000"><span>5 min</span></label></fieldset><button type="button" id="hold" aria-pressed="false">Hold still</button></div>
-      <p id="room"></p>
-    </section>
-    <div>
-      <section><h2>Where it comes from</h2>
-        <div class="th" aria-hidden="true"><span>Tap to switch</span><span>Price</span><span>Delay</span><span>Changes a second</span></div>
-        <fieldset id="from"><legend class="sr">Whose price to show</legend></fieldset></section>
-      <section><h2>Every change, to the millisecond</h2><ol id="log"></ol></section>
-    </div>
-  </div>
+  <section id="mine" class="wrap" aria-labelledby="gh">
+    <div class="gtop"><h2 id="gh">Your grid</h2><button type="button" id="over" hidden>Start over</button><button type="button" id="arrange" aria-pressed="false">Arrange</button><button type="button" id="more">Add a tile</button></div>
+    <div id="grid"></div>
+    <button type="button" id="more2">Add a tile</button>
+  </section>
   <ul id="notes">
     <li>Prices only. This page has no key and no account, and it can't place a trade. Trade in Haul or on Vembit.</li>
-    <li>The stripes on the chart reach as far as Vembit's fee: 0.04% each way from the price right now, at any leverage. Get in and out inside them and the fee takes more than you made.</li>
+    <li>The stripes on a chart reach as far as Vembit's fee: 0.04% each way from the price right now, at any leverage. Get in and out inside them and the fee takes more than you made.</li>
     <li>Trades on Vembit fill at Vembit's price, a fraction of a second behind the big exchanges. Vembit's rules don't allow trading on that lag, and it can cancel trades that do.</li>
     <li>Coinbase trades in real US dollars and the other two in digital ones, so it sits a little apart.</li>
+    <li>Your grid, your notes and the balance you type stay on this device. An iPhone clears them after a week without a visit, unless you've added this page to your home screen.</li>
     <li id="noclock" hidden>It couldn't check this phone's clock, so it isn't showing any delays.</li>
   </ul>
 </main>
-<script src="names.js"></script><script src="feed.js"></script><script src="page.js"></script>
+<dialog id="sheet" aria-labelledby="sh"></dialog>
+<div id="toast" role="status" hidden></div><p id="said" class="sr" role="status"></p>
+<script src="names.js"></script><script src="feed.js"></script><script src="sums.js"></script><script src="grid.js"></script><script src="team.js"></script><script src="jumps.js"></script><script src="ask.js"></script><script src="tiles.js"></script><script src="board.js"></script><script src="page.js"></script>
 </body>
 </html>

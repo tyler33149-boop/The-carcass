@@ -145,6 +145,14 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.done();
   });
 
+  test("once the real-time price page has an address, the market on screen links to it. Until then there's no link", on, async () => {
+    const now = START * Q + 5000, was = account(now), p = await open({ now, stored: was, local: was }); await p.run(15000);
+    assert.equal(await p.page.locator("#pxL").isVisible(), false); assert.deepEqual(await p.page.evaluate(() => window.PRICES), "", "the address stays out of the repo"); await p.done();
+    const q = await open({ now, stored: was, local: was, prices: "https://prices.example" }, { width: 360, height: 740 }), a = q.page.locator("#pxL"), goes = () => a.evaluate((e) => [e.href, e.target, e.rel]); await q.run(15000);
+    assert.equal(await a.innerText(), "Real-time prices"); assert.deepEqual(await goes(), ["https://prices.example/#BTCUSD", "_blank", "noopener"]); await fits(q, "the Trade page with the link");
+    await q.page.locator("#sym").selectOption("SOLUSD"); await q.run(2000); assert.equal((await goes())[0], "https://prices.example/#SOLUSD", "it opens on the market you're looking at"); await q.done();
+  });
+
   test("stopping the team stops new trades, and starting it again begins from now", on, async () => {
     const now = (START + 2) * Q - 90000, was = account(now), p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08]] } });
     await p.run(20000);

@@ -31,6 +31,7 @@ async function phone(size = { width: 390, height: 844 }, o) {
 }
 async function open(cfg, size) {
   const { ctx, page } = await phone(size);
+  if (cfg.prices) await page.route("**/prices-url.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.PRICES = ${JSON.stringify(cfg.prices)};` }));
   await page.addInitScript((c) => { window.__cfg = c; }, Object.assign({ now: START * Q + 5000, list: T.ALL }, cfg));
   await page.addInitScript({ path: path.join(__dirname, "vembit.js") });
   await page.addInitScript({ path: path.join(__dirname, "stub.js") });

@@ -9,6 +9,7 @@ t("each Vembit coin has its name on Binance and Coinbase, and the ones sold by t
   a.deepEqual(F.pair("BTCUSD"), { binance: "BTCUSDT", coinbase: "BTC-USD", x: 1 });
   a.deepEqual(F.pair("1000PEPEUSD"), { binance: "PEPEUSDT", coinbase: "PEPE-USD", x: 1000 });
   a.deepEqual(F.pair("0GUSD"), { binance: "0GUSDT", coinbase: "0G-USD", x: 1 });
+  a.deepEqual(F.pair("XMRUSD"), { binance: null, coinbase: "XMR-USD", x: 1 }, "Binance doesn't trade this one"); for (const s of F.ALONE) a.ok(F.coin(s), s);
 });
 t("gold, currencies and indexes aren't on the coin exchanges", () => {
   for (const s of ["XAUUSD", "EURUSD", "USDJPY", "SPX500", "USOIL"]) a.equal(F.pair(s), null, s);
@@ -25,7 +26,7 @@ t("Vembit's stream: every market that changed, with its time and this minute's r
   a.deepEqual(q.map((x) => x.s), ["BTCUSD", "XAUUSD"]);
 });
 t("Binance's and Coinbase's trades: the price, when it happened, and nothing made up", () => {
-  a.deepEqual(F.read.binance('{"stream":"btcusdt@aggTrade","data":{"e":"aggTrade","E":1798315897383,"s":"BTCUSDT","p":"49430.00000000","q":"0.00012000","T":1798315897380,"m":true}}'), { s: "BTCUSDT", p: 49430, at: 1798315897380 });
+  a.deepEqual(F.read.binance('{"stream":"btcusdt@aggTrade","data":{"e":"aggTrade","E":1798315897383,"s":"BTCUSDT","p":"49430.00000000","q":"0.00012000","T":1798315897380,"m":true}}'), { s: "BTCUSDT", p: 49430, at: 1798315897380, usd: 49430 * 0.00012, buy: false }, "m: the one who was waiting was the buyer, so somebody sold into it");
   a.deepEqual(F.read.coinbase('{"type":"match","side":"sell","size":"0.00020564","price":"49379.85","product_id":"BTC-USD","time":"2026-12-26T20:11:36.396670Z"}'), { s: "BTC-USD", p: 49379.85, at: 1798315896396 });
   a.deepEqual(F.read.coinbase('{"type":"last_match","size":"1","price":"49379.85","product_id":"BTC-USD","time":"2026-12-26T20:11:36.396670Z"}'), { s: "BTC-USD", p: 49379.85, at: 1798315896396, old: true });
 });

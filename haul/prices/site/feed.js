@@ -17,11 +17,13 @@
   const short = (s) => (/^(.{2,})USD$/.test(s) && (coin(s) || !known.has(s)) ? s.slice(0, -3) : s);
   const name = (s) => (known.has(s) ? known.get(s)[0] : short(s));
   const coin = (s) => (known.has(s) ? known.get(s)[1] === "coin" : false);
+  // Vembit sells these and Binance doesn't. Checked on December 26, 2026.
+  const ALONE = "PONS XMR ZETA VVV LIT FARTCOIN USELESS GRASS KAS STABLE PNUT SPX CC AZTEC GRIFFAIN STBL BSV POPCAT MOODENG SKR MELANIA ZORA MERL BRETT GOAT".split(" ").map((s) => s + "USD");
   // The same coin on the exchanges. Vembit sells a few by the thousand.
   function pair(s) {
     if (!coin(s)) return null;
     const big = /^1000(?=[A-Z])/.test(s), c = s.slice(big ? 4 : 0, -3);
-    return { binance: c + "USDT", coinbase: c + "-USD", x: big ? 1000 : 1 };
+    return { binance: ALONE.includes(s) ? null : c + "USDT", coinbase: c + "-USD", x: big ? 1000 : 1 };
   }
 
   // ---------------------------------------------------------------- what each source's messages say
@@ -37,7 +39,7 @@
     binance(text) {
       const m = json(text), d = m && m.data;
       if (!d) return null;
-      return d.e === "aggTrade" && good(+d.p, +d.T) ? { s: d.s, p: +d.p, at: +d.T } : null;
+      return d.e === "aggTrade" && good(+d.p, +d.T) ? { s: d.s, p: +d.p, at: +d.T, usd: d.p * (d.q || 0), buy: !d.m } : null; // m: the buyer was the one waiting, so somebody sold into it
     },
     coinbase(text) {
       const d = json(text);
@@ -146,7 +148,7 @@
     };
   }
 
-  const Feed = { FEE, LONG, Names, short, name, coin, pair, read, clock, track, fee, room, places, px, split, step, link };
+  const Feed = { FEE, LONG, ALONE, Names, short, name, coin, pair, read, clock, track, fee, room, places, px, split, step, link };
   if (inNode) module.exports = Feed;
   else root.Feed = Feed;
 })(typeof self !== "undefined" ? self : this);

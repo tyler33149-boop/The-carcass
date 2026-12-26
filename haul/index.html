@@ -91,7 +91,7 @@ summary::before{content:"";width:7px;height:7px;border:solid currentColor;border
 /* ---- Trade: the market and its chart */
 .pic{display:block;width:100%;background:var(--c,var(--main));border-radius:var(--r)}.pic path{fill:#fff;fill-opacity:.32}.pic .f{fill-opacity:1}.pic rect{transition:y .6s,height .6s}
 .ph{position:relative;display:block;aspect-ratio:21/16;overflow:hidden;background:#fff;border-radius:var(--r)}.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ph .dim{filter:grayscale(1) opacity(.38)}.ph .lit{transition:clip-path .6s}
-.mk{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0 10px}.mk select{width:auto;max-width:190px;font-size:17px;font-weight:700;border:0;background:var(--soft)}#px{font-size:32px;font-stretch:76%;text-align:right}#chg{text-align:right}#pxW{display:block;position:relative;z-index:1;min-height:44px;margin:-10px 0 -14px auto;padding:0 0 0 12px;border:0;background:none;color:var(--ink);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}#pxW[hidden]{display:none}#feeT{margin-top:6px}#feeT b{color:var(--ink)}
+.mk{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0 10px}.mk select{width:auto;max-width:190px;font-size:17px;font-weight:700;border:0;background:var(--soft)}#px{font-size:32px;font-stretch:76%;text-align:right}#chg{text-align:right}#pxW,#pxL{display:block;position:relative;z-index:1;width:max-content;min-height:44px;margin:-10px 0 -14px auto;padding:0 0 0 12px;border:0;background:none;color:var(--ink);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}#pxL{margin:-4px 0 -14px;padding:0 12px 0 0;line-height:44px}#pxW[hidden],#pxL[hidden]{display:none}#feeT{margin-top:6px}#feeT b{color:var(--ink)}
 @keyframes hitU{from{color:var(--up)}}@keyframes hitD{from{color:var(--dn)}}#px.fup{animation:hitU 1.1s}#px.fdn{animation:hitD 1.1s}
 #box{position:relative;margin:0 -16px;overflow:hidden}#cv{display:block;width:100%;height:calc(clamp(290px,42vh,560px) + var(--extra,0px));touch-action:pan-y;cursor:crosshair}
 #legend{position:absolute;left:8px;top:4px;display:flex;flex-wrap:wrap;gap:1px 6px;font-size:13px;font-weight:600;font-stretch:88%;pointer-events:none;max-width:72%}
@@ -192,7 +192,7 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
 <section id="rack" class="wrap" aria-label="What your gain would buy"><div class="rt"><b id="rackT">Getting the prices</b><b class="num" id="rackV"></b></div><p id="rackS"></p>
   <div class="shelf"><div id="rackL"></div><button id="strip" class="tile" aria-label="Change what you're trading for"></button></div></section>
 <main class="wrap" id="view-trade"><div id="cols"><div>
-  <div class="mk"><select id="sym" aria-label="Market"></select><div><p class="num" id="px">–</p><p class="mute" id="chg"></p><button id="pxW" type="button">Watch closely</button></div></div>
+  <div class="mk"><div><select id="sym" aria-label="Market"></select><a id="pxL" target="_blank" rel="noopener" hidden>Real-time prices</a></div><div><p class="num" id="px">–</p><p class="mute" id="chg"></p><button id="pxW" type="button">Watch closely</button></div></div>
   <div id="box"><canvas id="cv" role="img" aria-label="Candle chart. Tap a price to set your way in there."></canvas><div id="legend"></div>
     <button class="hl" id="hE" role="slider" aria-orientation="vertical"><span></span></button><button class="hl" id="hS" role="slider" aria-orientation="vertical"><span></span></button><button class="hl" id="hT" role="slider" aria-orientation="vertical"><span></span></button></div>
   <div id="focus" hidden><span id="focT"></span><button id="focX">New order</button></div>
@@ -244,6 +244,6 @@ form.box{--fill:var(--bg);background:var(--soft);border-radius:var(--r);padding:
   <h2>Background</h2><div class="seg" id="mode" role="group" aria-label="Background"></div>
 </main>
 <div id="veil" hidden></div><form id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="fdH" hidden></form><form id="rsheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="rH" tabindex="-1" hidden></form><div id="toast" role="status"></div><i id="probe" hidden></i>
-<script src="core.js"></script><script src="pit.js"></script><script src="team.js"></script><script src="engine.js"></script><script src="desk.js"></script><script src="hot.js"></script><script src="ladder.js"></script><script src="real.js"></script><script src="app.js"></script>
+<script src="core.js"></script><script src="pit.js"></script><script src="team.js"></script><script src="engine.js"></script><script src="desk.js"></script><script src="hot.js"></script><script src="ladder.js"></script><script src="real.js"></script><script src="prices-url.js"></script><script src="app.js"></script>
 </body>
 </html>

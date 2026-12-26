@@ -14,7 +14,8 @@ move money in or out of Vembit.
 | `pit.js` | Forty small play-money traders to watch. |
 | `ladder.js`, `hot.js` | What a gain would buy, and the starter shop list. |
 | `app.js`, `index.html` | The page. |
-| `prices/` | A separate page with real-time prices to the millisecond. It has its own README. |
+| `prices/` | A separate page with real-time prices to the millisecond and a grid of trading tiles. It has its own README. |
+| `prices-url.js` | Where that page is online. Empty here, and then there's no link to it. Only the live copy has it filled in. |
 
 Tests: `node --test haul/test/*.test.cjs`. The page tests need Playwright and are skipped without it.
 
@@ -32,7 +33,8 @@ The team never uses more than 10x. When the bank is 10% under its best, bets are
 The page checks prices every 30 seconds by itself, and always once more right before an order goes. **Watch closely**
 checks every three seconds or so for one minute, when it's tapped, with or without a trade open. Vembit answers 120
 questions a minute, and just after each quarter-hour the team needs nearly all of them, so then the button waits and says
-so. A page inside Claude can't hold a live stream. That's what `prices/` is for.
+so. A page inside Claude can't hold a live stream. That's what `prices/` is for, and **Real-time prices** under the
+market's name opens it on the market you're looking at.
 
 ## What a trade costs
 
