@@ -4,8 +4,26 @@
 {
   const C = window.Crash, P = window.Prices, $ = (id) => document.getElementById(id), X = () => window.__crash;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const VOTERS = ["slow", "flip", "cross", "breakout", "dip", "learn"];
-  const SHORT = { slow: "SLOW", flip: "FLIP", cross: "CROSS", breakout: "BREAK", dip: "DIP", learn: "LEARN" };
+  const BASE = ["slow", "flip", "cross", "breakout", "dip", "learn"];
+  const SHORT = { slow: "SLOW", flip: "FLIP", cross: "CROSS", breakout: "BREAK", dip: "DIP", learn: "LEARN", mine: "YOURS" };
+  const botName = (b) => (b === "mine" ? "Your bot" : C.BOTS[b].name);
+  // Your bot: a rule you set yourself, which votes beside the others when it's on.
+  const KINDS = {
+    avg: { say: "Price against its average", n: [10, 300, 50, "days"], x: null },
+    rsi: { say: "RSI low or high", n: null, x: [10, 45, 30, "RSI under (and over 100 minus it)"] },
+    brk: { say: "Breaks a high or low", n: [5, 120, 20, "days"], x: null },
+    mom: { say: "Momentum", n: [3, 90, 14, "days"], x: [1, 50, 10, "% move"] },
+  };
+  function mineWant(bars, m) {
+    const c = bars.map((x) => x.c), i = c.length - 1, w = new Array(c.length).fill(0);
+    if (m.kind === "avg") { const a = C.sma(c, m.n); for (let j = 0; j < c.length; j++) w[j] = a[j] === null ? 0 : Math.sign(c[j] - a[j]); }
+    else if (m.kind === "rsi") { const r = C.rsi(c, 14); for (let j = 0; j < c.length; j++) w[j] = r[j] === null ? 0 : r[j] < m.x ? 1 : r[j] > 100 - m.x ? -1 : 0; }
+    else if (m.kind === "brk") { for (let j = m.n; j < c.length; j++) { let hi = -Infinity, lo = Infinity; for (let k = j - m.n; k < j; k++) { hi = Math.max(hi, bars[k].h); lo = Math.min(lo, bars[k].l); } w[j] = c[j] > hi ? 1 : c[j] < lo ? -1 : w[j - 1] && Math.sign(c[j] - c[j - m.n]) === w[j - 1] ? w[j - 1] : 0; } }
+    else if (m.kind === "mom") { for (let j = m.n; j < c.length; j++) { const ch = (c[j] / c[j - m.n] - 1) * 100; w[j] = ch > m.x ? 1 : ch < -m.x ? -1 : 0; } }
+    if (m.side === "up") for (let j = 0; j < w.length; j++) if (w[j] < 0) w[j] = 0;
+    void i; return w;
+  }
+  const mineSay = (m) => m.kind === "avg" ? `up above its ${m.n}-day average, down below it` : m.kind === "rsi" ? `up when RSI is under ${m.x}${m.side === "up" ? "" : `, down over ${100 - m.x}`}` : m.kind === "brk" ? `up on a new ${m.n}-day high, down on a new ${m.n}-day low` : `up when ${m.n} days moved more than +${m.x}%, down under −${m.x}%`;
   const GROUPS = [
     { id: "sov", name: "STORE OF VALUE", coins: ["BTC", "LTC"] },
     { id: "sc", name: "SMART CONTRACTS", coins: ["ETH", "SOL", "ADA", "AVAX", "NEAR", "SUI"] },
@@ -42,6 +60,7 @@
     if (b === "flip") return `Its swing line has the price on its ${v > 0 ? "rising" : "falling"} side, so ${word}. The line sits ${s.mult} swings of the last ${s.len} days away.`;
     if (b === "breakout") { let hi = -Infinity, lo = Infinity; for (let j = i - s.inn; j < i; j++) { hi = Math.max(hi, bars[j].h); lo = Math.min(lo, bars[j].l); } return v ? `It broke ${v > 0 ? `above the ${s.inn}-day high` : `below the ${s.inn}-day low`} and hasn't fallen back past the ${s.out}-day range, so ${word}.` : `It's inside the last ${s.inn} days' range (${fmt(lo)} to ${fmt(hi)}), so out.`; }
     if (b === "dip") { const r = C.rsi(cl, 14)[i]; return `RSI is ${r.toFixed(0)}. It buys under ${s.low}${d.side === "up" ? "" : ` and sells short over ${100 - s.low}`}, and leaves at ${s.high}, so ${word}.`; }
+    if (b === "mine") return `Your rule: ${mineSay(cfg.mine)}. So ${word}.`;
     if (b === "learn") return v ? `Its last trade from this pattern ${v > 0 ? "went up" : "went down"} after learning from earlier results, so ${word}.` : "No trade open from its pattern right now, so out.";
     return "";
   }
@@ -52,7 +71,7 @@
     shown = { c, side, bars: bars.slice(-90), trades: C.run(bars, C.tidy({ bot: "flip", coin: c }), { from: bars[Math.max(0, bars.length - 90)].t }).trades.slice(-12) };
     $("brPick").hidden = false; $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF 6 BOTS`;
     candles();
-    $("brWhy").innerHTML = VOTERS.map((b) => { const v = votes[c][b], m = cfg.mute.includes(b); return `<div class="brwhy${m ? " muted" : ""}"><b class="${v > 0 ? "good" : v < 0 ? "bad" : ""}">${v > 0 ? "▲" : v < 0 ? "▼" : "·"} ${esc(C.BOTS[b].name)}${m ? " (not voting)" : ""}</b><span>${esc(why(c, bars, b))}</span></div>`; }).join("");
+    $("brWhy").innerHTML = VOTERS.map((b) => { const v = votes[c][b], m = cfg.mute.includes(b); return `<div class="brwhy${m ? " muted" : ""}"><b class="${v > 0 ? "good" : v < 0 ? "bad" : ""}">${v > 0 ? "▲" : v < 0 ? "▼" : "·"} ${esc(botName(b))}${m ? " (not voting)" : ""}</b><span>${esc(why(c, bars, b))}</span></div>`; }).join("");
   }
   function candles() {
     const cv = $("brCandles"); if (!shown || !cv) return;
@@ -79,7 +98,8 @@
 
   function vote(coin, bars) {
     const out = {};
-    for (const b of VOTERS) {
+    for (const b of BASE.concat(["mine"])) {
+      if (b === "mine") { const w = mineWant(bars, cfg.mine); out.mine = w[w.length - 1] || 0; continue; }
       const d = C.tidy({ bot: b, coin });
       if (b === "learn") { const r = C.run(bars.slice(-500), d); out[b] = r.pos ? r.pos.side : 0; }
       else { const w = C.want(bars, d); out[b] = w[w.length - 1] || 0; }
@@ -87,14 +107,20 @@
     return out;
   }
   // Which bots vote and how many must agree: yours to set, kept with the rest of your page.
-  let cfg = { mute: [], need: 4, follow: false };
+  let cfg = { mute: [], need: 4, follow: false, mine: { on: false, kind: "avg", n: 50, x: 10, side: "both" } };
+  let VOTERS = BASE.slice();
+  const setVoters = () => { VOTERS = BASE.concat(cfg.mine.on ? ["mine"] : []); };
   const active = () => VOTERS.filter((b) => !cfg.mute.includes(b));
   const need = () => Math.max(1, Math.min(cfg.need, active().length));
   const net = (v) => active().reduce((a, b) => a + (v[b] || 0), 0);
   const keepCfg = () => { const x = X(); if (x) { x.state.brain = Object.assign({}, x.state.brain || {}, cfg); x.keep(); } };
   function loadCfg() {
     const b = (X() && X().state.brain) || {};
-    cfg = { mute: Array.isArray(b.mute) ? b.mute.filter((x) => VOTERS.includes(x)).slice(0, VOTERS.length - 1) : [], need: [1, 2, 3, 4, 5, 6].includes(b.need) ? b.need : 4, follow: !!b.follow };
+    const m = b.mine && typeof b.mine === "object" ? b.mine : {}, k = KINDS[m.kind] ? m.kind : "avg", K = KINDS[k];
+    const clampN = (v, r) => (r ? Math.min(r[1], Math.max(r[0], Math.round(+v || r[2]))) : null);
+    cfg = { mute: [], need: [1, 2, 3, 4, 5, 6, 7].includes(b.need) ? b.need : 4, follow: !!b.follow,
+      mine: { on: !!m.on, kind: k, n: clampN(m.n, K.n) || 50, x: clampN(m.x, K.x) || 10, side: m.side === "up" ? "up" : "both" } };
+    setVoters(); cfg.mute = Array.isArray(b.mute) ? b.mute.filter((x) => VOTERS.includes(x)).slice(0, VOTERS.length - 1) : [];
   }
 
   // Reads each coin in turn, the way a crawler would, so Vembit is asked one thing at a time.
@@ -111,7 +137,7 @@
         if (!was) say(`${c}  READ ${bars.length.toLocaleString("en")} DAYS · ${VOTERS.map((b) => SHORT[b] + (v[b] > 0 ? "▲" : v[b] < 0 ? "▼" : "·")).join(" ")}`);
         else if (net(was) !== n) say(`${c}  VOTES CHANGED TO ${n > 0 ? "+" : ""}${n}`);
         $("brCount").textContent = `${Object.keys(votes).length} OF ${P.COINS.length} READ`;
-        drawList(); drawScore();
+        drawList(); drawScore(); if (c === "BTC") drawMine();
       } catch (e) { say(`${c}  VEMBIT DIDN'T ANSWER`); }
     }
     crawling = false;
@@ -149,7 +175,7 @@
       if (!v) { g.fillStyle = "rgba(160,165,175,.4)"; g.fillText("…", 52, y + 4); return; }
       const n = net(v); g.fillStyle = col(n); g.fillText((n > 0 ? "+" : "") + n, 52, y + 4);
       VOTERS.forEach((b, k) => {
-        const y0 = y + (k - 2.5) * 1.6, flash = flashes.find((f) => f.coin === c && clock - f.at < 1.5);
+        const y0 = y + (k - (VOTERS.length - 1) / 2) * 1.6, flash = flashes.find((f) => f.coin === c && clock - f.at < 1.5);
         if (cfg.mute.includes(b)) { g.strokeStyle = "rgba(160,165,175,.12)"; g.lineWidth = 1; g.globalAlpha = 1; g.beginPath(); bez(g, L.left - 50, y0, L.bx, L.by, 0.55); g.stroke(); return; }
         g.strokeStyle = col(v[b]); g.globalAlpha = flash ? 0.95 : 0.55; g.lineWidth = flash ? 1.6 : 1; g.beginPath(); bez(g, L.left - 50, y0, L.bx, L.by, 0.55); g.stroke();
         if (v[b]) { const t = ((clock * 0.35 + i * 0.13 + k * 0.07) % 1); const [px, py] = at(t, L.left - 50, y0, L.bx, L.by, 0.55); g.globalAlpha = 1; g.fillStyle = col(v[b]); g.beginPath(); g.arc(px, py, 1.6, 0, 7); g.fill(); }
@@ -164,7 +190,7 @@
       s.g.coins.forEach((c, ci) => {
         const v = votes[c]; if (!v) return;
         const a0 = (ci / s.g.coins.length) * Math.PI * 2 + clock * 0.05, cx = s.x + 18 * Math.cos(a0), cy = s.y + 22 + 12 * Math.sin(a0);
-        const pts = VOTERS.map((b, k) => [cx + 7 * Math.cos(k * 1.05 + ci), cy + 7 * Math.sin(k * 1.05 + ci), v[b]]);
+        const pts = VOTERS.map((b, k) => [cx + 7 * Math.cos(k * 2 * Math.PI / VOTERS.length + ci), cy + 7 * Math.sin(k * 2 * Math.PI / VOTERS.length + ci), v[b]]);
         g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 0.6; g.beginPath(); pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
         for (const [x, y, z] of pts) { g.fillStyle = col(z); g.globalAlpha = 1; g.beginPath(); g.arc(x, y, z ? 2.2 : 1.4, 0, 7); g.fill(); }
       });
@@ -178,13 +204,13 @@
     scan(clock);
     const sc = scanCoin, sv = sc && votes[sc], R = Math.max(30, Math.min(50, L.w * 0.1));
     if (sc) { const i = P.COINS.indexOf(sc), y = L.rowY(i); g.fillStyle = hi; g.globalAlpha = 0.18; g.fillRect(0, y - 8, L.left - 46, 15); g.globalAlpha = 1;
-      if (sv) VOTERS.forEach((b, k) => { if (cfg.mute.includes(b)) return; g.strokeStyle = col(sv[b]); g.lineWidth = 2; g.shadowColor = col(sv[b]); g.shadowBlur = 8; g.beginPath(); bez(g, L.left - 50, y + (k - 2.5) * 1.6, L.bx, L.by, 0.55); g.stroke(); g.shadowBlur = 0; }); }
+      if (sv) VOTERS.forEach((b, k) => { if (cfg.mute.includes(b)) return; g.strokeStyle = col(sv[b]); g.lineWidth = 2; g.shadowColor = col(sv[b]); g.shadowBlur = 8; g.beginPath(); bez(g, L.left - 50, y + (k - (VOTERS.length - 1) / 2) * 1.6, L.bx, L.by, 0.55); g.stroke(); g.shadowBlur = 0; }); }
     g.save(); g.translate(L.bx, L.by);
     g.rotate(clock * 0.6); g.strokeStyle = acc; g.globalAlpha = 0.65; for (let k = 0; k < 60; k++) { const a = k * Math.PI / 30, r0 = R + 6, r1 = R + (k % 5 ? 10 : 14); g.lineWidth = k % 5 ? 1 : 2; g.beginPath(); g.moveTo(r0 * Math.cos(a), r0 * Math.sin(a)); g.lineTo(r1 * Math.cos(a), r1 * Math.sin(a)); g.stroke(); }
     g.rotate(-clock * 0.6); g.globalAlpha = 1;
     const sweep = clock * 1.4; g.strokeStyle = locked && clock - locked.at < 3 ? css("--gain", "#5fe08a") : hi; g.lineWidth = 3; g.shadowColor = g.strokeStyle; g.shadowBlur = 10; g.beginPath(); g.arc(0, 0, R + 18, sweep, sweep + 1.3); g.stroke(); g.shadowBlur = 0;
     VOTERS.forEach((b, k) => {
-      const a = -Math.PI / 2 + k * Math.PI / 3, x = R * Math.cos(a), y = R * Math.sin(a), v = sv ? sv[b] : 0; g.globalAlpha = cfg.mute.includes(b) ? 0.25 : 1;
+      const a = -Math.PI / 2 + k * 2 * Math.PI / VOTERS.length, x = R * Math.cos(a), y = R * Math.sin(a), v = sv ? sv[b] : 0; g.globalAlpha = cfg.mute.includes(b) ? 0.25 : 1;
       g.fillStyle = "#05060a"; g.strokeStyle = sv ? col(v) : "rgba(160,165,175,.4)"; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.stroke();
       g.fillStyle = sv ? col(v) : "rgba(160,165,175,.6)"; g.font = "800 9px " + css("--mono", "monospace"); g.fillText(SHORT[b][0] + (b === "learn" ? "" : ""), x - 3, y + 3);
     });
@@ -208,7 +234,7 @@
   function drawList() {
     const rows = P.COINS.filter((c) => votes[c]).map((c) => ({ c, v: votes[c], n: net(votes[c]) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
     $("brList").innerHTML = rows.map((r) => `<div class="brrow"><b>${r.c}</b><span class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "UP" : r.n < 0 ? "DOWN" : "SPLIT"} ${r.n > 0 ? "+" : ""}${r.n}</span>
-      <span class="brdots">${VOTERS.map((b) => `<i title="${esc(C.BOTS[b].name)}" class="${r.v[b] > 0 ? "up" : r.v[b] < 0 ? "dn" : ""}"></i>`).join("")}</span>
+      <span class="brdots">${VOTERS.map((b) => `<i title="${esc(botName(b))}" class="${r.v[b] > 0 ? "up" : r.v[b] < 0 ? "dn" : ""}"></i>`).join("")}</span>
       <span class="bracts"><button type="button" data-trade="${r.c}">Trade</button><button type="button" data-test="${r.c}">Test</button></span></div>`).join("");
   }
 
@@ -226,8 +252,29 @@
     try { const l = await P.live(call, [c]); const p = l[c] && l[c].price; if (!p) return; const r = window.CrashTrade.follow(c, side, `The brain locked on ${c}: ${Math.abs(net(votes[c]))} of ${active().length} bots agreed.`, p); say(r); }
     catch (e) { say(`${c}  NO LIVE PRICE, SO NO TRADE`); }
   }
+  function drawMine() {
+    const m = cfg.mine, K = KINDS[m.kind];
+    $("myOn").checked = m.on; $("myKind").value = m.kind;
+    $("myNBox").hidden = !K.n; $("myXBox").hidden = !K.x;
+    if (K.n) { $("myN").min = K.n[0]; $("myN").max = K.n[1]; $("myN").value = m.n; $("myNV").textContent = `${m.n} ${K.n[3]}`; }
+    if (K.x) { $("myX").min = K.x[0]; $("myX").max = K.x[1]; $("myX").value = m.x; $("myXV").textContent = `${m.x}${K.x[3].startsWith("%") ? "" : ""} ${K.x[3]}`; }
+    for (const b of $("mySide").children) b.setAttribute("aria-pressed", b.dataset.v === m.side);
+    $("mySay").textContent = `Your bot votes ${mineSay(m)}.`;
+    // How the rule would have done on Bitcoin since 2018, after costs, 20% a trade, no leverage, an 8% stop.
+    const bars = X() && X().bars("BTC");
+    if (bars && bars.length > 400) {
+      const w = mineWant(bars, m), r = C.follow(bars, w, C.tidy({ coin: "BTC", stake: 20, lev: 1, stop: 8 }), { from: C.FIRST, cash: 1000 }), yrs = (r.to - r.from) / (365 * 864e5);
+      const py = Math.pow(Math.max(0.0001, r.end / 1000), 1 / yrs) - 1, dd = C.worstDrop(r.eq.map((x) => x.v)).drop;
+      $("myTest").textContent = `On Bitcoin since 2018 (20% a trade, no leverage, 8% stop, costs in): ${py >= 0 ? "+" : "−"}${Math.abs(py * 100).toFixed(1)}% a year, worst ${Math.round(dd * 100)}% under its best, ${r.trades.length} trades. The Test tab's sealed year is the fairer check.`;
+    } else $("myTest").textContent = "A quick check on Bitcoin's history shows here once Bitcoin has been read.";
+  }
+  function mineChanged() {
+    setVoters(); cfg.mute = cfg.mute.filter((x) => VOTERS.includes(x));
+    const x = X(); for (const c of P.COINS) { const b = x && x.bars(c); if (b && votes[c]) votes[c] = vote(c, b); }
+    keepCfg(); drawMine(); drawCfg(); drawList();
+  }
   function drawCfg() {
-    $("brBots").innerHTML = VOTERS.map((b) => `<button type="button" data-bot="${b}" aria-pressed="${!cfg.mute.includes(b)}">${esc(C.BOTS[b].name)}</button>`).join("");
+    $("brBots").innerHTML = VOTERS.map((b) => `<button type="button" data-bot="${b}" aria-pressed="${!cfg.mute.includes(b)}">${esc(botName(b))}</button>`).join("");
     const n = active().length; $("brNeed").innerHTML = Array.from({ length: n }, (_, k) => k + 1).filter((k) => k >= Math.min(2, n)).map((k) => `<button type="button" data-need="${k}" aria-pressed="${k === need()}">${k}</button>`).join("");
     $("brNeedSay").textContent = `It locks on when ${need()} of the ${n} voting bots agree.`;
     $("brFollow").checked = cfg.follow;
@@ -241,7 +288,7 @@
     if (!sample) { out.textContent = "Ask Claude isn't available in this view."; return; }
     if (asking) asking.abort(); asking = new AbortController();
     const x = X(), score = window.Desk.lockScore((x.state.brain && x.state.brain.locks) || [], (c) => x.bars(c));
-    const coins = P.COINS.filter((c) => votes[c]).map((c) => { const b = x.bars(c); return `${c}: net ${net(votes[c])} of ${active().length}; ` + VOTERS.map((k) => `${C.BOTS[k].name} ${votes[c][k] > 0 ? "up" : votes[c][k] < 0 ? "down" : "out"}${cfg.mute.includes(k) ? " (muted)" : ""}${b ? " - " + why(c, b, k) : ""}`).join("; "); });
+    const coins = P.COINS.filter((c) => votes[c]).map((c) => { const b = x.bars(c); return `${c}: net ${net(votes[c])} of ${active().length}; ` + VOTERS.map((k) => `${botName(k)} ${votes[c][k] > 0 ? "up" : votes[c][k] < 0 ? "down" : "out"}${cfg.mute.includes(k) ? " (muted)" : ""}${b ? " - " + why(c, b, k) : ""}`).join("; "); });
     const lockLine = shown ? `The brain is locked on ${shown.c} ${shown.side > 0 ? "UP" : "DOWN"}.` : "The brain hasn't locked on anything yet.";
     const prompt = `You are the assistant inside Crash Test, a phone app where six rule-based trading bots vote on 12 crypto coins from daily prices. Answer the owner's question in plain, friendly words, in under 120 words. Use only the data below. Don't promise profits or tell them what to buy; say what the numbers show, what could go wrong, and what in the app they could try (muting bots, the lock threshold, the Test tab's sealed year, Steady or Big bets). Costs are 0.1% each way plus borrowing at leverage.
 
@@ -259,6 +306,10 @@ Question: ${q}`;
 
   let wired = false;
   function wire() {
+    $("myOn").addEventListener("change", (e) => { cfg.mine = Object.assign({}, cfg.mine, { on: e.target.checked }); mineChanged(); say(e.target.checked ? "YOUR BOT JOINED THE VOTE" : "YOUR BOT LEFT THE VOTE"); });
+    $("myKind").addEventListener("change", (e) => { const K = KINDS[e.target.value]; cfg.mine = Object.assign({}, cfg.mine, { kind: e.target.value, n: K.n ? K.n[2] : cfg.mine.n, x: K.x ? K.x[2] : cfg.mine.x }); mineChanged(); });
+    for (const id of ["myN", "myX"]) $(id).addEventListener("input", (e) => { cfg.mine = Object.assign({}, cfg.mine, { [id === "myN" ? "n" : "x"]: +e.target.value }); mineChanged(); });
+    $("mySide").addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) { cfg.mine = Object.assign({}, cfg.mine, { side: b.dataset.v }); mineChanged(); } });
     $("brAskForm").addEventListener("submit", (e) => { e.preventDefault(); ask($("brQ").value); });
     $("brQuick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("brQ").value = b.textContent; ask(b.textContent); } });
     $("brBots").addEventListener("click", (e) => { const b = e.target.closest("[data-bot]"); if (!b) return; const k = b.dataset.bot, m = cfg.mute.includes(k); if (!m && active().length <= 1) return; cfg.mute = m ? cfg.mute.filter((x) => x !== k) : cfg.mute.concat([k]); keepCfg(); drawCfg(); drawList(); });
@@ -275,7 +326,7 @@ Question: ${q}`;
   window.CrashBrain = {
     show(yes) {
       if (!wired) { wired = true; wire(); drawLog(); }
-      if (yes) { loadCfg(); drawCfg(); drawScore(); }
+      if (yes) { loadCfg(); drawCfg(); drawScore(); drawMine(); }
       on = yes; if (!yes) return;
       t0 = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
       const x = X(); if (x && x.state.desk && window.Desk) { const eq = window.Desk.equity(window.Desk.tidy(x.state.desk), {}); $("brBal").textContent = "$" + eq.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " PRETEND"; }

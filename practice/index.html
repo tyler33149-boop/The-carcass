@@ -165,6 +165,13 @@ body.space #trChart{border-radius:4px;background:#05060a}
       <div class="acts" id="brQuick"><button type="button">Why did it lock on this coin?</button><button type="button">What could go wrong with a trade on it?</button><button type="button">Which coin do the bots agree on most?</button></div>
       <form id="brAskForm" class="brask"><input type="text" id="brQ" maxlength="500" placeholder="Ask the brain anything" aria-label="Your question" autocomplete="off"><button type="submit" class="go" id="brAsk">Ask</button></form>
       <p id="brAnswer" class="branswer" aria-live="polite"></p></section>
+    <section><h3>Your bot</h3><p class="note">Build your own rule. Turn it on and it votes in the brain beside the six bots.</p>
+      <label class="tog"><input type="checkbox" id="myOn"> Your bot votes</label>
+      <label class="row" for="myKind">Its rule</label><select id="myKind"><option value="avg">Price against its average</option><option value="rsi">RSI low or high</option><option value="brk">Breaks a high or low</option><option value="mom">Momentum</option></select>
+      <div id="myNBox"><label class="row" for="myN">Looks back <span id="myNV"></span></label><input type="range" id="myN" step="1"></div>
+      <div id="myXBox"><label class="row" for="myX">Trigger <span id="myXV"></span></label><input type="range" id="myX" step="1"></div>
+      <div class="seg" id="mySide" role="group" aria-label="Which ways it votes" style="margin-top:10px"><button type="button" data-v="both">Up and down</button><button type="button" data-v="up">Only up</button></div>
+      <p id="mySay"></p><p class="note" id="myTest"></p></section>
     <section><h3>Scoreboard</h3><div id="brScore"></div></section>
     <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many must agree before the brain locks on.</p>
       <div class="coins" id="brBots" role="group" aria-label="Bots that vote"></div>
