@@ -61,3 +61,14 @@ test("a stored account that's broken or odd is made safe", () => {
   const a = K.tidy({ cash: "x", mode: "yolo", open: [{ coin: "BTC", side: 1, entry: 1, put: 1, size: 1 }, { coin: "<b>", side: 1, entry: 1, put: 1, size: 1 }], done: [{ pnl: "q" }, { pnl: 2 }] });
   assert.deepEqual([a.cash, a.mode, a.open.length, a.done.length], [1000, "steady", 1, 1]);
 });
+
+test("the brain's scoreboard checks each lock a day later, and doesn't count the same lock twice in a day", () => {
+  const T = Date.UTC(2026, 0, 1), D = 864e5, bars = { BTC: [{ t: T, c: 100 }, { t: T + D, c: 110 }, { t: T + 2 * D, c: 90 }], ETH: [{ t: T, c: 50 }] };
+  let l = K.addLock([], { coin: "BTC", side: 1, price: 100, at: T + 3600e3 });
+  l = K.addLock(l, { coin: "BTC", side: 1, price: 101, at: T + 7200e3 }); assert.equal(l.length, 1);
+  l = K.addLock(l, { coin: "BTC", side: -1, price: 100, at: T + 7200e3 });
+  l = K.addLock(l, { coin: "ETH", side: 1, price: 50, at: T });
+  const s = K.lockScore(l, (c) => bars[c]);
+  assert.deepEqual([s.n, s.checked, s.right], [3, 2, 1]);
+  near(s.rows[0].move, -0.1); near(s.rows[1].move, 0.1); assert.equal(s.rows[2].move, null);
+});

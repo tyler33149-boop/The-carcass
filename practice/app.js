@@ -19,7 +19,7 @@
   function keep() {
     window.claude?.hot?.snapshot?.(() => state);
     if (!loaded) return; // never save over what's stored before it has been read
-    const body = { v: 1, design: state.design, seen: state.seen, runs: state.runs.slice(0, 20), desk: state.desk || null, real: state.real || null, live: state.live || [] };
+    const body = { v: 1, design: state.design, seen: state.seen, runs: state.runs.slice(0, 20), desk: state.desk || null, real: state.real || null, live: state.live || [], brain: state.brain || null };
     local.set("crash-state", body);
     if (doc) saving = saving.then(() => doc.set(body)).catch(() => { $("liveAt").textContent = "Couldn't save just now. It'll try again on your next change."; });
   }
@@ -29,6 +29,7 @@
     if (x.seen && typeof x.seen === "object") for (const k of Object.keys(x.seen)) if (P.COINS.includes(k) && x.seen[k] && typeof x.seen[k].key === "string") state.seen[k] = x.seen[k];
     if (x.real && typeof x.real === "object") state.real = window.Real.tidy(x.real);
     if (Array.isArray(x.live)) state.live = x.live.slice(0, 20);
+    if (x.brain && typeof x.brain === "object") state.brain = { mute: Array.isArray(x.brain.mute) ? x.brain.mute.map(String).slice(0, 6) : [], need: +x.brain.need || 4, locks: Array.isArray(x.brain.locks) ? x.brain.locks.slice(-60) : [], follow: !!x.brain.follow };
     if (x.desk && typeof x.desk === "object") { state.desk = window.Desk.tidy(x.desk); window.CrashTrade?.load(state.desk); }
     if (Array.isArray(x.runs)) state.runs = x.runs.filter((r) => r && r.design && Number.isFinite(+r.at)).map((r) => ({ id: String(r.id), design: C.tidy(r.design), at: +r.at, cash: +r.cash || 1000 }));
   }

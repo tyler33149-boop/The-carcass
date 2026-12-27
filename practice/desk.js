@@ -93,6 +93,27 @@
     return { trades: d.length, wins, sum, best: d.reduce((m, x) => Math.max(m, x.pnl), 0), worst: d.reduce((m, x) => Math.min(m, x.pnl), 0) };
   }
 
-  const Desk = { MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
+  /* The brain's scoreboard. A lock is {coin, side, price, at}: the coin's last daily close when it locked. One day on, the first daily
+     close at least a day later says whether it went the way the lock said. Before costs, and a day is a short time: it's a record,
+     not a promise. */
+  const DAY = 864e5;
+  function lockScore(locks, barsOf) {
+    const out = { n: locks.length, checked: 0, right: 0, sum: 0, rows: [] };
+    for (const l of locks) {
+      const b = barsOf(l.coin); let r = null;
+      if (b && b.length) { const a = b.find((x) => x.t >= l.at + DAY - 1); if (a) r = l.side * (a.c / l.price - 1); }
+      if (r !== null) { out.checked++; out.sum += r; if (r > 0) out.right++; }
+      out.rows.push(Object.assign({}, l, { move: r }));
+    }
+    out.avg = out.checked ? out.sum / out.checked : 0;
+    return out;
+  }
+  // A new lock is kept unless the same coin locked the same way in the last day.
+  function addLock(locks, l) {
+    if (locks.some((x) => x.coin === l.coin && x.side === l.side && l.at - x.at < DAY)) return locks;
+    return locks.concat([l]).slice(-60);
+  }
+
+  const Desk = { lockScore, addLock, MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
   if (typeof module === "object" && module.exports) module.exports = Desk; else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);

@@ -214,6 +214,17 @@
       x.days(coin).then(() => { sug = K.suggest(coin, x.bars(coin), ticks[coin]); draw(); }).catch(() => {});
       draw(); poll();
     },
+    // A trade for a lock the brain made. Says in a line what happened.
+    follow(c, side, why, p) {
+      if (!P.COINS.includes(c) || !(p > 0)) return `${c}  NO TRADE: NO PRICE`;
+      if (acct.open.some((o) => o.coin === c) || live.some((o) => o.coin === c)) return `${c}  ALREADY HAS A TRADE OPEN`;
+      const l = (ticks[c] = ticks[c] || []); l.push({ t: Date.now(), p }); if (held) return `${c}  NO TRADE WHILE YOU HOLD THE CHART`;
+      coin = c; sug = null;
+      if (real.on) { goReal(side, "bot", why); return `${c}  SENDING A REAL ${side > 0 ? "LONG" : "SHORT"}`; }
+      const r = K.open(acct, { coin: c, side, price: p, how: "bot", why }); if (r.err) return `${c}  NO TRADE: ${r.err.toUpperCase()}`;
+      acct = r.a; save(); note = `The brain went ${side > 0 ? "long" : "short"} on ${c} at ${px(p)}.`; if (on) draw();
+      return `${c}  PRETEND ${side > 0 ? "LONG" : "SHORT"} AT ${px(p)}`;
+    },
     pick(c) { if (!P.COINS.includes(c) || held) return; coin = c; sug = null; const x = X(); if (x) x.days(c).then(() => { sug = K.suggest(c, x.bars(c), ticks[c]); if (on) draw(); }).catch(() => {}); },
     load(a) { acct = K.tidy(a); const x = X(); if (x) { real = Object.assign(R.tidy(x.state.real), { on: real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && +p.entry > 0 && +p.margin > 0) : live; } if (on) draw(); },
   };

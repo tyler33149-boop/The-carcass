@@ -6,7 +6,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 
 | Tab | What |
 |---|---|
-| Brain | The home screen. Reads each coin's daily prices one at a time, has six bots vote on it, and draws the votes flowing into a wheel of bots and out to groups of coins. The wheel sweeps from coin to coin and locks on when four bots or more agree, then shows that coin's last 90 days with Trend flip's buys and sells, and a log. Two looks: space (default) and workshop. |
+| Brain | The home screen. Reads each coin's daily prices one at a time, has six bots vote on it, and draws the votes flowing into a wheel of bots and out to groups of coins. The wheel sweeps from coin to coin and locks on when four bots or more agree, then shows that coin's last 90 days with Trend flip's buys and sells, and a log. Below it: a scoreboard that checks every lock a day later (before costs), controls for which bots vote and how many must agree, why each bot voted with its numbers, and a switch to open a trade on each lock through the Trade tab. Two looks: space (default) and workshop. |
 | Test | Pick a bot and a coin, see every year since 2018 and every crash, and a rating out of five. The newest year stays sealed. |
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
 | Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
