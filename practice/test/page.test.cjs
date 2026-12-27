@@ -36,7 +36,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) await p.page.screenshot
 test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
   test("it opens on Slow trend for Bitcoin already tested, with five marks, the years, the crashes and the ladder", on, async () => {
     for (const dark of [false, true]) {
-      const p = await open({}, { dark });
+      const p = await open({ hash: "test" }, { dark });
       await p.page.locator(".score").waitFor();
       assert.equal(await p.page.locator(".marks li").count(), 5);
       assert.match(await p.page.locator("#out").innerText(), /Slow trend on BTC turned \$1,000 into/);
@@ -53,7 +53,7 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
   });
 
   test("changing the coin and leverage tests again, and the design is kept in the private store", on, async () => {
-    const p = await open();
+    const p = await open({ hash: "test" });
     await p.page.locator(".score").waitFor();
     await p.page.locator('#coins [data-c="ETH"]').click(); await p.page.locator('#lev [data-l="5"]').click();
     await p.page.waitForFunction(() => /on ETH/.test(document.getElementById("out").innerText));
@@ -65,7 +65,7 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
   });
 
   test("the sealed year opens once per coin; other settings then need 90 days of practice", on, async () => {
-    const p = await open();
+    const p = await open({ hash: "test" });
     await p.page.locator("#open").click();
     await p.page.waitForFunction(() => /opened with these settings/.test(document.getElementById("seal").innerText));
     const seen = await p.page.evaluate(() => window.__store.get("data/users/u_test/crash").seen.BTC);
@@ -78,7 +78,7 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
   });
 
   test("Run in practice starts a pretend $1,000 and Practice shows it on live prices", on, async () => {
-    const p = await open();
+    const p = await open({ hash: "test" });
     await p.page.locator("#toPractice").click();
     await p.page.waitForFunction(() => location.hash === "#practice");
     await p.page.locator(".run").waitFor();
@@ -108,8 +108,18 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
     await p.done();
   });
 
+  test("the Brain opens first, reads every coin one call at a time, and lists what the bots say", on, async () => {
+    const p = await open();
+    await p.page.waitForFunction(() => /12 OF 12 READ/.test(document.getElementById("brCount").textContent), null, { timeout: 60000 });
+    assert.equal(await p.page.locator("#brList .brrow").count(), 12);
+    assert.equal(await p.page.evaluate(() => window.__most), 1);
+    assert.ok(await p.fits()); await shot(p, "brain");
+    assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
+    await p.done();
+  });
+
   test("without the connector it says why, and the Haul tab says it isn't linked in this copy", on, async () => {
-    const p = await open({ noMcp: true });
+    const p = await open({ noMcp: true, hash: "test" });
     await p.page.waitForFunction(() => /Vembit connector/.test(document.getElementById("out").innerText));
     await p.page.locator("#t-haul").click();
     await p.page.waitForFunction(() => /isn't linked/.test(document.getElementById("haulSay").innerText));

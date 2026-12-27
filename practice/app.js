@@ -93,7 +93,7 @@
       <text x="12" y="48" font-family="Sofia Sans, sans-serif" font-size="13" fill="#3b2814">worst fall · ${crashes} crash${crashes === 1 ? "" : "es"}</text>
     </svg>`;
   }
-  const target = (ok) => `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" style="color:${ok === true ? "#6fe3ff" : ok === null ? "#9aa4ae" : "#ff6b5e"}"><circle cx="14" cy="14" r="12" fill="${ok === true ? "rgba(111,227,255,.15)" : "none"}" stroke="currentColor" stroke-width="2"/>${ok === true ? `<path d="M8 14.5l4 4 8-9" stroke="currentColor" stroke-width="2.5" fill="none"/>` : ok === null ? `<path d="M9 14h10" stroke="currentColor" stroke-width="2.5"/>` : `<path d="M9 9l10 10M19 9L9 19" stroke="currentColor" stroke-width="2.5"/>`}</svg>`;
+  const target = (ok) => `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" style="color:${ok === true ? "var(--volt)" : ok === null ? "var(--mute)" : "var(--red)"}"><circle cx="14" cy="14" r="12" fill="${ok === true ? "rgba(111,227,255,.15)" : "none"}" stroke="currentColor" stroke-width="2"/>${ok === true ? `<path d="M8 14.5l4 4 8-9" stroke="currentColor" stroke-width="2.5" fill="none"/>` : ok === null ? `<path d="M9 14h10" stroke="currentColor" stroke-width="2.5"/>` : `<path d="M9 9l10 10M19 9L9 19" stroke="currentColor" stroke-width="2.5"/>`}</svg>`;
 
   // A chart of the bot against just holding, on a log scale, drawn at its own width.
   function chart(svg, r, upto) {
@@ -237,15 +237,19 @@
 
   // ---- tabs
   function show() {
-    const t = ["test", "practice", "trade", "haul"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "test";
+    const t = ["brain", "test", "practice", "trade", "haul"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
     state.tab = t;
-    window.CrashTrade?.show(t === "trade");
-    for (const v of ["test", "practice", "trade", "haul"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    window.CrashTrade?.show(t === "trade"); window.CrashBrain?.show(t === "brain");
+    for (const v of ["brain", "test", "practice", "trade", "haul"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     if (t === "practice") { drawRuns(); tick(); }
     if (t === "haul") haul();
   }
   addEventListener("hashchange", show);
-  window.__crash = { state, keep, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c] };
+  window.__crash = { state, keep, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c],
+    pickCoin: (c) => { if (!P.COINS.includes(c)) return; state.design = C.tidy(Object.assign({}, state.design, { coin: c })); buildForm(); keep(); test(); } };
+  // The look: space (the terminal on a starfield) or the workshop. Kept on this phone only.
+  const look = (v) => { document.body.classList.toggle("space", v !== "workshop"); $("lookBtn").textContent = "Theme: " + (v === "workshop" ? "workshop" : "space"); };
+  look(local.get("crash-look")); $("lookBtn").addEventListener("click", () => { const v = document.body.classList.contains("space") ? "workshop" : "space"; local.set("crash-look", v); look(v); });
 
   // ---- start
   async function start(hot) {

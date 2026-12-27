@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Crash Test</title>
-<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money, or trade it yourself on a live chart: hold the top half to go long and the bottom half to go short. It looks like an inventor's workshop at night: dark drafting-grid panels, copper geometry and electric blue light, with a test car sketched in ink on vellum that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
+<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money, or trade it yourself on a live chart: hold the top half to go long and the bottom half to go short. Its home screen is a space-terminal brain: coins and bots on the left, their votes flowing as coloured lines into a glowing brain and out to groups of coins, with a yellow log. A second look is an inventor's workshop at night: dark drafting-grid panels, copper geometry and electric blue light, with a test car sketched in ink on vellum that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=JetBrains+Mono:wght@400;600;800&family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
 <style>
 /* A workshop at night: da Vinci's ink and copper, Tesla's blue light. One palette in both themes. */
 :root{color-scheme:dark;--bg:#0a0e13;--bg2:#0f151d;--card:#121a24;--ink:#ece6d6;--mute:#9aa4ae;--line:#243041;--cu:#d19a5b;--cu2:#8a5a2b;--volt:#6fe3ff;--gain:#63f0c0;--red:#ff6b5e;--vel:#efe2c4;--sep:#3b2814;--num:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif;--cap:"Cinzel",Georgia,serif}
@@ -98,9 +98,45 @@ section{margin-top:22px}
 .arc{stroke:var(--volt);filter:drop-shadow(0 0 4px var(--volt));animation:arc 2.6s infinite steps(1)}
 @keyframes arc{0%,100%{opacity:.9}30%{opacity:.2}55%{opacity:1}75%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Space: a terminal on a starfield. The look the owner picked from a setup he saw; the workshop stays one tap away. */
+body.space{--bg:#030406;--bg2:#08090d;--card:#0a0c11;--ink:#e9e9e4;--mute:#8b9099;--line:#1f232b;--cu:#ffb000;--cu2:#a86f00;--volt:#ffe14d;--gain:#5fe08a;--red:#ff5c7a;--cap:"JetBrains Mono",ui-monospace,monospace;--mono:"JetBrains Mono",ui-monospace,monospace;--num:"JetBrains Mono",ui-monospace,monospace;
+  font-family:var(--mono);font-size:15px;
+  background:radial-gradient(1px 1px at 10% 20%,#fff8,transparent),radial-gradient(1px 1px at 70% 10%,#fff6,transparent),radial-gradient(1px 1px at 40% 60%,#fff5,transparent),radial-gradient(1px 1px at 85% 75%,#fff7,transparent),radial-gradient(1px 1px at 25% 85%,#fff5,transparent),radial-gradient(900px 400px at 60% 0%,rgba(255,176,0,.08),transparent 70%),#030406}
+body.space h1,body.space h2,body.space h3{letter-spacing:.04em;text-transform:uppercase;font-weight:800}
+body.space h2{font-size:20px}body.space h3{font-size:14px;color:var(--volt)}
+body.space .brand h1{font-size:22px;background:none;color:var(--volt);-webkit-text-fill-color:var(--volt)}
+body.space .top{background:#05060a;border-bottom:1px solid var(--cu)}
+body.space .top .codex,body.space .mark{display:none}
+body.space .panel,body.space .run,body.space .realbox,body.space .seal,body.space .cmp{background:rgba(10,12,17,.92);border-radius:4px;border-color:var(--line)}
+body.space button{border-radius:3px;background:#0d0f14;font-family:var(--mono);font-size:14px;text-transform:uppercase;letter-spacing:.03em}
+body.space button.go{background:var(--volt);color:#000;box-shadow:0 0 18px -4px rgba(255,225,77,.7)}
+body.space .coins button[aria-pressed=true]{background:var(--volt);color:#000;border-color:var(--volt);box-shadow:0 0 14px -2px rgba(255,225,77,.7)}
+body.space .seg button[aria-pressed=true]{background:var(--cu);color:#000}
+body.space .tabs{background:rgba(3,4,6,.96);border-top:1px solid var(--cu)}
+body.space .tabs a{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;border-radius:3px}
+body.space .tabs a[aria-current]{background:rgba(255,225,77,.1);box-shadow:inset 0 2px 0 var(--volt)}
+body.space .tabs a[aria-current] svg{color:var(--volt);filter:drop-shadow(0 0 6px rgba(255,225,77,.7))}
+body.space .score{color:var(--volt);text-shadow:0 0 18px rgba(255,225,77,.5)}
+body.space .bars i{background:var(--gain);box-shadow:none}body.space .bars i.neg{background:var(--red)}
+body.space .grab{background:var(--cu);color:#000;border-radius:4px}
+body.space .stage{border-radius:3px}
+body.space #trChart{border-radius:4px;background:#05060a}
+.lookbtn{margin-left:auto;min-height:36px;padding:0 10px;font-size:12px;flex:none;position:relative;z-index:2}
+#brCanvas{display:block;width:100%;height:min(72vh,560px);min-height:440px;border:1px solid var(--line);border-radius:4px;background:#020305;touch-action:pan-y}
+.brbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--mute);margin-bottom:8px;text-transform:uppercase}
+.brbar b{color:var(--volt)}
+.brlog{background:var(--volt);color:#000;font-family:var(--mono);font-size:12px;font-weight:600;padding:6px 10px;border-radius:2px;margin-top:8px;min-height:84px;overflow:hidden}
+.brlog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brlog::before{content:"BRAIN LOG";display:block;font-weight:800;letter-spacing:.08em;margin-bottom:2px}
+.brrow{display:grid;grid-template-columns:52px 92px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:14px}
+.brdots{display:flex;gap:4px}.brdots i{width:10px;height:10px;border-radius:50%;background:rgba(160,165,175,.3)}.brdots i.up{background:var(--gain)}.brdots i.dn{background:var(--red)}
+#brCandles{display:block;width:100%;height:230px;border:1px solid var(--line);border-radius:4px;background:#020305;margin-top:6px}
+.brpickhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bracts{display:flex;gap:4px}.bracts button{min-height:36px;padding:0 8px;font-size:12px}
+@media(max-width:420px){.brrow{grid-template-columns:44px 80px minmax(0,1fr)}.bracts{grid-column:1/-1}}
 </style>
 </head>
-<body>
+<body class="space">
 <header class="top"><div class="in">
   <svg class="codex" viewBox="0 0 200 200" aria-hidden="true" fill="none">
     <g stroke="#d19a5b" stroke-width=".8" opacity=".7"><circle cx="100" cy="100" r="82"/><rect x="30" y="30" width="140" height="140"/><circle cx="100" cy="100" r="58"/><path d="M18 100h164M100 18v164M30 30l140 140M170 30 30 170"/><path d="M100 18a82 82 0 0 1 0 164" stroke-dasharray="2 4"/></g>
@@ -108,11 +144,20 @@ section{margin-top:22px}
     <path class="arc" d="M116 84l12-8-4 10 14-6-8 12 16-2"/><path class="arc" style="animation-delay:.8s" d="M84 84l-14-6 6 9-15-3 9 10-17 1"/></g>
   </svg>
   <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" fill="none"><circle cx="24" cy="24" r="21" stroke="#d19a5b" stroke-width="1.5"/><rect x="9" y="9" width="30" height="30" stroke="#d19a5b" stroke-width="1"/><path d="M27 6l-8 18h7l-6 18 14-24h-8l7-12z" fill="#6fe3ff" style="filter:drop-shadow(0 0 4px #6fe3ff)"/></svg>
-  <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div>
-  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#haul" id="t-haul"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16l-2 12H6z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Haul</a></nav>
+  <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div><button type="button" class="lookbtn" id="lookBtn">Theme: space</button>
+  <nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#haul" id="t-haul"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16l-2 12H6z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Haul</a></nav>
 </div></header>
 <main>
-  <div id="view-test">
+  <div id="view-brain" hidden>
+    <div class="brbar"><span><b>BRAIN</b> · 12 COINS · 6 BOTS</span><span id="brCount">0 OF 12 READ</span><b id="brBal">$1,000.00 PRETEND</b><span class="seg" id="brSpeed" role="group" aria-label="Speed"><button type="button" data-s="0">Pause</button><button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2">2x</button><button type="button" data-s="4">4x</button></span></div>
+    <canvas id="brCanvas" aria-label="Each coin's bot votes flowing into the brain and out to groups of coins"></canvas>
+    <div class="brlog" id="brLog" aria-live="polite"></div>
+    <section id="brPick" hidden><div class="brpickhead"><h3 id="brPickT"></h3><button type="button" class="go" id="brPickGo">Trade it</button></div>
+      <canvas id="brCandles" aria-label="The last 90 days of the coin it locked on, with Trend flip's buys, sells and exits"></canvas>
+      <p class="note">Last 90 days, one candle a day, the 20-day average in yellow, and where Trend flip went in and out.</p></section>
+    <section><h3>What the brain says</h3><p class="note">Six bots vote on each coin from its daily prices: up, down or out. Most agreement first. A vote is a reading of the rules, not a promise.</p><div id="brList"></div></section>
+  </div>
+  <div id="view-test" hidden>
     <div class="grid2">
       <form class="panel" id="form" autocomplete="off">
         <label class="row" for="bot">Bot</label>
@@ -179,6 +224,7 @@ section{margin-top:22px}
 <script src="desk.js"></script>
 <script src="real.js"></script>
 <script src="trade.js"></script>
+<script src="brain.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

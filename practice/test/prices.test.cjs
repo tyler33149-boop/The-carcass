@@ -20,7 +20,7 @@ function fake() {
 const mem = () => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => m.set(k, JSON.parse(JSON.stringify(v))), m }; };
 
 test("the whole history back to 2018 is paged in, without today's unfinished day", async () => {
-  const f = fake(), r = await P.daily(f.call, "BTC", { now: NOW });
+  const f = fake(), r = await P.daily(f.call, "BTC", { now: NOW, gap: 0 });
   assert.ok(r.bars[0].t <= P.FIRST); assert.equal(r.bars[r.bars.length - 1].t, T0 + (N - 1) * DAY);
   assert.equal(r.today.t, T0 + N * DAY);
   assert.ok(f.calls.every(([t, i]) => t === "get_candles" && i.symbol === "BTCUSD" && i.interval === "1d" && i.limit <= 500));
@@ -30,15 +30,15 @@ test("the whole history back to 2018 is paged in, without today's unfinished day
 
 test("a second visit asks only for the days since the first", async () => {
   const f = fake(), store = mem();
-  await P.daily(f.call, "BTC", { now: NOW - 10 * DAY, store });
-  const n = f.calls.length, r = await P.daily(f.call, "BTC", { now: NOW, store });
+  await P.daily(f.call, "BTC", { now: NOW - 10 * DAY, store, gap: 0 });
+  const n = f.calls.length, r = await P.daily(f.call, "BTC", { now: NOW, store, gap: 0 });
   assert.equal(f.calls.length, n + 1); assert.ok(f.calls[n][1].limit <= 15 && f.calls[n][1].end == null);
   assert.equal(r.bars[r.bars.length - 1].t, T0 + (N - 1) * DAY);
 });
 
 test("two coins asked for at once still go to the connector one call at a time", async () => {
   const f = fake();
-  await Promise.all([P.daily(f.call, "BTC", { now: NOW }), P.daily(f.call, "ETH", { now: NOW }), P.live(f.call, ["BTC", "ETH"])]);
+  await Promise.all([P.daily(f.call, "BTC", { now: NOW, gap: 0 }), P.daily(f.call, "ETH", { now: NOW, gap: 0 }), P.live(f.call, ["BTC", "ETH"])]);
   assert.equal(f.most, 1);
 });
 
@@ -48,6 +48,6 @@ test("live prices skip anything that isn't a price", async () => {
 });
 
 test("a broken store is ignored, not trusted", async () => {
-  const f = fake(), r = await P.daily(f.call, "BTC", { now: NOW, store: { get: () => [[1, "x"], "junk"], set: () => { throw new Error("full"); } } });
+  const f = fake(), r = await P.daily(f.call, "BTC", { now: NOW, gap: 0, store: { get: () => [[1, "x"], "junk"], set: () => { throw new Error("full"); } } });
   assert.ok(r.bars.length > 3000);
 });

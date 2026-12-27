@@ -6,6 +6,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 
 | Tab | What |
 |---|---|
+| Brain | The home screen. Reads each coin's daily prices one at a time, has six bots vote on it, and draws the votes flowing into a wheel of bots and out to groups of coins. The wheel sweeps from coin to coin and locks on when four bots or more agree, then shows that coin's last 90 days with Trend flip's buys and sells, and a log. Two looks: space (default) and workshop. |
 | Test | Pick a bot and a coin, see every year since 2018 and every crash, and a rating out of five. The newest year stays sealed. |
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
 | Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
@@ -17,6 +18,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 | `desk.js` | The Trade tab's pretend account: opening, closing, stops and targets, wipe-outs, suggestions, the bots trading by themselves. Pure functions, no real-money path. |
 | `trade.js` | The Trade tab itself. |
 | `real.js` | Real orders on the Trade tab: one at a time, each sent once with its own id and always a stop, a fixed dollar amount per trade (at most $100), and a daily loss limit that turns real money off. The only file that opens or closes anything on Vembit. |
+| `brain.js` | The Brain screen. |
 | `prices.js` | Daily prices from 2018, paged in one call at a time and kept between visits; live prices. |
 | `app.js`, `index.html` | The page. |
 | `links.js` | Where Haul is. Empty here because this repo is public; only the live private copy has it filled in. |

@@ -94,7 +94,8 @@
     const cv = $("trChart"), w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext && cv.getContext("2d"); if (!g || !w) { raf = requestAnimationFrame(frame); return; } g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    const ink = getComputedStyle(document.body).color, l = ticks[coin] || [], now = Date.now();
+    const cs = getComputedStyle(document.body), V = cs.getPropertyValue("--volt").trim() || "#6fe3ff", GN = cs.getPropertyValue("--gain").trim() || "#63f0c0", RD = cs.getPropertyValue("--red").trim() || "#ff6b5e";
+    const ink = cs.color, l = ticks[coin] || [], now = Date.now();
     g.fillStyle = "rgba(99,240,192,.06)"; g.fillRect(0, 0, w, h / 2);
     g.fillStyle = "rgba(255,107,94,.06)"; g.fillRect(0, h / 2, w, h / 2); g.strokeStyle = "rgba(209,154,91,.35)"; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([]);
     g.font = "600 14px 'Sofia Sans', sans-serif"; g.fillStyle = ink; g.globalAlpha = 0.55;
@@ -104,14 +105,14 @@
       const mine = acct.open.filter((p) => p.coin === coin).concat(live.filter((p) => p.coin === coin)), vals = pts.map((x) => x.p).concat(mine.map((p) => p.entry));
       let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * 0.25, last.p * 0.0008); lo -= pad; hi += pad;
       const Xp = (t) => 8 + (w - 72) * (1 - (now - t) / WINDOW), Y = (v) => 30 + (h - 60) * (1 - (v - lo) / (hi - lo));
-      for (const p of mine) { g.strokeStyle = p.pid ? "#ff9a5e" : p.side > 0 ? "#63f0c0" : "#ff6b5e"; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, Y(p.entry)); g.lineTo(w, Y(p.entry)); g.stroke(); g.setLineDash([]); }
-      g.strokeStyle = "#6fe3ff"; g.shadowColor = "#6fe3ff"; g.shadowBlur = 12; g.lineWidth = 2.5; g.beginPath();
+      for (const p of mine) { g.strokeStyle = p.pid ? "#ff9a5e" : p.side > 0 ? GN : RD; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, Y(p.entry)); g.lineTo(w, Y(p.entry)); g.stroke(); g.setLineDash([]); }
+      g.strokeStyle = V; g.shadowColor = V; g.shadowBlur = 12; g.lineWidth = 2.5; g.beginPath();
       pts.forEach((x, i) => { const yy = Y(x.p); if (i) g.lineTo(Xp(x.t), yy); else g.moveTo(Math.max(0, Xp(x.t)), yy); }); g.stroke(); g.shadowBlur = 0;
-      const lx = Xp(now), ly = Y(last.p); g.fillStyle = "#ece6d6"; g.strokeStyle = "#6fe3ff"; g.lineWidth = 3; g.beginPath(); g.arc(lx, ly, 6, 0, 7); g.fill(); g.stroke();
+      const lx = Xp(now), ly = Y(last.p); g.fillStyle = ink; g.strokeStyle = V; g.lineWidth = 3; g.beginPath(); g.arc(lx, ly, 6, 0, 7); g.fill(); g.stroke();
       g.fillStyle = ink; g.font = "700 15px 'Sofia Sans Extra Condensed', sans-serif"; g.fillText(px(last.p), lx + 10, ly + 5);
       if (held) {
         const p = held.real ? (live.find((x) => x.id === held.id) && realAsPos(live.find((x) => x.id === held.id))) : acct.open.find((x) => x.id === held.id);
-        if (p) { const v = K.pnlOf(p, last.p); g.font = "900 28px 'Sofia Sans Extra Condensed', sans-serif"; g.fillStyle = v < 0 ? "#ff6b5e" : "#63f0c0"; g.fillText((v >= 0 ? "+" : "") + usd(v) + "  let go to close", 12, p.side > 0 ? 34 : h - 14); }
+        if (p) { const v = K.pnlOf(p, last.p); g.font = "900 28px 'Sofia Sans Extra Condensed', sans-serif"; g.fillStyle = v < 0 ? RD : GN; g.fillText((v >= 0 ? "+" : "") + usd(v) + "  let go to close", 12, p.side > 0 ? 34 : h - 14); }
       }
     } else { g.fillStyle = ink; g.fillText("Waiting for the first price…", 12, h / 2 + 5); }
     raf = requestAnimationFrame(frame);
@@ -213,6 +214,7 @@
       x.days(coin).then(() => { sug = K.suggest(coin, x.bars(coin), ticks[coin]); draw(); }).catch(() => {});
       draw(); poll();
     },
+    pick(c) { if (!P.COINS.includes(c) || held) return; coin = c; sug = null; const x = X(); if (x) x.days(c).then(() => { sug = K.suggest(c, x.bars(c), ticks[c]); if (on) draw(); }).catch(() => {}); },
     load(a) { acct = K.tidy(a); const x = X(); if (x) { real = Object.assign(R.tidy(x.state.real), { on: real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && +p.entry > 0 && +p.margin > 0) : live; } if (on) draw(); },
   };
   // Leaving the tab while holding closes the hold, as letting go would.

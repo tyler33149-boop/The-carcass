@@ -1,0 +1,204 @@
+/* Crash Test: the Brain, the home screen. Each coin's daily prices are read one coin at a time, each bot votes on it (up, down or
+   out, from the same rules as the Test tab), and the votes are drawn flowing from the coins on the left into the brain and out to
+   the groups of coins on the right. The yellow log along the bottom says what the brain just read. Nothing here trades. */
+{
+  const C = window.Crash, P = window.Prices, $ = (id) => document.getElementById(id), X = () => window.__crash;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const VOTERS = ["slow", "flip", "cross", "breakout", "dip", "learn"];
+  const SHORT = { slow: "SLOW", flip: "FLIP", cross: "CROSS", breakout: "BREAK", dip: "DIP", learn: "LEARN" };
+  const GROUPS = [
+    { id: "sov", name: "STORE OF VALUE", coins: ["BTC", "LTC"] },
+    { id: "sc", name: "SMART CONTRACTS", coins: ["ETH", "SOL", "ADA", "AVAX", "NEAR", "SUI"] },
+    { id: "pay", name: "PAYMENTS", coins: ["XRP", "BNB"] },
+    { id: "data", name: "DATA", coins: ["LINK"] },
+    { id: "meme", name: "MEMES", coins: ["DOGE"] },
+  ];
+  const votes = {}, log = [];
+  let scanCoin = null, scanAt = -9, locked = null, shown = null;
+  // Moves the sweep to the next coin every 1.6 seconds of the wheel's own time (Pause stops it).
+  function scan(t) {
+    if (t - scanAt < 1.6) return;
+    const read = P.COINS.filter((c) => votes[c]); if (!read.length) { scanCoin = null; return; }
+    scanAt = t; const i = read.indexOf(scanCoin); scanCoin = read[(i + 1) % read.length];
+    const n = net(votes[scanCoin]);
+    if (Math.abs(n) >= 4 && !(locked && locked.coin === scanCoin && t - locked.at < 20)) {
+      locked = { coin: scanCoin, side: Math.sign(n), at: t, n };
+      say(`LOCKED ON ${scanCoin} ${n > 0 ? "UP" : "DOWN"} · ${Math.abs(n) >= 6 ? "ALL SIX" : Math.abs(n) >= 5 ? "FIVE" : "FOUR"} BOTS AGREE`);
+      pickShow(scanCoin, Math.sign(n));
+    }
+  }
+  // The coin it locked on: its last 90 days as candles, with where Trend flip went in and out.
+  function pickShow(c, side) {
+    const x = X(), bars = x && x.bars(c); if (!bars) return;
+    shown = { c, side, bars: bars.slice(-90), trades: C.run(bars, C.tidy({ bot: "flip", coin: c }), { from: bars[Math.max(0, bars.length - 90)].t }).trades.slice(-12) };
+    $("brPick").hidden = false; $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF 6 BOTS`;
+    candles();
+  }
+  function candles() {
+    const cv = $("brCandles"); if (!shown || !cv) return;
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1), g = cv.getContext && cv.getContext("2d"); if (!g || !w) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const b = shown.bars, lo = Math.min(...b.map((x) => x.l)), hi = Math.max(...b.map((x) => x.h)), cw = (w - 50) / b.length;
+    const Y = (v) => 10 + (h - 24) * (1 - (v - lo) / (hi - lo)), X0 = (i) => 4 + i * cw + cw / 2, G = css("--gain", "#5fe08a"), Rd = css("--red", "#ff5c7a");
+    g.strokeStyle = "rgba(255,255,255,.06)"; for (let k = 0; k < 5; k++) { const y = 10 + (h - 24) * k / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    b.forEach((x, i) => { const up = x.c >= x.o; g.strokeStyle = g.fillStyle = up ? G : Rd; g.beginPath(); g.moveTo(X0(i), Y(x.h)); g.lineTo(X0(i), Y(x.l)); g.stroke(); const y0 = Y(Math.max(x.o, x.c)), y1 = Y(Math.min(x.o, x.c)); g.fillRect(X0(i) - cw * 0.35, y0, Math.max(1, cw * 0.7), Math.max(1, y1 - y0)); });
+    const cs = b.map((x) => x.c), m = C.sma(shown.bars.map((x) => x.c), 20); g.strokeStyle = css("--volt", "#ffe14d"); g.lineWidth = 1.2; g.beginPath(); m.forEach((v, i) => { if (v === null) return; if (i && m[i - 1] !== null) g.lineTo(X0(i), Y(v)); else g.moveTo(X0(i), Y(v)); }); g.stroke(); void cs;
+    g.font = "700 9px " + css("--mono", "monospace");
+    for (const t of shown.trades) for (const [when, p, word] of [[t.from, t.entry, t.side > 0 ? "BUY" : "SELL"], [t.to, t.exit, "EXIT"]]) {
+      const i = b.findIndex((x) => x.t === when); if (i < 0) continue; const y = Y(p), tw = g.measureText(word).width + 6;
+      g.fillStyle = word === "EXIT" ? "rgba(160,165,175,.85)" : word === "BUY" ? G : Rd; g.fillRect(Math.min(w - tw - 46, X0(i) - tw / 2), y - 16, tw, 12); g.fillStyle = "#000"; g.fillText(word, Math.min(w - tw - 46, X0(i) - tw / 2) + 3, y - 7);
+    }
+    g.fillStyle = css("--ink", "#ddd"); g.font = "600 10px " + css("--mono", "monospace"); const last = b[b.length - 1].c; g.fillText(last >= 100 ? last.toFixed(0) : last.toPrecision(4), w - 44, Y(last) + 3);
+  }
+  let on = false, raf = 0, speed = 1, t0 = performance.now(), clock = 0, crawling = false, stars = null, layout = null, flashes = [];
+
+  const css = (n, d) => (getComputedStyle(document.documentElement).getPropertyValue(n) || "").trim() || d;
+  const col = (v) => (v > 0 ? css("--gain", "#5fe08a") : v < 0 ? css("--red", "#ff5c7a") : "rgba(160,165,175,.35)");
+  const hh = () => new Date().toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const say = (s) => { log.unshift(`${hh()}  ${s}`); log.length = Math.min(log.length, 30); drawLog(); };
+
+  function vote(coin, bars) {
+    const out = {};
+    for (const b of VOTERS) {
+      const d = C.tidy({ bot: b, coin });
+      if (b === "learn") { const r = C.run(bars.slice(-500), d); out[b] = r.pos ? r.pos.side : 0; }
+      else { const w = C.want(bars, d); out[b] = w[w.length - 1] || 0; }
+    }
+    return out;
+  }
+  const net = (v) => Object.values(v).reduce((a, x) => a + x, 0);
+
+  // Reads each coin in turn, the way a crawler would, so Vembit is asked one thing at a time.
+  async function crawl() {
+    if (crawling) return; crawling = true;
+    const x = X(); if (!x || !x.call()) { say("WAITING FOR YOUR VEMBIT CONNECTOR"); crawling = false; return; }
+    for (const c of P.COINS) {
+      if (!on && Object.keys(votes).length) break;
+      try {
+        const bars = await x.days(c);
+        if (!bars || bars.length < 260) { say(`${c}  NOT ENOUGH HISTORY`); continue; }
+        const was = votes[c], v = vote(c, bars); votes[c] = v;
+        const n = net(v); flashes.push({ coin: c, at: clock });
+        if (!was) say(`${c}  READ ${bars.length.toLocaleString("en")} DAYS · ${VOTERS.map((b) => SHORT[b] + (v[b] > 0 ? "▲" : v[b] < 0 ? "▼" : "·")).join(" ")}`);
+        else if (net(was) !== n) say(`${c}  VOTES CHANGED TO ${n > 0 ? "+" : ""}${n}`);
+        $("brCount").textContent = `${Object.keys(votes).length} OF ${P.COINS.length} READ`;
+        drawList();
+      } catch (e) { say(`${c}  VEMBIT DIDN'T ANSWER`); }
+    }
+    crawling = false;
+  }
+
+  // ---- the picture
+  function place(w, h) {
+    const left = Math.min(150, w * 0.3), bx = left + (w - left) * 0.34, by = h * 0.47, rows = P.COINS.length;
+    const rowY = (i) => 44 + (h - 96) * (i + 0.5) / rows;
+    const gx = w - Math.min(118, w * 0.27), gs = GROUPS.map((g, i) => ({ g, x: gx - (i % 2 ? 24 : 0), y: 54 + (h - 120) * (i + 0.5) / GROUPS.length }));
+    return { w, h, left, bx, by, rowY, gs };
+  }
+  function bez(g, x0, y0, x1, y1, bend) { g.moveTo(x0, y0); g.bezierCurveTo(x0 + (x1 - x0) * bend, y0, x1 - (x1 - x0) * bend, y1, x1, y1); }
+  function at(t, x0, y0, x1, y1, bend) {
+    const c1x = x0 + (x1 - x0) * bend, c2x = x1 - (x1 - x0) * bend, u = 1 - t;
+    return [u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x1, u * u * u * y0 + 3 * u * u * t * y0 + 3 * u * t * t * y1 + t * t * t * y1];
+  }
+
+  function frame(now) {
+    raf = 0; if (!on) return;
+    clock += (now - t0) * speed / 1000; t0 = now;
+    const cv = $("brCanvas"), w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const g = cv.getContext && cv.getContext("2d"); if (!g || !w) { raf = requestAnimationFrame(frame); return; }
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); stars = null; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const L = (layout = place(w, h)), acc = css("--cu", "#ffb000"), hi = css("--volt", "#ffe14d"), ink = css("--ink", "#e8e8e8"), mono = "600 11px " + css("--mono", "monospace");
+    // stars
+    if (!stars) { let s = 9; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); stars = Array.from({ length: Math.round(w * h / 2200) }, () => [r() * w, r() * h, r() * 1.2 + 0.2, r() * 6]); }
+    for (const [x, y, z, p] of stars) { g.globalAlpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(clock * 0.8 + p)); g.fillStyle = "#fff"; g.fillRect(x, y, z, z); }
+    g.globalAlpha = 1;
+    // coins on the left, one curve per bot into the brain
+    P.COINS.forEach((c, i) => {
+      const y = L.rowY(i), v = votes[c];
+      g.font = mono; g.fillStyle = v ? ink : "rgba(160,165,175,.5)"; g.fillText(c.padEnd(5, " "), 8, y + 4);
+      if (!v) { g.fillStyle = "rgba(160,165,175,.4)"; g.fillText("…", 52, y + 4); return; }
+      const n = net(v); g.fillStyle = col(n); g.fillText((n > 0 ? "+" : "") + n, 52, y + 4);
+      VOTERS.forEach((b, k) => {
+        const y0 = y + (k - 2.5) * 1.6, flash = flashes.find((f) => f.coin === c && clock - f.at < 1.5);
+        g.strokeStyle = col(v[b]); g.globalAlpha = flash ? 0.95 : 0.55; g.lineWidth = flash ? 1.6 : 1; g.beginPath(); bez(g, L.left - 50, y0, L.bx, L.by, 0.55); g.stroke();
+        if (v[b]) { const t = ((clock * 0.35 + i * 0.13 + k * 0.07) % 1); const [px, py] = at(t, L.left - 50, y0, L.bx, L.by, 0.55); g.globalAlpha = 1; g.fillStyle = col(v[b]); g.beginPath(); g.arc(px, py, 1.6, 0, 7); g.fill(); }
+      });
+      g.globalAlpha = 1;
+    });
+    // out from the brain to each group, and each group's coins as a cluster of bot votes
+    for (const s of L.gs) {
+      const vs = s.g.coins.filter((c) => votes[c]).map((c) => votes[c]), n = vs.reduce((a, v) => a + net(v), 0);
+      g.strokeStyle = vs.length ? col(n) : "rgba(160,165,175,.25)"; g.lineWidth = 1.2; g.globalAlpha = 0.7; g.beginPath(); bez(g, L.bx, L.by, s.x - 10, s.y, 0.5); g.stroke();
+      for (let q = 0; q < 3 && vs.length; q++) { const [px, py] = at((clock * 0.25 + q / 3) % 1, L.bx, L.by, s.x - 10, s.y, 0.5); g.globalAlpha = 1; g.fillStyle = hi; g.beginPath(); g.arc(px, py, 1.8, 0, 7); g.fill(); }
+      s.g.coins.forEach((c, ci) => {
+        const v = votes[c]; if (!v) return;
+        const a0 = (ci / s.g.coins.length) * Math.PI * 2 + clock * 0.05, cx = s.x + 18 * Math.cos(a0), cy = s.y + 22 + 12 * Math.sin(a0);
+        const pts = VOTERS.map((b, k) => [cx + 7 * Math.cos(k * 1.05 + ci), cy + 7 * Math.sin(k * 1.05 + ci), v[b]]);
+        g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 0.6; g.beginPath(); pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
+        for (const [x, y, z] of pts) { g.fillStyle = col(z); g.globalAlpha = 1; g.beginPath(); g.arc(x, y, z ? 2.2 : 1.4, 0, 7); g.fill(); }
+      });
+      g.globalAlpha = 1;
+      const label = `${s.g.name} ${s.g.coins.length}`; g.font = "700 10px " + css("--mono", "monospace");
+      const tw = g.measureText(label).width + 10, lx = Math.min(w - tw - 4, s.x - tw / 2);
+      g.strokeStyle = acc; g.lineWidth = 1; g.strokeRect(lx, s.y - 9, tw, 15); g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(lx + 0.5, s.y - 8.5, tw - 1, 14); g.fillStyle = acc; g.fillText(label, lx + 5, s.y + 2);
+    }
+    // the brain: a wheel of the six bots round a glowing core. It sweeps from coin to coin; the coin it's on lights up on the left,
+    // and each bot on the wheel shows that bot's vote. When four bots or more agree, it locks on.
+    scan(clock);
+    const sc = scanCoin, sv = sc && votes[sc], R = Math.max(30, Math.min(50, L.w * 0.1));
+    if (sc) { const i = P.COINS.indexOf(sc), y = L.rowY(i); g.fillStyle = hi; g.globalAlpha = 0.18; g.fillRect(0, y - 8, L.left - 46, 15); g.globalAlpha = 1;
+      if (sv) VOTERS.forEach((b, k) => { g.strokeStyle = col(sv[b]); g.lineWidth = 2; g.shadowColor = col(sv[b]); g.shadowBlur = 8; g.beginPath(); bez(g, L.left - 50, y + (k - 2.5) * 1.6, L.bx, L.by, 0.55); g.stroke(); g.shadowBlur = 0; }); }
+    g.save(); g.translate(L.bx, L.by);
+    g.rotate(clock * 0.6); g.strokeStyle = acc; g.globalAlpha = 0.65; for (let k = 0; k < 60; k++) { const a = k * Math.PI / 30, r0 = R + 6, r1 = R + (k % 5 ? 10 : 14); g.lineWidth = k % 5 ? 1 : 2; g.beginPath(); g.moveTo(r0 * Math.cos(a), r0 * Math.sin(a)); g.lineTo(r1 * Math.cos(a), r1 * Math.sin(a)); g.stroke(); }
+    g.rotate(-clock * 0.6); g.globalAlpha = 1;
+    const sweep = clock * 1.4; g.strokeStyle = locked && clock - locked.at < 3 ? css("--gain", "#5fe08a") : hi; g.lineWidth = 3; g.shadowColor = g.strokeStyle; g.shadowBlur = 10; g.beginPath(); g.arc(0, 0, R + 18, sweep, sweep + 1.3); g.stroke(); g.shadowBlur = 0;
+    VOTERS.forEach((b, k) => {
+      const a = -Math.PI / 2 + k * Math.PI / 3, x = R * Math.cos(a), y = R * Math.sin(a), v = sv ? sv[b] : 0;
+      g.fillStyle = "#05060a"; g.strokeStyle = sv ? col(v) : "rgba(160,165,175,.4)"; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = sv ? col(v) : "rgba(160,165,175,.6)"; g.font = "800 9px " + css("--mono", "monospace"); g.fillText(SHORT[b][0] + (b === "learn" ? "" : ""), x - 3, y + 3);
+    });
+    const pulse = 0.5 + 0.5 * Math.sin(clock * 2.2), rg = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.62 + 4 * pulse);
+    rg.addColorStop(0, "rgba(255,240,190,1)"); rg.addColorStop(0.35, acc); rg.addColorStop(1, "rgba(255,170,0,0)"); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, R * 0.7, 0, 7); g.fill();
+    g.fillStyle = "#05060a"; g.beginPath(); g.arc(0, 0, R * 0.22, 0, 7); g.fill(); g.fillStyle = hi; g.beginPath(); g.arc(R * 0.06 * Math.cos(clock), R * 0.06 * Math.sin(clock * 1.3), R * 0.09, 0, 7); g.fill();
+    g.restore();
+    g.font = "700 10px " + css("--mono", "monospace"); const lab = sc ? (sv ? `SCANNING ${sc}` : `READING ${sc}`) : "BRAIN", bw = g.measureText(lab).width + 10;
+    g.fillStyle = hi; g.fillRect(L.bx - bw / 2, L.by + R + 24, bw, 15); g.fillStyle = "#000"; g.fillText(lab, L.bx - bw / 2 + 5, L.by + R + 35);
+    if (locked && clock - locked.at < 3.2) {
+      const txt = `LOCKED ON ${locked.coin} ${locked.side > 0 ? "▲ UP" : "▼ DOWN"}`; g.font = "800 15px " + css("--mono", "monospace"); const tw = g.measureText(txt).width + 18, y = L.by - R - 40;
+      g.globalAlpha = Math.min(1, (3.2 - (clock - locked.at)) * 2); g.fillStyle = "rgba(0,0,0,.75)"; g.fillRect(L.bx - tw / 2, y - 16, tw, 24); g.strokeStyle = locked.side > 0 ? css("--gain", "#5fe08a") : css("--red", "#ff5c7a"); g.lineWidth = 2; g.strokeRect(L.bx - tw / 2, y - 16, tw, 24);
+      g.fillStyle = g.strokeStyle; g.fillText(txt, L.bx - tw / 2 + 9, y + 1); g.globalAlpha = 1;
+    }
+    flashes = flashes.filter((f) => clock - f.at < 2);
+    raf = requestAnimationFrame(frame);
+  }
+
+  function drawLog() { const el = $("brLog"); if (el) el.innerHTML = log.slice(0, 5).map((l) => `<div>${esc(l)}</div>`).join("") || "<div>READING…</div>"; }
+  function drawList() {
+    const rows = P.COINS.filter((c) => votes[c]).map((c) => ({ c, v: votes[c], n: net(votes[c]) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
+    $("brList").innerHTML = rows.map((r) => `<div class="brrow"><b>${r.c}</b><span class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "UP" : r.n < 0 ? "DOWN" : "SPLIT"} ${r.n > 0 ? "+" : ""}${r.n}</span>
+      <span class="brdots">${VOTERS.map((b) => `<i title="${esc(C.BOTS[b].name)}" class="${r.v[b] > 0 ? "up" : r.v[b] < 0 ? "dn" : ""}"></i>`).join("")}</span>
+      <span class="bracts"><button type="button" data-trade="${r.c}">Trade</button><button type="button" data-test="${r.c}">Test</button></span></div>`).join("");
+  }
+
+  let wired = false;
+  function wire() {
+    $("brSpeed").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (!b) return; speed = +b.dataset.s; for (const x of $("brSpeed").children) x.setAttribute("aria-pressed", x === b); });
+    $("brPickGo").addEventListener("click", () => { if (shown) { window.CrashTrade?.pick?.(shown.c); location.hash = "#trade"; } });
+    $("brList").addEventListener("click", (e) => {
+      const t = e.target.closest("[data-trade]"), s = e.target.closest("[data-test]"), x = X();
+      if (t) { window.CrashTrade?.pick?.(t.dataset.trade); location.hash = "#trade"; }
+      if (s && x) { x.pickCoin(s.dataset.test); location.hash = "#test"; }
+    });
+  }
+  window.CrashBrain = {
+    show(yes) {
+      if (!wired) { wired = true; wire(); drawLog(); }
+      on = yes; if (!yes) return;
+      t0 = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
+      const x = X(); if (x && x.state.desk && window.Desk) { const eq = window.Desk.equity(window.Desk.tidy(x.state.desk), {}); $("brBal").textContent = "$" + eq.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " PRETEND"; }
+      crawl();
+    },
+    votes: () => votes,
+  };
+}

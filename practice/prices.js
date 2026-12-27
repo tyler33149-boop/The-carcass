@@ -42,6 +42,7 @@
         if (o.onStep) o.onStep(bars.length);
         if (got[0].t <= from) break;
         end = got[0].t;
+        await new Promise((r) => setTimeout(r, o.gap != null ? o.gap : 500)); // leaves Vembit room for Haul and the bots while history comes in
       }
     }
     const done = bars.filter((b) => b.t + DAY <= now), today = bars.find((b) => b.t + DAY > now && b.t <= now) || null;
