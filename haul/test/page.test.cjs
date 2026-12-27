@@ -29,6 +29,15 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.done();
   });
 
+  test("a trade the team opens never moves you off the Live page, and the chart is on that market once you go to Trade", on, async () => {
+    const now = (START + 2) * Q - 90000, was = account(now), p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08]] } });
+    await p.run(9000); await p.go("live"); await p.to((START + 2) * Q + 60000);
+    assert.equal((await p.stored()).bot.open.filter((t) => t.symbol === "GALAUSD").length, 3);
+    assert.equal(await p.page.evaluate(() => location.hash), "#live"); assert.ok(await p.page.locator("#view-live").isVisible());
+    await p.go("trade"); assert.equal(await p.page.locator("#sym").inputValue(), "GALAUSD");
+    await p.done();
+  });
+
   test("a lone jump is sold in three pieces, shown with its prices and reasons, and pays as price comes back", on, async () => {
     const now = (START + 2) * Q - 90000, was = account(now), p = await open({ now, stored: was, local: was, kicks: { GALAUSD: [[START + 1, 1.08], [START + 3, 0.955]] } });
     await p.to((START + 2) * Q + 50000);
