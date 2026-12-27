@@ -38,6 +38,7 @@ Where every folder, branch and outside repo should go: `docs/CODE-MAP.md`.
 | `carcass/mcp_server.py` | `/mcp`: any AI app connects with an AI key from `/connect` |
 | `carcass/local_llm.py` | any OpenAI-compatible AI as the brain (`CARCASS_PROVIDER=openai`) |
 | `carcass/payments.py`, `STRIPE-PLAN.md` | Stripe credit packs and the plan for Payments, Invoicing and Tax |
+| `trading/` | the Trading Desk page, the bot factory and the hourly watch (`trading/README.md`). Two assistants share it: read `trading/TEAMWORK.md` first |
 | `carcass/learning_db.py`, `evolution_worker.py`, `rbac.py`, `shop_floor.py`, `eng_sandbox.py` | handoff modules (lessons, skill evolution, seats, shop floor, engineering sandbox) |
 
 ## Seeing and using a screen
