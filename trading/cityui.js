@@ -13,7 +13,7 @@
   let api = null, store = null, bots = null, botsAt = 0, botErr = "", items = [], points = 0, itemsReady = false, saved = false, started = false, starting = null, shown = false, seen = false, placing = null, sheet = null, sheetBack = null, saveT, reviews = {}, old = null, oldRanks = null, ranksRead = false, pick = null, racing = false, drawn = {}, drawnItems = null;
   const st = () => root.Play.state(), toast = (t) => root.Play.toast(t);
   const status = (b) => ({ paper: "On paper", live: "Real money", running: b.mode === "live" ? "Real money" : "On paper", paused: "Paused", draft: "Stopped draft", stopped: "Stopped" })[b.status] || cap(String(b.status || "unknown"));
-  const botName = (b) => (/^Factory · /.test(b.name) ? `Factory ${agent(b.templateId)}` : b.name);
+  const botName = (b) => (/^Factory · /.test(b.name) ? `Factory ${agent(root.Factory.strategy(b))}` : b.name);
 
   // ---------------------------------------------------------------- storage: the city and the bots' last ranks, one document each
   function openStore(db) {
@@ -102,10 +102,10 @@
     open(() => {
       const b = (bots || []).find((x) => x.id === id), k = L.botRank(b), l = b.live || {}, r = reviews[id], doing = l.openCount ? "It's in a trade now." : b.status === "paused" ? "It's resting on the plaza. You paused it." : /paper|live|running/.test(b.status) ? `It's watching ${nameOf(b.slug)} for its next entry.` : "It's waiting by the Forge. It hasn't been started.";
       const html = `<p><em class="tag ${k.rank >= 3 ? "good" : k.rank < 2 ? "bad" : ""}">${k.title}</em> <span class="mute">${esc(k.why)}</span></p>
-        <p>${esc(agent(b.templateId))} on ${esc(nameOf(b.slug))}, ${esc(b.timeframe)} candles, ${b.risk.leverage}x. ${esc(status(b))}.</p><p>${doing}</p>
+        <p>${esc(agent(root.Factory.strategy(b)))} on ${esc(nameOf(b.slug))}, ${esc(b.timeframe)} candles, ${b.risk.leverage}x. ${esc(status(b))}.</p><p>${doing}</p>
         <div class="trio"><div><b class="${tone(l.realised)}">${money(l.realised || 0, true)}</b><span>${l.mode === "live" ? "real money" : "play money"}</span></div><div><b>${l.trades || 0}</b><span>finished trades</span></div><div><b>${l.trades ? Math.round(l.wins / l.trades * 100) + "%" : "–"}</b><span>won</span></div></div>
         <h4>What its trades taught</h4>${!r || r.busy ? `<p class="mute">Looking back at its trades…</p>` : r.error ? `<p class="warn">${esc(r.error)}</p>` : r.list.length ? `<ul class="plain">${r.list.map(tradeRow).join("")}</ul>` : `<p class="mute">${r.total ? "There aren't enough prices around its trades to judge them." : "It hasn't finished a trade yet, so there's nothing to learn from."}</p>`}
-        ${note ? `<p><b>${esc(note)}</b></p>` : ""}${tune ? tuneText(tune, b) : Desk.AGENTS[b.templateId] && !note ? `<div class="row">${btn("tune", "Look for better settings", "", "ghost")}</div>` : ""}
+        ${note ? `<p><b>${esc(note)}</b></p>` : ""}${tune ? tuneText(tune, b) : Desk.AGENTS[b.templateId] && !root.Fast.of(b) && !note ? `<div class="row">${btn("tune", "Look for better settings", "", "ghost")}</div>` : ""}
         ${tune && tune.better ? ask ? `<div class="confirm ask"><p>Save a tuned copy to your Vembit account? It stays <b>stopped</b> until you start it, and the original stays as it is.</p><div class="row">${btn("save", "Save draft")}${btn("no", "Cancel", "", "ghost")}</div></div>` : `<div class="row">${btn("ask", "Save as a stopped draft")}</div>` : ""}`;
       return { title: botName(b), html, on };
     }, { id }); load();
