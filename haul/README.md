@@ -43,7 +43,8 @@ the market, your whole balance, every open trade (yours, the team's and ones ope
 been seen to cost. So it can show what each trade is worth as the price moves, by the same sums Haul uses.
 
 A trade sized up there comes back with **Fill in Haul's ticket**. Haul picks the market, opens the order ticket and fills in
-the way, the share of your balance, the leverage and the stop. **It never places it.** You check it and tap the button.
+the way, the share of your balance, the leverage and the stop. The target goes twice as far away as the stop, the same as in
+Haul's own suggestions. **It never places it.** You check it, change what you like and tap the button.
 
 - **It waits for your account**, because the amount is a share of what you have right now.
 - **Your leverage limit still counts.** It says so when it had to lower the leverage.

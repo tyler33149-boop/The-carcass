@@ -80,6 +80,14 @@ test.describe("the price window to Haul", { concurrency: 4 }, () => {
     await p.page.locator("#place").click(); await p.run(5000); const l = await p.sent("open_position"); assert.equal(l.length, 1); assert.deepEqual([l[0].input.symbol, l[0].input.side, l[0].input.margin, l[0].input.leverage, l[0].input.sl], ["BTCUSD", "long", 20, 10, 99]); await p.done();
   });
 
+  test("the target goes twice as far away as the stop that came over, the same as in Haul's own suggestions", on, async () => {
+    const now = START * Q + 5000, was = account(now), go = async (h) => { const p = await open(Object.assign({ now, stored: was, local: was, hash: h }, AT)); await p.run(8000); const [at, stop, tp] = await Promise.all(["#iE", "#iS", "#iT"].map((i) => p.page.locator(i).inputValue().then(dollars))), said = await toast(p), ready = await p.page.locator("#place").isEnabled(); await p.done(); return { at, stop, tp, times: (tp - at) / (at - stop), said, ready }; };
+    const [a, short, past] = await Promise.all(["fill-btcusd-long-20-10-95", "fill-ethusd-short-20-1-150", "fill-btcusd-long-20-10-103"].map(go));
+    assert.equal(a.stop, 95); near(a.times, 2, 0.15); assert.match(a.said, /is on the ticket, with a target twice as far away as its stop\. Check it, then place it\.$/);
+    assert.ok(short.stop === 150 && short.tp > 0 && short.tp < 12 && short.ready, "a price can't fall further than to nothing"); assert.doesNotMatch(short.said, /twice/);
+    assert.ok(past.stop < past.at); near(past.times, 2, 0.15); assert.doesNotMatch(past.said, /twice/);
+  });
+
   test("a market that isn't on the short list waits for Vembit's whole list, and one Vembit doesn't have is turned down", on, async () => {
     const now = START * Q + 5000, was = account(now), go = async (h) => { const p = await open(Object.assign({ now, stored: was, local: was, hash: h }, AT)); await p.run(12000); return p; };
     const p = await go("fill-galausd-long-20-5-97"); assert.deepEqual(await box(p), { sym: "GALAUSD", ticket: true, side: 1, amt: 16.84, lev: "5x", stop: 97, at: "#trade" }); await p.done();

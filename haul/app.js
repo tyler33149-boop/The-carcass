@@ -762,8 +762,10 @@ function land() {
   if (!names[x.sym]) { if (listed || fake) { brought = null; toast(`Vembit has no market called ${x.sym.replace(/USD$/, "")} right now, so the ticket is as it was.`); } return; }
   if (x.sym !== sym) { pickS(x.sym, true); brought = x; } if (!x.side) { brought = null; return; }
   const p = price(); if (!p || !acct || !okAt || (aside && !seenR())) return; brought = null; st.follow = false;
-  const past = x.stop && (fake || x.side * (p - x.stop) <= 0), cut = x.lev > capL(); how("ticket"); focus = "draft"; clean(); dr.side = x.side; dr.entry = p; if (x.stop && !past) dr.sl = x.stop; last.of = x.share / 100; last.lev = x.lev; showLev(); share(); showAmt(); laid = { x, at: Date.now(), as: asLaid() };
-  toast(`Your ${NAME(sym)} trade from the price window is on the ticket. Check it, then place it.${cut ? ` Your limit is ${capL()}x, so it isn't at ${x.lev}x.` : ""}${past ? (fake ? " These prices are made up, so the stop is Haul's own." : " The price has gone past that stop, so Haul put in another.") : ""}`, cut || past ? 9000 : 6000); $("how").scrollIntoView({ block: "start" });
+  const past = x.stop && (fake || x.side * (p - x.stop) <= 0), cut = x.lev > capL(); how("ticket"); focus = "draft"; clean(); dr.side = x.side; dr.entry = p;
+  // The target goes twice as far away as the stop, the same as in Haul's own suggestions. A price can't fall further than to nothing, though.
+  const d = Math.abs(x.stop / p - 1), far = x.side > 0 ? 2 * d : Math.min(2 * d, 0.9), pair = x.stop && !past; if (pair) { dr.sl = x.stop; dr.tp = p * (1 + x.side * far); } last.of = x.share / 100; last.lev = x.lev; showLev(); share(); showAmt(); laid = { x, at: Date.now(), as: asLaid() };
+  toast(`Your ${NAME(sym)} trade from the price window is on the ticket${pair && far === 2 * d ? ", with a target twice as far away as its stop" : ""}. Check it, then place it.${cut ? ` Your limit is ${capL()}x, so it isn't at ${x.lev}x.` : ""}${past ? (fake ? " These prices are made up, so the stop is Haul's own." : " The price has gone past that stop, so Haul put in another.") : ""}`, cut || past ? 9000 : 6000); $("how").scrollIntoView({ block: "start" });
 }
 // What you fill in by hand while one is still on its way here wins over it.
 for (const k of ["input", "click"]) $("how").parentNode.addEventListener(k, (e) => { if (e.target.name !== "how" && (k === "input" || e.target.closest("button"))) brought = null; }, true);
