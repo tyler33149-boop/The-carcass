@@ -1,0 +1,104 @@
+// The page in a phone-sized browser, with a stand-in for the Vembit connector on made-up prices and a private store in memory.
+// Needs Playwright; without it these are skipped. SHOTS=folder saves pictures of each view in both themes.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+let pw = null; try { pw = require("playwright"); } catch (e) { /* not on this machine */ }
+const has = (() => { try { return pw && fs.existsSync(pw.chromium.executablePath()); } catch (e) { return false; } })();
+const on = { skip: has ? false : "needs Playwright and its browser", timeout: 120000 };
+const APP = path.join(__dirname, ".."), MIME = { ".html": "text/html", ".js": "text/javascript" };
+let browser, server, base;
+
+test.before(async () => {
+  if (!pw) return;
+  server = http.createServer((q, r) => { const f = path.join(APP, new URL(q.url, "http://x").pathname); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": MIME[path.extname(f)] || "text/plain" }); r.end(e ? "" : b); }); });
+  await new Promise((go) => server.listen(0, "127.0.0.1", go));
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await pw.chromium.launch();
+});
+test.after(async () => { if (browser) await browser.close(); if (server) server.close(); });
+
+const world = require("./world.cjs");
+
+async function open(cfg = {}, o = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: o.dark ? "dark" : "light", reducedMotion: "reduce" });
+  const page = await ctx.newPage(); page.setDefaultTimeout(15000);
+  await page.route((u) => !u.href.startsWith(base), (r) => r.abort());
+  await page.addInitScript(world, cfg);
+  await page.goto(`${base}/index.html${cfg.hash ? "#" + cfg.hash : ""}`);
+  return { ctx, page, done: () => ctx.close(), fits: () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1) };
+}
+const shot = async (p, name) => { if (process.env.SHOTS) await p.page.screenshot({ path: path.join(process.env.SHOTS, name + ".png"), fullPage: true }); };
+
+test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
+  test("it opens on Slow trend for Bitcoin already tested, with five marks, the years, the crashes and the ladder", on, async () => {
+    for (const dark of [false, true]) {
+      const p = await open({}, { dark });
+      await p.page.locator(".score").waitFor();
+      assert.equal(await p.page.locator(".marks li").count(), 5);
+      assert.match(await p.page.locator("#out").innerText(), /Slow trend on BTC turned \$1,000 into/);
+      assert.ok(await p.page.locator(".bars .r:not(.h)").count() >= 12);
+      assert.equal(await p.page.locator(".lad > div").count(), 5);
+      assert.match(await p.page.locator("#seal").innerText(), /sealed year/i);
+      assert.ok(await p.fits(), "nothing wider than the phone");
+      assert.equal(await p.page.evaluate(() => window.__most), 1, "one call at a time");
+      assert.deepEqual(await p.page.evaluate(() => [...new Set(window.__calls.map((c) => c[1]))]), ["get_candles"]);
+      assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
+      await shot(p, dark ? "test-dark" : "test-light");
+      await p.done();
+    }
+  });
+
+  test("changing the coin and leverage tests again, and the design is kept in the private store", on, async () => {
+    const p = await open();
+    await p.page.locator(".score").waitFor();
+    await p.page.locator('#coins [data-c="ETH"]').click(); await p.page.locator('#lev [data-l="5"]').click();
+    await p.page.waitForFunction(() => /on ETH/.test(document.getElementById("out").innerText));
+    await p.page.waitForFunction(() => (window.__store.get("data/users/u_test/crash") || {}).design?.lev === 5);
+    const st = await p.page.evaluate(() => window.__store.get("data/users/u_test/crash"));
+    assert.deepEqual([st.design.coin, st.design.lev], ["ETH", 5]);
+    assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
+    await p.done();
+  });
+
+  test("the sealed year opens once per coin; other settings then need 90 days of practice", on, async () => {
+    const p = await open();
+    await p.page.locator("#open").click();
+    await p.page.waitForFunction(() => /opened with these settings/.test(document.getElementById("seal").innerText));
+    const seen = await p.page.evaluate(() => window.__store.get("data/users/u_test/crash").seen.BTC);
+    assert.ok(seen && typeof seen.bot === "number");
+    assert.notEqual(await p.page.locator(".marks li").nth(4).innerText(), "");
+    await p.page.locator('#lev [data-l="3"]').click();
+    await p.page.waitForFunction(() => /already open/.test(document.getElementById("seal").innerText));
+    assert.equal(await p.page.locator("#open").count(), 0);
+    await p.done();
+  });
+
+  test("Run in practice starts a pretend $1,000 and Practice shows it on live prices", on, async () => {
+    const p = await open();
+    await p.page.locator("#toPractice").click();
+    await p.page.waitForFunction(() => location.hash === "#practice");
+    await p.page.locator(".run").waitFor();
+    await p.page.waitForFunction(() => /Live prices checked/.test(document.getElementById("liveAt").innerText));
+    assert.match(await p.page.locator(".run").innerText(), /\$1,000|0\.0%|since/);
+    assert.ok(await p.page.evaluate(() => window.__calls.some((c) => c[1] === "get_ticker")));
+    assert.equal((await p.page.evaluate(() => window.__store.get("data/users/u_test/crash"))).runs.length, 1);
+    assert.ok(await p.fits());
+    await shot(p, "practice-light");
+    await p.page.locator("[data-stop]").click();
+    await p.page.waitForFunction(() => window.__store.get("data/users/u_test/crash").runs.length === 0);
+    await p.done();
+  });
+
+  test("without the connector it says why, and the Haul tab says it isn't linked in this copy", on, async () => {
+    const p = await open({ noMcp: true });
+    await p.page.waitForFunction(() => /Vembit connector/.test(document.getElementById("out").innerText));
+    await p.page.locator("#t-haul").click();
+    await p.page.waitForFunction(() => /isn't linked/.test(document.getElementById("haulSay").innerText));
+    assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
+    await p.done();
+  });
+});

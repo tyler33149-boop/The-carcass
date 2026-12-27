@@ -1,0 +1,61 @@
+/* Crash Test: daily prices. They come from whatever `call(tool, input)` the page is given (on the private page, the owner's own
+   Vembit connector) and are kept in a small store between visits, so a coin's history is fetched once and then topped up.
+   Calls go one after another, never side by side, as Vembit asks for history. */
+(function (root) {
+  "use strict";
+  const DAY = 864e5, FIRST = Date.UTC(2018, 0, 1), PAGE = 500, MOST = 14;
+  const COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"];
+  const symbol = (coin) => String(coin).toUpperCase() + "USD";
+
+  // One call at a time across the whole page.
+  let line = Promise.resolve();
+  const one = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
+
+  const r6 = (x) => +(+x).toPrecision(7);
+  const pack = (bars) => bars.map((b) => [b.t, r6(b.o), r6(b.h), r6(b.l), r6(b.c)]);
+  const unpack = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => Array.isArray(r) && r.length >= 5 && r.every(Number.isFinite)).map((r) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4] }));
+  function merge(a, b) { const m = new Map(); for (const x of a) m.set(x.t, x); for (const x of b) m.set(x.t, x); return [...m.values()].sort((x, y) => x.t - y.t); }
+  const clean = (cs) => (Array.isArray(cs) ? cs : []).map((x) => ({ t: +x.t, o: +x.o, h: +x.h, l: +x.l, c: +x.c })).filter((x) => [x.t, x.o, x.h, x.l, x.c].every(Number.isFinite) && x.c > 0);
+
+  async function fetchPage(call, coin, input) {
+    const p = await one(() => call("get_candles", Object.assign({ symbol: symbol(coin), interval: "1d" }, input)));
+    return clean(p && p.candles);
+  }
+
+  /* Every finished day from `from` on, and today's day so far. `store` is {get(key), set(key, value)} or nothing.
+     `onStep(n)` hears how many days have come in, for a progress line. */
+  async function daily(call, coin, o) {
+    o = o || {};
+    const now = o.now != null ? o.now : Date.now(), from = o.from != null ? o.from : FIRST, k = "crash-days-" + coin;
+    let bars = [];
+    try { bars = unpack(o.store && o.store.get(k)); } catch (e) { bars = []; }
+    const gap = bars.length ? Math.ceil((now - bars[bars.length - 1].t) / DAY) + 2 : Infinity;
+    if (bars.length && bars[0].t <= from + 7 * DAY && gap <= PAGE) {
+      bars = merge(bars, await fetchPage(call, coin, { limit: gap })); // just the days since the last visit
+    } else {
+      bars = [];
+      let end = null;
+      for (let i = 0; i < MOST; i++) {
+        const got = await fetchPage(call, coin, Object.assign({ limit: PAGE }, end ? { end } : {}));
+        if (!got.length || (end && got[0].t >= end)) break;
+        bars = merge(bars, got);
+        if (o.onStep) o.onStep(bars.length);
+        if (got[0].t <= from) break;
+        end = got[0].t;
+      }
+    }
+    const done = bars.filter((b) => b.t + DAY <= now), today = bars.find((b) => b.t + DAY > now && b.t <= now) || null;
+    try { if (o.store && done.length) o.store.set(k, pack(done)); } catch (e) { /* a full store only means fetching again next time */ }
+    return { bars: done, today };
+  }
+
+  async function live(call, coins) {
+    const p = await one(() => call("get_ticker", { symbols: coins.map(symbol).join(",") }));
+    const out = {};
+    for (const x of (p && p.tickers) || []) { const c = String(x.symbol || "").replace(/USD$/, ""); if (Number.isFinite(+x.price) && +x.price > 0) out[c] = { price: +x.price, at: +x.at || Date.now() }; }
+    return out;
+  }
+
+  const Prices = { COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
+  if (typeof module === "object" && module.exports) module.exports = Prices; else root.Prices = Prices;
+})(typeof self !== "undefined" ? self : this);

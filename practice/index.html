@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crash Test</title>
+<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money. It looks like a crash-test lab: yellow and black, with a test car that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5a5a5a,#a8a8a8);--line:light-dark(#dddddd,#333333);--card:light-dark(#f4f4f2,#1c1c1c);--y:#ffd400;--yi:#111111;--red:light-dark(#c8201a,#ff6a5f);--num:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Sofia Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.05}h2{font-size:24px}h3{font-size:18px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);padding:0 16px;font-weight:800;cursor:pointer}
+button.go{background:var(--yi);color:var(--y);border-color:var(--yi)}
+:root[data-theme=dark] button.go{background:var(--y);color:var(--yi);border-color:var(--y)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.go{background:var(--y);color:var(--yi);border-color:var(--y)}}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
+select{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;width:100%}
+.top{background:var(--y);color:var(--yi);padding:14px 16px 0}
+.top .in{max-width:1100px;margin:0 auto}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand h1{font-family:var(--num);font-weight:900;font-size:44px;letter-spacing:.5px}
+.brand p{margin:0;font-weight:600}
+.tabs{display:flex;gap:4px;margin-top:10px}
+.tabs a{flex:1;text-align:center;padding:12px 6px;font-weight:800;color:var(--yi);text-decoration:none;border-radius:10px 10px 0 0}
+.tabs a[aria-current]{background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.say{color:var(--mute)}
+.note{font-size:14px;color:var(--mute)}
+.bad{color:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:860px){.grid2{grid-template-columns:minmax(0,340px) minmax(0,1fr)}}
+.panel{background:var(--card);border-radius:14px;padding:14px}
+.coins{display:flex;flex-wrap:wrap;gap:6px}
+.coins button{min-width:56px;padding:0 10px;border-width:2px;border-color:var(--line)}
+.coins button[aria-pressed=true]{background:var(--y);color:var(--yi);border-color:var(--yi)}
+.seg{display:flex;gap:4px}.seg button{flex:1;padding:0 4px;border-color:var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+label.row{display:block;margin-top:12px;font-weight:600}
+label.row span{float:right;font-family:var(--num);font-size:20px;font-weight:700}
+input[type=range]{width:100%;height:44px;accent-color:#111}
+:root[data-theme=dark] input[type=range]{accent-color:var(--y)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:center}
+@media(min-width:600px){.hero{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.stage{background:var(--y);border-radius:14px;padding:8px;color:var(--yi)}
+.stage svg{display:block;width:100%;height:auto}
+.score{font-family:var(--num);font-weight:900;font-size:64px;line-height:.9}
+.score small{font-size:28px}
+.marks{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+.marks li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start}
+.marks b{display:block}.marks em{font-style:normal;font-size:14px;color:var(--mute)}
+.big{font-family:var(--num);font-weight:700;font-size:30px;line-height:1}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}
+.figs div{border-top:3px solid var(--ink);padding-top:6px}.figs span{display:block;font-size:14px;color:var(--mute)}
+.chart svg{width:100%;height:220px;display:block}
+.bars{display:grid;gap:4px}
+.bars .r{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:15px}
+.bars .t{display:flex;align-items:center;gap:6px}.bars i{display:block;height:12px;background:var(--ink);border-radius:2px}.bars i.neg{background:var(--red)}
+.bars .h{font-size:13px;color:var(--mute)}
+section{margin-top:22px}
+.lad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;text-align:center}
+.lad div{border:2px solid var(--line);border-radius:10px;padding:8px 2px}.lad div.on{border-color:var(--ink);background:var(--y);color:var(--yi)}
+.lad b{display:block;font-family:var(--num);font-size:22px}
+.seal{border:3px dashed var(--ink);border-radius:14px;padding:14px;margin-top:22px}
+.runs{display:grid;gap:12px}
+.run{border:2px solid var(--line);border-radius:14px;padding:14px}
+.run header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.haulbox{min-height:70vh;border-radius:14px;overflow:hidden;border:2px solid var(--line)}
+.small{font-size:13px;color:var(--mute);margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
+.load{padding:28px 0;font-weight:600}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="brand"><h1>Crash Test</h1><p>Every bot gets driven into the wall first.</p></div>
+  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test">Test</a><a href="#practice" id="t-practice">Practice</a><a href="#haul" id="t-haul">Haul</a></nav>
+</div></header>
+<main>
+  <div id="view-test">
+    <div class="grid2">
+      <form class="panel" id="form" autocomplete="off">
+        <label class="row" for="bot">Bot</label>
+        <select id="bot"></select>
+        <p class="note" id="botSay"></p>
+        <div class="row" style="margin-top:12px;font-weight:600">Coin</div>
+        <div class="coins" id="coins" role="group" aria-label="Coin"></div>
+        <div id="sets"></div>
+        <label class="row" for="stake">Stake per trade <span id="stakeV"></span></label>
+        <input type="range" id="stake" min="1" max="100" step="1">
+        <div class="row" style="margin-top:12px;font-weight:600">Leverage</div>
+        <div class="seg" id="lev" role="group" aria-label="Leverage"></div>
+        <div id="stopBox"><label class="row" for="stop">Stop loss <span id="stopV"></span></label>
+        <input type="range" id="stop" min="0" max="30" step="1"></div>
+        <div id="sideBox"><div class="row" style="margin-top:12px;font-weight:600">Trades</div>
+        <div class="seg" id="side" role="group" aria-label="Trades"><button type="button" data-v="both">Both ways</button><button type="button" data-v="up">Only up</button></div></div>
+        <label class="row" for="cost">Cost each way <span id="costV"></span></label>
+        <input type="range" id="cost" min="0" max="0.5" step="0.01">
+        <p class="note">Plus 0.03% a night on borrowed money.</p>
+      </form>
+      <div id="out"><p class="load" id="status">Getting ready…</p></div>
+    </div>
+  </div>
+  <div id="view-practice" hidden>
+    <h2>Practice</h2>
+    <p class="say">Each bot here trades the live prices with a pretend $1,000 from the day you started it. Nothing runs in the background: the same rule on the same prices makes the same trades, so every look works them out again.</p>
+    <p class="note" id="liveAt"></p>
+    <div class="runs" id="runs"></div>
+  </div>
+  <div id="view-haul" hidden>
+    <h2>Haul</h2>
+    <p class="say">The trading game, with play money. It opens here if it can, or on its own.</p>
+    <div class="haulbox" id="haulBox"><p class="load" style="padding:16px" id="haulSay">Haul opens when this tab does.</p><p style="padding:0 16px 16px"><a id="haulGo" href="#" hidden>Open Haul</a></p></div>
+  </div>
+  <p class="small">Practice software with pretend money. It doesn't tell you what to buy, and the past promises nothing. These twelve coins all survived to today; some coins, like Luna, didn't, and a test on survivors flatters every bot. Prices from your Vembit connection, one candle a day: the two bots that act inside a day (Grid, Buys more as it falls) come out a little worse here than on hourly prices.</p>
+</main>
+<script src="links.js"></script>
+<script src="engine.js"></script>
+<script src="prices.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
