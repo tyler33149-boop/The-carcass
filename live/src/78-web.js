@@ -269,8 +269,22 @@ const safetyFor = trade => SAFETY.find(([re]) => re.test(trade || "")) || [null,
 function siteScript(C) {
   var MSG = { name: "Please enter your name.", phone: "Please enter a phone number with area code (10 digits).", email: "Please check the email address, or leave it empty.", service: "Please choose a service.", consent: "Please tick the box so we can contact you." };
   var ready = C.endpoint && C.endpoint.indexOf("example.invalid") === -1;
+  // Static Forms (staticforms.dev) emails the business. Its form key is public by design: it can send to one form, never read.
+  var staticKey = /^https:\/\/api\.staticforms\.dev\/submit\?apiKey=([\w-]+)$/.exec(C.endpoint || "");
+  function sendStaticForms(data) {
+    var body = { apiKey: staticKey[1], subject: C.business + ": " + data.service + " request", honeypot: data.website, Name: data.name, Phone: data.phone, Service: data.service };
+    if (data.email) body.email = data.email;
+    if (data.message) body.Message = data.message;
+    return fetch("https://api.staticforms.dev/submit", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); }).then(function (d) { return { ok: !!d && d.success === true }; });
+  }
+  // a form service that never answers must not leave the visitor on "Sending...": give up after 20 seconds and say so
   function send(data) {
     if (!ready) return Promise.resolve({ ok: false, notReady: true });
+    var timer, late = new Promise(function (done) { timer = setTimeout(function () { done({ ok: false }); }, 20000); });
+    return Promise.race([staticKey ? sendStaticForms(data) : sendScript(data), late]).then(function (d) { clearTimeout(timer); return d; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function sendScript(data) {
     return fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) }).then(function (r) { return r.json(); });
   }
   function setErr(form, n, msg) { var el = form.elements[n], e = document.getElementById(form.id + "-" + n + "-err"); if (!el || !e) return; if (msg) { el.setAttribute("aria-invalid", "true"); e.textContent = msg; } else { el.removeAttribute("aria-invalid"); e.textContent = ""; } }
@@ -299,7 +313,9 @@ function siteScript(C) {
 }
 
 const SETTINGS_KEY = "carcass.webStudio.settings";
-WB.settings = () => { const s = ls.get(SETTINGS_KEY, {}) || {}; return { provider: str(s.provider, 80), contact: str(s.contact, 120), endpoint: str(s.endpoint, 400) }; };
+// the owner can paste a Static Forms key on its own; everything after this sees one full address
+const formEndpoint = v => /^[\w-]{10,}$/.test(v) ? "https://api.staticforms.dev/submit?apiKey=" + v : v;
+WB.settings = () => { const s = ls.get(SETTINGS_KEY, {}) || {}; return { provider: str(s.provider, 80), contact: str(s.contact, 120), endpoint: formEndpoint(str(s.endpoint, 400)) }; };
 WB.setSettings = s => ls.set(SETTINGS_KEY, { ...WB.settings(), ...s });
 const missingSettings = (kind, st) => [...(kind === "preview" && !st.provider ? ["PROVIDER"] : []), ...(kind === "preview" && !st.contact ? ["CONTACT"] : []),
   ...(!/^https:\/\//i.test(st.endpoint || "") || /example\.invalid/.test(st.endpoint) ? ["FORM_ENDPOINT"] : [])];
@@ -311,7 +327,7 @@ function descOf(s) {
 }
 
 function build(recipe, opts = {}) {
-  const s = recipe && recipe.raw ? recipe : norm(recipe), st = { provider: "", contact: "", endpoint: "", ...(opts.settings || {}) };
+  const s = recipe && recipe.raw ? recipe : norm(recipe), st = { provider: "", contact: "", endpoint: "", ...(opts.settings || {}) }; st.endpoint = formEndpoint(st.endpoint || "");
   const demo = s.kind === "demo", preview = s.kind === "preview", client = s.kind === "client", T = s.theme, E = H;
   const name = s.name || "Business name", trade = s.trade || "Local services", city = s.city || "your area", plain = name.replace(/\.$/, "");
   const host = s.official ? s.official.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
@@ -345,9 +361,15 @@ function build(recipe, opts = {}) {
     : `<div class="phonebig"><span class="ico">${icon("phone", 22)}</span><span><small>Phone</small><b>To confirm</b></span></div>`;
   const contactList = (ph ? `<li>${tel(ph, E(ph.show))}</li>` : "<li>Phone: to confirm</li>") + (s.emergency ? `<li>${E(s.emergency.label)}: ${tel(s.emergency, E(s.emergency.show))}</li>` : "")
     + s.hours.map(([d, h]) => `<li>${E(d)}${h ? ": " + E(h) : ""}</li>`).join("") + '<li><a href="#quote">Request a quote</a></li>';
+  // a client site is one file, so its privacy notice is a section of the page (demos and previews link to the owner's privacy.html)
+  const privacyHref = client ? "#privacy" : "privacy.html", staticForms = /^https:\/\/api\.staticforms\.dev\//.test(st.endpoint);
+  const privacy = client ? `<section class="block" id="privacy" style="padding-block:48px;scroll-margin-top:64px"><div class="wrap" style="max-width:820px"><h2 style="font-size:24px;margin-bottom:12px">Privacy notice</h2>
+<p>When you send a form on this page, ${E(name)} receives your name, phone number and the service you chose, plus your email address and message if you add them. They are used to answer your request.</p>${staticForms ? `
+<p>The form is delivered by email through Static Forms (staticforms.dev), which also keeps a copy, for up to one year on its free plan.</p>` : ""}
+<p>This page sets no cookies. To ask what is held about you or to have it deleted, ${ph ? `call <span style="white-space:nowrap">${E(ph.show)}</span>` : "use the form above"}.</p></div></section>` : "";
   const legal = demo ? "<p>Demo only: a fictional business and a placeholder phone number, built to show what a site can look like.</p><p><a href=\"privacy.html\">Privacy notice</a></p>"
     : preview ? `<p>Sample preview by ${provider}, ${st.contact ? contact : "contact not set"}. Not affiliated with ${E(plain)}.${host ? ` Official site: <a href="${E(s.official)}">${E(host)}</a>.` : ""}</p><p>Remove this page: ${st.contact ? contact : "contact not set"}. Removal requests are handled within 2 business days. <a href="privacy.html">Privacy notice</a></p>`
-    : `<p>&copy; ${new Date().getFullYear()} ${E(name)}. <a href="privacy.html">Privacy notice</a></p>`;
+    : `<p>&copy; ${new Date().getFullYear()} ${E(name)}. <a href="${privacyHref}">Privacy notice</a></p>`;
   // optional sections: "how it works", FAQ and booking only on demos and client sites; safety steps anywhere
   const ok = x => s.extras.includes(x) && (x === "safety" || !preview);
   const steps = s.steps.length >= 2 ? s.steps : ["Tell us what you need", "We call you back to talk it through", "We book a time that suits you"];
@@ -357,7 +379,7 @@ function build(recipe, opts = {}) {
   const safety = ok("safety") ? `<section class="block" id="safety"><div class="wrap"><div class="safety"><h2>${E(safeTitle)}</h2><ol>${safeSteps.map(t => `<li>${E(t)}</li>`).join("")}</ol><p>General safety advice. In an emergency, call 911.</p></div></div></section>` : "";
   const booking = ok("booking") && s.booking ? `<p>${s.booking.url ? `<a class="btn btn-accent" href="${E(s.booking.url)}">${E(s.booking.label)}</a>` : ""}${s.booking.note ? ` <span>${E(s.booking.note)}</span>` : ""}</p>` : "";
   const field = (f, n, lab, extra = "") => `<div class="field"><label for="${f}-${n}">${lab}</label><input id="${f}-${n}" name="${n}" ${extra} aria-describedby="${f}-${n}-err" required><div id="${f}-${n}-err" class="err"></div></div>`;
-  const consent = f => `<div class="field full"><label class="consent" for="${f}-consent"><input id="${f}-consent" type="checkbox" name="consent" aria-describedby="${f}-consent-err" required><span>I agree to be contacted about my request. See the <a href="privacy.html">privacy notice</a>.</span></label><div id="${f}-consent-err" class="err"></div></div>`;
+  const consent = f => `<div class="field full"><label class="consent" for="${f}-consent"><input id="${f}-consent" type="checkbox" name="consent" aria-describedby="${f}-consent-err" required><span>I agree to be contacted about my request. See the <a href="${privacyHref}">privacy notice</a>.</span></label><div id="${f}-consent-err" class="err"></div></div>`;
   const title = titleOf({ ...s, name, trade, city }), desc = descOf({ ...s, name, trade, city });
   const thanks = demo ? "Thanks, your request was sent. We'll contact you about it." : preview ? "Thanks, your request was sent. This is a sample page, so the website provider (not the business) will reply." : "Thanks, your request was sent. We'll be in touch soon.";
   const fail = ph ? "Couldn't send. Please call the number above instead." : "Couldn't send. Please try again later.";
@@ -403,7 +425,7 @@ ${safety}${faq}
 <div class="field full"><label for="lead-message">What do you need? <span class="opt">(optional)</span></label><textarea id="lead-message" name="message" rows="3"></textarea></div>
 <div class="hp" aria-hidden="true"><label for="lead-website">Leave this empty</label><input id="lead-website" name="website" tabindex="-1" autocomplete="off"></div>
 ${consent("lead")}<div class="full"><button class="btn btn-accent" type="submit">Send request</button></div><div class="status full" role="status" aria-live="polite"></div></form></div></div></div></section>
-</main>
+${privacy}</main>
 <footer><div class="wrap"><div class="cols"><div><h2>${E(name)}</h2><p>${E(trade)} · ${E(city)}</p>${host && !demo ? `<p>Official site: <a href="${E(s.official)}">${E(host)}</a></p>` : ""}</div>
 <div><h3>Services</h3><ul>${services.slice(0, 6).map(x => `<li><a href="#services">${E(x.name)}</a></li>`).join("")}</ul></div><div><h3>Service area</h3><ul>${areas.slice(0, 6).map(a => `<li>${E(a)}</li>`).join("")}</ul></div><div><h3>Contact</h3><ul>${contactList}</ul></div></div>
 <div class="legal">${legal}</div></div></footer>
@@ -788,7 +810,7 @@ function settingsHtml() {
   return `<details class="wb-set"${st.provider && st.contact && st.endpoint ? "" : " open"}><summary>Your settings (filled into every download)</summary>
     <div class="wb-setgrid"><label>Provider (your business or trading name)<input id="wbProv" value="${H(st.provider)}" maxlength="80" autocomplete="organization"></label>
     <label>Contact email for takedown and privacy requests<input id="wbCont" value="${H(st.contact)}" maxlength="120" type="email" autocomplete="email"></label>
-    <label>Form endpoint (your Web app URL, ends in /exec)<input id="wbEnd" value="${H(st.endpoint)}" maxlength="400" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label></div>
+    <label>Form endpoint (a Static Forms key, or your Web app URL ending in /exec)<input id="wbEnd" value="${H(st.endpoint)}" maxlength="400" type="text" placeholder="your Static Forms key"></label></div>
     <p class="muted small">Kept in this browser only. They don't change a site's score; a download without them shows "Not ready to share" at the top.</p><button class="act tiny" id="wbSave" type="button">Save settings</button></details>`;
 }
 async function home(body) {
@@ -825,8 +847,8 @@ WB.open = async function open(fileId) {
     const op = t.closest("[data-wbopen]"); if (op) { await show(op.dataset.wbopen); return; }
     if (t.closest("#wbBack")) { await show(null); return; }
     const sz = t.closest("[data-wbsize]"); if (sz) { const fr = body.querySelector("#wbFrame"); if (fr) fr.className = "wb-frame " + sz.dataset.wbsize; body.querySelectorAll("[data-wbsize]").forEach(b => b.className = "tiny " + (b === sz ? "act" : "ghost")); return; }
-    if (t.closest("#wbSave")) { WB.setSettings({ provider: body.querySelector("#wbProv").value, contact: body.querySelector("#wbCont").value, endpoint: body.querySelector("#wbEnd").value });
-      const st = WB.settings(); say(st.endpoint && !/^https:\/\//i.test(st.endpoint) ? "Saved. The form endpoint should start with https://." : "Settings saved. Every download uses them."); return; }
+    if (t.closest("#wbSave")) { WB.setSettings({ provider: body.querySelector("#wbProv").value, contact: body.querySelector("#wbCont").value, endpoint: body.querySelector("#wbEnd").value.trim() });
+      const st = WB.settings(); say(st.endpoint && !/^https:\/\//i.test(st.endpoint) ? "Saved. The form endpoint should be a Static Forms key or start with https://." : "Settings saved. Every download uses them."); return; }
     if (t.closest("#wbDl") && current) { t.disabled = true; await WB.download(current); t.disabled = false; return; }
     if (t.closest("#wbFix") && current) { t.disabled = true; const r = await WB.askFix(current).catch(() => null); say(r ? `${r.agent} is heading to the Web Studio to fix ${current.name}.` : "Everyone is busy right now."); return; }
     if (t.closest("#wbGo")) { const r = await session(true).catch(() => null); say(r ? `${r.agent} is heading to the Web Studio (${r.job.type === "convert" ? "turning " + r.job.source + " into a recipe" : r.job.type === "fix" ? "fixing " + r.job.target : "building a demo"}).` : "Nothing to build right now, or everyone is busy."); return; }
