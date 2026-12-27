@@ -169,12 +169,14 @@ def test_every_theme_is_readable():
 
 # ---------- the request form ----------
 CLIENT = {**DEMO, "kind": "client", "name": "Cedar Lane Plumbing", "phone": "(403) 555-2368"}
-SENT = '{"success":"true","message":"The form was submitted successfully."}'
-NOT_ACTIVE = '{"success":"false","message":"This form needs Activation. We\'ve sent you an email."}'   # comes with HTTP 200
+SENT = '{"success":true,"message":"Form submitted successfully","id":"X"}'
+REFUSED = '{"success":false,"error":"Invalid API key"}'
 
 
-def submit(endpoint: str, reply: str, **fields):
-    """Build a client site, run its own script against a stand-in page, press Send, and return what was sent and shown."""
+def submit(endpoint: str, reply: str | None, **fields):
+    """Build a client site, run its own script against a stand-in page, press Send, and return what was sent and shown.
+
+    reply=None is a service that never answers; long timers then fire at once so the test doesn't wait."""
     values = {"name": "Sam Lee", "phone": "403 555 0199", "email": "sam@example.com", "service": "Drain clearing", "message": "Slow sink", "website": "", **fields}
     html = run(f"W.build({json.dumps(CLIENT)}, {{ settings: {{ provider: 'Me', contact: 'me@example.com', endpoint: {json.dumps(endpoint)} }} }})")
     script = [s for s in re.findall(r"<script>(.*?)</script>", html, re.S) if "siteScript" in s or "wire(" in s][-1]
@@ -186,31 +188,37 @@ let onSubmit, wasReset = false;
 const form = {{ id: "lead", elements, reset() {{ wasReset = true; }}, addEventListener(_, f) {{ onSubmit = f; }}, querySelector: q => q === ".status" ? status : btn }};
 global.document = {{ getElementById: id => id === "lead" ? form : id === "cb" ? null : {{ textContent: "" }}, querySelector: () => null, querySelectorAll: () => [] }};
 global.location = {{ href: "https://cedarlane.example/" }};
-global.fetch = (url, o) => {{ calls.push({{ url, headers: o.headers, body: JSON.parse(o.body) }}); return Promise.resolve({{ ok: true, json: () => Promise.resolve(JSON.parse({json.dumps(reply)})) }}); }};
+global.fetch = (url, o) => {{ calls.push({{ url, headers: o.headers, body: JSON.parse(o.body) }}); const reply = {json.dumps(reply)}; return reply === null ? new Promise(() => {{}}) : Promise.resolve({{ ok: true, json: () => Promise.resolve(JSON.parse(reply)) }}); }};
+const realTimeout = setTimeout, waited = []; global.setTimeout = (f, ms) => {{ waited.push(ms); return realTimeout(f, {json.dumps(reply)} === null ? 0 : ms); }};
 {script}
 onSubmit({{ preventDefault() {{}} }});
-setTimeout(() => process.stdout.write(JSON.stringify({{ calls, status: status.textContent, reset: wasReset }})), 20);
+realTimeout(() => {{ process.stdout.write(JSON.stringify({{ calls, status: status.textContent, reset: wasReset, waited, button: {{ text: btn.textContent, disabled: btn.disabled }} }})); process.exit(0); }}, 20);
 """
     return json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout)
 
 
 @pytestmark_node
-@pytest.mark.parametrize("endpoint", ["https://formsubmit.co/ajax/abc123", "https://formsubmit.co/abc123"])
-def test_the_form_emails_through_formsubmit(endpoint):
+@pytest.mark.parametrize("endpoint", ["sf_abc123def456", "https://api.staticforms.dev/submit?apiKey=sf_abc123def456"])
+def test_the_form_emails_through_static_forms(endpoint):
     r = submit(endpoint, SENT)
     call = r["calls"][0]
-    assert call["url"] == "https://formsubmit.co/ajax/abc123"
-    assert call["headers"]["Content-Type"] == "application/json"
+    assert call["url"] == "https://api.staticforms.dev/submit" and call["headers"]["Content-Type"] == "application/json"
     body = call["body"]
+    assert body["apiKey"] == "sf_abc123def456" and body["honeypot"] == "" and body["subject"] == "Cedar Lane Plumbing: Drain clearing request"
     assert (body["Name"], body["Phone"], body["email"], body["Service"], body["Message"]) == ("Sam Lee", "403 555 0199", "sam@example.com", "Drain clearing", "Slow sink")
-    assert body["_url"] == "https://cedarlane.example/" and body["_honey"] == "" and "Cedar Lane Plumbing" in body["_subject"]
     assert r["status"].startswith("Thanks") and r["reset"]
 
 
 @pytestmark_node
-def test_a_form_nobody_confirmed_never_says_sent():
-    r = submit("https://formsubmit.co/ajax/abc123", NOT_ACTIVE)
+def test_a_refused_form_never_says_sent():
+    r = submit("sf_abc123def456", REFUSED)
     assert r["status"].startswith("Couldn't send") and not r["reset"]
+
+
+@pytestmark_node
+def test_a_key_counts_as_a_form_endpoint():
+    st = lambda e: f"W.build(D, {{ settings: {{ provider: 'Me', contact: 'me@example.com', endpoint: {json.dumps(e)} }} }})"
+    assert "FORM_ENDPOINT" not in run(st("sf_abc123def456")) and "Not ready to share" in run(st("my form"))
 
 
 @pytestmark_node
@@ -222,8 +230,17 @@ def test_the_apps_script_endpoint_still_works():
 
 @pytestmark_node
 def test_a_client_site_carries_its_own_privacy_notice():
-    st = "{ settings: { provider: 'Me', contact: 'me@example.com', endpoint: 'https://formsubmit.co/ajax/abc123' } }"
+    st = "{ settings: { provider: 'Me', contact: 'me@example.com', endpoint: 'sf_abc123def456' } }"
     html = run(f"W.build({json.dumps(CLIENT)}, {st})")
     assert "privacy.html" not in html and 'href="#privacy"' in html and 'id="privacy"' in html
     notice = re.search(r'<section[^>]*id="privacy".*?</section>', html, re.S).group(0)
-    assert "FormSubmit" in notice and "Cedar Lane Plumbing" in notice and "(403) 555-2368" in notice
+    assert "Static Forms" in notice and "Cedar Lane Plumbing" in notice and "(403) 555-2368" in notice
+
+
+@pytestmark_node
+@pytest.mark.parametrize("endpoint", ["sf_abc123def456", "https://script.google.com/macros/s/X/exec"])
+def test_a_form_service_that_never_answers_does_not_trap_the_visitor(endpoint):
+    """FormSubmit hung on 27 Dec 2026: the button stayed on "Sending..." and the visitor was never told to call."""
+    r = submit(endpoint, None)
+    assert r["status"].startswith("Couldn't send") and r["button"] == {"text": "Send request", "disabled": False} and not r["reset"]
+    assert r["waited"] == [20000]

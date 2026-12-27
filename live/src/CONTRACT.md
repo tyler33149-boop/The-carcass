@@ -210,7 +210,7 @@ Checks: `tests/test_live_world.py`.
 `CX.web.build(recipe, { settings })` renders a `.site.json` recipe (kind preview|demo|client, name, trade, city, sub, phone,
 services, areas, hours, theme, extras, faq) as a single-file site in the Plan A v2 design, with system fonts and nothing loaded
 from other sites. `CX.web.check(recipe)` gives a score, a grade, must/should fixes (facts, preview wording rules, contrast,
-title and description) and the owner's missing settings (provider, contact, form endpoint; not scored). The page's save_file
+title and description) and the owner's missing settings (provider, contact, form endpoint: a Static Forms key or an Apps Script /exec URL; not scored). The page's save_file
 appends `CX.web.onSave` (a saved recipe comes back graded) and `allTools` adds `CX.web.agentTools` (check_site, in the Files
 ability). Adds SYSTEMS.webstudio (a glass studio whose 3 screens show the newest sites; click it to open the studio), 6 kit
 items in STORE (points), "webstudio" sessions (2 a day) and a weekly "webscout". `CX.web.open()` is the studio window: settings,
