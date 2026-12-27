@@ -61,11 +61,11 @@
   }
 
   // ---------------------------------------------------------------- the order book
-  // d: { bids, asks }, each a list of [price, how many], best first. n: rows on each side. The rows are even steps, wide enough
-  // that together they reach past the fee, so you can see what a trade has to get through before it earns anything.
-  function ladder(d, p, n) {
+  // d: { bids, asks }, each a list of [price, how many], best first. n: rows on each side. toll(p): how far a trade has to go to pay for itself.
+  // The rows are even steps, wide enough that together they reach past that, so you can see what it has to get through before it earns anything.
+  function ladder(d, p, n, toll = F.fee) {
     const { asks, bids } = d; if (!(p > 0) || !asks.length || !bids.length) return null;
-    const mid = (asks[0][0] + bids[0][0]) / 2, fee = F.fee(mid); let tick = Infinity;
+    const mid = (asks[0][0] + bids[0][0]) / 2, fee = toll(mid); let tick = Infinity;
     for (const l of [asks, bids]) for (let i = 1; i < l.length; i++) { const gap = Math.abs(l[i][0] - l[i - 1][0]); if (gap > mid * 1e-9 && gap < tick) tick = gap; }
     const step = Math.max(F.step(fee * 2.5, n), isFinite(tick) ? +tick.toPrecision(3) : 0), at = mid / step, up0 = Math.floor(at + 1e-7) + 1, dn0 = Math.ceil(at - 1e-7) - 1, E = 1e-6;
     const row = (k) => ({ p: +(k * step).toPrecision(12), usd: 0, fee: false }), A = Array.from({ length: n }, (_, i) => row(up0 + i)), B = Array.from({ length: n }, (_, i) => row(dn0 - i)); let up = 0, down = 0;
@@ -73,6 +73,18 @@
     for (const [q, many] of bids) { const i = dn0 - Math.floor(q / step + E), usd = q * many; if (i >= 0 && i < n) B[i].usd += usd; else if (i < 0) B[0].usd += usd; if (q >= mid - fee) down += usd; }
     const fa = Math.ceil((mid + fee) / step - E) - up0, fb = dn0 - Math.floor((mid - fee) / step + E); if (A[fa]) A[fa].fee = true; if (B[fb]) B[fb].fee = true;
     return { step, mid, asks: A, bids: B, up, down, short: asks[asks.length - 1][0] < A[n - 1].p || bids[bids.length - 1][0] > B[n - 1].p };
+  }
+
+  // ---------------------------------------------------------------- the words beside a trade's lines
+  // lines: { y: where the line is, text, rank: the lower it is, the more it matters }. Words go above their line, or under it if there's no room.
+  // A line that's out of sight has its words at the edge it's past, three at most. Where two would still touch, the one that matters less is left out.
+  function words(lines, top, foot, tall = 17) {
+    const out = [], free = (y) => y >= top + tall / 2 && y <= foot - tall / 2 && out.every((o) => Math.abs(o.y - y) >= tall), first = top + tall / 2, last = foot - tall / 2;
+    for (const l of [...lines].sort((a, b) => a.rank - b.rank)) {
+      const up = l.y < top, off = up || l.y > foot, spots = off ? [0, 1, 2].map((i) => (up ? first + i * tall : last - i * tall)) : [l.y - 10, l.y + 11], y = spots.find(free);
+      if (y !== undefined) out.push(Object.assign({}, l, { y, off, text: off ? `${up ? "▲" : "▼"} ${l.text}` : l.text }));
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- movers
@@ -87,7 +99,7 @@
     return `$${Math.round(n)}`;
   }
 
-  const Sums = { STEP, KEEP, LEAST, candles, live, join, average, reach, often, plan, flow, ladder, movers, brief };
+  const Sums = { STEP, KEEP, LEAST, candles, live, join, average, reach, often, plan, flow, ladder, words, movers, brief };
   if (inNode) module.exports = Sums;
   else root.Sums = Sums;
 })(typeof self !== "undefined" ? self : this);

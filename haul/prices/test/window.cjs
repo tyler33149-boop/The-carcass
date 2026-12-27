@@ -2,7 +2,11 @@
 "use strict";
 const assert = require("node:assert/strict");
 const { on, phone, fits } = require("../../test/phone.cjs");
+const Link = require("../site/link.js");
 const T0 = Date.UTC(2026, 11, 26, 20, 12, 0), SKEW = 5000; // this phone's clock is five seconds slow
+const ID = "a1B2c3D4e5F6g7H8j9K0mn"; // what Haul's own address ends in, in these tests
+// The end of the address Haul opens this page with. It looked at the account a minute ago.
+const from = (o) => "#" + Link.pack(Object.assign({ sym: "BTCUSD", real: true, bal: 104.5, rest: 100, at: T0 - 60000, id: ID, gaps: {}, trades: [] }, o));
 const BASE = { BTCUSDT: 49430, ETHUSDT: 1576.5, SOLUSDT: 60.18, XRPUSDT: 0.8057, DOGEUSDT: 0.04911, PEPEUSDT: 0.0000038688, GALAUSDT: 0.01612 };
 
 // Runs in the page before anything else: connections that say only what the test tells them to.
@@ -35,10 +39,17 @@ function stand(cfg) {
 // grid: what this phone saved last time. Its own kinds, or a whole grid as it was kept.
 async function open(hash = "", { size, scheme = "light", cfg = {}, grid } = {}) {
   const { ctx, page, base } = await phone(size, { colorScheme: scheme }), wrong = [];
+  // The clock is stopped before the page loads, so it makes no difference how long that takes on a busy computer.
+  await page.clock.install({ time: T0 - 60000 }); await page.clock.pauseAt(T0 - 300); const p = await tab(page, ctx, base, wrong, hash, cfg, grid); await p.run(600);
+  // Another tab of the same browser. The two share a clock, and whatever the browser keeps.
+  p.tab = async (h = "") => { const two = await ctx.newPage(); two.setDefaultTimeout(8000); await two.route((u) => !u.href.startsWith(base), (r) => r.abort()); const q = await tab(two, ctx, base, wrong, h, cfg, grid); await q.run(300); return q; };
+  return p;
+}
+async function tab(page, ctx, base, wrong, hash, cfg, grid) {
   page.on("pageerror", (e) => wrong.push(String(e))); page.on("console", (m) => { if (m.type() === "error" && !/ERR_FAILED/.test(m.text())) wrong.push(m.text()); });
-  await page.clock.install({ time: T0 - 1000 }); await page.addInitScript(stand, Object.assign({ skew: SKEW, base: BASE, wide: 0.0002, gap: 0.00001, moved: {} }, cfg));
+  await page.addInitScript(stand, Object.assign({ skew: SKEW, base: BASE, wide: 0.0002, gap: 0.00001, moved: {} }, cfg));
   if (grid) await page.addInitScript((g) => { if (!localStorage.getItem("grid.v1")) localStorage.setItem("grid.v1", g); }, JSON.stringify(Array.isArray(grid) ? { v: 1, tiles: grid.map((k, i) => Object.assign({ id: i + 1 }, typeof k === "string" ? { kind: k } : k)) } : grid));
-  await page.goto(`${base}/prices/site/index.html${hash}`); await page.clock.pauseAt(T0);
+  await page.goto(`${base}/prices/site/index.html${hash}`);
   // run() plays every frame. skip() jumps ahead the way a busy phone does, for the long waits.
   const p = { page, run: (ms) => page.clock.runFor(ms), skip: async (ms) => { await page.clock.fastForward(ms); await page.clock.runFor(40); }, text: (s) => page.locator(s).innerText(), v: (f, a) => page.evaluate(f, a) };
   p.now = () => p.v(() => Date.now());
@@ -55,8 +66,8 @@ async function open(hash = "", { size, scheme = "light", cfg = {}, grid } = {}) 
   p.tap = async (l, ms = 60) => { await (typeof l === "string" ? page.locator(l) : l).click(); await p.run(ms); };
   p.asked = (r) => p.v((x) => window.__net.got.map((g) => g[0]).filter((u) => new RegExp(x).test(u)), r.source);
   p.done = async () => { assert.deepEqual([...new Set(wrong)], []); await ctx.close(); };
-  await p.run(300); return p;
+  return p;
 }
 const SNAP = { BTCUSD: 49430.12, ETHUSD: 1576.5, SOLUSD: 60.18, XRPUSD: 0.8057, XAUUSD: 3636.4, DOGEUSD: 0.04911 };
 
-module.exports = { on, fits, open, SNAP, SKEW, T0 };
+module.exports = { on, fits, open, from, ID, SNAP, SKEW, T0 };

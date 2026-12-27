@@ -99,17 +99,19 @@
 
   // ---------------------------------------------------------------- the fee
   const fee = (p) => p * FEE;
+  // How far the price has to go before a trade has paid for itself: the fee on a coin, or the whole gap where Haul has seen it. half: half of that gap.
+  const toll = (s, p, half) => (half > 0 ? 2 * half : coin(s) ? fee(p) : 0);
   const money = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // What the last stretch was worth. r is track().range(). The most any trade could have made is from its lowest to its highest price.
-  function room(s, p, r, now) {
+  function room(s, p, r, now, half) {
     if (!r || !(p > 0)) return "";
-    const say = (x) => (p >= 100 ? money(x) : ((x / p) * 100).toFixed(3) + "%"), f = say(fee(p)), long = now - r.from, sec = Math.floor(long / 1000);
-    const ours = coin(s) ? null : "Vembit charges for this one in the gap between its buy and sell prices, which this stream doesn't show.";
-    if (sec < 5) return `Watching the price. ${ours || `Vembit's fee takes ${f} of any trade's move.`}`;
+    const say = (x) => (p >= 100 ? money(x) : ((x / p) * 100).toFixed(3) + "%"), by = toll(s, p, half), f = say(by), its = half > 0 ? "gap" : "fee", long = now - r.from, sec = Math.floor(long / 1000);
+    const ours = by ? null : "Vembit charges for this one in the gap between its buy and sell prices, which this stream doesn't show.";
+    if (sec < 5) return `Watching the price. ${ours || `Vembit's ${its} takes ${f} of any trade's move.`}`;
     const min = Math.round(long / 60000), when = sec < 59 ? `${sec} seconds` : min < 2 ? "minute" : `${min} minutes`, moved = r.hi - r.lo;
     if (ours) return `It moved ${say(moved)} in the last ${when}. ${ours}`;
-    if (moved <= fee(p)) return `It moved ${say(moved)} in the last ${when}. Vembit's fee takes ${f}, so no trade inside that ${when === "minute" ? "minute" : "time"} could have made money.`;
-    return `It moved ${say(moved)} in the last ${when}, lowest to highest. Vembit's fee takes the first ${f} of any trade.`;
+    if (moved <= by) return `It moved ${say(moved)} in the last ${when}. Vembit's ${its} takes ${f}, so no trade inside that ${when === "minute" ? "minute" : "time"} could have made money.`;
+    return `It moved ${say(moved)} in the last ${when}, lowest to highest. Vembit's ${its} takes the first ${f} of any trade.`;
   }
 
   // ---------------------------------------------------------------- how it's written
@@ -148,7 +150,7 @@
     };
   }
 
-  const Feed = { FEE, LONG, ALONE, Names, short, name, coin, pair, read, clock, track, fee, room, places, px, split, step, link };
+  const Feed = { FEE, LONG, ALONE, Names, short, name, coin, pair, read, clock, track, fee, toll, room, places, px, split, step, link };
   if (inNode) module.exports = Feed;
   else root.Feed = Feed;
 })(typeof self !== "undefined" ? self : this);

@@ -28,12 +28,14 @@
       for (const [c, w] of [["dots", "market, size and more"], ["off", "take it off"], ["grip", "move it. Drag, or use the arrow keys"]]) el.querySelector("." + c).setAttribute("aria-label", `${d.name}: ${w}`);
       Object.assign(x, (Tiles[t.kind] || (() => ({})))(x, E) || {}); return x;
     }
+    // Takes one off the page. If it's still in the grid, show() makes it again from its settings.
+    function wipe(id) { const x = all.get(id); all.delete(id); if (x.gone) x.gone(); x.el.remove(); }
     // Makes the page match the grid.
     function show() {
-      const keep = new Map(g.tiles.map((t) => [t.id, t.kind])); for (const [id, x] of [...all]) if (keep.get(id) !== x.kind) { all.delete(id); if (x.gone) x.gone(); x.el.remove(); }
+      const keep = new Map(g.tiles.map((t) => [t.id, t.kind])); for (const [id, x] of [...all]) if (keep.get(id) !== x.kind) wipe(id);
       g.tiles.forEach((t, i) => {
         let x = all.get(t.id); if (!x) all.set(t.id, (x = make(t))); x.t = t; const d = G.KINDS[t.kind], [w, h] = d.sizes[t.size], sizes = Object.keys(d.sizes).length;
-        x.el.style.gridColumn = `span ${w}`; x.el.style.gridRow = `span ${h}`; x.el.style.order = ""; x.el.dataset.w = w; x.el.dataset.size = t.size; put(x.fit, G.SIZES[t.size]); x.fit.disabled = sizes < 2; x.fit.setAttribute("aria-label", `${d.name}: ${G.SIZES[t.size].toLowerCase()}${sizes < 2 ? "" : ". Change the size"}`);
+        x.el.style.gridColumn = `span ${w}`; x.el.style.gridRow = `span ${x.rows ? x.rows(h) : h}`; x.el.style.order = ""; x.el.dataset.w = w; x.el.dataset.size = t.size; put(x.fit, G.SIZES[t.size]); x.fit.disabled = sizes < 2; x.fit.setAttribute("aria-label", `${d.name}: ${G.SIZES[t.size].toLowerCase()}${sizes < 2 ? "" : ". Change the size"}`);
         const own = d.mkt === "own", tag = own || t.sym ? E.tag(x.s()) : "", n = `${esc(own ? F.name(x.s()) : d.name)}${tag && !(own && F.name(x.s()) === tag) ? ` <span class="mk">${esc(tag)}</span>` : ""}`; if (x.name.said !== n) x.name.innerHTML = x.name.said = n; if (box.children[i] !== x.el) box.insertBefore(x.el, box.children[i] || null);
       });
       $("more2").classList.toggle("alone", !g.tiles.length); E.follow(G.pins(g)); E.lamp(); look();
@@ -52,7 +54,7 @@
     function list() { open("Add a tile", G.GROUPS.map(([id, n]) => `<h3>${n}</h3>${Object.entries(G.KINDS).filter(([, d]) => d.in === id).map(([k, d]) => { const there = d.once && g.tiles.some((t) => t.kind === k); return `<button type="button" class="opt" data-add="${k}"${there ? " disabled" : ""}><b>${d.name}</b><span>${d.why}${d.mb ? ` Uses about ${d.mb} MB an hour while you can see it.` : ""}</span><i>${there ? "On your grid" : PLUS}</i></button>`; }).join("")}`).join("")); }
     const which = () => open("Which market?", `<div class="chips">${quick.map((s) => `<button type="button" data-mk="${s}">${esc(E.tag(s))}</button>`).join("")}</div><div class="other">${markets("Any other market…")}<button type="button" class="add" disabled>Add it</button></div><p class="no" role="alert"></p>`);
     function add(kind, sym) {
-      const r = G.add(g, kind); if (r.no) return no(r.no); let to = r.g; if (sym) { const p = G.pin(to, r.id, sym, quick); if (p.no) return no(p.no); to = p.g; } close(); change(to); const { el } = all.get(r.id);
+      const r = G.add(g, kind); if (r.no) return no(r.no); let to = r.g; if (sym) { const p = G.pin(to, r.id, sym, quick); if (p.no) return no(p.no); to = p.g; } if (kind === "plan" && E.haul.bal()) to = G.set(to, r.id, { o: { bal: E.haul.bal() } }); close(); change(to); const { el } = all.get(r.id);
       el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); el.classList.add("new"); setTimeout(() => el.classList.remove("new"), 1600); look(); say(`${G.KINDS[kind].name} added, ${place(r.id)}`);
     }
     function no(why) { const e = sheet.querySelector(".no"); if (e) put(e, why); else E.toast(why); }
@@ -89,12 +91,25 @@
     function land(keep) { if (!drag) return; const d = drag, grip = d.x.el.querySelector(".grip"); drag = null; const was = spots(); grip.onpointermove = grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = null; d.x.el.style.transform = ""; d.x.el.classList.remove("held"); mine.classList.remove("dragging"); g = keep ? d.to : d.was; if (g !== d.was) save(); show(); glide(was); grip.focus({ preventScroll: true }); say(`${kindOf(d.x.id).name}, ${place(d.x.id)}`); }
     addEventListener("keydown", (e) => { if (e.key === "Escape" && drag) land(false); });
 
+    // ---------------------------------------------------------------- what came from outside this page
+    // Changes the settings of tiles that are on the page already, so they're made again to show them.
+    function take(to) { for (const t of to.tiles) { const x = all.get(t.id); if (x && JSON.stringify(x.t.o) !== JSON.stringify(t.o)) wipe(t.id); } if (menu && !to.tiles.some((t) => t.id === menu)) close(); g = to; }
+    // Haul has sent something. Its tile goes to the front the first time there's a trade to show, and only then, so taking it off is for good. Your balance goes into every tile that works from one.
+    function arrived() {
+      const has = () => to.tiles.some((t) => t.kind === "trades"); let to = g;
+      if (E.haul.get().trades.length && !E.haul.placed()) { const r = G.add(to, "trades"); if (r.id) to = G.move(r.g, r.id, 0); else if (!has()) E.toast(`Your trades have no room here. ${r.no}`); if (has()) E.haul.place(); }
+      if (E.haul.bal()) for (const t of to.tiles) if (t.kind === "plan" && t.o.bal !== E.haul.bal()) to = G.set(to, t.id, { o: { bal: E.haul.bal() } }); if (to !== g) { take(to); save(); } show();
+    }
+    // Another tab of this page may have changed the grid.
+    function sync() { let n = null; try { n = G.read(localStorage.getItem(KEY)); } catch (e) { /* this one goes on with what it has */ } if (n && !drag && JSON.stringify(n) !== JSON.stringify(g)) take(n); show(); }
+
     // ---------------------------------------------------------------- what the engine calls
     function look() { for (const x of all.values()) { const r = x.el.getBoundingClientRect(); x.see = !laying && r.bottom > -150 && r.top < innerHeight + 150; } }
     show();
     return {
       slow() { look(); for (const x of all.values()) if (x.see && x.slow) x.slow(); }, draw(t, news) { for (const x of all.values()) if (x.see && x.draw) x.draw(t, news); },
-      heard(s, p) { for (const x of all.values()) if (x.heard) x.heard(s, p); }, beat() { for (const x of all.values()) if (x.beat) x.beat(); }, armed: () => [...all.values()].some((x) => x.armed && x.armed()), retop: show,
+      heard(s, p) { for (const x of all.values()) if (x.heard) x.heard(s, p); }, beat() { for (const x of all.values()) if (x.beat) x.beat(); }, armed: () => [...all.values()].some((x) => x.armed && x.armed()), retop: show, arrived, sync,
+      met(l) { for (const x of all.values()) if (x.met) x.met(l); show(); }, // these trades have just got to where they end
     };
   }
   root.Board = { start };

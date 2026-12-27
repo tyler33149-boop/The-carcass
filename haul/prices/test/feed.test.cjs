@@ -130,6 +130,13 @@ t("a market with no fee doesn't get a fee it hasn't got", () => {
   a.equal(F.room("XAUUSD", 3636.4, { hi: 3637.4, lo: 3636.4, from: T0 }, T0 + 60000), "It moved $1.00 in the last minute. Vembit charges for this one in the gap between its buy and sell prices, which this stream doesn't show.");
 });
 
+t("a market Haul knows the gap of is counted at what it really costs", () => {
+  a.equal(F.toll("BTCUSD", 50000), 20); a.equal(F.toll("XAUUSD", 3600), 0); a.equal(F.toll("DYMUSD", 0.02, 0.00002), 0.00004); a.equal(F.toll("XAUUSD", 3600, 0.4), 0.8); a.equal(F.toll("DYMUSD", 0.02), 0.02 * F.FEE);
+  a.equal(F.room("DYMUSD", 0.02, { hi: 0.02003, lo: 0.02, from: T0 }, T0 + 60000, 0.00002), "It moved 0.150% in the last minute. Vembit's gap takes 0.200%, so no trade inside that minute could have made money.");
+  a.equal(F.room("DYMUSD", 0.02, { hi: 0.0201, lo: 0.02, from: T0 }, T0 + 60000, 0.00002), "It moved 0.500% in the last minute, lowest to highest. Vembit's gap takes the first 0.200% of any trade.");
+  a.equal(F.room("XAUUSD", 3636.4, { hi: 3637.4, lo: 3636.4, from: T0 }, T0 + 60000, 0.4), "It moved $1.00 in the last minute, lowest to highest. Vembit's gap takes the first $0.80 of any trade.");
+});
+
 // ---- how it's written
 t("a price has as many decimals as its size needs, and always the same number", () => {
   a.equal(F.px(49388.90909), "49,388.91"); a.equal(F.px(1576.5), "1,576.50"); a.equal(F.px(60.18758283), "60.188"); a.equal(F.px(1.071), "1.0710"); a.equal(F.px(0.8057), "0.80570");

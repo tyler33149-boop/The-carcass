@@ -1,11 +1,11 @@
 /*
  * The real-time price window: the clock, the lines to each source, and the top of the page.
- * feed.js reads the prices, tiles.js draws what's on your grid, and board.js lets you change it.
+ * feed.js reads the prices, tiles.js draws what's on your grid, and board.js lets you change it. haul.js keeps what Haul hands over.
  * It asks for prices and for the time, and nothing else. Nothing here can see an account or place an order.
  */
 "use strict";
 (() => {
-  const F = window.Feed, M = window.Sums, $ = (id) => document.getElementById(id), put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  const F = window.Feed, M = window.Sums, L = window.Link, $ = (id) => document.getElementById(id), put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
   const calm = matchMedia("(prefers-reduced-motion:reduce)"), mouse = matchMedia("(hover:hover)");
   const SRC = { vembit: "Vembit", binance: "Binance", coinbase: "Coinbase" }, IDS = Object.keys(SRC), KINDS = { coin: "Coins", metal: "Metals and oil", index: "Indexes", money: "Currencies" };
   const ALL = new Set(Object.values(F.Names).flat().map((x) => x[0])), QUICK = F.Names.coin.slice(0, 11).map((x) => x[0]).concat("XAUUSD"), MOST = 24; // Vembit takes 24 markets on one line
@@ -42,13 +42,15 @@
     return s;
   }
   const dialer = (url, hello) => (on) => { const w = new WebSocket(url); w.onopen = () => { if (hello) w.send(JSON.stringify(hello)); }; w.onmessage = (e) => on.data(e.data); w.onclose = w.onerror = () => on.drop(); return () => { w.onclose = w.onerror = w.onmessage = null; w.close(); }; };
-  // Vembit is asked for the ticker's markets, the ones on your tiles, and the last few others you picked.
+  // What Haul opened this page with, if it did. It's kept in this browser and sent nowhere.
+  const haul = window.Haul.start({ keep: { get: () => localStorage.getItem("haul.v1"), set: (t) => localStorage.setItem("haul.v1", t) }, now: () => Date.now(), known: (s) => ALL.has(s) });
+  // Vembit is asked for the ticker's markets, then the one at the top, the ones you have a trade in, the ones on your tiles, and the last few others you picked.
   let pins = [], more = [], asked = [], snap = false; // snap: the first message is every market as it stands, so its times aren't delays
-  const wanted = () => QUICK.concat(pins, more.filter((s) => !pins.includes(s)).slice(-Math.min(8, MOST - QUICK.length - pins.length)));
+  const need = () => QUICK.concat(sym, haul.markets(), pins), wanted = () => [...new Set(need().concat(more.slice().reverse()))].filter(Boolean).slice(0, MOST);
   S.vembit = source("vembit", 3000, () => [...vembit.values()].map((b) => b.k),
     (on) => { asked = wanted(); const es = new EventSource("/stream?s=" + asked.join(",")); es.addEventListener("snap", (e) => { snap = true; on.data(e.data); snap = false; }); es.onmessage = (e) => on.data(e.data); es.onerror = () => on.drop(); return () => es.close(); },
-    (s, text) => { const L = F.read.vembit(text); for (const x of L) { const b = book(x.s), d = got(s, b.k, x.p, x.at, !snap && x.at > b.at); b.at = Math.max(b.at, x.at); b.ch = x.ch; if (d) { b.dir = d; b.lit = Date.now(); } ask.price(x.s, x.p, x.at); board.heard(x.s, x.p); } if (!awake) beat(); return L.length > 0; });
-  function hear() { if (hears && QUICK.concat(pins, sym).some((s) => !asked.includes(s))) { S.vembit.link.rest(); S.vembit.link.wake(); } }
+    (s, text) => { const L = F.read.vembit(text); for (const x of L) { const b = book(x.s), d = got(s, b.k, x.p, x.at, !snap && x.at > b.at); b.at = Math.max(b.at, x.at); b.ch = x.ch; if (d) { b.dir = d; b.lit = Date.now(); } ask.price(x.s, x.p, x.at); board.heard(x.s, x.p); const over = haul.heard(x.s, x.p); if (over.length) board.met(over); } if (!awake) beat(); return L.length > 0; });
+  function hear() { const n = need(); if (hears && wanted().some((s) => n.includes(s) && !asked.includes(s))) { S.vembit.link.rest(); S.vembit.link.wake(); } }
 
   // Who's buying and selling, for every coin a line to Binance is bringing in.
   const flows = new Map(), flow = (s) => { let f = flows.get(s); if (!f) flows.set(s, (f = M.flow())); return f; }, sold = new Map(F.Names.coin.map(([s]) => [F.pair(s).binance, s]));
@@ -117,7 +119,7 @@
   function colours() { const e = document.createElement("i"); document.body.append(e); for (const n of ["bg", "ink", "mute", "rule", "line", "stripe", "edge", "act", "up", "dn"]) { e.style.color = `var(--${n})`; C[n] = getComputedStyle(e).color; } e.remove(); }
   function blade() {
     const l = S[show].k.last(), t = Date.now(); if (!l) { if (tape.sig) { sheet($("ticks")); tape.sig = ""; } return; }
-    if (!tape.unit) { tape.unit = F.step(F.fee(l.p) * 2, 40); tape.v = tape.from = tape.to = l.p; } // about the fee from one edge of a phone to the other
+    if (!tape.unit) { tape.unit = F.step((E.toll(sym, l.p) || F.fee(l.p)) * 2, 40); tape.v = tape.from = tape.to = l.p; } // about the fee from one edge of a phone to the other
     if (l.p !== tape.to) { tape.from = tape.v; tape.to = l.p; tape.at = t; }
     const k = calm.matches ? 1 : Math.min(1, (t - tape.at) / 260); tape.v = k < 1 ? tape.from + (tape.to - tape.from) * (1 - (1 - k) ** 3) : tape.to;
     const cv = $("ticks"), sig = [cv.clientWidth, tape.v, tape.unit].join(); if (sig === tape.sig) return; tape.sig = sig;
@@ -127,8 +129,8 @@
 
   // ---------------------------------------------------------------- a word at the bottom of the screen, a bell, and a lamp
   let fade = 0, unseen = null; // unseen: starts the countdown on one that came while nobody was looking
-  function toast(text, ms = 5000, undo) {
-    const box = $("toast"), shut = () => { clearTimeout(fade); unseen = null; box.hidden = true; }; clearTimeout(fade); box.innerHTML = "<span></span>"; put(box.firstChild, text); const b = document.createElement("button"); b.type = "button"; put(b, undo ? "Undo" : "OK"); b.onclick = () => { shut(); if (undo) undo(); }; box.append(b); box.hidden = false; unseen = () => { unseen = null; fade = setTimeout(shut, ms); }; if (document.visibilityState !== "hidden") unseen();
+  function toast(text, ms = 5000, act, label = "Undo") {
+    const box = $("toast"), shut = () => { clearTimeout(fade); unseen = null; box.hidden = true; }; clearTimeout(fade); box.innerHTML = "<span></span>"; put(box.firstChild, text); const b = document.createElement("button"); b.type = "button"; put(b, act ? label : "OK"); b.onclick = () => { shut(); if (act) act(); }; box.append(b); box.hidden = false; unseen = () => { unseen = null; fade = setTimeout(shut, ms); }; if (document.visibilityState !== "hidden") unseen();
   }
   // Made here, not played from a file. A browser only allows sound once you've touched the page.
   let air = null; const bell = {
@@ -146,7 +148,7 @@
   let slow = 0, touched = Date.now(), again = 0, pulse = 0, beaten = 0; const soon = () => { slow = 0; dirty = true; }, patience = () => (board.armed() ? 12 : 1) * 3600000;
   const nod = () => { if (!tired && Date.now() - touched > patience()) { tired = true; stamp(); look(); } return tired; };
   // What goes on in a tab you can't see, when something has to ring: a timer drives it, and so does every price from Vembit, because a browser slows timers down in there.
-  function beat() { const t = Date.now(); if (t - beaten < 1000 && t >= beaten) return; beaten = t; board.beat(); ask.step(); }
+  function beat() { const t = Date.now(); if (t - beaten < 1000 && t >= beaten) return; beaten = t; haul.beat(isUp("vembit") && !isDown("vembit")); board.beat(); ask.step(); }
   function frame() {
     if (!awake || nod()) return; const t = Date.now(), news = dirty; requestAnimationFrame(frame);
     if (t - slow >= 250 || t < slow) { slow = t; choose(); strip(); stamp(); board.slow(); beat(); extras(); ask.step(); }
@@ -167,16 +169,21 @@
     C, face, sheet, dec, time, tag, now, ask, go, soon, toast, bell, lamp: () => { look(); lamp(); }, calm, mouse, IDS, SRC, S, isDown, delay, book, top: () => sym, shade: () => C.ink,
     k: (s) => (s === sym ? S[show].k : book(s).k), show: (s) => (s === sym ? show : ""), who: (s = sym) => (s === sym ? who : ""), from(id) { who = show = id; dirty = true; },
     flow(s) { const p = F.pair(s); if (!p || !p.binance) return null; looked.set(s, Date.now()); return flow(s); }, follow(l) { pins = l.filter((s) => !QUICK.includes(s)); hear(); },
+    has: (s) => ALL.has(s), haul, toll: (s, p) => F.toll(s, p, haul.half(s)), its: (s) => (haul.half(s) ? "gap" : "fee"), home(text) { const d = haul.get(), u = d ? L.page(d.id) : ""; return u && `${u}#${text}`; }, // home: Haul's own address, if it's said, with something for it to do
   };
 
   // ---------------------------------------------------------------- what you can touch
   $("pick").innerHTML = Object.keys(KINDS).map((k) => `<optgroup label="${KINDS[k]}">${F.Names[k].map(([s, n]) => `<option value="${esc(s)}">${esc(n)}${k === "coin" ? ` (${esc(F.short(s))})` : ""}</option>`).join("")}</optgroup>`).join("");
   $("pick").onchange = (e) => go(e.target.value);
-  const first = () => { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); return ALL.has(s) ? s : "BTCUSD"; };
+  // The address is a market, or it's what Haul opened this page with. That's read once, and then it's only the market again. True if Haul sent something new.
+  function arrive() { const { sym: s, news } = haul.take(location.hash.slice(1)); go(s || "BTCUSD"); history.replaceState(null, "", "#" + sym); return news; }
+  // Haul opens a new tab each time, so there may be several of this page. What one of them hears, or what you change in it, the others pick up.
+  const catchUp = () => { haul.sync(); board.sync(); dirty = true; };
   const here = () => { touched = Date.now(); if (board.armed()) bell.ready(); if (tired) { tired = false; look(); } };
-  colours(); go(first()); board = window.Board.start(E, QUICK);
+  colours(); const news = arrive(); board = window.Board.start(E, QUICK); if (news) board.arrived();
   for (const e of ["pointerdown", "keydown", "wheel", "touchmove"]) addEventListener(e, here, { passive: true, capture: true });
-  addEventListener("hashchange", () => go(first())); document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") { here(); if (unseen) unseen(); } look(); lamp(); });
+  addEventListener("hashchange", () => { if (arrive()) { tape.unit = 0; board.arrived(); } }); addEventListener("storage", (e) => { if (e.key === "haul.v1" || e.key === "grid.v1") catchUp(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") { catchUp(); here(); if (unseen) unseen(); } look(); lamp(); });
   const paint = () => { colours(); tape.sig = ""; dirty = true; }; matchMedia("(prefers-color-scheme:dark)").addEventListener("change", paint); addEventListener("resize", paint); if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
   look();
 })();

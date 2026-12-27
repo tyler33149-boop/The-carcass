@@ -30,6 +30,10 @@ test("numbers are never used twice, even after the last tile is taken off", () =
   let g = bare("chart", "book"); const seen = new Set(ids(g)); for (let i = 0; i < 5; i++) { const r = G.add(g, "notes"); assert.ok(!seen.has(r.id)); seen.add(r.id); g = G.drop(r.g, r.id); }
 });
 
+test("there's one tile for your trades, and it can go to the front of a grid that's already there", () => {
+  const g = G.start(), r = G.add(g, "trades"), to = G.move(r.g, r.id, 0); assert.deepEqual(kinds(to), ["trades", ...kinds(g)]); assert.equal(to.tiles[0].o.ring, false, "it doesn't ring until you say so"); assert.match(G.add(to, "trades").no, /already there/); assert.ok(!kinds(g).includes("trades"), "nobody has it until Haul has something to show");
+});
+
 test("one of some, up to three of the heavy one, and the page never takes on more than it can keep up with", () => {
   const one = bare("from"); assert.match(G.add(one, "from").no, /already there/); assert.equal(G.add(one, "from").g, one);
   let g = bare(); for (let i = 0; i < G.MOST; i++) g = G.add(g, "price").g; assert.equal(g.tiles.length, G.MOST); const r = G.add(g, "price"); assert.equal(r.g, g); assert.match(r.no, new RegExp(`${G.MOST} tiles`));

@@ -25,16 +25,17 @@
     <button type="button" id="more2">Add a tile</button>
   </section>
   <ul id="notes">
-    <li>Prices only. This page has no key and no account, and it can't place a trade. Trade in Haul or on Vembit.</li>
-    <li>The stripes on a chart reach as far as Vembit's fee: 0.04% each way from the price right now, at any leverage. Get in and out inside them and the fee takes more than you made.</li>
+    <li>This page can't place a trade, and it can't see your account. It knows what Haul told it when you opened it from there, and works out the rest from live prices.</li>
+    <li>The stripes on a chart reach as far as Vembit's fee: 0.04% each way from the price right now, at any leverage. Get in and out inside them and the fee takes more than you made. With a trade on, they run from your way in to where it breaks even.</li>
+    <li>On many small coins Vembit charges through a gap between its buying and selling price, and that can take several times more than the fee. Once you've had a trade on one, Haul knows its gap and hands it over.</li>
     <li>Trades on Vembit fill at Vembit's price, a fraction of a second behind the big exchanges. Vembit's rules don't allow trading on that lag, and it can cancel trades that do.</li>
     <li>Coinbase trades in real US dollars and the other two in digital ones, so it sits a little apart.</li>
-    <li>Your grid, your notes and the balance you type stay on this device. An iPhone clears them after a week without a visit, unless you've added this page to your home screen.</li>
+    <li>Your grid, your notes, your balance and your trades stay on this device. An iPhone clears them after a week without a visit, unless you've added this page to your home screen.</li>
     <li id="noclock" hidden>It couldn't check this phone's clock, so it isn't showing any delays.</li>
   </ul>
 </main>
 <dialog id="sheet" aria-labelledby="sh"></dialog>
 <div id="toast" role="status" hidden></div><p id="said" class="sr" role="status"></p>
-<script src="names.js"></script><script src="feed.js"></script><script src="sums.js"></script><script src="grid.js"></script><script src="team.js"></script><script src="jumps.js"></script><script src="ask.js"></script><script src="tiles.js"></script><script src="board.js"></script><script src="page.js"></script>
+<script src="names.js"></script><script src="feed.js"></script><script src="sums.js"></script><script src="link.js"></script><script src="haul.js"></script><script src="grid.js"></script><script src="team.js"></script><script src="jumps.js"></script><script src="ask.js"></script><script src="tiles.js"></script><script src="board.js"></script><script src="page.js"></script>
 </body>
 </html>

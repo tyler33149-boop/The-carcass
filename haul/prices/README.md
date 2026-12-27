@@ -7,7 +7,10 @@ else Vembit lists, gold and currencies included, comes from Vembit.
 Under the price is a grid you fill yourself: charts, the order book, who's buying and selling, a trade-size calculator,
 alerts and more. Tiles can be added, removed, moved and resized, and pinned to a market of their own.
 
-It only shows prices. It has no key and no account, and it can't place a trade.
+Opened from Haul, it also shows what your open trades are worth right now, and it can hand Haul a trade that's ready to
+check and place.
+
+It can't place a trade itself. It has no key and can't see an account: it knows what Haul put in the link, and prices.
 
 | File | What |
 |---|---|
@@ -18,6 +21,8 @@ It only shows prices. It has no key and no account, and it can't place a trade.
 | `site/tiles.js` | What goes in each tile. |
 | `site/sums.js` | The sums behind the tiles: candles, movers, the order book, buyers and sellers, trade size. No screen code. |
 | `site/ask.js` | Asks Binance for past prices, only what's on the screen, and slows down when told to. |
+| `site/haul.js` | Keeps what Haul handed over, and tells when a price has got to a trade's stop or target. No screen code. |
+| `site/link.js` | The link between the two apps, both ways. It's a copy of `haul/link.js`, and a test checks the two are the same. |
 | `site/jumps.js`, `team.js` | The Jumps tile's rule. `team.js` is a copy of Haul's, and a test checks the two are the same. |
 | `site/names.js` | What each market is called, and what it's called at Binance and Coinbase. |
 | `netlify/edge-functions/stream.js` | The relay. Vembit streams prices to anyone, but not straight into another web page, so the page asks its own address and this passes the stream through. |
@@ -42,6 +47,7 @@ node --test haul/prices/test/*.test.cjs
 | Room for the fee | Whether the price is moving enough to beat the fee. |
 | Trade size | What to put in, what the fee takes, where the stop goes, and what being wrong costs. |
 | Jumps | The short trade Haul's team makes: which coins jumped alone, the stop, and where to buy back. |
+| Your trades | What's open in Haul: what each trade is worth right now, its stop and its target. It shows up by itself the first time Haul sends a trade. |
 | Price alert | Rings when a price gets where you said, while the page is open. |
 | Notes, Where it comes from, Every change | Your own words, the three sources side by side, and the full list. |
 
@@ -50,16 +56,39 @@ node --test haul/prices/test/*.test.cjs
 - **A new kind of tile** needs an entry in `KINDS` (`grid.js`) and a function of the same name in `tiles.js`. The add
   list, the sizes and the tests pick it up from there: one test draws every kind at every size on a small phone.
 - **Up to 24 tiles, on up to 11 markets of their own.** That's as many as Vembit's stream takes along with the ticker.
-- **A tile only works while it can be seen**, apart from alerts and the Jumps bell.
+- **A tile only works while it can be seen**, apart from the bells: alerts, Jumps and Your trades.
 - **Trade size counts your whole balance as the backing**, because that's how Vembit does it. Without a stop, one trade
   can take everything, and the tile says at what price.
 
 **Jumps isn't a promise.** On three separate years of prices, $100 ended at $85, $226 and $683 after fees, a fifth of it
 on each trade. The rule was picked on some of those same prices, so expect worse (`haul/README.md`). The tile says this.
 
+## Opened from Haul
+
+**Real-time prices** in Haul opens this page with everything after the `#` of the address, which a browser keeps to
+itself. It reads that once, keeps it on the device (`localStorage`), and cleans the address.
+
+| Haul sends | What this page does with it |
+|---|---|
+| The market | Puts it on top. |
+| Your whole balance | Fills it into every Trade size tile. |
+| Every open trade: yours, the team's, and ones opened outside Haul | Shows what each is worth now in Your trades, and draws the way in, the stop and the target on the charts. |
+| What each market's gap costs, once Haul has seen it | Counts that in place of the plain fee, in every tile. |
+| Haul's own address | Makes **Fill in Haul's ticket** under Trade size, and **Open Haul**. |
+
+- **The news is as old as the link.** This page can't see a trade you close or open after that, so it always says when
+  Haul looked. When a price gets to a stop or a target, it says the trade should be closed, and stops counting there.
+- **It uses Haul's own sums** (`worth` in `link.js`), so both apps show the same figure at the same price.
+- **Haul opens a new tab each time.** Several can be open. They share what they know, and the newest link wins.
+- **Fill in Haul's ticket places nothing.** It opens Haul with the market, the way, the size, the leverage and the stop
+  typed in. If an app on the way drops that, the same link can be pasted into Haul's amount box.
+- **Anyone can make up a link**, so every piece is checked and anything odd is left out. The worst one can do is show
+  made-up trades, on the device that opened it.
+
 ## How it behaves
 
-- **It only asks for what it shows:** the markets in the ticker, the last few you picked, and any tile pinned to one. The
+- **It only asks for what it shows:** the markets in the ticker, the ones you have a trade in, any tile pinned to one, and
+  the last few you picked. Vembit takes 24 at a time, so with a lot of them the ones you picked go first. The
   whole page takes 10 to 12 MB an hour. The order book is about 7 of that, and Jumps takes 2 MB to start, then 1 an hour.
 - **It stops by itself** when the page is out of sight, and after an hour with nobody touching it. A tap carries on.
 - **If Vembit goes quiet** for three seconds, it says so, shows Binance's price, and goes back when Vembit returns.
@@ -81,4 +110,4 @@ first, because it shares the monthly allowance with every other site on that acc
 15 of the 300 credits a month, so test here first.
 
 Haul links to it from its price row once the address is in `haul/prices-url.js`. That file is empty here, because this
-repo is public, and filled in only in the live copy of Haul.
+repo is public, and filled in only in the live copy of Haul. Haul's own address goes in there too, for the way back.

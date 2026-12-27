@@ -105,3 +105,20 @@ test("movers are sorted by how far they went, in Vembit's names and prices", () 
 test("big money is written short", () => {
   for (const [n, t] of [[0, "$0"], [4.4, "$4"], [940.4, "$940"], [2640, "$2.6K"], [9999, "$10K"], [262400, "$262K"], [999700, "$1.0M"], [1240000, "$1.2M"], [18400000, "$18M"], [2.36e9, "$2.4B"]]) assert.equal(M.brief(n), t);
 });
+
+test("the order book's fee line sits at what the market really costs", () => {
+  const x = M.ladder(DEEP, 50000, 6), y = M.ladder(DEEP, 50000, 6, () => 40); assert.ok(y.step > x.step, "the rows reach past the wider one"); assert.ok(y.up > x.up * 1.9 && y.down > x.down * 1.9, "there's more to trade through"); const line = (r) => r.asks.find((k) => k.fee).p - r.mid; assert.ok(line(y) >= 40 && line(y) < 40 + y.step);
+});
+
+// ---------------------------------------------------------------- the words beside a trade's lines
+test("the words sit above their line, and a line that's out of sight has its words at that edge", () => {
+  const l = M.words([{ y: 100, text: "In", rank: 2 }, { y: 400, text: "Stop", rank: 1 }, { y: -50, text: "Target", rank: 3 }], 10, 300);
+  assert.deepEqual(l.map((x) => [x.text, x.off]).sort(), [["In", false], ["▲ Target", true], ["▼ Stop", true]].sort()); const at = Object.fromEntries(l.map((x) => [x.text, x.y])); assert.ok(at.In < 100 && at.In > 82); assert.ok(at["▲ Target"] >= 10 && at["▲ Target"] < 30); assert.ok(at["▼ Stop"] <= 300 && at["▼ Stop"] > 280);
+});
+
+test("no two of them touch: one moves to the other side of its line, or stacks up at the edge, or the one that matters less is left out", () => {
+  const two = M.words([{ y: 100, text: "In", rank: 2 }, { y: 104, text: "Stop", rank: 1 }], 10, 300); assert.equal(two.length, 2); const [s, i] = [two.find((x) => x.text === "Stop"), two.find((x) => x.text === "In")]; assert.ok(s.y < 104 && i.y > 100, "the stop keeps its place"); assert.ok(Math.abs(s.y - i.y) >= 17);
+  const three = M.words([{ y: 100, text: "c", rank: 3 }, { y: 101, text: "b", rank: 2 }, { y: 102, text: "a", rank: 1 }], 10, 300); assert.deepEqual(three.map((x) => x.text), ["a", "b"]);
+  const edge = M.words(Array.from({ length: 6 }, (_, k) => ({ y: -10 * k - 1, text: "t" + k, rank: k })), 10, 300); assert.deepEqual(edge.map((x) => x.text), ["▲ t0", "▲ t1", "▲ t2"], "three at an edge is plenty"); for (let k = 1; k < 3; k++) assert.ok(edge[k].y - edge[k - 1].y >= 17);
+  const tight = M.words([{ y: 12, text: "a", rank: 1 }, { y: 299, text: "b", rank: 2 }], 10, 300); assert.ok(tight.every((x) => x.y >= 18 && x.y <= 292), "none is cut off"); assert.deepEqual(M.words([], 10, 300), []);
+});

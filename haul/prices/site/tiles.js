@@ -7,18 +7,20 @@
  *   draw(t, news) every frame while it's on the screen. news: a price came in since the last one
  *   heard(s, p)   every price from Vembit the moment it lands, on the screen or not
  *   beat()        once a second or so for as long as the page is awake, on the screen or not
+ *   met(l)        trades from Haul that have just got to their stop or their target
+ *   rows(h)       how many rows it needs, if that depends on what's in it
  *   armed()       true if the page has to stay awake for it
  *   gone()        it was taken off
  */
 (function (root) {
   "use strict";
-  const F = root.Feed, M = root.Sums, J = root.Jumps;
+  const F = root.Feed, M = root.Sums, J = root.Jumps, Link = root.Link, Haul = root.Haul;
   const put = (e, t) => { if (e.textContent !== t) e.textContent = t; }, html = (e, h) => { if (e.said !== h) { e.said = h; e.innerHTML = h; } }, show = (e, on) => { if (e.hidden === on) e.hidden = !on; };
   const cash = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), round = (n) => (Math.abs(n % 1) < 0.005 ? "$" + Math.round(n).toLocaleString("en-US") : cash(n));
   const part = (share) => { const p = share * 100; return `${p >= 9.95 ? Math.round(p) : p >= 0.095 ? +p.toFixed(1) : +p.toFixed(2)}%`; };
   const gap = (p, by) => (p >= 100 ? (by < 1000 ? cash(by) : "$" + Math.round(by).toLocaleString("en-US")) : `${((by / p) * 100).toFixed(2)}%`), GAP = "Vembit charges for this one in the gap between its buy and sell prices, which this page can't see.";
   const button = (text, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = text; return b; };
-  const clock = (E, at) => E.time(at).replace(/\.\d{3}/, ""), hm = (E, at) => clock(E, at).replace(/ .*/, ""), brief = (E, at) => clock(E, at).replace(/:\d\d(?= )/, ""), signed = (v) => `${v < 0 ? "−" : "+"}${Math.abs(v * 100).toFixed(1)}%`;
+  const clock = (E, at) => E.time(at).replace(/\.\d{3}/, ""), hm = (E, at) => clock(E, at).replace(/ .*/, ""), brief = (E, at) => clock(E, at).replace(/:\d\d(?= )/, ""), signed = (v) => `${v < 0 ? "−" : "+"}${Math.abs(v * 100).toFixed(1)}%`, won = (v) => `${v < -0.005 ? "−" : v > 0.005 ? "+" : ""}${cash(Math.abs(v))}`;
 
   // A row of choices. What you pick is kept with the tile.
   function seg(x, into, key, label, list) {
@@ -42,6 +44,23 @@
     g.save(); g.beginPath(); g.rect(x0, a, x1 - x0, b - a); g.clip(); g.strokeStyle = C.stripe; g.lineWidth = 6; for (let x = x0 - (b - a) - 20; x < x1 + 20; x += 15) { g.beginPath(); g.moveTo(x, b + 2); g.lineTo(x + (b - a) + 4, a - 2); g.stroke(); } g.restore();
   }
   function dashes(g, C, x0, x1, ys) { g.strokeStyle = C.edge; g.lineWidth = 1; g.setLineDash([5, 4]); for (const y of ys) { g.beginPath(); g.moveTo(x0, Math.round(y) + 0.5); g.lineTo(x1, Math.round(y) + 0.5); g.stroke(); } g.setLineDash([]); }
+  // What's open in Haul on this market, yours first, and the lines it puts on a chart. Y(v): how far down a price is.
+  const open = (E, s) => E.haul.groups().filter((t) => t.sym === s && t.open.length), told = (t) => t.who !== "me" && t.who !== "out"; // told: it's one of the team's
+  const said = (l) => l.map((t) => `. ${told(t) ? `${t.who} is` : "You're"} in at ${F.px(t.entry)}, ${t.sl ? `stop ${F.px(t.sl)}` : "no stop"}${t.tps.length ? `, target ${t.tps.map((v) => F.px(v)).join(" then ")}` : ""}`).join("");
+  function lines(l, Y) {
+    const out = []; l.slice(0, 3).forEach((t, i) => {
+      const his = told(t), add = (v, kind, rank, mine, theirs) => { if (v) out.push({ y: Y(v), kind, rank: i * 10 + rank, text: `${his ? theirs : mine} ${F.px(v)}` }); };
+      if (t.sl) add(t.sl, "stop", 0, "Stop", `${t.who}'s stop`); else add(t.gone, "stop", 0, "Wiped out at", `${t.who} wiped out at`); add(t.entry, "in", 1, "In at", `${t.who} in at`); t.tps.forEach((v, k) => add(v, "target", 2 + k, "Target", `${t.who}'s target`)); if (!i) add(Haul.even(t), "even", 8, "Breaks even at", `${t.who} breaks even at`);
+    }); return out;
+  }
+  // The words for them. Where it breaks even is only worth saying while it's in sight.
+  const named = (l, top, foot) => M.words(l.filter((y) => y.kind !== "even" || (y.y >= top && y.y <= foot)), top, foot);
+  // The lines themselves, and stripes from x0 to x1 between the way in and where it breaks even. A dashed line needs its words, so without room for them it's left out.
+  function rule(g, C, l, w, x0, x1, top, foot) {
+    const at = (k) => (l.find((y) => y.kind === k) || {}).y, a = Math.max(top, Math.min(at("in"), at("even"))), b = Math.min(foot, Math.max(at("in"), at("even"))); if (b - a > 2) stripes(g, C, x0, x1, a, b);
+    for (const y of l) if (y.y >= top && y.y <= foot) { if (y.kind === "even") { if (w.some((z) => z.kind === "even")) dashes(g, C, 0, x1, [y.y]); } else { g.fillStyle = { stop: C.dn, target: C.up, in: C.ink }[y.kind]; g.fillRect(0, Math.round(y.y) - (y.kind === "in" ? 0 : 1), x1, y.kind === "in" ? 1 : 2); } }
+  }
+  function words(g, E, w) { E.face(g, 600, 14); g.textAlign = "left"; g.lineWidth = 6; g.lineJoin = "round"; g.strokeStyle = E.C.bg; g.fillStyle = E.C.ink; for (const y of w) { g.strokeText(y.text, 1, y.y); g.fillText(y.text, 1, y.y); } }
   const note = (r, W, x, text) => { show(r, true); put(r, text); r.style.left = `${Math.max(0, Math.min(W - r.offsetWidth, x - r.offsetWidth / 2))}px`; };
 
   const Tiles = {
@@ -65,13 +84,13 @@
       x.box.innerHTML = `<div class="fill"><canvas role="img"></canvas><div class="read" hidden></div></div><div class="row"></div>`; const cv = x.box.querySelector("canvas"), read = x.box.querySelector(".read"), row = x.box.lastChild, NOW = 0.84, view = { on: false }, C = E.C;
       const MARKS = { 15000: [[15, "15 s"], [10, "10 s"], [5, "5 s"]], 60000: [[60, "60 s"], [45, "45 s"], [30, "30 s"], [15, "15 s"]], 300000: [[300, "5 min"], [240, "4"], [180, "3"], [120, "2"], [60, "1 min"]] };
       // What's being looked at: the live track, or a copy that stands still while you hold it or have a finger on it.
-      let froze = null, drawn = 0, mine = ""; const live = () => ({ at: E.now(), k: E.k(x.s()) }), seen = () => hold.get() || froze || live();
+      let froze = null, drawn = 0, was = ""; const live = () => ({ at: E.now(), k: E.k(x.s()) }), seen = () => hold.get() || froze || live();
       function grab() { const v = live(), k = F.track(); for (const [at, p] of v.k.list(v.at - F.LONG, v.at)) if (p === null) k.cut(at); else k.add(p, at); return { at: v.at, k }; }
       seg(x, row, "span", "How far back", [[15000, "15 s"], [60000, "1 min"], [300000, "5 min"]]); const hold = holder(row, grab), finger = touch(cv, E, () => { froze = grab(); }, () => { froze = null; });
       function chart() {
         const s = x.s(), span = x.t.o.span, { at: end, k } = seen(), from = end - span, L = k.list(from, end), { g, W, H } = E.sheet(cv); show(read, false);
         let p = null, lo = Infinity, hi = -Infinity; for (const [, v] of L) { p = v; if (v !== null) { if (v < lo) lo = v; if (v > hi) hi = v; } } if (hi < lo) return;
-        const f = F.coin(s) ? F.fee(p || hi) : 0, mid = p || (lo + hi) / 2; if (f) { lo = Math.min(lo, mid - f * 1.12); hi = Math.max(hi, mid + f * 1.12); } else if (hi - lo < mid * 2e-4) { lo = mid * (1 - 1e-4); hi = mid * (1 + 1e-4); }
+        const f = E.toll(s, p || hi), on = open(E, s), mid = p || (lo + hi) / 2; if (f) { lo = Math.min(lo, mid - f * 1.12); hi = Math.max(hi, mid + f * 1.12); } else if (hi - lo < mid * 2e-4) { lo = mid * (1 - 1e-4); hi = mid * (1 + 1e-4); }
         const pad = (hi - lo) * 0.07, t = Date.now(), key = [s, E.show(s), span].join(); // the scale stays put until the price needs more room, or far less
         if (!view.on || view.key !== key) Object.assign(view, { on: true, key, at: 0, lo: lo - pad, hi: hi + pad, tlo: lo - pad, thi: hi + pad }); else if (lo < view.tlo || hi > view.thi || view.thi - view.tlo > 1.5 * (hi - lo + 2 * pad)) { view.tlo = lo - pad; view.thi = hi + pad; }
         const e = E.calm.matches ? 1 : 1 - Math.exp(-(t - view.at) / 90); view.at = t; view.lo += (view.tlo - view.lo) * e; view.hi += (view.thi - view.hi) * e;
@@ -79,12 +98,12 @@
         // the scale
         E.face(g, 500, 14); g.textAlign = "left"; for (let i = Math.ceil(view.lo / st); i * st <= view.hi; i++) { const v = i * st, q = Y(v); g.fillStyle = C.rule; g.fillRect(0, Math.round(q), plot, 1); if (Math.abs(q - y) > 19 && q > 9) { g.fillStyle = C.mute; g.fillText(F.px(v, d), plot + 9, q); } }
         g.fillStyle = C.mute; g.textAlign = "left"; const last = hold.get() ? "held" : "now", ends = plot * NOW - g.measureText(last).width / 2; g.fillText(last, ends, foot + 17); let used = -12; for (const [n, w] of MARKS[span]) { const wide = g.measureText(w).width, at = Math.max(0, X(end - n * 1000) - wide / 2); if (at < used + 12 || at + wide > ends - 12) continue; g.fillText(w, at, foot + 17); used = at + wide; } // only the ones with room around them
-        // as far as the fee reaches
-        if (f && p) { const a = Y(p + f), b = Y(p - f); stripes(g, C, plot * NOW, plot, a, b); dashes(g, C, 0, plot, [a, b]); }
+        // your trade, or as far as the fee reaches
+        const mine = lines(on, Y), told = named(mine, top, foot); if (on.length) rule(g, C, mine, told, plot * NOW, plot, top, foot); else if (f && p) { const a = Y(p + f), b = Y(p - f); stripes(g, C, plot * NOW, plot, a, b); dashes(g, C, 0, plot, [a, b]); }
         // the price
         g.beginPath(); let pen = false, y0 = 0; for (const [at, v] of L) { const h = X(Math.max(at, from)); if (v === null) { if (pen) g.lineTo(h, y0); pen = false; continue; } const q = Y(v); if (pen) { g.lineTo(h, y0); g.lineTo(h, q); } else g.moveTo(h, q); pen = true; y0 = q; } if (pen) g.lineTo(X(end), y0);
         g.strokeStyle = C.line; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
-        if (f && p) { const say = p >= 100 ? cash(f) : "0.04%"; E.face(g, 600, 14); g.textAlign = "left"; g.lineWidth = 6; g.lineJoin = "round"; g.strokeStyle = C.bg; g.fillStyle = C.mute; for (const [n, q] of [[`Up ${say} covers the fee`, Y(p + f) - 11], [`Down ${say} covers the fee`, Y(p - f) + 13]]) { g.strokeText(n, 1, q); g.fillText(n, 1, q); } }
+        if (on.length) words(g, E, told); else if (f && p) { const say = `${p >= 100 ? cash(f) : part(f / p)} covers the ${E.its(s)}`; E.face(g, 600, 14); g.textAlign = "left"; g.lineWidth = 6; g.lineJoin = "round"; g.strokeStyle = C.bg; g.fillStyle = C.mute; for (const [n, q] of [[`Up ${say}`, Y(p + f) - 11], [`Down ${say}`, Y(p - f) + 13]]) { g.strokeText(n, 1, q); g.fillText(n, 1, q); } }
         if (p) { g.fillStyle = C.bg; g.beginPath(); g.arc(X(end), y, 7, 0, 7); g.fill(); g.fillStyle = C.line; g.beginPath(); g.arc(X(end), y, 5, 0, 7); g.fill(); tip(g, E, W, plot, y, tail); }
         // your finger
         if (finger() === null) return; const h = Math.max(0, Math.min(finger(), plot * NOW)), at = end - (1 - h / (plot * NOW)) * span; let hit = null; for (const r of L) if (r[0] <= at) hit = r; if (!hit || hit[1] === null) return;
@@ -92,8 +111,8 @@
       }
       return {
         slow() {
-          const s = x.s(), now = s + E.who(s), span = x.t.o.span; if (now !== mine) { mine = now; froze = null; hold.loose(); }
-          const { at, k } = seen(), r = k.range(at - span, at), n = `${F.name(s)} over the last ${span === 300000 ? "5 minutes" : span === 60000 ? "minute" : "15 seconds"}`; cv.setAttribute("aria-label", r ? `${n}: lowest ${F.px(r.lo)}, highest ${F.px(r.hi)}` : n);
+          const s = x.s(), now = s + E.who(s), span = x.t.o.span; if (now !== was) { was = now; froze = null; hold.loose(); }
+          const { at, k } = seen(), r = k.range(at - span, at), n = `${F.name(s)} over the last ${span === 300000 ? "5 minutes" : span === 60000 ? "minute" : "15 seconds"}`; const on = open(E, s), l = k.last(), f = l ? E.toll(s, l.p) : 0; cv.setAttribute("aria-label", (r ? `${n}: lowest ${F.px(r.lo)}, highest ${F.px(r.hi)}` : n) + (on.length ? said(on) : f ? `. ${l.p >= 100 ? cash(f) : part(f / l.p)} covers the ${E.its(s)}` : ""));
         },
         draw(t, news) { if (news || finger() !== null || t - drawn >= Math.max(32, x.t.o.span / 2000) || t < drawn) { drawn = t; chart(); } },
       };
@@ -113,13 +132,13 @@
         // the time along the bottom, at round times far enough apart to read
         const every = [5, 10, 15, 30, 60, 120, 240, 480, 1440, 2880, 5760].find((m) => ((m * 6e4) / step) * WIDE >= 66) || 5760; g.textAlign = "center"; g.fillStyle = C.mute;
         V.forEach((k, i) => { const D = new Date(k.t), day = D.getHours() * 60 + D.getMinutes(), h = X(i); if (every >= 1440 ? day || Math.round((k.t - D.getTimezoneOffset() * 6e4) / 864e5) % (every / 1440) : day % every) return; if (h > 18 && h < plot - 14) g.fillText(day ? hm(E, k.t).slice(0, -3) : D.toLocaleDateString("en-CA", { weekday: "short" }), h, foot + 15); });
-        if (F.coin(s)) { const f = F.fee(p), u = Y(p + f), w = Y(p - f); if (w - u > 3) { stripes(g, C, plot * 0.92 + 3, plot, u, w); dashes(g, C, plot * 0.92 + 3, plot, [u, w]); } }
+        const on = open(E, s), mine = lines(on, Y), told = named(mine, top, foot), f = E.toll(s, p); if (on.length) rule(g, C, mine, told, plot * 0.92 + 3, plot, top, foot); else if (f) { const u = Y(p + f), w = Y(p - f); if (w - u > 3) { stripes(g, C, plot * 0.92 + 3, plot, u, w); dashes(g, C, plot * 0.92 + 3, plot, [u, w]); } }
         V.forEach((k, i) => { const h = X(i), up = k.c >= k.o, u = Y(Math.max(k.o, k.c)), w = Math.max(1, Y(Math.min(k.o, k.c)) - u), m = WIDE - 3; g.fillStyle = up ? C.up : C.dn; g.fillRect(Math.round(h), Y(k.h), 1, Math.max(1, Y(k.l) - Y(k.h))); g.fillRect(Math.round(h - m / 2) + 0.5, u, m, w); if (up && w > 3) { g.fillStyle = C.bg; g.fillRect(Math.round(h - m / 2) + 1.5, u + 1, m - 2, w - 2); } });
         if (x.t.o.avg) {
           for (const [l, c, dash] of [[a, C.line, []], [b, C.mute, [5, 3]]]) { g.beginPath(); let pen = false; l.forEach((v, i) => { if (v === null || v < lo || v > hi) { pen = false; return; } if (pen) g.lineTo(X(i), Y(v)); else g.moveTo(X(i), Y(v)); pen = true; }); g.setLineDash(dash); g.strokeStyle = c; g.lineWidth = 1.6; g.stroke(); g.setLineDash([]); }
           E.face(g, 600, 13); g.textAlign = "left"; let h = 0; for (const [t, c, dash] of [["9-bar average", C.line, []], ["21-bar average", C.mute, [5, 3]]]) { g.strokeStyle = c; g.setLineDash(dash); g.lineWidth = 2; g.beginPath(); g.moveTo(h, 8); g.lineTo(h + 16, 8); g.stroke(); g.setLineDash([]); g.fillStyle = C.mute; g.fillText(t, h + 21, 9); h += 33 + g.measureText(t).width; }
         }
-        tip(g, E, W, plot, y, tail); const hrs = (n * step) / 36e5; cv.setAttribute("aria-label", `${what}${state === "own" ? "" : `, the last ${hrs < 48 ? `${+hrs.toFixed(1)} hours` : `${Math.round(hrs / 24)} days`}`}: lowest ${F.px(real[0])}, highest ${F.px(real[1])}`);
+        words(g, E, told); tip(g, E, W, plot, y, tail); const hrs = (n * step) / 36e5; cv.setAttribute("aria-label", `${what}${state === "own" ? "" : `, the last ${hrs < 48 ? `${+hrs.toFixed(1)} hours` : `${Math.round(hrs / 24)} days`}`}: lowest ${F.px(real[0])}, highest ${F.px(real[1])}${said(on)}`);
         if (finger() === null) return; const i = Math.max(0, Math.min(n - 1, Math.round(n - 0.5 - (plot * 0.92 - finger()) / WIDE))), k = V[i]; g.fillStyle = C.ink; g.globalAlpha = 0.5; g.fillRect(Math.round(X(i)), top, 1, foot - top); g.globalAlpha = 1; note(read, W, X(i), `${step >= 36e5 ? new Date(k.t).toLocaleDateString("en-CA", { weekday: "short" }) + " " : ""}${hm(E, k.t).slice(0, -3)}  Open ${F.px(k.o)}\nHigh ${F.px(k.h)}  Low ${F.px(k.l)}\nClose ${F.px(k.c)}`);
       }
       return {
@@ -149,9 +168,9 @@
       const fill = (ol, l, d, most, flip) => { const e = ol.children; for (let i = 0; i < ROWS; i++) { const r = l[i], c = e[flip ? ROWS - 1 - i : i]; c.children[0].style.width = `${Math.min(100, (r.usd / most) * 100).toFixed(1)}%`; put(c.children[1], F.px(r.p, d)); put(c.children[2], r.usd ? M.brief(r.usd) : "–"); c.className = r.fee ? "fee" : ""; } };
       return {
         slow() {
-          const s = x.s(); if (s !== was) { was = s; short = false; } const d = E.ask.depth(s, short), r = d.at ? M.ladder(d, 1, ROWS) : null; show(rungs, !!r); show(need, !!r); show(say, !r || d.state === "old");
+          const s = x.s(); if (s !== was) { was = s; short = false; } const d = E.ask.depth(s, short), r = d.at ? M.ladder(d, 1, ROWS, (p) => E.toll(s, p)) : null; show(rungs, !!r); show(need, !!r); show(say, !r || d.state === "old");
           put(say, d.state === "none" ? "Binance doesn't trade this one, so there's no order book to show." : d.state === "lost" || d.state === "old" ? "Can't reach Binance. Trying again." : "Getting the orders…"); if (!r) return; short = r.short;
-          const most = Math.max(...r.asks.concat(r.bids).map((y) => y.usd), 1), dp = E.dec(r.step); fill(asks, r.asks, dp, most, true); fill(bids, r.bids, dp, most, false); put(mid.firstChild, F.px(r.mid)); html(need, `<b class="up">▲ ${M.brief(r.up)}</b> and <b class="dn">▼ ${M.brief(r.down)}</b> to trade through before the fee's covered, at the dashed lines.`);
+          const most = Math.max(...r.asks.concat(r.bids).map((y) => y.usd), 1), dp = E.dec(r.step); fill(asks, r.asks, dp, most, true); fill(bids, r.bids, dp, most, false); put(mid.firstChild, F.px(r.mid)); html(need, `<b class="up">▲ ${M.brief(r.up)}</b> and <b class="dn">▼ ${M.brief(r.down)}</b> to trade through before the ${E.its(s)}'s covered, at the dashed lines.`);
         },
       };
     },
@@ -174,9 +193,9 @@
       x.box.innerHTML = `<p class="say"></p><p class="times"><b></b><span></span></p><div class="lanes">${["1 min", "5 min", "15 min", "1 hour"].map((n) => `<div class="lane"><span>${n}</span><div class="rail"><i class="bar"></i><i class="mark"></i></div><b></b></div>`).join("")}</div>`; const [say, times, lanes] = x.box.children;
       return {
         slow() {
-          const s = x.s(), k = E.k(s), l = k.last(), end = E.now(); if (!l) return; const small = x.t.size === "small", bars = E.ask.bars(s, "1m").L, r = k.range(end - 60000, end), fee = F.coin(s) ? F.fee(l.p) : 0, W = [r, ...[5, 15, 60].map((m) => M.reach(bars, end - m * 6e4, 6e4))].map((y) => (y ? y.hi - y.lo : null)); show(say, !small); show(lanes, !small); show(times, small);
-          if (small) { put(times.firstChild, W[2] === null ? "…" : fee ? `${(W[2] / fee).toFixed(1)}×` : gap(l.p, W[2])); return put(times.lastChild, fee ? "the fee, in the last 15 minutes" : "in the last 15 minutes"); }
-          put(say, r ? F.room(s, l.p, r, end) : "Nothing to measure until the price is back."); const most = Math.max(fee * 2, ...W.map((y) => y || 0)) || 1;
+          const s = x.s(), k = E.k(s), l = k.last(), end = E.now(); if (!l) return; const small = x.t.size === "small", bars = E.ask.bars(s, "1m").L, r = k.range(end - 60000, end), fee = E.toll(s, l.p), W = [r, ...[5, 15, 60].map((m) => M.reach(bars, end - m * 6e4, 6e4))].map((y) => (y ? y.hi - y.lo : null)); show(say, !small); show(lanes, !small); show(times, small);
+          if (small) { put(times.firstChild, W[2] === null ? "…" : fee ? `${(W[2] / fee).toFixed(1)}×` : gap(l.p, W[2])); return put(times.lastChild, fee ? `the ${E.its(s)}, in the last 15 minutes` : "in the last 15 minutes"); }
+          put(say, r ? F.room(s, l.p, r, end, E.haul.half(s)) : "Nothing to measure until the price is back."); const most = Math.max(fee * 2, ...W.map((y) => y || 0)) || 1;
           W.forEach((y, i) => { const [, rail, b] = lanes.children[i].children; rail.firstChild.style.width = `${((y || 0) / most) * 100}%`; rail.firstChild.classList.toggle("under", !!fee && (y || 0) <= fee); show(rail.lastChild, !!fee); rail.lastChild.style.left = `${(fee / most) * 100}%`; put(b, y === null ? "–" : gap(l.p, y)); });
         },
       };
@@ -184,17 +203,20 @@
 
     // ---------------------------------------------------------------- what to put in
     plan(x, E) {
-      const LEV = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000], o = x.t.o; x.box.innerHTML = `<div class="two"><label class="f"><span>Your balance, in dollars</span><input name="bal" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label><label class="f"><span>Leverage</span><select>${LEV.map((v) => `<option value="${v}">${v === 1 ? "None (1x)" : v + "x"}</option>`).join("")}</select></label></div><div class="f"><span>How much of it to put in</span></div><div class="two"><div class="f"><span>Which way</span></div><div class="f"><span>Most you'd lose of that</span></div></div><dl class="out"></dl><p class="say"></p>`;
-      const [one, share, two, out, say] = x.box.children, bal = one.querySelector("input"), lev = one.querySelector("select"); bal.value = String(o.bal); lev.value = String(o.lev); let bad = false;
+      const LEV = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000], o = x.t.o; x.box.innerHTML = `<div class="two"><label class="f"><span>Your balance, in dollars</span><input name="bal" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label><label class="f"><span>Leverage</span><select>${LEV.map((v) => `<option value="${v}">${v === 1 ? "None (1x)" : v + "x"}</option>`).join("")}</select></label></div><div class="f"><span>How much of it to put in</span></div><div class="two"><div class="f"><span>Which way</span></div><div class="f"><span>Most you'd lose of that</span></div></div><dl class="out"></dl><p class="say"></p><a class="send" target="_blank" rel="noopener" hidden>Fill in Haul's ticket</a>`;
+      const [one, share, two, out, say, send] = x.box.children, whose = one.querySelector("span"), bal = one.querySelector("input"), lev = one.querySelector("select"); bal.value = String(o.bal); lev.value = String(o.lev); let bad = false;
       seg(x, share, "share", "How much of it to put in", [[5, "5%"], [10, "10%"], [20, "20%"], [50, "50%"], [100, "All"]]); seg(x, two.firstChild, "side", "Which way", [[1, "Long"], [-1, "Short"]]); seg(x, two.lastChild, "risk", "Most you'd lose of that", [[25, "25%"], [50, "50%"], [100, "All"]]);
       bal.oninput = () => { const v = +bal.value.replace(/[$,\s]/g, ""); bad = !(v > 0 && v <= 1e7); if (!bad) x.set({ bal: v }); }; lev.onchange = () => x.set({ lev: +lev.value });
+      // The link carries the whole ticket. If an app on the way drops it, the same link can be pasted into Haul.
+      send.onclick = () => { const url = send.href; E.toast("If Haul opens without it, paste it in Haul's amount box.", 60000, async () => { try { await navigator.clipboard.writeText(url); E.toast("Copied. Paste it in Haul's amount box."); } catch (e) { E.toast("This browser won't copy it. Hold your finger on the button and copy its link."); } }, "Copy"); };
       return {
         slow() {
-          const o = x.t.o, s = x.s(), l = E.k(s).last(), coin = F.coin(s), r = l && !bad ? M.plan(Object.assign({ p: l.p, rate: coin ? F.FEE : 0 }, o)) : null; show(out, !!r); if (!r) return put(say, bad ? "Type in your balance to see the numbers." : "Waiting for a price…");
+          const o = x.t.o, s = x.s(), l = E.k(s).last(), by = l ? E.toll(s, l.p) : 0, its = E.its(s), r = l && !bad ? M.plan(Object.assign({ p: l.p, rate: l && by / l.p }, o)) : null, to = r && r.stop && !r.small ? E.home(Link.fill({ sym: s, side: o.side, share: o.share, lev: o.lev, stop: r.stop })) : "";
+          put(whose, o.bal === E.haul.bal() && !bad ? "Balance, from Haul" : "Your balance, in dollars"); show(send, !!to); if (to && send.href !== to) send.href = to; show(out, !!r); if (!r) return put(say, bad ? "Type in your balance to see the numbers." : "Waiting for a price…");
           const row = (n, v, w) => `<div><dt>${n}</dt><dd><b>${v}</b><span>${w}</span></dd></div>`, all = round(o.bal), far = l.p * (1 - o.side * r.gone), rows = [row("Put in", cash(r.stake), `${round(r.size)} trade`)];
-          if (coin) rows.push(row("Fee, in and out", cash(r.fee), `${part(r.bite)} of what you put in`), row("Covers the fee", F.px(r.even), `${o.side > 0 ? "up" : "down"} ${gap(l.p, Math.abs(r.even - l.p))}`));
-          rows.push(r.stop ? row("Set your stop at", F.px(r.stop), `lose ${cash(r.lose)} there${coin ? ", fee and all" : ""}`) : row("Set your stop at", "Nowhere", "The fee alone takes more than that. Use less leverage."), row("With no stop", isFinite(r.gone) ? F.px(far) : "No wipe-out", isFinite(r.gone) ? `your whole ${all} is gone there` : `the most you can lose is ${cash(r.stake)}`)); html(out, rows.join(""));
-          const B = E.ask.bars(s, "1m").L.slice(-60), n = r.stop && B.length > 9 ? M.often(B, r.away) : 0; put(say, r.small ? `Vembit's smallest trade is $${M.LEAST}. ${part(o.share / 100)} of ${all} is ${cash(r.stake)}.` : !coin ? GAP : r.stop && B.length > 9 ? `${n ? n : "None"} of the last ${B.length} minutes went that far, low to high.` : "");
+          if (by) rows.push(row(`${its === "gap" ? "Gap" : "Fee"}, in and out`, cash(r.fee), `${part(r.bite)} of what you put in`), row(`Covers the ${its}`, F.px(r.even), `${o.side > 0 ? "up" : "down"} ${gap(l.p, Math.abs(r.even - l.p))}`));
+          rows.push(r.stop ? row("Set your stop at", F.px(r.stop), `lose ${cash(r.lose)} there${by ? `, ${its} and all` : ""}`) : row("Set your stop at", "Nowhere", `The ${its} alone takes more than that. Use less leverage.`), row("With no stop", isFinite(r.gone) ? F.px(far) : "No wipe-out", isFinite(r.gone) ? `your whole ${all} is gone there` : `the most you can lose is ${cash(r.stake)}`)); html(out, rows.join(""));
+          const B = E.ask.bars(s, "1m").L.slice(-60), n = r.stop && B.length > 9 ? M.often(B, r.away) : 0, dear = its === "fee" && by && !Link.FEED.includes(s) ? `${F.short(s)} may cost more to trade than this. Once you've had a trade on it, Haul knows. ` : ""; put(say, r.small ? `Vembit's smallest trade is $${M.LEAST}. ${part(o.share / 100)} of ${all} is ${cash(r.stake)}.` : !by ? GAP : r.stop && B.length > 9 ? `${dear}${n ? n : "None"} of the last ${B.length} minutes went that far, low to high.` : dear);
         },
       };
     },
@@ -226,6 +248,44 @@
           html(list, d.list.slice().sort((a, b) => open(b) - open(a)).map((j) => one(j, fates.get(j))).join("") + NOTE);
         },
         beat() { if (x.t.o.ring) check(); }, armed: () => x.t.o.ring,
+      };
+    },
+
+    // ---------------------------------------------------------------- what's open in Haul
+    // haul.js keeps what Haul handed over. What it's worth is worked out here, again with every price from Vembit.
+    trades(x, E) {
+      x.box.innerHTML = `<ol class="deals"></ol><p class="sum"><span></span><span></span></p><div class="foot"><p class="say"></p><a target="_blank" rel="noopener">Open Haul</a></div>`; const [list, sum, foot] = x.box.children, [say, home] = foot.children, ring = button("Ring me", "ring"); x.head.append(ring);
+      const price = (s) => { const l = E.has(s) && E.book(s).k.last(); return l ? l.p : 0; }, whose = (t) => (t.who === "me" ? "your" : t.who === "out" ? "its" : `${t.who}'s`), ends = { stop: "stop", gone: "wipe-out price", target: "target" }; let L = [], rows = [], sig = "";
+      ring.onclick = () => { const on = !x.t.o.ring; x.set({ ring: on }); E.lamp(); if (on) { E.bell.ring(1); E.toast("It rings when a trade gets to its stop or its target. Keep this page open, with the sound up."); } };
+      list.onclick = (e) => { const b = e.target.closest("[data-s]"); if (b && E.has(b.dataset.s)) { E.go(b.dataset.s); scrollTo({ top: 0, behavior: E.calm.matches ? "auto" : "smooth" }); } };
+      // One trade. Only what the price changes is touched after this.
+      function one(t) {
+        const n = t.all.length, left = t.open.length, way = `${t.side > 0 ? "long" : "short"} ${+t.lev.toFixed(1)}x, ${cash(t.stake)} in${n > 1 ? ` ${n} pieces` : ""} at ${F.px(t.entry)}`, how = t.who === "me" ? way[0].toUpperCase() + way.slice(1) : `${t.who === "out" ? "Outside Haul" : t.who}: ${way}`, far = t.tps[t.tps.length - 1], last = t.all.find((y) => y.done);
+        const end = (b, at) => `<span><b>${b}</b><span data-at="${at}"></span></span>`, part = (v) => `${Math.max(0, Math.min(100, ((v - t.sl) / (far - t.sl)) * 100)).toFixed(2)}%`;
+        const rest = left ? `${t.sl && far ? `<span class="rope" aria-hidden="true">${t.tps.slice(0, -1).map((v) => `<i class="t" data-x="${part(v)}"></i>`).join("")}<i class="now"></i></span>` : ""}<span class="ends">${t.sl ? end(`Stop ${F.px(t.sl)}`, "sl") : end(t.gone ? `No stop. Wiped out at ${F.px(t.gone)}` : "No stop", "gone")}${end(far ? `${n > 1 && t.tps.length > 1 ? "Last target" : "Target"} ${F.px(far)}` : "No target", "tp")}</span>` : `<span class="what">Got to its ${ends[last.done.how]} by ${brief(E, Math.max(...t.all.map((y) => y.done.at)))}, so it should be closed.</span>`;
+        const li = document.createElement("li"); li.innerHTML = `<button type="button" data-s="${t.sym}"><b>${F.name(t.sym)}</b><b class="won"></b><span class="what">${how}${left && left < n ? `. ${left} of ${n} pieces left` : ""}</span>${rest}</button>`; list.append(li);
+        const rope = li.querySelector(".rope"), now = li.querySelector(".now"); if (rope) { rope.style.setProperty("--e", part(t.entry)); for (const i of rope.querySelectorAll(".t")) i.style.left = i.dataset.x; }
+        return { t, won: li.querySelector(".won"), now, part, at: [...li.querySelectorAll("[data-at]")].map((e) => [e, e.dataset.at, { sl: t.sl, gone: t.gone, tp: far }[e.dataset.at]]) };
+      }
+      function live() {
+        let all = 0, whole = true; for (const { t, won: e } of rows) { const p = price(t.sym), done = !t.open.length, v = p || done ? Haul.worth(t, p) : null; if (v === null) whole = false; else all += v; put(e, v !== null ? won(v) : E.has(t.sym) ? "…" : "no live price"); const c = `won${v === null ? " none" : v < -0.005 ? " dn" : v > 0.005 ? " up" : ""}`; if (e.className !== c) e.className = c; }
+        const n = rows.length, v = E.haul.total(price), d = E.haul.get(); const word = `${d && d.real ? "Balance" : "Play money"} now`, money = v === null ? "" : `<b>${cash(Math.max(0, v))}</b>`;
+        html(sum.firstChild, n > 1 ? `${n} trades <b class="${all < 0 ? "dn" : "up"}">${whole ? won(all) : "…"}</b>` : money && word); html(sum.lastChild, n > 1 ? money && `${word} ${money}` : money);
+      }
+      return {
+        slow() {
+          const d = E.haul.get(), key = d ? JSON.stringify([d.at, d.trades]) : "none"; if (key !== sig) { sig = key; L = E.haul.groups().sort((a, b) => !a.open.length - !b.open.length); list.textContent = ""; rows = L.map(one); list.classList.toggle("solo", L.length === 1); }
+          const any = L.some((t) => t.open.length), at = d && new Date(d.at), today = d && at.toDateString() === new Date().toDateString(), week = d && Date.now() - d.at < 6 * 864e5, when = d && `${today ? "" : `${at.toLocaleDateString("en-CA", week ? { weekday: "long" } : { month: "long", day: "numeric" })}, `}${brief(E, d.at).replace(" ", "\u00a0")}`, link = E.home(L.length ? Link.coin(L[0].sym) : "trade");
+          show(list, !!L.length); show(sum, !!L.length); show(ring, any); ring.setAttribute("aria-pressed", String(x.t.o.ring)); show(home, !!link); if (link && home.href !== link) home.href = link;
+          put(say, !d ? "Open this page from Haul to see your open trades here, with what each one is worth right now. In Haul, tap Real-time prices under a market's name." : !L.length ? `Nothing was open in Haul at ${when}` : any && E.isDown("vembit") ? `No prices from Vembit right now, so these figures are standing still${x.t.o.ring ? " and it can't ring" : ""}.` : `As of ${when} in Haul.${any && d.away ? " This page wasn't open the whole time since, so one may have closed. Open it from Haul again to be sure." : ""}`);
+          for (const { t, now, part, at } of rows) { const p = price(t.sym); if (now && p) now.style.left = part(p); for (const [e, end, v] of at) put(e, v ? [end === "gone" ? "" : won(Haul.at(t, end)), p ? `${gap(p, Math.abs(v - p))} away` : ""].filter(Boolean).join(", ") : ""); } live();
+        },
+        draw(t, news) { if (news) live(); },
+        met(l) {
+          const [t] = l, others = new Set(l.filter((y) => y.g !== t.g || y.sym !== t.sym).map((y) => y.sym + y.g)).size, at = { stop: t.sl, gone: t.gone, target: t.tp }[t.done.how]; if (x.t.o.ring) E.bell.ring(4);
+          E.toast(`${F.name(t.sym)} got to ${whose(t)} ${ends[t.done.how]}, ${F.px(at)}.${others ? ` ${others} more did too.` : ""}`, 60000);
+        },
+        armed: () => x.t.o.ring && E.haul.markets().length > 0, rows: () => { const n = E.haul.groups().length; return n > 1 ? Math.min(8, Math.ceil((n * 124 + 130) / 86)) : n ? 3 : 2; },
       };
     },
 
