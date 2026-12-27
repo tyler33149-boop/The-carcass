@@ -283,6 +283,31 @@ test.describe("Haul with real money", { concurrency: 4 }, () => {
     assert.ok(lots.includes(`Fees $4, in and out, which is 40% of what you're putting in. Bitcoin has to move ${need} your way just to cover them.`), lots); await p.done();
   });
 
+  test("a coin with a wide gap says what it really costs: on the ticket once there's been a trade on it, and in the trade itself", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { rm: { lev: 0 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 100, min: 2, gap: { GALAUSD: 0.0011 }, fees: ["BTCUSD"] } });
+    await p.run(12000); await p.page.locator("#how label", { hasText: "Order ticket" }).click(); await p.page.locator("#amt").fill("10"); await p.page.locator("#levN").fill("200"); await p.page.locator("#levN").blur();
+    await p.page.locator("#sym").selectOption("GALAUSD"); await p.run(3000); assert.match(await p.text("#feeT"), /^Fees \$0\.80, in and out, which is 8% of what you're putting in\.[\s\S]*Vembit charges some small coins more than this/);
+    await p.v(() => { window.__v.shutAt(window.__v.site({ symbol: "GALAUSD", side: "long", margin: 2, leverage: 5 }).id); }); await p.run(40000);
+    assert.match(await p.text("#feeT"), /gap between Vembit's buying and selling price costs \$4\.40, in and out, which is 44% of what you're putting in\. GALA has to move 0\.22% your way just to cover it\./);
+    assert.equal((await p.stored()).rm.gaps.GALAUSD > 0, true, "it's still known the next time the page opens");
+    assert.match(await p.text("#resT"), /Fees would eat the whole win/, "the usual target isn't far enough to pay for that"); await p.page.locator("#iT").fill("103"); await p.page.locator("#iT").blur(); await p.run(300);
+    await p.page.locator("#place").click(); await p.run(6000); assert.equal((await p.v(() => window.__v.open.length)), 1); await p.go("live"); const v = dollars(await p.page.locator("#wins .wcard .wt .num").first().innerText()); assert.ok(v < -3.6 && v > -5.2, `${v} just after it went in`);
+    await p.page.locator("#wins .wcard").first().click(); await p.run(300); assert.match(await p.text("#win"), /Fees, in and out\s*\$4\.4\d/); await p.page.locator("#wX").click();
+    await p.done();
+  });
+
+  test("a coin with a fee shows both of them the moment you're in, and what's opened outside Haul does too", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { rm: { lev: 0 } }), p = await real({ now, stored: was, local: was, vembit: { cash: 100, min: 2, fees: ["BTCUSD", "ETHUSD"] } });
+    await p.run(12000); await p.page.locator("#how label", { hasText: "Order ticket" }).click(); await p.page.locator("#amt").fill("5"); await p.page.locator("#levN").fill("200"); await p.page.locator("#levN").blur(); await p.run(300); assert.doesNotMatch(await p.text("#feeT"), /small coins/);
+    await p.v(() => { const v = window.__v, ask = v.call; v.call = (t, x) => { const a = ask(t, x); if (t === "list_positions") window.__last = a.positions; return a; }; });
+    await p.page.locator("#place").click(); await p.run(6000); await p.v(() => { window.__v.site({ symbol: "ETHUSD", side: "long", margin: 5, leverage: 500 }); }); await p.run(40000);
+    const now2 = dollars(await p.text("#px")), [mine, eth] = await p.v((x) => { const [t, o] = window.__last; return [t.margin * t.leverage * (x / t.entry - 1) - 2 * t.fee, o.unrealisedPnl - 2 * o.fee]; }, now2), cash = (await p.book()).cash; await p.go("live");
+    const said = dollars(await p.page.locator("#wins .wcard .wt .num").first().innerText()), out = dollars(await p.page.locator("#outL b.num").first().innerText());
+    assert.ok(Math.abs(said - mine) < 0.03, `${said}, and it's really ${mine}`); assert.ok(Math.abs(out - eth) < 0.011, `${out}, and it's really ${eth}`); assert.equal(cash, 100, "what the trades paid to get in is in their results, not gone from the bank as well");
+    assert.doesNotMatch(await p.toast(), /left your Vembit account|came into/); await p.run(100000); assert.doesNotMatch(await p.toast(), /left your Vembit account|came into/);
+    await p.done();
+  });
+
   test("the price can be watched closely before you're in a trade: every few seconds for a minute, only when you ask", on, async () => {
     const now = START * Q + 120000, was = onAlready(now), p = await real({ now, stored: was, local: was }), b = p.page.locator("#pxW"), asks = async (from) => (await p.calls()).filter((c) => c.tool === "get_ticker" && c.at >= from).length;
     await p.run(200000); assert.match(await b.innerText(), /Watch closely/); let t = await seconds(p); await p.run(60000); const slow = await asks(t); assert.ok(slow <= 3, `${slow} in a minute by itself`);

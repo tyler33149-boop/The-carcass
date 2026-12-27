@@ -38,11 +38,19 @@ market's name opens it on the market you're looking at.
 
 ## What a trade costs
 
-On coins, Vembit takes 0.02% of the full size going in and the same again coming out. The order ticket shows two things
-that follow from that:
+On the big coins, Vembit takes 0.02% of the full size the moment a trade opens and the same again when it closes. The order
+ticket shows two things that follow from that:
 
 - **The price has to move 0.04% just to pay for the trade.** That distance is the same at any leverage.
 - **The fee's share of what you put in grows with leverage:** 0.4% at 10x, 4% at 100x, 40% at 1000x.
+
+**Many small coins cost more.** They have no fee. Vembit has one price to buy at and a lower one to sell at, and the gap
+between the two is what a trade costs. Each market has its own, it can be several times the fee, and Vembit only shows it
+as you order. With real money, Haul remembers the gap on every market you've traded and counts it in the ticket, the stop
+and the wipe-out price. On a coin you haven't traded yet it counts the usual fee and says it may be more.
+
+With real money, a trade's result has everything Vembit takes off it from the first second, both ways (`Real.cost` in
+`real.js`). It can say a little less than Vembit's own screen, which leaves the fees out until the end.
 
 Here is what that does to short trades. Bitcoin, one-minute prices, December 1, 2025 to December 25, 2026, picking up or
 down with a coin flip:

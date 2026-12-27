@@ -11,7 +11,6 @@
   const node = typeof module !== "undefined" && module.exports;
   const T = node ? require("./team.js") : root.Team, G = node ? require("./core.js") : root.Goal, Desk = node ? require("./desk.js") : root.Desk;
   const { Q, RULES, LIM } = T, r2 = G.r2, copy = (x) => JSON.parse(JSON.stringify(x)), sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
-  const OUT = 0.0002; // what it costs to get out, as a share of the whole position. Getting in is already in the price it got
   const EVERY = 30000; // how often the account is read
   const OLD = 90000; // nothing new goes in on figures older than this
   const SURE = 150000; // an order nobody has answered for could still turn up for this long
@@ -62,13 +61,25 @@
   const net = (x) => (x.pnl || 0) - (x.fee || 0) - (x.closeFee || 0); // Vembit's own result leaves out what it charged on top
   const tidy = (x) => +x.toPrecision(8);
 
+  // ---------------------------------------------------------------- what Vembit charges, which it does in one of two ways
+  // The big coins have a fee: 0.02% of the whole position leaves the balance the moment a trade opens and again when it closes, in whole
+  // cents, and Vembit's own running result shows neither. Everything else has a gap between two prices: you get in at the near side of it
+  // and out at the far side, and the running result has that in it already.
+  const later = (p) => (p.halfSpread > 0 ? 0 : Math.round(p.margin * p.leverage * (p.lockedFeeRate || 0) * 100) / 100); // the fee to get out
+  // As shares of the whole position. left: what still has to come off the price's move. both: getting in and out. null: Vembit hasn't said.
+  function cost(p) {
+    const size = p.margin * p.leverage, half = p.halfSpread > 0 ? p.halfSpread / p.entry : 0, fees = (p.fee || 0) + later(p);
+    return size > 0 && p.entry > 0 && (half || p.lockedFeeRate > 0 || p.fee > 0) ? { left: half + fees / size, both: 2 * half + fees / size } : null;
+  }
+  const made = (p) => (p.unrealisedPnl || 0) - (p.fee || 0) - later(p); // what a trade Vembit has open would come to if it closed now
+
   function make(io) {
     let acct = null, seen = 0, tried = -Infinity, due = 0, fault = "", outside = [], known = new Set(), refused = 0, hold = 0, reading = null;
     const notes = new Map(); // every order sent from here, as it was when it went, by its id
     const shut = new Set(); // positions known to be closed, so an older answer can't bring one back
     const ended = new Map(); // trades closed from here, until the history lists them too
     const told = new Map(); // when Vembit last said something about a position
-    const margins = new Map(); // what's in each open position, Haul's or not
+    const margins = new Map(); // what went into each open position, Haul's or not, with the fee it took to open
     const lanes = { me: [], team: [], out: [] }, going = {}, moving = new Set(), leaving = new Set(), tries = new Map();
 
     const all = () => { const b = io.book(); return b ? b.open.concat(b.bot.open).filter((t) => t.oid) : []; };
@@ -87,7 +98,7 @@
     // The trades are already in the account. o.till: sooner than this, or not at all.
     function send(list, o = {}) {
       for (const t of list) {
-        Object.assign(t, { v: "sending", cost: OUT, stake: Math.floor(t.stake * 100 + 1e-6) / 100, oid: isTeam(t) ? idOf(t) : mineId(io.now()) }); // Vembit keeps whole cents
+        Object.assign(t, { v: "sending", cost: G.FEE, stake: Math.floor(t.stake * 100 + 1e-6) / 100, oid: isTeam(t) ? idOf(t) : mineId(io.now()) }); // Vembit keeps whole cents
         notes.set(t.oid, copy(t)); lanes[isTeam(t) ? "team" : "me"].push({ oid: t.oid, till: o.till || 0 });
       }
       Desk.tie(io.book()); keep(); run("me", put); run("team", put);
@@ -136,10 +147,11 @@
     }
     // How Vembit has a trade is how it is.
     function fit(t, p) {
-      margins.set(p.id, p.margin); if (p.entry > 0) t.entry = p.entry; if (p.margin > 0) t.stake = p.margin; if (p.leverage > 0) t.lev = p.leverage;
+      margins.set(p.id, p.margin + (p.fee || 0)); if (p.entry > 0) t.entry = p.entry; if (p.margin > 0) t.stake = p.margin; if (p.leverage > 0) t.lev = p.leverage;
+      const c = cost(p); if (c) Object.assign(t, { cost: c.left, fees: c.both, paid: p.fee || 0 });
       if (t.mv || moving.has(p.id)) return; // it's about to change
       t.vs = [p.sl || 0, p.tp || 0];
-      if (p.sl > 0) { delete t.bare; if (Math.abs(p.sl / t.sl - 1) > 1e-7) { t.sl = p.sl; t.wiped = t.side * (t.sl - t.entry * (1 - t.side * G.wipe(t.lev))) <= t.entry * 1e-9; } } else if (isTeam(t)) t.mv = 1; else t.bare = true;
+      if (p.sl > 0) { delete t.bare; if (Math.abs(p.sl / t.sl - 1) > 1e-7) { t.sl = p.sl; t.wiped = t.side * (t.sl - t.entry * (1 - t.side * G.wipe(t.lev, t.fees))) <= t.entry * 1e-9; } } else if (isTeam(t)) t.mv = 1; else t.bare = true;
       if (p.tp > 0) t.tp = p.tp; else if (isTeam(t)) t.mv = 1;
     }
     // A trade of Haul's that this account has no record of, put back together from its id.
@@ -153,7 +165,7 @@
           Object.assign(t, { tr: T.owner(x.rule), till: (x.b0 + hold2) * Q, cs: mate ? mate.cs : `v${x.b0}${x.sym}${x.rule}`, move: "", risk: r2(t.stake * t.lev * Math.abs(t.sl / t.entry - 1)), b0: x.b0, q: x.b0 - 1, now: true, pc: x.pc, of: x.of, r: { v: 7, rule: x.rule, lost: 1 } });
         }
       }
-      delete t.sent; Object.assign(t, { oid: p.clientOrderId, pid: p.id, v: "open", live: true, cost: OUT }); told.set(p.id, io.now()); (x.team ? b.bot.open : b.open).push(t); fit(t, p); Desk.tie(b);
+      delete t.sent; Object.assign(t, { oid: p.clientOrderId, pid: p.id, v: "open", live: true, cost: G.FEE }); told.set(p.id, io.now()); (x.team ? b.bot.open : b.open).push(t); fit(t, p); Desk.tie(b);
       return t;
     }
 
@@ -224,7 +236,9 @@
     }
 
     // ---------------------------------------------------------------- reading it back
-    const base = (a) => r2(a.equity - a.unrealisedPnl), extra = (b) => (b.led && b.led.odd > 0 ? b.led.odd : 0);
+    // What the open trades paid to get in is still part of the bank here, and comes off each one's own result instead. Otherwise it would
+    // look like money that left without a trade, and then came back.
+    const base = (a, P) => r2(a.equity - a.unrealisedPnl + sum(P, (p) => p.fee || 0)), extra = (b) => (b.led && b.led.odd > 0 ? b.led.odd : 0);
     const account = async () => { const a = await io.call("get_account", {}, true); if (!a || !isFinite(a.equity) || !isFinite(a.unrealisedPnl)) throw new Error("not an account"); return a; };
     const sync = () => reading || (reading = look().finally(() => { reading = null; }));
     async function look() {
@@ -235,7 +249,7 @@
       const was = b.open.length + b.bot.open.length, used = new Set(), gone = [], never = []; let changed = false;
       const like = (t, x) => (x.clientOrderId ? x.clientOrderId === t.oid : x.symbol === t.symbol && (x.side === "long") === t.side > 0 && x.leverage === t.lev && Math.abs(x.margin - t.stake) < 0.011 && x.openTime > (t.sent || t.at) - 60000 && !used.has(x.id) && !byPid(x.id) && !shut.has(x.id));
       for (const id of [...margins.keys()]) if (!((told.get(id) || 0) > at)) margins.delete(id); // one that went in while this was being read stays
-      for (const p of P) if (!shut.has(p.id)) margins.set(p.id, p.margin);
+      for (const p of P) if (!shut.has(p.id)) margins.set(p.id, p.margin + (p.fee || 0));
       for (const t of all()) {
         const p = t.pid ? P.find((x) => x.id === t.pid) : P.find((x) => x.clientOrderId === t.oid) || (t.v === "checking" && P.find((x) => like(t, x)));
         if (p) {
@@ -251,10 +265,11 @@
       outside = others; const left = [...known].filter((id) => !P.some((p) => p.id === id)); known = new Set(P.map((p) => p.id));
 
       // The history says how a trade ended, and whether money came in or went out without one.
-      const L = b.led; let now2 = base(a);
+      const L = b.led; let now2 = base(a, P); if (gaps(P)) changed = true;
       if (gone.length || never.length || left.length || !L || Math.abs(now2 - L.base) >= 0.005) {
         let h, a2; try { h = await past(gone.concat(never), L); a2 = await account(); } catch (e) { left.forEach((id) => known.add(id)); soon(5000); io.change(); return false; }
         if (io.book() !== b) { soon(); return false; } // another copy of the account came in while this was being read
+        gaps(P.concat(h));
         for (const t of gone) {
           if (!all().includes(t)) continue; const l = h.filter((x) => x.id === t.pid || String(x.id).startsWith(t.pid + "-p")), z = l.find((x) => x.id === t.pid); if (z) { finish(t, z, l); continue; }
           t.away = t.away || at; if (io.now() - t.away <= GIVEUP) continue;
@@ -264,13 +279,21 @@
           if (!all().includes(t) || t.v !== "checking") continue; const z = h.find((x) => like(t, x)); if (z) { t.pid = z.id; finish(t, z, [z]); continue; }
           const team = isTeam(t); Desk.scrap(b, [t], "Vembit has no record of it."); notes.delete(t.oid); io.say(`${team ? `The team's ${io.name(t.symbol)}` : `Your ${io.name(t.symbol)}`} order never went in. Vembit has no record of it.`, true);
         }
-        const same = Math.abs(base(a2) - now2) < 0.005, waiting = all().some((t) => t.away) || left.some((id) => !shut.has(id) && !h.some((x) => x.id === id)); acct = a2; now2 = base(a2);
+        const same = Math.abs(base(a2, P) - now2) < 0.005, waiting = all().some((t) => t.away) || left.some((id) => !shut.has(id) && !h.some((x) => x.id === id)); acct = a2; now2 = base(a2, P);
         for (const id of left) if (!h.some((x) => x.id === id) && !shut.has(id)) known.add(id); // keep looking for it
         if (!same) soon(2000); else if (!waiting || !L || at - (L.slow || (L.slow = at)) > GIVEUP) ledger(b, now2, h); changed = true;
       } else if (L.odd !== undefined) { delete L.odd; delete L.oddAt; }
       const n = b.cash; b.cash = r2(now2 - extra(b)); if (!(b.peak > 0)) b.peak = b.cash; Desk.tie(b);
       if (changed || was !== b.open.length + b.bot.open.length || Math.abs(n - b.cash) >= 0.005) io.save(); io.change(); return true;
     }
+    // The gap each market has between its two prices, from the last trade there was on it, so the ticket can say what the next one costs.
+    // l: trades, newest first. It's kept with your limits, because a page that has just opened hasn't read any.
+    function gaps(l) {
+      const rm = io.rm(), was = JSON.stringify(rm.gaps || {}), g = Object.assign({}, rm.gaps), had = new Set();
+      for (const p of l) { if (had.has(p.symbol) || !cost(p)) continue; had.add(p.symbol); if (p.lockedFeeRate > 0) delete g[p.symbol]; else if (p.halfSpread > 0) g[p.symbol] = p.halfSpread; }
+      if (JSON.stringify(g) === was) return false; rm.gaps = g; return true;
+    }
+    const gap = (s) => (io.rm().gaps || {})[s] || 0;
     // Finished trades, back to the last one already counted, and further if one that's being looked for isn't there yet.
     async function past(want, L) {
       const out = [], since = L ? L.at - 60000 : Infinity, from = Math.min(...want.map((t) => (t.sent || t.at) - 60000), Infinity); let before;
@@ -312,13 +335,13 @@
     }
     const again = () => { refused = hold = 0; };
     // What's free for a new trade: what we make it, or what Vembit says, whichever is less.
-    function free() { const b = io.book(); if (!b || !acct) return 0; const l = all(), stake = (x) => x.stake; return Math.max(0, r2(Math.min(b.cash - sum(l, stake) - sum(outside, (p) => p.margin), acct.available - sum(l.filter((t) => !t.pid || (t.sent || 0) >= seen), stake)))); }
+    function free() { const b = io.book(); if (!b || !acct) return 0; const l = all(), stake = (x) => x.stake + (x.paid || 0); return Math.max(0, r2(Math.min(b.cash - sum(l, stake) - sum(outside, (p) => p.margin + (p.fee || 0)), acct.available - sum(l.filter((t) => !t.pid || (t.sent || 0) >= seen), stake)))); }
     const view = () => ({ seen, fault, account: acct, outside: outside.filter((p) => !shut.has(p.id)), held: hold > io.now(), busy: all().filter((t) => t.v !== "open").length });
-    // What the trades opened outside Haul are up or down, as of the last look.
-    const other = () => r2(sum(outside.filter((p) => !shut.has(p.id)), (p) => p.unrealisedPnl || 0));
-    return { start, sync, tick, send, close, closeAll, closeOther, move, block, again, free, view, other };
+    // What the trades opened outside Haul are up or down, fees off, as of the last look.
+    const other = () => r2(sum(outside.filter((p) => !shut.has(p.id)), made));
+    return { start, sync, tick, send, close, closeAll, closeOther, move, block, again, free, view, other, gap };
   }
 
-  const Real = { make, kind, read, pot, money, bots, OUT };
+  const Real = { make, kind, read, pot, money, bots, cost, made };
   if (node) module.exports = Real; else root.Real = Real;
 })(typeof self !== "undefined" ? self : this);

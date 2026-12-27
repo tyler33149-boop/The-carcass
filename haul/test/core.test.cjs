@@ -19,6 +19,14 @@ test("a dollar is the smallest trade", () => {
   assert.match(G.place(G.blank(), Object.assign(plan(), { stake: 0.99 }), order, 1), /\$1/);
 });
 
+test("a market that costs more says so before you're in: in the fee, the win, the loss, and how far away the wipe-out is", () => {
+  const x = { side: 1, entry: 100, stake: 10, lev: 200, stop: 0.001, target: 0.004 }, usual = G.plan(x, []), dear = G.plan(Object.assign({ fee: 0.00225 }, x), []);
+  assert.deepEqual([usual.fee, usual.win, usual.lose], [0.8, 7.2, -2.8]);
+  assert.deepEqual([dear.fee, dear.win, dear.lose], [4.5, 3.5, -6.5]);
+  const far = Object.assign({ fee: 0.00225 }, x, { stop: 0.003 }); assert.equal(G.plan(far, []).wiped, true); assert.equal(G.plan(Object.assign({}, far, { fee: undefined }), []).wiped, false);
+  const t = { live: true, side: 1, entry: 100, lev: 200, stake: 10, sl: 99.9, tp: 101, fees: 0.00225 }; G.amend(t, "sl", 90, 100); assert.ok(t.wiped); assert.ok(Math.abs(t.sl - 99.775) < 1e-9);
+});
+
 // ---- Review
 const Q = 9e5, series = (n, f) => Array.from({ length: n }, (_, i) => ({ t: i * Q, o: f(i), h: f(i) * 1.001, l: f(i) * 0.999, c: f(i + 1) }));
 const done = (o) => Object.assign({ symbol: "GALAUSD", side: -1, entry: 160, sl: 190, sl0: 190, tp: 150, stake: 1, lev: 3, at: 60 * Q, end: 64 * Q, exit: 161, pnl: -0.02, why: "time" }, o);

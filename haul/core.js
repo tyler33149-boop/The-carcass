@@ -2,14 +2,14 @@
    real carries cost, and Vembit's own figures count over anything worked out here. */
 (function (root) {
   "use strict";
-  const START = 100, FEE = 0.0004; // fee: Vembit's 0.02% each way, as a share of the whole position
+  const START = 100, FEE = 0.0004; // fee: Vembit's 0.02% each way, as a share of the whole position. Small coins cost more: see Real.cost
   const LEVERS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000];
   const TF = { "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5, "1d": 864e5 };
   const r2 = (x) => Math.round(x * 1e6) / 1e6; // dollars, kept to a millionth: at $1 a trade, wins are parts of a cent
 
   // How far price can go against a trade before the whole stake is gone: 90% of it lost, fees included.
-  const wipe = (lev) => Math.max(0.0001, 0.9 / lev - FEE);
-  const profit = (stake, lev, move) => r2(Math.max(-stake, stake * lev * (move - FEE)));
+  const wipe = (lev, fee = FEE) => Math.max(0.0001, 0.9 / lev - fee);
+  const profit = (stake, lev, move, fee = FEE) => r2(Math.max(-stake, stake * lev * (move - fee)));
 
   function atr(bars) {
     const b = bars.slice(-15); if (b.length < 5) return NaN; let s = 0;
@@ -34,10 +34,10 @@
     }
     const n = win + lose; return n >= 30 ? { n, p: win / n } : null;
   }
-  // Everything the owner sees before opening: what it wins, what it loses, how often, and the average.
-  function plan({ side, entry, stake, lev, stop, target }, bars) {
-    const w = wipe(lev), wiped = w <= stop, cut = wiped ? w : stop, win = profit(stake, lev, target), lose = wiped ? -stake : profit(stake, lev, -stop), o = odds(bars, side, cut, target);
-    return { side, entry, stake, lev, wiped, cut, win, lose, sl: entry * (1 - side * cut), tp: entry * (1 + side * target), fee: r2(stake * lev * FEE), p: o ? o.p : null, avg: o ? r2(o.p * win + (1 - o.p) * lose) : null };
+  // Everything the owner sees before opening: what it wins, what it loses, how often, and the average. fee: what this market costs, in and out.
+  function plan({ side, entry, stake, lev, stop, target, fee = FEE }, bars) {
+    const w = wipe(lev, fee), wiped = w <= stop, cut = wiped ? w : stop, win = profit(stake, lev, target, fee), lose = wiped ? -stake : profit(stake, lev, -stop, fee), o = odds(bars, side, cut, target);
+    return { side, entry, stake, lev, wiped, cut, win, lose, sl: entry * (1 - side * cut), tp: entry * (1 + side * target), fee: r2(stake * lev * fee), p: o ? o.p : null, avg: o ? r2(o.p * win + (1 - o.p) * lose) : null };
   }
   const leverFor = (price, stake, target) => (target > FEE ? price / (stake * (target - FEE)) : Infinity);
   // The price at which this position would have paid for something.
@@ -63,10 +63,10 @@
     const gap = price * 1e-4; if (line === "entry") { if (t.live) return; const d = to / t.entry; t.entry = to; t.sl *= d; t.tp *= d; t.sl0 = t.sl; t.kind = kindOf(t.side, to, price); t.from = price; }
     else if (line === "sl") { const edge = t.live ? price : t.entry; t.sl = t.side > 0 ? Math.min(to, edge - gap) : Math.max(to, edge + gap); if (!t.live) t.sl0 = t.sl; }
     else { const edge = t.live ? price : t.entry; t.tp = t.side > 0 ? Math.max(to, edge + gap) : Math.min(to, edge - gap); }
-    const out = t.entry * (1 - t.side * wipe(t.lev)); t.wiped = t.side * (t.sl - out) <= t.entry * 1e-9; if (t.wiped) t.sl = out;
+    const out = t.entry * (1 - t.side * wipe(t.lev, t.fees)); t.wiped = t.side * (t.sl - out) <= t.entry * 1e-9; if (t.wiped) t.sl = out;
   }
-  // cost: only a real trade has it. The way in is already in the price it got, so what's left is the share it costs to get out, and a loss
-  // can go past what was put in, because Vembit takes it from the whole balance.
+  // cost: only a real trade has it. It's what has to come off the price's move for this one trade, worked out from what Vembit charged it
+  // (real.js). A real loss can go past what was put in, because Vembit takes it from the whole balance.
   const worth = (t, price) => { const move = t.side * (price / t.entry - 1); return t.cost === undefined ? profit(t.stake, t.lev, move) : r2(t.stake * t.lev * (move - t.cost)); };
   // net: what Vembit says it made, for a real one.
   function settle(s, t, price, why, now, net) {

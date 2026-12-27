@@ -15,7 +15,7 @@ const blank = (o) => Object.assign(G.blank(), { cash: 0, goals: [{ id: "g1", nam
 // An account, a Vembit to trade on, and a clock moved by hand. Every call takes 0.6 of a second there and back unless w.slow says otherwise.
 function world(o = {}) {
   const w = { now: START, prices: Object.assign({ BTCUSD: 100, GALAUSD: 10, SOLUSD: 50 }, o.prices), timers: [], said: [], outs: [], put: [], lost: [], saves: 0, slow: 600, book: o.book || blank(), rm: Object.assign({ use: 50, base: 0, lev: 10 }, o.rm) };
-  const V = (w.V = Vembit.make({ now: () => w.now, price: (s) => w.prices[s], cash: o.cash === undefined ? 100 : o.cash, bots: o.bots }));
+  const V = (w.V = Vembit.make({ now: () => w.now, price: (s) => w.prices[s], cash: o.cash === undefined ? 100 : o.cash, bots: o.bots, fees: o.fees, gap: o.gap }));
   const wait = (ms) => new Promise((go) => w.timers.push([w.now + ms, go]));
   w.io = {
     now: () => w.now, book: () => w.book, rm: () => w.rm, price: (s) => (w.prices[s] ? { p: w.prices[s], at: w.stale || w.now } : null), name: f.name,
@@ -231,7 +231,7 @@ test("after three refusals in a row new orders wait ten minutes, or until you sa
 test("the bank is what Vembit says it is, and what's free is what's really free", async () => {
   const w = await ready({ cash: 80 }); near(w.book.cash, 80); assert.equal(w.R.free(), 80);
   w.V.site({ symbol: "SOLUSD", side: "long", margin: 30, leverage: 2 }); w.own({ stake: 5 }); near(w.R.free(), 75); await w.run(32000);
-  near(w.book.cash, 80); near(w.R.free(), 45, 0.03);
+  near(w.book.cash, 80); near(w.R.free(), 45, 0.05); // less what closing them now would cost
 });
 
 test("a trade Vembit closed at its target is found in its history and booked at what it really made", async () => {
@@ -240,9 +240,44 @@ test("a trade Vembit closed at its target is found in its history and booked at 
   near(w.outs[0].exit, 104); near(w.outs[0].pnl, 1.99); near(w.book.cash, 101.99); near(w.book.goals[0].pot, 1.99); assert.ok(w.outs[0].end <= w.now && w.outs[0].end > START);
 });
 
-test("fees Vembit charges on top come off the result", async () => {
-  const w = await ready(); w.own({ stake: 5, lev: 10 }); await w.run(3000); Object.assign(w.V.open[0], { fee: 0.03 }); w.prices.BTCUSD = 104.2; await w.run(300); w.V.done[0].closeFee = 0.02; w.V.cash -= 0.05; await w.run(35000);
-  near(w.outs[0].pnl, 1.94);
+// ---------------------------------------------------------------- what Vembit charges: a fee each way on some coins, and a gap between two prices on the rest
+const bankOf = (w) => w.book.cash + w.all().reduce((a, t) => a + G.worth(t, w.prices[t.symbol]), 0) + w.R.other();
+test("a coin with a fee: an open trade shows its result with both fees off, and the bank never forgets one", async () => {
+  const w = await ready({ fees: ["BTCUSD"], rm: { lev: 0 } }); w.own({ stake: 5, lev: 1000, stop: 0.0008, target: 0.01 }); await w.run(35000);
+  const t = w.book.open[0]; assert.deepEqual([t.entry, w.V.open[0].fee, w.V.cash], [100, 1, 94], "$1 of the $5,000 went the moment it opened");
+  near(G.worth(t, 100), -2); near(bankOf(w), 98);
+  w.prices.BTCUSD = 100.1; await w.run(3 * MIN); near(G.worth(w.book.open[0], 100.1), 3); near(bankOf(w), 103);
+  assert.deepEqual([w.put, w.lost], [[], []], "a fee isn't money you took out");
+  w.R.close(w.book.open[0], "you"); await w.run(3 * MIN);
+  near(w.outs[0].pnl, 3); near(w.book.cash, 103); assert.equal(w.V.cash, 103); assert.deepEqual([w.put, w.lost], [[], []]);
+});
+
+test("closing one of two trades that had fees leaves the bank right straight away", async () => {
+  const w = await ready({ fees: ["BTCUSD", "SOLUSD"], rm: { lev: 0 } }); w.own({ stake: 5, lev: 500, stop: 0.0015 }); w.own({ symbol: "SOLUSD", stake: 4, lev: 500, stop: 0.0015 }); await w.run(35000);
+  near(bankOf(w), 100 - 1 - 0.8); w.R.close(w.book.open[0], "you"); await w.run(700); assert.equal(w.book.open.length, 1); near(w.book.cash, 99); near(bankOf(w), 98.2); await w.run(35000); near(bankOf(w), 98.2);
+});
+
+test("a coin with a wide gap: an open trade shows what it would really come out at", async () => {
+  const w = await ready({ gap: { GALAUSD: 0.0011 }, rm: { lev: 0 } }); w.own({ symbol: "GALAUSD", stake: 5, lev: 200, stop: 0.004, target: 0.02 }); await w.run(35000);
+  const t = w.book.open[0]; near(t.entry, 10.011); near(t.cost, 0.0011, 2e-6); near(G.worth(t, 10), -2.2, 0.005); near(bankOf(w), w.V.tools.get_account().equity, 0.006);
+  w.R.close(t, "you"); await w.run(5000); near(w.outs[0].pnl, -2.2, 0.006);
+});
+
+test("a fee too small to be a cent isn't charged, so it isn't shown", async () => {
+  const w = await ready({ fees: ["BTCUSD"] }); w.own({ stake: 2, lev: 10 }); await w.run(5000); assert.equal(w.V.open[0].fee, 0); assert.equal(w.book.open[0].cost, 0);
+});
+
+test("a trade opened outside Haul counts with its fees off too, and they're not money that went missing", async () => {
+  const w = await ready({ fees: ["BTCUSD"] }); w.V.site({ symbol: "BTCUSD", side: "long", margin: 5, leverage: 1000 }); await w.run(3 * MIN);
+  near(w.R.other(), -2); near(bankOf(w), 98); assert.deepEqual([w.put, w.lost], [[], []]);
+  w.V.shutAt(w.V.open[0].id); await w.run(3 * MIN); near(w.book.cash, 98); assert.deepEqual([w.put, w.lost], [[], []]);
+});
+
+test("the gap a coin has is remembered from any trade on it, open or finished, and forgotten once it has a fee instead", async () => {
+  const w = await ready({ gap: { GALAUSD: 0.0011 } }); assert.equal(w.R.gap("GALAUSD"), 0);
+  const p = w.V.site({ symbol: "GALAUSD", side: "long", margin: 2, leverage: 50 }); w.V.shutAt(p.id); await w.run(35000); near(w.R.gap("GALAUSD"), 0.011); near(w.rm.gaps.GALAUSD, 0.011); assert.ok(w.saves > 0);
+  w.V.site({ symbol: "SOLUSD", side: "long", margin: 2, leverage: 5 }); await w.run(32000); near(w.R.gap("SOLUSD"), 0.01);
+  Object.assign(w.V.open[0], { halfSpread: 0, lockedFeeRate: 0.0002 }); await w.run(32000); assert.equal(w.R.gap("SOLUSD"), 0);
 });
 
 test("a stop is a stop, and at the wipe-out price it's a wipe-out", async () => {
