@@ -10,6 +10,9 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | `desk.js` | The engine: indicators, agents, desk modes, risk manager, backtester, optimizer, leverage lab, Vembit hand-off. Plain JS, no dependencies, runs in a browser and in Node. |
 | `index.html` | The phone page. Published as a private claude.ai artifact that uses the owner's Vembit connector (read tools, backtests and `create_bot_draft` only) and Claude for the analyst. |
 | Arena (in `desk.js` and the page) | The game: every agent tunes itself on older prices, then all of them, plus a council of the top three and a regime desk, race on the newest prices none of them trained on. You pick a champion; the winner can be promoted to the desk and saved to Vembit as a stopped draft. |
+| `together.js`, `together.css` | Puts Haul on a tab of this page and links to the real-time price window (below). |
+| `link.js` | What the three apps hand each other, in links. A copy of `haul/link.js`; a test checks the copies match. |
+| `apps-url.js` | Where the other two are. Empty here, and then neither is on the tab bar. Only the live copy has it filled in. |
 | `ladder.js` | The Trade tab's rules (below): the order book ladder, what a slide means, paper trades, fees and the safety stop. Pure functions. |
 | `trade.js`, `trade.css` | The Trade tab itself: the handle, the chart, the ladder and the paper account. |
 | `live.html`, `live.js` | The same screen as a page of its own, outside Claude, with the price and the order book streaming (below). |
@@ -25,7 +28,7 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | `learn.js` | The School: reviews finished trades, decides which lessons change the next cards, and ranks agents and bots. Pure functions. |
 | `town.js`, `city.js`, `cityui.js` | The City tab: the town plan and building rules (pure), the 3D drawing and walking, and the panels, leaderboard and builder. |
 | `three.min.js` | Three.js r128 (MIT), loaded only when the City tab opens. |
-| `test/` | Tests for the engine, the Trade tab's rules, the live feed, the factory (against a fake Vembit), the Factory tab, the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
+| `test/` | Tests for the engine, the Trade tab's rules, the live feed, the factory (against a fake Vembit), the Factory tab, all three apps in one browser (needs Playwright, and is skipped without it), the Play cards, the School and the town plan: `node --test trading/test/*.test.cjs` (also run by `tests/test_trading_desk.py`). |
 
 ## The Trade tab
 
@@ -60,6 +63,25 @@ online anywhere until the owner asks.
 - **Paper only:** no key, no account and no link to Vembit. Trades are kept in that browser, apart from the
   Trading Desk's. Gold isn't on it, because it has no public feed.
 - **Look:** its shared styles are copied from `index.html`, and a test fails if the two drift apart.
+
+## Haul and the price window
+
+Haul (`../haul`) and the real-time price window (`../haul/prices`) are on the tab bar next to Trade.
+
+- **Haul runs inside this page.** It starts the first time you open its tab, because it asks Vembit for a lot, and from
+  then on it carries on while you're on the others. It's the same Haul with the same account as on its own, and it asks for
+  its own permissions.
+- **Where it can't run inside,** as in some phone apps, the tab has a link that opens Haul on its own.
+- **Prices opens beside this page,** because a page inside Claude can't show another website. It opens on the Trade tab's
+  market and shows what each of your bots' open trades is worth as the price moves, and your own from the Trade tab. A
+  bot's card in the Factory has the same link, **Watch it live**, while it's in a trade.
+- **A trade sized up there comes back here** and goes on to Haul's ticket. Haul only types it in. You check it and place it.
+- **The window knows what this page knew when you tapped.** The bots are read every five minutes, and again when you open
+  the Factory tab. The window says what time it was, and a newer tap brings it up to date.
+- **Everything goes after the `#` of an address**, which a browser doesn't send to any site. No key or password is in it.
+- **Vembit answers 120 times a minute, for everything on the account together.** Haul's team stops at 100, so this page
+  always gets its answers. Two copies of Haul on screen at once, one in here and one on its own, share those 120: each trade
+  still goes in once, but both get slower and can miss one. A copy that's out of sight stops asking.
 
 ## Where the ideas come from
 

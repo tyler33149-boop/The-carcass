@@ -1,10 +1,12 @@
 /*
- * What Haul and the real-time price window hand each other, in a link. Both have this same file: change haul/link.js, then copy it over
- * prices/site/link.js. A test fails until they match.
+ * What Haul, the Trading Desk and the real-time price window hand each other, in a link. All three have this same file: change haul/link.js,
+ * then copy it over haul/prices/site/link.js and trading/link.js. A test fails until they match.
  *
  * It all goes after the # of an address, which a browser keeps to itself and never sends to a site.
  *   Haul to the window:  BTCUSD~1~r~250.5~248.1~mjfx2p8g~Haul's id~then one piece for each known gap and each open trade
- *   The window to Haul:  fill-btcusd-long-20-10-46843d5 (market, way, % of the balance, leverage, stop), or coin-btcusd
+ *   The Desk to the window:  the same with d where Haul has r or p, and no balance
+ *   The window to Haul:  fill-btcusd-long-20-10-46843d5 (market, way, % of the balance, leverage, stop), or coin-btcusd. The Desk takes
+ *   these too, and hands them on to the Haul inside it.
  * Anyone can make a link up, so every piece is checked on the way in, and one that isn't right is left out.
  */
 (function (root) {
@@ -20,28 +22,31 @@
   // gaps: { market: half of the gap, in its price }, trades }. Without `at` nobody has seen the account yet, so only the market goes.
   // A trade: { group: the same for the pieces of one idea, who: me, out (opened outside Haul) or a trader's name, sym, side, lev, stake,
   // entry, sl, tp, gone: where it's wiped out, if it has no stop, cost: what still comes off the price's move, as a share of its full size }
+  // desk: it's from the Trading Desk. Every bot there has pretend money of its own, so no balance goes with it. Who: me, or the bot's name.
+  // A trade says for itself if its money is real (real: true), and that's a capital in the link.
+  const word = (who) => who.replace(/[^A-Za-z ]/g, "").trim().replace(/ +/g, "-") || "out";
   function pack(d) {
     if (!d.at) return d.sym;
     const list = d.trades.slice(0, TRADES), nos = new Map(), no = (g) => { if (!nos.has(g)) nos.set(g, nos.size); return nos.get(g); }, near = new Set([d.sym, ...list.map((t) => t.sym)]), gaps = Object.entries(d.gaps || {}).filter((x) => x[1] > 0).sort((a, b) => near.has(b[0]) - near.has(a[0])).slice(0, GAPS);
-    return [d.sym, 1, d.real ? "r" : "p", num(d.bal), num(Math.max(0, d.rest)), Math.round(d.at).toString(36), d.id || 0]
-      .concat(gaps.map(([s, half]) => `${s}_${num(half)}`), list.map((t) => [no(t.group), t.who.replace(/[^A-Za-z]/g, "") || "out", t.sym, t.side > 0 ? "b" : "s", num(t.lev), num(t.stake), num(t.entry), num(t.sl || 0), num(t.tp || 0), num(t.gone || 0), num(t.cost)].join("_"))).join("~");
+    return [d.sym, 1, d.desk ? "d" : d.real ? "r" : "p", num(d.desk ? 0 : d.bal), num(d.desk ? 0 : Math.max(0, d.rest)), Math.round(d.at).toString(36), d.id || 0]
+      .concat(gaps.map(([s, half]) => `${s}_${num(half)}`), list.map((t) => [no(t.group), word(t.who), t.sym, d.desk && t.real ? (t.side > 0 ? "B" : "S") : t.side > 0 ? "b" : "s", num(t.lev), num(t.stake), num(t.entry), num(t.sl || 0), num(t.tp || 0), num(t.gone || 0), num(t.cost)].join("_"))).join("~");
   }
-  // Hands back { sym }, or that with everything Haul said, or null.
+  // Hands back { sym }, or that with everything Haul or the Desk said, or null.
   function open(text) {
     let s = ""; try { s = decodeURIComponent(text || ""); } catch (e) { return null; }
     const [name, v, how, bal, rest, at, id, ...more] = s.split("~"), sym = name.toUpperCase(); if (!SYM.test(sym)) return null;
-    const d = { sym, real: how === "r", bal: got(bal, 0, 1e12), rest: got(rest, 0, 1e12), at: /^[0-9a-z]{8}$/.test(at) ? parseInt(at, 36) : NaN, id: ID.test(id) ? id : "", gaps: {}, trades: [] };
-    if (v !== "1" || !/^[rp]$/.test(how) || !(d.bal >= 0) || !(d.rest >= 0) || !(d.at > 1.7e12)) return { sym };
+    const d = { sym, desk: how === "d", real: how === "r", bal: got(bal, 0, 1e12), rest: got(rest, 0, 1e12), at: /^[0-9a-z]{8}$/.test(at) ? parseInt(at, 36) : NaN, id: ID.test(id) ? id : "", gaps: {}, trades: [] };
+    if (v !== "1" || !/^[rpd]$/.test(how) || !(d.bal >= 0) || !(d.rest >= 0) || !(d.at > 1.7e12)) return { sym };
     for (const x of more) {
       const p = x.split("_");
       if (p.length === 2 && SYM.test(p[0]) && got(p[1], 1e-12, 1e6) > 0 && Object.keys(d.gaps).length < GAPS) d.gaps[p[0]] = +p[1];
-      const t = p.length === 11 && d.trades.length < TRADES && trade(p, d.real); if (t) d.trades.push(t);
+      const t = p.length === 11 && d.trades.length < TRADES && trade(p, how); if (t) d.trades.push(t);
     }
     return d;
   }
-  function trade([g, who, sym, way, lev, stake, entry, sl, tp, gone, cost], real) {
-    const t = { g: got(g, 0, 999), who, sym, side: way === "b" ? 1 : -1, lev: got(lev, 0.001, 5000), stake: got(stake, 0.001, 1e12), entry: got(entry, 1e-12, 1e12), sl: got(sl, 0, 1e12), tp: got(tp, 0, 1e12), gone: got(gone, 0, 1e12), cost: got(cost, 0, 0.2), floor: !real }; // floor: a play trade can't lose more than went in
-    const whole = Object.values(t).every((v) => v === v) && /^[A-Za-z]{2,20}$/.test(who) && SYM.test(sym) && /^[bs]$/.test(way);
+  function trade([g, who, sym, way, lev, stake, entry, sl, tp, gone, cost], how) {
+    const t = { g: got(g, 0, 999), who: who.replace(/-/g, " "), sym, side: /b/i.test(way) ? 1 : -1, lev: got(lev, 0.001, 5000), stake: got(stake, 0.001, 1e12), entry: got(entry, 1e-12, 1e12), sl: got(sl, 0, 1e12), tp: got(tp, 0, 1e12), gone: got(gone, 0, 1e12), cost: got(cost, 0, 0.2), real: how === "r" || /[BS]/.test(way), floor: how === "p" }; // floor: a trade on Haul's play money can't lose more than went in
+    const whole = Object.values(t).every((v) => v === v) && /^(?=.{2,30}$)[A-Za-z]+(-[A-Za-z]+)*$/.test(who) && SYM.test(sym) && (how === "d" ? /^[bsBS]$/ : /^[bs]$/).test(way);
     return whole && !(t.sl && t.tp && t.side * (t.tp - t.sl) <= 0) ? t : null;
   }
 

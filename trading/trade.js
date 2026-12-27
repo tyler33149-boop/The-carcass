@@ -431,6 +431,8 @@
   function show(is) { showing = is; if (is) { size(); draw(); wake(); } }
   function start(a) { api = a; if (stream) api.watch(sym); wake(); draw(); }
   function offline(why) { api = null; offNote = why; draw(); }
+  // For the link to the price window (together.js): the market on screen, and your open trades once they've been read.
+  const now = () => ({ sym, ready, open: live() });
 
-  root.Trade = { wire, openStore, show, start, offline, push };
+  root.Trade = { wire, openStore, show, start, offline, push, now };
 })(self);

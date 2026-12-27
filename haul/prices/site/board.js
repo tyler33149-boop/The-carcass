@@ -94,10 +94,12 @@
     // ---------------------------------------------------------------- what came from outside this page
     // Changes the settings of tiles that are on the page already, so they're made again to show them.
     function take(to) { for (const t of to.tiles) { const x = all.get(t.id); if (x && JSON.stringify(x.t.o) !== JSON.stringify(t.o)) wipe(t.id); } if (menu && !to.tiles.some((t) => t.id === menu)) close(); g = to; }
-    // Haul has sent something. Its tile goes to the front the first time there's a trade to show, and only then, so taking it off is for good. Your balance goes into every tile that works from one.
+    // Haul or the Trading Desk has sent something. Its tile goes to the front the first time there's a trade to show, and only then, so taking it off is for good. Your balance goes into every tile that works from one.
     function arrived() {
-      const has = () => to.tiles.some((t) => t.kind === "trades"); let to = g;
-      if (E.haul.get().trades.length && !E.haul.placed()) { const r = G.add(to, "trades"); if (r.id) to = G.move(r.g, r.id, 0); else if (!has()) E.toast(`Your trades have no room here. ${r.no}`); if (has()) E.haul.place(); }
+      let to = g; for (const [kind, from] of [["trades", E.haul], ["desk", E.desk]]) {
+        const has = () => to.tiles.some((t) => t.kind === kind), d = from.get(); if (!d || !d.trades.length || from.placed()) continue;
+        const r = G.add(to, kind); if (r.id) to = G.move(r.g, r.id, 0); else if (!has()) E.toast(`Your trades have no room here. ${r.no}`); if (has()) from.place();
+      }
       if (E.haul.bal()) for (const t of to.tiles) if (t.kind === "plan" && t.o.bal !== E.haul.bal()) to = G.set(to, t.id, { o: { bal: E.haul.bal() } }); if (to !== g) { take(to); save(); } show();
     }
     // Another tab of this page may have changed the grid.
@@ -109,7 +111,7 @@
     return {
       slow() { look(); for (const x of all.values()) if (x.see && x.slow) x.slow(); }, draw(t, news) { for (const x of all.values()) if (x.see && x.draw) x.draw(t, news); },
       heard(s, p) { for (const x of all.values()) if (x.heard) x.heard(s, p); }, beat() { for (const x of all.values()) if (x.beat) x.beat(); }, armed: () => [...all.values()].some((x) => x.armed && x.armed()), retop: show, arrived, sync,
-      met(l) { for (const x of all.values()) if (x.met) x.met(l); show(); }, // these trades have just got to where they end
+      met(l, from) { for (const x of all.values()) if (x.met) x.met(l, from); show(); }, // these trades have just got to where they end
     };
   }
   root.Board = { start };

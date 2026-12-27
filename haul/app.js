@@ -107,7 +107,9 @@ const cache = {}, key = (s, f) => s + f;
 const f0 = Date.now(); function made(s, t) { const h = [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 89, b = { BTCUSD: 50000, ETHUSD: 1600, XAUUSD: 3600, NAS100: 28000 }[s] || 60, m = t / 6e4; return b * (1 + 0.03 * Math.sin(m / 900 + h) + 0.012 * Math.sin(m / 131 + h * 2) + 0.004 * Math.sin(m / 23 + h) + 0.0015 * Math.sin(m / 4.7) + 0.0007 * Math.sin(m * 1.9 + h)); }
 function fakeBars(s, f, n) { const ms = TF[f], e = Math.floor(Date.now() / ms) * ms; return Array.from({ length: n }, (_, i) => { const t = e - (n - 1 - i) * ms, to = Math.min(t + ms, Date.now()), v = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => made(s, t + (to - t) * k)); return { t, o: v[0], c: v[5], h: Math.max(...v), l: Math.min(...v), v: 100 * (1.2 + Math.sin(t / ms * 2.7) + Math.abs(v[5] / v[0] - 1) * 400) }; }); }
 const within = (ms) => (window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});
-const asks = [], lately = (ms) => asks.filter((t) => t > Date.now() - ms).length; // when Vembit was asked for something in the last minute. It answers 120 times a minute
+// When Vembit was asked for something in the last minute. It answers 120 times a minute, for everything on the account together. The team stops
+// reading at 100, so an order, your own taps and the Trading Desk always get their answer.
+const asks = [], ENOUGH = 100, lately = (ms) => asks.filter((t) => t > Date.now() - ms).length;
 async function call(tool, input, server = "Vembit", how2 = within(25000)) { if (server === "Vembit") { while (asks.length && asks[0] <= Date.now() - 6e4) asks.shift(); asks.push(Date.now()); } const r = await mcp.callTool(server, tool, input, how2); let p = r && r.payload; if (typeof p === "string") p = JSON.parse(p); return p; }
 const EV = [["fed",1769626800000],["fed",1773856800000],["fed",1777485600000],["fed",1781719200000],["fed",1785348000000],["fed",1789581600000],["fed",1793210400000],["fed",1796842800000],["jobs",1799415000000],["cpi",1799847000000],["fed",1801076400000],["jobs",1801834200000],["cpi",1802352600000],["jobs",1804253400000],["cpi",1804685400000],["fed",1805306400000],["jobs",1806669000000],["cpi",1807619400000],["fed",1808935200000],["jobs",1809693000000],["cpi",1810125000000],["jobs",1812112200000],["fed",1812564000000],["cpi",1812630600000],["jobs",1814531400000],["cpi",1815568200000],["fed",1816797600000],["jobs",1817555400000],["cpi",1817987400000],["jobs",1819974600000],["cpi",1820925000000],["fed",1821031200000],["jobs",1822998600000],["cpi",1823517000000],["jobs",1825417800000],["cpi",1825853400000],["fed",1826478000000],["jobs",1827840600000],["cpi",1828445400000],["fed",1832526000000]].map(([k, t]) => ({ k, t }));
 async function candles(s, f, n, end, how2) {
@@ -251,7 +253,7 @@ const D = Desk.make({ px, pc, brief, num, name: (s) => NAME(s) }), scoutOf = (s)
 const RULE = { j2: "30-minute jumps", j4: "1-hour jumps", j8: "2-hour run-ups", j16: "4-hour run-ups", b1: "15-minute breakouts", b2: "30-minute breakouts", b4: "1-hour breakouts", b16: "4-hour breakouts" }, PACE = ["every 15 minutes", "every 15 minutes", "every 15 and 30 minutes", "every hour and every 4 hours"];
 const JOBS = [["Tarn", "Keeps the list of markets"], ["Umber", "Watches volume"], ["Vesper", "Says when the whole market is moving"], ["Wilder", "Measures how far prices travel"], ["Yates", "Checks the free money covers each trade"], ["Zane", "Moves stops up behind winners"], ["Arden", "Follows big trades"], ["Blythe", "Reads whale reports"], ["Calder", "Keeps the Fed calendar"], ["Drake", "Sizes trades and guards the bank"], ["Ellis", "Takes finished trades apart"], ["Frost", "Runs the off switch"]];
 const io = {
-  now: () => Date.now(), list: () => markets, quote: (s) => qt[s], read: (s, f, n) => candles(s, f, n, 0, Object.assign({ cache: false }, within(24000))),
+  now: () => Date.now(), list: () => markets, quote: (s) => qt[s], full: () => lately(6e4) >= ENOUGH, read: (s, f, n) => candles(s, f, n, 0, Object.assign({ cache: false }, within(24000))),
   team: () => st.team, open: () => st.bot.open, done: () => st.bot.done,
   money: (s) => Object.assign(aside ? Real.money(aside.rm, st, avail()) : { cash: st.cash, free: avail(), peak: Math.max(st.peak || 0, st.cash), mult: +st.bot.risk || 1 }, { on: st.bot.on, min: least(s) }), real: isReal,
   enter: getIn, leave: (t, p, w, at) => (aside ? RM.close(t, w) : endBot(t, p, w, at, Date.now() - at > 75000)), refused: (d, w) => { turned[w]++; }, change: () => draw(),
@@ -737,6 +739,9 @@ let page = "trade"; const NAME = (s) => names[s] || String(s).replace(/USD$/, ""
 // The price window: real-time prices on a page of their own, once it's online (prices-url.js), because a page inside Claude can't hold a live
 // stream. The two hand each other what they know in links (link.js).
 const liveAt = /^https:\/\//.test(window.PRICES || "") ? window.PRICES.replace(/\/*$/, "/") : "";
+// The Trading Desk has Haul inside it, on a tab of its own. In there the price window sends you back to the Desk, which hands on what it
+// brought (heed). It's a page like any other to Haul, so all it can do is open the ticket and fill it in.
+let inside = false, heededAt = 0;
 // What goes over: your bank, what each market has been seen to cost, and every trade that's open, yours first. Until the account's known,
 // nothing. An order still on its way in or out isn't listed, so the bank without the listed ones (rest) still has it.
 function carried() {
@@ -744,7 +749,7 @@ function carried() {
   const own = (t, who) => ({ v: valOf(t), group: t.cs || t.id, who, sym: t.symbol, side: t.side, lev: t.lev, stake: t.stake, entry: t.entry, sl: t.bare || (t.wiped && !R) ? 0 : t.sl, tp: t.tp, gone: t.wiped && !R ? t.sl : 0, cost: t.cost === undefined ? G.FEE : t.cost }); // a real one keeps its stop on Vembit even where it has no room left
   const site = (p) => ({ v: Real.made(p), group: p.id, who: "out", sym: p.symbol, side: p.side === "long" ? 1 : -1, lev: p.leverage, stake: p.margin, entry: p.entry, sl: p.sl || 0, tp: p.tp || 0, gone: p.sl ? 0 : Math.max(0, p.liq || 0), cost: (Real.cost(p) || { left: G.FEE }).left });
   const trades = [...st.open.filter(on).map((t) => own(t, "me")), ...(R ? RM.view().outside.map(site) : []), ...teamL().filter(on).map((t) => own(t, whoIs(t.tr || 0).name))].slice(0, Link.MOST);
-  return { at: R ? RM.view().seen : Math.floor(Date.now() / 1000) * 1000, real: R, bal: bank(), rest: bank() - trades.reduce((a, t) => a + t.v, 0), id: window.HAUL || "", gaps: R ? aside.rm.gaps : {}, trades };
+  return { at: R ? RM.view().seen : Math.floor(Date.now() / 1000) * 1000, real: R, bal: bank(), rest: bank() - trades.reduce((a, t) => a + t.v, 0), id: (inside && window.DESK) || window.HAUL || "", gaps: R ? aside.rm.gaps : {}, trades };
 }
 // A link is read as it's tapped, too late to change it then. So it's put right each time the page is drawn.
 function bridge() {
@@ -756,6 +761,12 @@ function bridge() {
 let brought = null, listed = false, laid = null; // listed: Vembit's whole list of markets is in, or it can't be had. laid: the last one that went on the ticket
 // Your real account can turn up after it, and clear the ticket. Then it goes on again, unless you've changed something in the meantime.
 const asLaid = () => [sym, dr.side, dr.sl, dr.tp, last.of, last.lev].join(), relay = () => { if (laid && Date.now() - laid.at < 6e4 && laid.as === asLaid()) brought = laid.x; };
+// v: { from: "desk", open: "fill-…" or "coin-…", n: when it was tapped }. The same one can be handed over again, long after, so an old one is left.
+function heed(v) {
+  if (!v || v.from !== "desk") return; inside = true; $("dkL").hidden = true; const x = typeof v.open === "string" && v.n > heededAt && Math.abs(Date.now() - v.n) < 12e4 ? Link.read("#" + v.open) : null; if (!x) return draw();
+  heededAt = v.n; history.replaceState(null, "", "#trade"); turn(); bring(x);
+}
+use("embed").then((e) => { const v = e && e.input ? e.input() : null, to = Link.page(window.DESK); if (to && !v) { $("dkL").href = to; $("dkL").hidden = false; } if (e && e.onInput) e.onInput(heed); heed(v); });
 function bring(x) { brought = x; if (x.side && !(acct && okAt && (!aside || seenR()))) toast("Reading your account, then your trade goes on the ticket."); draw(); }
 function land() {
   const x = brought; if (!x || going || (!mcp && !fake)) return;
@@ -780,13 +791,13 @@ function dock() {
   const sum = G.r2(l.reduce((a, t) => a + (aside ? valOf(t) : price(t.symbol) ? G.worth(t, price(t.symbol)) : 0), 0)); put($("dT"), `${l.length} running`); put($("dP"), gain2(sum)); $("dP").className = tone(sum); put($("dL"), `Slide to cash out ${l.length > 1 ? "all" : ""}`);
 }
 // A minute of quick price checks, only when asked for. Every market on the page gets its new price, the ticker's too. Another tap stops it.
-// Just after opening, and after each quarter-hour, the team reads candles nearly as fast as Vembit allows. Its reads come first, so
-// this waits until it's done, and your minute starts then.
+// Just after opening, and after each quarter-hour, the team reads candles as fast as it may. Its reads come first, so this waits until it's
+// done, and your minute starts then.
 async function watch() {
   const me = ++watchNo, end = Date.now() + 3e5, on = () => me === watchNo && Date.now() < Math.min(watching, end) && !document.hidden;
   if (watching > Date.now()) { watching = 0; return draw(); } watching = Date.now() + 60000; waits4 = false; draw();
   while (on()) {
-    const next = Date.now() + 3000; waits4 = lately(5000) > 4 || lately(6e4) > 99; if (waits4) watching = next + 60000; else await refresh(); if (fault) break;
+    const next = Date.now() + 3000; waits4 = lately(5000) > 4 || lately(6e4) >= ENOUGH; if (waits4) watching = next + 60000; else await refresh(); if (fault) break;
     do { await wait(500); dock(); } while (on() && Date.now() < next);
   }
   if (me === watchNo) watching = 0; draw();

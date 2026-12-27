@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading Desk</title>
-<meta name="claude:search" content="A phone trading desk on live Vembit prices, on paper money. The Trade tab is a slide-to-trade screen: slide up for long, down for short, with a live price and a Level 2 order book ladder for bitcoin, ether, Solana, XRP and gold. Play deals market cards to take, flip or pass. City is a walkable 3D town where bots and agents are people. Groups are teams of paper-trading ideas. Desk races strategies, backtests them with fees and has the self-learning Bot Lab. Factory shows the nightly bot search, its paper trials and a leaderboard.">
+<meta name="claude:search" content="A phone trading desk on live Vembit prices. Its own trades are on paper: on the Trade tab you slide up for long and down for short, with a live price and a Level 2 order book ladder. Haul, a trading office with play money or its owner's real money, runs inside it on a tab, and Prices opens real-time prices with every open trade. Play deals market cards. City is a walkable 3D town of bots. Groups are teams of ideas. Desk races and backtests strategies and has the self-learning Bot Lab. Factory shows the nightly bot search, its paper trials and a leaderboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="gfonts" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet" media="print">
@@ -225,6 +225,7 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <link rel="stylesheet" href="trade.css">
+<link rel="stylesheet" href="together.css">
 </head>
 <body data-view="trade">
 <main>
@@ -483,6 +484,9 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;color:var(--ink);font-weig
 <script src="play.js"></script>
 <script src="ladder.js"></script>
 <script src="trade.js"></script>
+<script src="apps-url.js"></script>
+<script src="link.js"></script>
+<script src="together.js"></script>
 <script src="town.js"></script>
 <script src="city.js"></script>
 <script src="cityui.js"></script>
@@ -858,7 +862,9 @@ $("save").addEventListener("click", () => {
 });
 
 // ---- account: one read of Vembit feeds this section and the Factory tab
+let askedAt = 0; // when Vembit was last asked for it
 async function loadAccount() {
+  askedAt = Date.now();
   const [a, p] = await Promise.allSettled([call("get_account", {}), call("list_bots", {})]);
   const acct = a.status === "fulfilled" && a.value, list = p.status === "fulfilled" && p.value && p.value.bots;
   $("acct").innerHTML = acct ? [kpi(money(acct.equity || 0), "equity"), kpi(money(acct.available || 0), "free to trade"), kpi(String(acct.openPositions || 0), "open positions")].join("") +
@@ -908,18 +914,26 @@ function loadFactory() {
   })().finally(() => { facLoading = null; $("fReload").disabled = false; });
   return facLoading;
 }
-const freshen = () => { if (mcp && view === "factory" && !document.hidden && Date.now() - fac.detailAt > 60000) loadFactory(); };
+// On any other tab the bots are read every few minutes, because the link to the price window carries their open trades.
+const freshen = () => {
+  if (!mcp || document.hidden) return;
+  if (view === "factory") { if (Date.now() - fac.detailAt > 60000) loadFactory(); }
+  else if (Date.now() - askedAt > 240000) loadAccount();
+};
 
 function showView(name) {
-  view = ["play", "factory", "desk", "city", "groups"].includes(name) ? name : "trade";
+  name = Together.take(name);
+  view = ["haul", "play", "factory", "desk", "city", "groups"].includes(name) ? name : "trade";
   document.body.dataset.view = view; $("view-trade").hidden = view !== "trade"; Trade.show(view === "trade");
   $("view-play").hidden = view !== "play"; $("view-city").hidden = view !== "city"; $("view-desk").hidden = view !== "desk"; $("view-factory").hidden = view !== "factory"; $("view-groups").hidden = view !== "groups"; GroupsUI.show(view === "groups");
   for (const a of document.querySelectorAll(".tabs a")) if (a.hash === "#" + view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  drawFactory(); freshen(); Play.show(view === "play" || view === "city"); CityUI.show(view === "city");
+  Together.show(view); drawFactory(); freshen(); Play.show(view === "play" || view === "city"); CityUI.show(view === "city");
   if (view === "desk" && mcp && !bars.length && !$("load").disabled) loadBars();
   if (view === "desk") drawLab();
 }
-for (const a of document.querySelectorAll(".tabs a")) a.addEventListener("click", () => showView(a.hash.slice(1)));
+Together.wire({ use, state: () => { const t = Trade.now(); return { sym: t.sym, at: t.ready ? fac.readAt : 0, bots: fac.bots || [], details: fac.details, mine: t.open }; } });
+fac.prices = Together.to;
+for (const a of document.querySelectorAll(".tabs a:not([target])")) a.addEventListener("click", () => showView(a.hash.slice(1)));
 addEventListener("hashchange", () => showView(location.hash.slice(1)));
 document.addEventListener("visibilitychange", freshen);
 setInterval(freshen, 300000);

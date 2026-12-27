@@ -117,6 +117,9 @@
   // A closed trade's result after fees. Vembit's per-bot list has fees taken out already (it carries a
   // separate gross figure); the raw trade record lists them beside the result.
   const net = (t) => (t.gross !== undefined ? +t.pnl || 0 : (+t.pnl || 0) - (+t.fee || 0) - (+t.closeFee || 0));
+  // The fees on a trade that's still open: what it paid going in, and the same again to get out. A market with a gap between its prices
+  // (halfSpread) has none to get out, and Vembit's running result has the gap in it already.
+  const tolls = (p) => { const fee = +p.fee || 0; return p.halfSpread > 0 ? fee : fee + (p.lockedFeeRate > 0 ? round2(p.margin * p.leverage * p.lockedFeeRate) : fee); };
   const closedTrades = (bot) => (bot.history && bot.history.length ? bot.history : (bot.paper && bot.paper.history) || []);
 
   // How a paper trial stands. The nightly run judges on these numbers and the Factory tab shows them.
@@ -354,7 +357,7 @@
     if (bots.length >= R.maxBots) say("Vembit's 20-bot list is nearly full. Delete old bots on vembit.com/bots so new ones can be tried.");
   }
 
-  const Factory = { RULES, PREFIX, isFactory, isRunning, isLive, isTrial, strategy, signature, limits, costs, weakness, passes, nudges, findCandidates, net, closedTrades,
+  const Factory = { RULES, PREFIX, isFactory, isRunning, isLive, isTrial, strategy, signature, limits, costs, weakness, passes, nudges, findCandidates, net, tolls, closedTrades,
     trial, stopAll, spot, losing, judgePaper, livePnl, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
   if (inNode) module.exports = Factory;
   else root.Factory = Factory;

@@ -315,11 +315,12 @@
         if (io.failed) io.failed(e, j.s);
       } finally { if (!gone()) flying.delete(j.s); }
     }
-    // Called a few times a second. Never two reads a second, and never right on the quarter-hour, while candles are still closing.
+    // Called a few times a second. Never two reads a second, never right on the quarter-hour, while candles are still closing, and not while
+    // the app has asked for as much as it should this minute (io.full).
     function pump() {
       const now = io.now();
       for (const [s, f] of flying) if (now - f.at > WAIT) { flying.delete(s); missed(s, now); }
-      if (now < nextAt || flying.size >= MOST || now % Q < SETTLE + 200) return;
+      if (now < nextAt || flying.size >= MOST || now % Q < SETTLE + 200 || (io.full && io.full())) return;
       const j = want();
       if (!j || j.p >= 5) ready = ready || (!flying.size && !!C.size && (!!mid || few())) || (!!C.size && !io.money().on);
       if (!j) return;

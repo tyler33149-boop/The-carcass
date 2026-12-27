@@ -1,9 +1,10 @@
 /* What stands around the page when it's tested: a market, the account store, a clock the test moves by hand, and a connector
    that answers late, the way the real one does. It runs in the browser before the page's own scripts. window.__cfg sets it up.
-   With C.vembit there's an account on Vembit too, the stand-in from vembit.js, as window.__v. */
+   With C.vembit there's an account on Vembit too, the stand-in from vembit.js, as window.__v. With C.share, every page in the same browser tab
+   has the one account and the one store between them, the way two copies of Haul do when they're open at once. */
 (() => {
   "use strict";
-  const C = window.__cfg, Q = 9e5, RealDate = Date;
+  const C = window.__cfg, Q = 9e5, RealDate = Date, home = C.share ? window.top : window;
 
   // ---- the clock. Nothing moves until the test says so.
   let now = C.now, seq = 1;
@@ -43,7 +44,7 @@
   // ---- the market: made up from C.kicks, or real candles handed in as C.bars
   const list = C.list, id = new Map(list.map((s, i) => [s, i + 1])), kicks = C.kicks || {};
   const noise = (k, q) => { const x = Math.sin(q * 12.9898 + k * 78.233) * 43758.5453; return (x - Math.floor(x) - 0.5) * 0.002; };
-  const close = (s, q) => { let p = 100 * (1 + noise(id.get(s) || 0, q)); for (const [a, x] of kicks[s] || []) if (q >= a) p *= x; return p; };
+  const close = (s, q) => { let p = ((C.base || {})[s] || 100) * (1 + noise(id.get(s) || 0, q)); for (const [a, x] of kicks[s] || []) if (q >= a) p *= x; return p; };
   const bar = C.bars
     ? (s, q) => { const b = C.bars[s]; if (!b) return null; const i = Math.min(q - b.q0, b.c.length - 1); if (i < 0) return null; return i === q - b.q0 ? { o: b.o[i], h: b.h[i], l: b.l[i], c: b.c[i], v: b.v[i] } : { o: b.c[i], h: b.c[i], l: b.c[i], c: b.c[i], v: 0 }; }
     : (s, q) => { const o = close(s, q - 1), c = close(s, q); return { o, c, h: Math.max(o, c) * 1.0002, l: Math.min(o, c) * 0.9998, v: 500 }; };
@@ -74,8 +75,8 @@
     let hi = p, lo = p; const e = Math.floor(now / Q); for (let q = e - 96; q < e; q++) { const b = bar(s, q); if (b) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); } }
     return { symbol: s, price: p, change24h: (p / (price(s, now - 864e5) || p) - 1) * 100, high24h: hi, low24h: lo, at: now };
   };
-  const vembit = C.vembit ? (window.__v = window.FakeVembit.make(Object.assign({}, C.vembit, { now: () => now, price: (s) => (list.includes(s) ? price(s, now) : undefined) }))) : null;
-  if (vembit) add(() => vembit.tick(), 1000, 1000, []);
+  if (C.vembit && !home.__v) { home.__v = window.FakeVembit.make(Object.assign({}, C.vembit, { now: () => now, price: (s) => (list.includes(s) ? price(s, now) : undefined) })); add(() => home.__v.tick(), 1000, 1000, []); }
+  const vembit = C.vembit ? home.__v : null;
   window.__price = (s) => price(s, now);
   window.__now = () => now;
 
@@ -107,7 +108,7 @@
   } };
 
   // ---- the account store
-  const docs = (window.__docs = C.stored ? { [`data/users/u1/state`]: C.stored } : {}), hear = []; window.__sets = 0;
+  const docs = (home.__docs = home.__docs || (C.stored ? { [`data/users/u1/state`]: C.stored } : {})), hear = (home.__hear = home.__hear || []); window.__sets = 0;
   const snap = (ref) => ({ exists: ref in docs, metadata: { fromCache: false }, data: () => copy(docs[ref]) });
   const db = { doc: (ref) => ({
     onSnapshot: (cb, bad) => { hear.push([ref, cb]); if (C.dbDown) add(() => bad && bad(new Error("offline")), 500, 0, []); else add(() => cb(snap(ref)), C.dbDelay || 120, 0, []); return () => {}; },
@@ -116,11 +117,16 @@
   // Another phone saves the account.
   window.__elsewhere = (v) => { docs["data/users/u1/state"] = copy(v); for (const [r, cb] of hear) cb(snap(r)); };
 
+  // ---- the page Haul is shown inside, if there is one. C.inside is what it's handed at the start, and window.__into hands it something new.
+  let into = C.inside; const heard = new Set(); window.__emitted = [];
+  window.__into = (v) => { into = copy(v); for (const f of heard) f(copy(v)); };
+  const embed = { input: () => (into === undefined ? null : copy(into)), onInput: (f) => { heard.add(f); return () => heard.delete(f); }, emit: (v) => { window.__emitted.push(copy(v)); } };
+
   if (C.local) localStorage.setItem("goal-trader", JSON.stringify(C.local));
   window.claude = { use: async (name) => {
     await later(name === "mcp" ? C.mcpDelay || 60 : 40);
     const ask = C.answer ? Object.assign(async (text) => { (window.__asked = window.__asked || []).push(text); await later(800); return { text: C.answer }; }, {}) : null;
-    const x = { mcp: C.noMcp ? null : mcp, db: C.noDb ? null : db, user: { id: async () => "u1" }, sample: ask }[name];
+    const x = { mcp: C.noMcp ? null : mcp, db: C.noDb ? null : db, user: { id: async () => "u1" }, sample: ask, embed: C.noEmbed ? null : embed }[name];
     if (!x) throw new Error("not available"); return x;
   } };
   window.__saved = () => JSON.parse(localStorage.getItem("goal-trader") || "null");

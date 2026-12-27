@@ -310,6 +310,14 @@ test("told to slow down, it waits and then carries on more slowly", async () => 
   assert.ok(rate <= 1.1, `${rate.toFixed(2)} a second, when full speed is 1.8`);
 });
 
+test("while the app has asked for as much as it should in a minute, the team waits, and it carries on as that minute passes", async () => {
+  const w = world(), E = make(w), upTo = (at) => w.reads.filter((x) => x.at > at - MIN && x.at <= at).length;
+  w.io.full = () => upTo(w.now) >= 30;
+  await w.run(E, 3 * MIN);
+  assert.equal(Math.max(...w.reads.map((x) => upTo(x.at))), 30);
+  assert.ok(w.reads.length >= 80, `${w.reads.length} in three minutes`);
+});
+
 test("a market that keeps failing is skipped, and the rest are ready", async () => {
   const w = world();
   w.fail.DOGEUSD = { code: "tool_error" };

@@ -118,9 +118,13 @@
   function holding(b, d, now) {
     const p = ((d && d.positions && d.positions.length ? d.positions : b.paper && b.paper.positions) || [])[0];
     if (!p || !p.side) return b.live && b.live.openCount ? "It's in a trade now." : "";
-    const u = Number.isFinite(p.unrealisedPnl) ? `, ${tidy(p.unrealisedPnl, 2) < 0 ? "down" : "up"} ${money(Math.abs(p.unrealisedPnl))}` : "";
+    const up = [p.upnl, p.unrealisedPnl].find(Number.isFinite), made = up - F.tolls(p); // a bot's trade has the first name for it, the account's own have the second
+    const u = up === undefined ? "" : `, ${tidy(made, 2) < 0 ? "down" : "up"} ${money(Math.abs(made))} after fees`;
     return dot(`In a trade now: ${p.side}${p.entry ? ` from ${num(p.entry)}` : ""}${p.openTime ? `, since ${when(p.openTime, now)}` : ""}${u}`);
   }
+  // To the real-time price window (../haul/prices), where a trade that's open moves with every price. together.js makes the address.
+  const OUT = `<svg class="out" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2 2.5 9.5"/></svg>`; // it opens beside this page
+  const watchIt = (b, hold, s) => { const to = hold && s.prices ? s.prices(b.slug) : ""; return to ? `<a class="beside" href="${esc(to)}" target="_blank" rel="noopener">Watch it live${OUT}</a>` : ""; };
   // How often the same settings traded in Vembit's test, so a quiet first few days don't look like a fault.
   function pace(s, b) {
     for (const r of s.runs || []) for (const c of (r.board || []).concat(r.fast || [])) {
@@ -168,7 +172,7 @@
       ${hasLine ? line(curve(trades, t.start, settled, s.now, t.equity, b.startedAt), t.start, `started with ${money(t.start)}`, s.now) : ""}
       <div class="meters">${progress("Days", t.days, R.paperDays)}${progress("Trades", t.trades, R.paperTrades)}</div>
       ${t.trades && t.profitFactor !== null ? `<p>${t.profitFactor === Infinity ? "No losing trades yet." : `Won <b>$${esc(num(t.profitFactor))}</b> for each $1 it lost. It needs $${esc(num(R.minProfitFactor))}.`}</p>` : ""}
-      ${notes.map((n) => `<p>${esc(n)}</p>`).join("")}
+      ${notes.map((n) => `<p>${esc(n)}</p>`).join("")}${watchIt(b, hold, s)}
       ${block ? `<p class="warn">As things stand it couldn't go live: ${esc(block)}.</p>` : ""}
       ${tradeList(b, trades, s.now)}</article>`;
   }
@@ -182,7 +186,7 @@
       ${trades.length ? line(curve(trades, 0, (b.live && +b.live.realised) || 0, s.now, pnl, b.startedAt), 0, "break even", s.now) : ""}
       <div class="meters">${limit ? meter("Loss limit", down, limit, `${money(down)} of ${money(limit)}`, down > limit / 2 ? "hot" : "") : ""}${progress("Trades", n, R.liveReviewTrades)}</div>
       ${hold ? `<p>${esc(hold)}</p>` : ""}<p>${n < R.liveReviewTrades ? `It has to be in profit by trade ${R.liveReviewTrades}, or the next hourly check stops it.` : "It stays on while it's in profit."}</p>
-      ${tradeList(b, trades, s.now)}</article>`;
+      ${watchIt(b, hold, s)}${tradeList(b, trades, s.now)}</article>`;
   }
 
   function finished(s) {
@@ -394,7 +398,7 @@
     });
   }
 
-  const FactoryView = { sections, wire, nextRun, missedRun, opensAt, curve, when };
+  const FactoryView = { sections, wire, nextRun, missedRun, opensAt, curve, when, agent, OUT };
   if (inNode) module.exports = FactoryView;
   else root.FactoryView = FactoryView;
 })(typeof self !== "undefined" ? self : this);

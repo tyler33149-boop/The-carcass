@@ -1,5 +1,5 @@
 // What every test of the app itself needs: a phone-sized browser, a clock moved by hand, an account the way the app keeps it, and a check
-// that a page fits the screen. Needs Playwright; without it those tests are skipped.
+// that a page fits the screen. The Trading Desk's own browser tests (../../trading/test) start here too. Needs Playwright; without it those tests are skipped.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -15,14 +15,14 @@ let browser, server, base;
 
 test.before(async () => {
   if (!pw) return;
-  server = http.createServer((q, r) => { const f = path.join(APP, new URL(q.url, "http://x").pathname); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": MIME[path.extname(f)] || "text/plain" }); r.end(e ? "" : b); }); });
+  server = http.createServer((q, r) => { const at = new URL(q.url, "http://x").pathname, f = path.join(APP, at.startsWith("/trading/") ? ".." : "", at); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": MIME[path.extname(f)] || "text/plain" }); r.end(e ? "" : b); }); });
   await new Promise((go) => server.listen(0, "127.0.0.1", go));
   base = `http://127.0.0.1:${server.address().port}`;
   browser = await pw.chromium.launch();
 });
 test.after(async () => { if (browser) await browser.close(); if (server) server.close(); });
 
-// A phone with nothing open on it yet. It can reach the files in haul/ and nothing else.
+// A phone with nothing open on it yet. It can reach the files in haul/ and trading/ and nothing else.
 async function phone(size = { width: 390, height: 844 }, o) {
   const ctx = await browser.newContext(Object.assign({ viewport: size, hasTouch: true, isMobile: true, locale: "en-CA", timezoneId: "America/New_York" }, o)), page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -31,7 +31,7 @@ async function phone(size = { width: 390, height: 844 }, o) {
 }
 async function open(cfg, size) {
   const { ctx, page } = await phone(size);
-  if (cfg.prices) await page.route("**/prices-url.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.PRICES = ${JSON.stringify(cfg.prices)}; window.HAUL = ${JSON.stringify(cfg.haul || "")};` }));
+  if (cfg.prices || cfg.desk) await page.route("**/prices-url.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.PRICES = ${JSON.stringify(cfg.prices || "")}; window.HAUL = ${JSON.stringify(cfg.haul || "")}; window.DESK = ${JSON.stringify(cfg.desk || "")};` }));
   await page.addInitScript((c) => { window.__cfg = c; }, Object.assign({ now: START * Q + 5000, list: T.ALL }, cfg));
   await page.addInitScript({ path: path.join(__dirname, "vembit.js") });
   await page.addInitScript({ path: path.join(__dirname, "stub.js") });

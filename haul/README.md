@@ -15,8 +15,8 @@ move money in or out of Vembit.
 | `ladder.js`, `hot.js` | What a gain would buy, and the starter shop list. |
 | `app.js`, `index.html` | The page. |
 | `prices/` | A separate page with real-time prices to the millisecond and a grid of trading tiles. It has its own README. |
-| `link.js` | What the two hand each other, in links. `prices/site/` has a copy, and a test checks they match. |
-| `prices-url.js` | Where that page is online, and Haul's own id for the way back. Empty here, and then there's no link. Only the live copy has them filled in. |
+| `link.js` | What the apps hand each other, in links. `prices/site/` and `../trading/` have copies, and a test checks they match. |
+| `prices-url.js` | Where that page is online, and the ids of Haul and the Trading Desk. Empty here, and then there's no link. Only the live copy has them filled in. |
 
 Tests: `node --test haul/test/*.test.cjs`. The page tests need Playwright and are skipped without it.
 
@@ -33,7 +33,8 @@ The team never uses more than 10x. When the bank is 10% under its best, bets are
 
 The page checks prices every 30 seconds by itself, and always once more right before an order goes. **Watch closely**
 checks every three seconds or so for one minute, when it's tapped, with or without a trade open. Vembit answers 120
-questions a minute, and just after each quarter-hour the team needs nearly all of them, so then the button waits and says
+questions a minute, for everything on your account together. The team stops at 100, which leaves room for orders, your own
+taps and the Trading Desk. Just after each quarter-hour it needs nearly all of its share, so then the button waits and says
 so. A page inside Claude can't hold a live stream. That's what the price window (`prices/`) is for.
 
 ## Haul and the price window
@@ -55,6 +56,18 @@ Haul's own suggestions. **It never places it.** You check it, change what you li
 
 An order still on its way in or out isn't in the link. The window can't see what happens after it was opened, so tap
 **Real-time prices** again for the latest.
+
+## Inside the Trading Desk
+
+The Trading Desk (`../trading`) has Haul on a tab of its own. It's this same page and the same account, so what you do in
+one place is there in the other.
+
+- **A trade sized up in the price window** goes to whichever app opened the window last. If that's the Trading Desk, it
+  passes the trade on, and Haul fills in its ticket the same way. It takes one only once, and only if it's under two
+  minutes old.
+- **On its own,** Haul has a link to the Trading Desk next to **Real-time prices**. Inside it, that link isn't there.
+- **Open twice at once,** a trade by the team still goes in only once: both copies give the order the same name
+  (`idOf` in `real.js`), and Vembit opens a name only once. They do share Vembit's 120 answers a minute, so both are slower.
 
 ## What a trade costs
 

@@ -1,0 +1,8 @@
+/* Haul's tab, and the ways to the price window (together.js). Haul has the whole screen under the tabs, so it's left the page's title and margins. */
+body[data-view=haul] main{padding-top:0;padding-bottom:0}body[data-view=haul] h1{display:none}body[data-view=haul] .tabs{margin-bottom:0}
+#view-haul{margin:0 -16px}
+#haulBox{height:calc(100dvh - 45px)}
+.hcard{padding:26px 16px;max-width:36em}.hcard p{margin:0 0 16px;font-size:17px}
+.hcard a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;background:var(--teal);color:var(--bg);font-weight:600;font-size:15px;text-decoration:none}
+.out{flex:none;width:11px;height:11px;margin-left:5px;fill:none;stroke:currentColor;stroke-width:1.6}
+.beside{display:inline-flex;align-items:center;justify-self:start;min-height:44px;font-size:15px;font-weight:600}

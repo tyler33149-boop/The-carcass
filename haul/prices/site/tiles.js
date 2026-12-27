@@ -7,7 +7,7 @@
  *   draw(t, news) every frame while it's on the screen. news: a price came in since the last one
  *   heard(s, p)   every price from Vembit the moment it lands, on the screen or not
  *   beat()        once a second or so for as long as the page is awake, on the screen or not
- *   met(l)        trades from Haul that have just got to their stop or their target
+ *   met(l, from)  trades that have just got to their stop or their target. from: which app they're open in, E.haul or E.desk
  *   rows(h)       how many rows it needs, if that depends on what's in it
  *   armed()       true if the page has to stay awake for it
  *   gone()        it was taken off
@@ -44,8 +44,9 @@
     g.save(); g.beginPath(); g.rect(x0, a, x1 - x0, b - a); g.clip(); g.strokeStyle = C.stripe; g.lineWidth = 6; for (let x = x0 - (b - a) - 20; x < x1 + 20; x += 15) { g.beginPath(); g.moveTo(x, b + 2); g.lineTo(x + (b - a) + 4, a - 2); g.stroke(); } g.restore();
   }
   function dashes(g, C, x0, x1, ys) { g.strokeStyle = C.edge; g.lineWidth = 1; g.setLineDash([5, 4]); for (const y of ys) { g.beginPath(); g.moveTo(x0, Math.round(y) + 0.5); g.lineTo(x1, Math.round(y) + 0.5); g.stroke(); } g.setLineDash([]); }
-  // What's open in Haul on this market, yours first, and the lines it puts on a chart. Y(v): how far down a price is.
-  const open = (E, s) => E.haul.groups().filter((t) => t.sym === s && t.open.length), told = (t) => t.who !== "me" && t.who !== "out"; // told: it's one of the team's
+  const OWN = "Your paper trade"; // the one you slid open yourself, on the Desk's Trade tab
+  // What's open on this market, in Haul and on the Trading Desk, and the lines it puts on a chart. Y(v): how far down a price is.
+  const open = (E, s) => E.haul.groups().concat(E.desk.groups().map((t) => (t.who === "me" ? Object.assign(t, { who: OWN }) : t))).filter((t) => t.sym === s && t.open.length), told = (t) => t.who !== "me" && t.who !== "out"; // told: it has a name, like one of the team's
   const said = (l) => l.map((t) => `. ${told(t) ? `${t.who} is` : "You're"} in at ${F.px(t.entry)}, ${t.sl ? `stop ${F.px(t.sl)}` : "no stop"}${t.tps.length ? `, target ${t.tps.map((v) => F.px(v)).join(" then ")}` : ""}`).join("");
   function lines(l, Y) {
     const out = []; l.slice(0, 3).forEach((t, i) => {
@@ -62,6 +63,48 @@
   }
   function words(g, E, w) { E.face(g, 600, 14); g.textAlign = "left"; g.lineWidth = 6; g.lineJoin = "round"; g.strokeStyle = E.C.bg; g.fillStyle = E.C.ink; for (const y of w) { g.strokeText(y.text, 1, y.y); g.fillText(y.text, 1, y.y); } }
   const note = (r, W, x, text) => { show(r, true); put(r, text); r.style.left = `${Math.max(0, Math.min(W - r.offsetWidth, x - r.offsetWidth / 2))}px`; };
+
+  // ---------------------------------------------------------------- open trades, for Haul's tile and the Trading Desk's
+  // haul.js keeps what each app handed over. What it's worth is worked out here, again with every price from Vembit. from: which app's
+  // trades these are. W: the words for that app.
+  function deals(x, E, from, W) {
+    x.box.innerHTML = `<ol class="deals"></ol><p class="sum"><span></span><span></span></p><div class="foot"><p class="say"></p><a target="_blank" rel="noopener">${W.open}</a></div>`; const [list, sum, foot] = x.box.children, [say, home] = foot.children, ring = button("Ring me", "ring"); x.head.append(ring);
+    const price = (s) => { const l = E.has(s) && E.book(s).k.last(); return l ? l.p : 0; }, whose = (t) => (t.who === "me" ? "your" : t.who === "out" ? "its" : `${t.who}'s`), ends = { stop: "stop", gone: "wipe-out price", target: "target" }; let L = [], rows = [], sig = "";
+    ring.onclick = () => { const on = !x.t.o.ring; x.set({ ring: on }); E.lamp(); if (on) { E.bell.ring(1); E.toast("It rings when a trade gets to its stop or its target. Keep this page open, with the sound up."); } };
+    list.onclick = (e) => { const b = e.target.closest("[data-s]"); if (b && E.has(b.dataset.s)) { E.go(b.dataset.s); scrollTo({ top: 0, behavior: E.calm.matches ? "auto" : "smooth" }); } };
+    // One trade. Only what the price changes is touched after this.
+    function one(t) {
+      const n = t.all.length, left = t.open.length, way = `${t.side > 0 ? "long" : "short"} ${+t.lev.toFixed(1)}x, ${cash(t.stake)} in${n > 1 ? ` ${n} pieces` : ""} at ${F.px(t.entry)}`, name = t.who === "me" ? W.me : t.who === "out" ? W.out : t.who, how = name ? `${name}${W.each && t.real ? ", real money" : ""}: ${way}` : way[0].toUpperCase() + way.slice(1), far = t.tps[t.tps.length - 1], last = t.all.find((y) => y.done);
+      const end = (b, at) => `<span><b>${b}</b><span data-at="${at}"></span></span>`, part = (v) => `${Math.max(0, Math.min(100, ((v - t.sl) / (far - t.sl)) * 100)).toFixed(2)}%`;
+      const rest = left ? `${t.sl && far ? `<span class="rope" aria-hidden="true">${t.tps.slice(0, -1).map((v) => `<i class="t" data-x="${part(v)}"></i>`).join("")}<i class="now"></i></span>` : ""}<span class="ends">${t.sl ? end(`Stop ${F.px(t.sl)}`, "sl") : end(t.gone ? `No stop. Wiped out at ${F.px(t.gone)}` : "No stop", "gone")}${end(far ? `${n > 1 && t.tps.length > 1 ? "Last target" : "Target"} ${F.px(far)}` : "No target", "tp")}</span>` : `<span class="what">Got to its ${ends[last.done.how]} by ${brief(E, Math.max(...t.all.map((y) => y.done.at)))}, so it should be closed.</span>`;
+      const li = document.createElement("li"); li.innerHTML = `<button type="button" data-s="${t.sym}"><b>${F.name(t.sym)}</b><b class="won"></b><span class="what">${how}${left && left < n ? `. ${left} of ${n} pieces left` : ""}</span>${rest}</button>`; list.append(li);
+      const rope = li.querySelector(".rope"), now = li.querySelector(".now"); if (rope) { rope.style.setProperty("--e", part(t.entry)); for (const i of rope.querySelectorAll(".t")) i.style.left = i.dataset.x; }
+      return { t, won: li.querySelector(".won"), now, part, at: [...li.querySelectorAll("[data-at]")].map((e) => [e, e.dataset.at, { sl: t.sl, gone: t.gone, tp: far }[e.dataset.at]]) };
+    }
+    function live() {
+      let all = 0, whole = true; for (const { t, won: e } of rows) { const p = price(t.sym), done = !t.open.length, v = p || done ? Haul.worth(t, p) : null; if (v === null) whole = false; else all += v; put(e, v !== null ? won(v) : E.has(t.sym) ? "…" : "no live price"); const c = `won${v === null ? " none" : v < -0.005 ? " dn" : v > 0.005 ? " up" : ""}`; if (e.className !== c) e.className = c; }
+      // Haul says what your balance is. On the Trading Desk each trade is on real or pretend money of its own, so the two are never added up.
+      const n = rows.length, d = from.get(), kinds = [...new Set(L.map((t) => t.real))]; if (W.each) { const word = kinds.length > 1 ? "Real and pretend money" : kinds[0] ? "Real money" : "Pretend money"; html(sum.firstChild, n > 1 && kinds.length < 2 ? `${n} trades <b class="${all < 0 ? "dn" : "up"}">${whole ? won(all) : "…"}</b>` : word); return html(sum.lastChild, n > 1 && kinds.length < 2 ? word : ""); }
+      const v = from.total(price), word = `${d && d.real ? "Balance" : "Play money"} now`, money = v === null ? "" : `<b>${cash(Math.max(0, v))}</b>`;
+      html(sum.firstChild, n > 1 ? `${n} trades <b class="${all < 0 ? "dn" : "up"}">${whole ? won(all) : "…"}</b>` : money && word); html(sum.lastChild, n > 1 ? money && `${word} ${money}` : money);
+    }
+    return {
+      slow() {
+        const d = from.get(), key = d ? JSON.stringify([d.at, d.trades]) : "none"; if (key !== sig) { sig = key; L = from.groups().sort((a, b) => !a.open.length - !b.open.length); list.textContent = ""; rows = L.map(one); list.classList.toggle("solo", L.length === 1); }
+        const any = L.some((t) => t.open.length), at = d && new Date(d.at), today = d && at.toDateString() === new Date().toDateString(), week = d && Date.now() - d.at < 6 * 864e5, when = d && `${today ? "" : `${at.toLocaleDateString("en-CA", week ? { weekday: "long" } : { month: "long", day: "numeric" })}, `}${brief(E, d.at).replace(" ", "\u00a0")}`, link = W.to(L);
+        show(list, !!L.length); show(sum, !!L.length); show(ring, any); ring.setAttribute("aria-pressed", String(x.t.o.ring)); show(home, !!link); if (link && home.href !== link) home.href = link;
+        put(say, !d ? W.none : !L.length ? `Nothing was open ${W.at} at ${when}` : any && E.isDown("vembit") ? `No prices from Vembit right now, so these figures are standing still${x.t.o.ring ? " and it can't ring" : ""}.` : `As of ${when} ${W.at}.${any && d.away ? ` This page wasn't open the whole time since, so one may have closed. Open it ${W.again} again to be sure.` : any ? W.more : ""}`);
+        for (const { t, now, part, at } of rows) { const p = price(t.sym); if (now && p) now.style.left = part(p); for (const [e, end, v] of at) put(e, v ? [end === "gone" ? "" : won(Haul.at(t, end)), p ? `${gap(p, Math.abs(v - p))} away` : ""].filter(Boolean).join(", ") : ""); } live();
+      },
+      draw(t, news) { if (news) live(); },
+      met(l, app) {
+        if (app !== from) return;
+        const [t] = l, others = new Set(l.filter((y) => y.g !== t.g || y.sym !== t.sym).map((y) => y.sym + y.g)).size, at = { stop: t.sl, gone: t.gone, target: t.tp }[t.done.how]; if (x.t.o.ring) E.bell.ring(4);
+        E.toast(`${F.name(t.sym)} got to ${whose(t)} ${ends[t.done.how]}, ${F.px(at)}.${others ? ` ${others} more did too.` : ""}`, 60000);
+      },
+      armed: () => x.t.o.ring && from.markets().length > 0, rows: () => { const n = from.groups().length; return n > 1 ? Math.min(8, Math.ceil((n * 124 + 130) / 86)) : n ? 3 : 2; },
+    };
+  }
 
   const Tiles = {
     // ---------------------------------------------------------------- one market's price
@@ -251,43 +294,15 @@
       };
     },
 
-    // ---------------------------------------------------------------- what's open in Haul
-    // haul.js keeps what Haul handed over. What it's worth is worked out here, again with every price from Vembit.
-    trades(x, E) {
-      x.box.innerHTML = `<ol class="deals"></ol><p class="sum"><span></span><span></span></p><div class="foot"><p class="say"></p><a target="_blank" rel="noopener">Open Haul</a></div>`; const [list, sum, foot] = x.box.children, [say, home] = foot.children, ring = button("Ring me", "ring"); x.head.append(ring);
-      const price = (s) => { const l = E.has(s) && E.book(s).k.last(); return l ? l.p : 0; }, whose = (t) => (t.who === "me" ? "your" : t.who === "out" ? "its" : `${t.who}'s`), ends = { stop: "stop", gone: "wipe-out price", target: "target" }; let L = [], rows = [], sig = "";
-      ring.onclick = () => { const on = !x.t.o.ring; x.set({ ring: on }); E.lamp(); if (on) { E.bell.ring(1); E.toast("It rings when a trade gets to its stop or its target. Keep this page open, with the sound up."); } };
-      list.onclick = (e) => { const b = e.target.closest("[data-s]"); if (b && E.has(b.dataset.s)) { E.go(b.dataset.s); scrollTo({ top: 0, behavior: E.calm.matches ? "auto" : "smooth" }); } };
-      // One trade. Only what the price changes is touched after this.
-      function one(t) {
-        const n = t.all.length, left = t.open.length, way = `${t.side > 0 ? "long" : "short"} ${+t.lev.toFixed(1)}x, ${cash(t.stake)} in${n > 1 ? ` ${n} pieces` : ""} at ${F.px(t.entry)}`, how = t.who === "me" ? way[0].toUpperCase() + way.slice(1) : `${t.who === "out" ? "Outside Haul" : t.who}: ${way}`, far = t.tps[t.tps.length - 1], last = t.all.find((y) => y.done);
-        const end = (b, at) => `<span><b>${b}</b><span data-at="${at}"></span></span>`, part = (v) => `${Math.max(0, Math.min(100, ((v - t.sl) / (far - t.sl)) * 100)).toFixed(2)}%`;
-        const rest = left ? `${t.sl && far ? `<span class="rope" aria-hidden="true">${t.tps.slice(0, -1).map((v) => `<i class="t" data-x="${part(v)}"></i>`).join("")}<i class="now"></i></span>` : ""}<span class="ends">${t.sl ? end(`Stop ${F.px(t.sl)}`, "sl") : end(t.gone ? `No stop. Wiped out at ${F.px(t.gone)}` : "No stop", "gone")}${end(far ? `${n > 1 && t.tps.length > 1 ? "Last target" : "Target"} ${F.px(far)}` : "No target", "tp")}</span>` : `<span class="what">Got to its ${ends[last.done.how]} by ${brief(E, Math.max(...t.all.map((y) => y.done.at)))}, so it should be closed.</span>`;
-        const li = document.createElement("li"); li.innerHTML = `<button type="button" data-s="${t.sym}"><b>${F.name(t.sym)}</b><b class="won"></b><span class="what">${how}${left && left < n ? `. ${left} of ${n} pieces left` : ""}</span>${rest}</button>`; list.append(li);
-        const rope = li.querySelector(".rope"), now = li.querySelector(".now"); if (rope) { rope.style.setProperty("--e", part(t.entry)); for (const i of rope.querySelectorAll(".t")) i.style.left = i.dataset.x; }
-        return { t, won: li.querySelector(".won"), now, part, at: [...li.querySelectorAll("[data-at]")].map((e) => [e, e.dataset.at, { sl: t.sl, gone: t.gone, tp: far }[e.dataset.at]]) };
-      }
-      function live() {
-        let all = 0, whole = true; for (const { t, won: e } of rows) { const p = price(t.sym), done = !t.open.length, v = p || done ? Haul.worth(t, p) : null; if (v === null) whole = false; else all += v; put(e, v !== null ? won(v) : E.has(t.sym) ? "…" : "no live price"); const c = `won${v === null ? " none" : v < -0.005 ? " dn" : v > 0.005 ? " up" : ""}`; if (e.className !== c) e.className = c; }
-        const n = rows.length, v = E.haul.total(price), d = E.haul.get(); const word = `${d && d.real ? "Balance" : "Play money"} now`, money = v === null ? "" : `<b>${cash(Math.max(0, v))}</b>`;
-        html(sum.firstChild, n > 1 ? `${n} trades <b class="${all < 0 ? "dn" : "up"}">${whole ? won(all) : "…"}</b>` : money && word); html(sum.lastChild, n > 1 ? money && `${word} ${money}` : money);
-      }
-      return {
-        slow() {
-          const d = E.haul.get(), key = d ? JSON.stringify([d.at, d.trades]) : "none"; if (key !== sig) { sig = key; L = E.haul.groups().sort((a, b) => !a.open.length - !b.open.length); list.textContent = ""; rows = L.map(one); list.classList.toggle("solo", L.length === 1); }
-          const any = L.some((t) => t.open.length), at = d && new Date(d.at), today = d && at.toDateString() === new Date().toDateString(), week = d && Date.now() - d.at < 6 * 864e5, when = d && `${today ? "" : `${at.toLocaleDateString("en-CA", week ? { weekday: "long" } : { month: "long", day: "numeric" })}, `}${brief(E, d.at).replace(" ", "\u00a0")}`, link = E.home(L.length ? Link.coin(L[0].sym) : "trade");
-          show(list, !!L.length); show(sum, !!L.length); show(ring, any); ring.setAttribute("aria-pressed", String(x.t.o.ring)); show(home, !!link); if (link && home.href !== link) home.href = link;
-          put(say, !d ? "Open this page from Haul to see your open trades here, with what each one is worth right now. In Haul, tap Real-time prices under a market's name." : !L.length ? `Nothing was open in Haul at ${when}` : any && E.isDown("vembit") ? `No prices from Vembit right now, so these figures are standing still${x.t.o.ring ? " and it can't ring" : ""}.` : `As of ${when} in Haul.${any && d.away ? " This page wasn't open the whole time since, so one may have closed. Open it from Haul again to be sure." : ""}`);
-          for (const { t, now, part, at } of rows) { const p = price(t.sym); if (now && p) now.style.left = part(p); for (const [e, end, v] of at) put(e, v ? [end === "gone" ? "" : won(Haul.at(t, end)), p ? `${gap(p, Math.abs(v - p))} away` : ""].filter(Boolean).join(", ") : ""); } live();
-        },
-        draw(t, news) { if (news) live(); },
-        met(l) {
-          const [t] = l, others = new Set(l.filter((y) => y.g !== t.g || y.sym !== t.sym).map((y) => y.sym + y.g)).size, at = { stop: t.sl, gone: t.gone, target: t.tp }[t.done.how]; if (x.t.o.ring) E.bell.ring(4);
-          E.toast(`${F.name(t.sym)} got to ${whose(t)} ${ends[t.done.how]}, ${F.px(at)}.${others ? ` ${others} more did too.` : ""}`, 60000);
-        },
-        armed: () => x.t.o.ring && E.haul.markets().length > 0, rows: () => { const n = E.haul.groups().length; return n > 1 ? Math.min(8, Math.ceil((n * 124 + 130) / 86)) : n ? 3 : 2; },
-      };
-    },
+    // ---------------------------------------------------------------- what's open in Haul, and what's open on the Trading Desk
+    trades: (x, E) => deals(x, E, E.haul, {
+      open: "Open Haul", to: (l) => E.home(Link.coin(l.length ? l[0].sym : E.top())), me: "", out: "Outside Haul", at: "in Haul", again: "from Haul", more: "",
+      none: "Open this page from Haul to see your open trades here, with what each one is worth right now. In Haul, tap Real-time prices under a market's name.",
+    }),
+    desk: (x, E) => deals(x, E, E.desk, {
+      open: "Open the Trading Desk", to: () => { const u = Link.page((E.desk.get() || {}).id); return u && `${u}#factory`; }, me: OWN, out: "Opened elsewhere", each: true, at: "on the Trading Desk", again: "from there", more: " A bot can also get out by its own rule, which this page can't see.",
+      none: "Open this page from the Trading Desk to see what your bots have open, with what each trade is worth right now. There, tap Prices at the top.",
+    }),
 
     // ---------------------------------------------------------------- ring me
     alert(x, E) {

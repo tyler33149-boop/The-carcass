@@ -1,5 +1,6 @@
-// Haul and the price window, joined up: what the link to the window carries, and what Haul does with a trade that was sized up there.
-// The other half, what the window makes of the link, is tested in prices/test.
+// Haul and the price window, joined up: what the link to the window carries, and what Haul does with a trade that was sized up there. And
+// Haul inside the Trading Desk, which hands it those trades. What the window makes of the link is tested in prices/test, and all three at once
+// in trading/test/together.test.cjs.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Link = require("../link.js");
@@ -7,7 +8,7 @@ const Real = require("../real.js");
 const Window = require("../prices/site/haul.js");
 const { on, open, dollars, account, slide, fits, real, onAlready, START, Q } = require("./phone.cjs");
 
-const ID = "a1B2c3D4e5F6g7H8j9K0mn", AT = { prices: "https://prices.example", haul: ID }, JUMP = { GALAUSD: [[START + 1, 1.08]] }, SMALL = { width: 360, height: 740 };
+const ID = "a1B2c3D4e5F6g7H8j9K0mn", DESK = "z9Y8x7W6v5U4t3S2r1Q0po", AT = { prices: "https://prices.example", haul: ID, desk: DESK }, JUMP = { GALAUSD: [[START + 1, 1.08]] }, SMALL = { width: 360, height: 740 };
 const hash = async (p, id = "#pxL") => (await p.page.locator(id).evaluate((e) => e.href)).split("#")[1], went = async (p, id) => Link.open(await hash(p, id));
 // The same link, opened in the price window.
 const there = async (p) => { const w = Window.start({ keep: { get: () => "", set() {} }, now: () => 9e15, known: () => true }), s = await hash(p); assert.ok(w.take(s).news); return w; };
@@ -139,5 +140,33 @@ test.describe("the price window to Haul", { concurrency: 4 }, () => {
     const now = START * Q + 5000, was = onAlready(now), slow = async (f) => { const p = await real(Object.assign({ now, stored: was, local: was, slow: { get_account: 7000 }, hash: "fill-ethusd-long-20-10-99" }, AT)); await p.run(4000); await f(p); await p.run(12000); const b = await box(p); await p.done(); return b; };
     const [m, a] = await Promise.all([slow((p) => p.page.locator("#sym").selectOption("SOLUSD")), slow(async (p) => { await p.page.locator("#amt").fill("5"); await p.page.locator("#amt").blur(); })]);
     assert.deepEqual([m.sym, m.ticket, m.amt], ["SOLUSD", false, 2]); assert.deepEqual([a.ticket, a.amt], [false, 5]);
+  });
+});
+
+test.describe("Haul inside the Trading Desk", { concurrency: 4 }, () => {
+  const told = (open, n) => ({ from: "desk", open, n }), into = (p, v) => p.page.evaluate((x) => window.__into(x), v), clock = (p) => p.page.evaluate(() => window.__now());
+  test("a trade the Desk hands on goes on the ticket, once, and nothing goes in until you place it", on, async () => {
+    const now = START * Q + 5000, was = account(now), first = told("fill-ethusd-short-20-25-101d5", now - 4000), p = await open(Object.assign({ now, stored: was, local: was, inside: first }, AT)); await p.run(12000);
+    assert.deepEqual(await box(p), { sym: "ETHUSD", ticket: true, side: -1, amt: 16.84, lev: "25x", stop: 101.5, at: "#trade" }); assert.match(await toast(p), /Your Ethereum trade from the price window.*Check it, then place it/);
+    await p.page.locator("#amt").fill("5"); await p.page.locator("#amt").blur(); await into(p, first); await p.run(800); assert.equal((await box(p)).amt, 5, "the same one again changes nothing");
+    await p.go("live"); await into(p, told("fill-dogeusd-long-10-4-97", await clock(p))); await p.run(3000); assert.ok(await p.page.locator("#view-trade").isVisible()); assert.deepEqual(await box(p), { sym: "DOGEUSD", ticket: true, side: 1, amt: 8.42, lev: "4x", stop: 97, at: "#trade" });
+    await into(p, told("coin-xrpusd", await clock(p))); await p.run(3000); assert.equal((await box(p)).sym, "XRPUSD"); assert.equal((await p.stored()).open.length, 0); assert.deepEqual(await p.page.evaluate(() => window.__emitted), [], "it tells the page around it nothing"); await p.done();
+  });
+
+  test("with real money on it's only typed in there too, and the order is what was on the ticket when you placed it", on, async () => {
+    const now = START * Q + 5000, was = onAlready(now, { rm: { lev: 10 } }), p = await real(Object.assign({ now, stored: was, local: was, inside: told("fill-btcusd-long-20-50-99", now) }, AT)); await p.run(12000);
+    const b = await box(p); assert.deepEqual([b.sym, b.ticket, b.side, b.amt, b.lev, b.stop], ["BTCUSD", true, 1, 20, "10x", 99]); await p.run(60000); assert.deepEqual(await p.sent("open_position"), []); await p.page.locator("#place").click(); await p.run(5000); assert.equal((await p.sent("open_position")).length, 1); await p.done();
+  });
+
+  test("anything else it's handed changes nothing", on, async () => {
+    const now = START * Q + 5000, was = account(now), go = "fill-ethusd-long-20-25", p = await open(Object.assign({ now, stored: was, local: was, inside: told(go, now - 6e5) }, AT)); await p.run(9000); const b = await box(p); assert.deepEqual([b.sym, b.ticket, b.at], ["BTCUSD", false, ""], "one from ten minutes ago isn't for now"); const t = await clock(p);
+    for (const v of [null, go, 7, [], {}, { open: go, n: t }, { from: "another page", open: go, n: t }, told("firm", t), told("", t), told({ open: go }, t), told(go), told(go, "soon"), told(go, t + 6e5)]) await into(p, v); await p.run(3000); assert.deepEqual(await box(p), b); await p.done();
+  });
+
+  test("its links bring you back to the Desk while it's in there. On its own they come back to Haul, and there's a way over", on, async () => {
+    const now = START * Q + 5000, was = account(now), go = async (o, size) => { const p = await open(Object.assign({ now, stored: was, local: was }, AT, o), size); await p.run(9000); return p; }, over = (p) => p.page.locator("#dkL");
+    const p = await go({ inside: { from: "desk" } }); assert.equal((await went(p)).id, DESK); assert.equal(await over(p).isVisible(), false); await p.done();
+    for (const width of [360, 390]) { const q = await go({}, { width, height: 740 }); assert.equal((await went(q)).id, ID); assert.equal(await over(q).innerText(), "Trading Desk"); assert.equal(await over(q).evaluate((e) => e.href), `https://claude.ai/artifact/${DESK}`); await fits(q, `${width} wide`); await q.done(); }
+    const r = await go({ noEmbed: true }); assert.ok(await over(r).isVisible(), "an older Claude app"); await r.done(); const n = await go({ desk: "" }); assert.equal(await over(n).isVisible(), false, "without the Desk's address there's nowhere to go"); await n.done();
   });
 });

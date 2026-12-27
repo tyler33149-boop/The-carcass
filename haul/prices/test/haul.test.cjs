@@ -28,6 +28,15 @@ test("an older link from the phone's history doesn't undo a newer one, and one f
   h.take(sent({ at: NOW + 9e9, bal: 1 })); assert.equal(h.get().at, NOW); const later = page(h.keep, NOW + 60000); assert.equal(later.get().at, NOW, "it isn't newer each time it's read"); assert.equal(later.take(sent({ at: NOW + 50000, bal: 3 })).news, true); assert.equal(later.get().bal, 3);
 });
 
+test("it knows when it was last opened, so a link back can go to whichever app that was", () => {
+  const h = page(); h.take(sent()); assert.equal(h.get().came, NOW); h.c.at += 5000; h.take(sent()); assert.equal(h.get().came, NOW + 5000, "the same link again is another visit"); h.c.at += 5000; h.take(sent({ at: SEEN - 9000 })); assert.equal(h.get().came, NOW + 5000, "an old one from the phone's history isn't");
+  assert.equal(page(h.keep, NOW + 9e5).get().came, NOW + 5000); const odd = page(drawer(h.keep.t.replace(/"came":\d+/, '"came":9e99')), NOW + 9e5); assert.equal(odd.get().came, NOW + 9e5, "never later than now"); assert.equal(page(drawer(h.keep.t.replace(/,?"came":\d+/, ""))).get().came, SEEN, "one kept by an older version of this page");
+});
+
+test("the Trading Desk's trades keep their names, and which ones are real money", () => {
+  const bot = Object.assign({}, SHORT, { who: "EMA Trend Cross", group: "p" }), h = page(); assert.equal(h.take(sent({ desk: true, trades: [bot, Object.assign({}, bot, { group: "q", real: true }), LONG] })).news, true); assert.deepEqual(h.groups().map((g) => [g.who, g.real]), [["EMA Trend Cross", false], ["EMA Trend Cross", true], ["me", false]]); assert.deepEqual([h.bal(), h.get().desk], [0, true]);
+});
+
 test("a trade is over once the price gets to its stop or its target, and that's remembered", () => {
   const h = page(); h.take(sent()); assert.deepEqual(h.heard("BTCUSD", 50399), []); assert.deepEqual(h.heard("ETHUSD", 1), []); h.c.at += 9000; const [x] = h.heard("BTCUSD", 50400.5); assert.equal(x.sym, "BTCUSD"); assert.deepEqual(x.done, { how: "target", at: NOW + 9000 });
   assert.deepEqual(h.heard("BTCUSD", 49000), [], "it's only over once"); for (const y of [h, page(h.keep)]) assert.deepEqual(y.get().trades.map((t) => t.done && t.done.how), ["target", null]);

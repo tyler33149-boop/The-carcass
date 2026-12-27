@@ -15,7 +15,7 @@ const sent = (o) => Object.assign({ sym: "BTCUSD", real: true, bal: 1234.56, res
 test("what Haul sends is what the price window reads", () => {
   const d = Link.open(Link.pack(sent()));
   assert.deepEqual([d.sym, d.real, d.bal, d.rest, d.at, d.id, d.gaps], ["BTCUSD", true, 1234.56, 1230.1, AT, ID, { DYMUSD: 0.00001 }]);
-  assert.deepEqual(d.trades[0], { g: 0, who: "me", sym: "BTCUSD", side: 1, lev: 50, stake: 20.5, entry: 97234.12346, sl: 96900.1, tp: 98100, gone: 0, cost: 0.00041234, floor: false });
+  assert.deepEqual(d.trades[0], { g: 0, who: "me", sym: "BTCUSD", side: 1, lev: 50, stake: 20.5, entry: 97234.12346, sl: 96900.1, tp: 98100, gone: 0, cost: 0.00041234, real: true, floor: false });
   assert.deepEqual([d.trades[1].g, d.trades[1].who, d.trades[1].side, d.trades[1].sym], [1, "Finch", -1, "DYMUSD"]);
   const e = Link.open(Link.pack(sent({ real: false, bal: 0, rest: -0.004, id: "", gaps: {}, trades: [] }))); assert.deepEqual([e.real, e.bal, e.rest, e.id, e.gaps, e.trades], [false, 0, 0, "", {}, []]);
 });
@@ -27,8 +27,17 @@ test("the pieces of one idea stay together, and a trade can have no stop, or a w
 
 test("a link is only letters, digits and four marks, however odd the numbers and names are", () => {
   const t = Object.assign({}, SHORT, { who: "Mr. O'Neil & Co", entry: 1.234e-7, sl: 1.3e-7, tp: 1e-7, stake: 1 / 3, cost: 4e-7 }), s = Link.pack(sent({ bal: 1e6 + 0.1 + 0.2, trades: [t], gaps: { "1000PEPEUSD": 1.5e-9 } }));
-  assert.match(s, /^[A-Za-z0-9._~-]+$/); const d = Link.open(s); assert.equal(d.trades.length, 1); assert.deepEqual([d.trades[0].who, d.trades[0].entry, d.trades[0].cost, d.bal, d.gaps["1000PEPEUSD"]], ["MrONeilCo", 1.234e-7, 4e-7, 1000000.3, 1.5e-9]);
+  assert.match(s, /^[A-Za-z0-9._~-]+$/); const d = Link.open(s); assert.equal(d.trades.length, 1); assert.deepEqual([d.trades[0].who, d.trades[0].entry, d.trades[0].cost, d.bal, d.gaps["1000PEPEUSD"]], ["Mr ONeil Co", 1.234e-7, 4e-7, 1000000.3, 1.5e-9]);
   for (const x of T.traders()) assert.equal(Link.open(Link.pack(sent({ trades: [Object.assign({}, SHORT, { who: x.name })] }))).trades[0].who, x.name, "every trader on the team keeps their name");
+});
+
+const EMA = { group: "p1", who: "EMA Trend Cross", sym: "BTCUSD", side: -1, lev: 3, stake: 198.16, entry: 49209.695, sl: 51670.17975, tp: 0, gone: 0, cost: 0.0004 };
+const desk = (o) => Object.assign({ desk: true, sym: "SOLUSD", at: AT, id: ID, trades: [EMA, Object.assign({}, EMA, { group: "p2", who: "Supertrend Flip", side: 1, sl: 48000, real: true })] }, o);
+test("the Trading Desk sends what's open there, each bot by its name, with no balance, and every trade says whether its money is real", () => {
+  const s = Link.pack(desk()), d = Link.open(s); assert.match(s, /^[A-Za-z0-9._~-]+$/); assert.deepEqual([d.sym, d.desk, d.real, d.at, d.id, d.bal, d.rest], ["SOLUSD", true, false, AT, ID, 0, 0]);
+  assert.deepEqual(d.trades.map((t) => [t.who, t.side, t.stake, t.sl, t.real, t.floor]), [["EMA Trend Cross", -1, 198.16, 51670.17975, false, false], ["Supertrend Flip", 1, 198.16, 48000, true, false]]);
+  assert.deepEqual(Link.open(Link.pack(desk({ trades: [] }))).trades, []); const h = Link.open(Link.pack(sent())); assert.deepEqual([h.desk, h.trades[0].real, Link.open(Link.pack(sent({ real: false }))).trades[0].real], [false, true, false]);
+  assert.equal(Link.open(s.replace("~d~", "~p~")).trades.length, 1, "only the Trading Desk can mix the two kinds of money"); for (const who of ["", "-", "a--b", "x-", "Z".repeat(31)]) assert.equal(Link.open(s.replace("EMA-Trend-Cross", who)).trades.length, 1, who);
 });
 
 test("only the market goes until the account is known, and a plain market is still a link", () => {
@@ -112,6 +121,6 @@ test("anything else isn't a trade", () => {
   for (const s of ["", "trade", "25", "$50", "20%", "fill", "fill-", "fill-btcusd", "fill-btcusd-long", "fill-btcusd-long-20", "fill-btcusd-both-20-10", "fill-btcusd-long-0-10", "fill-btcusd-long-101-10", "fill-btcusd-long-20-0", "fill-btcusd-long-20-1001", "fill-btcusd-long-20-10-", "fill-btcusd-long-20-10-0", "fill-btcusd-long-20-10-x", "fill-btcusd-long-20-10-5d5d5", "fill-btcusd-long-20-10-5-6", "fill-btc_usd-long-20-10", "refill-btcusd-long-20-10", "coin-", "coin-btc usd-x", null, undefined]) assert.equal(Link.read(s), null, String(s));
 });
 
-test("both apps have the very same file", () => {
-  const at = (...p) => fs.readFileSync(path.join(__dirname, "..", ...p), "utf8"); assert.equal(at("prices", "site", "link.js"), at("link.js"), "copy haul/link.js over prices/site/link.js");
+test("Haul, the price window and the Trading Desk have the very same file", () => {
+  const at = (...p) => fs.readFileSync(path.join(__dirname, "..", ...p), "utf8"); assert.equal(at("prices", "site", "link.js"), at("link.js"), "copy haul/link.js over prices/site/link.js"); assert.equal(at("..", "trading", "link.js"), at("link.js"), "copy haul/link.js over trading/link.js");
 });

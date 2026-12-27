@@ -7,10 +7,10 @@ else Vembit lists, gold and currencies included, comes from Vembit.
 Under the price is a grid you fill yourself: charts, the order book, who's buying and selling, a trade-size calculator,
 alerts and more. Tiles can be added, removed, moved and resized, and pinned to a market of their own.
 
-Opened from Haul, it also shows what your open trades are worth right now, and it can hand Haul a trade that's ready to
-check and place.
+Opened from Haul or from the Trading Desk, it also shows what your open trades and your bots' are worth right now, and it
+can hand back a trade that's ready to check and place.
 
-It can't place a trade itself. It has no key and can't see an account: it knows what Haul put in the link, and prices.
+It can't place a trade itself. It has no key and can't see an account: it knows what was in the link, and prices.
 
 | File | What |
 |---|---|
@@ -21,8 +21,8 @@ It can't place a trade itself. It has no key and can't see an account: it knows 
 | `site/tiles.js` | What goes in each tile. |
 | `site/sums.js` | The sums behind the tiles: candles, movers, the order book, buyers and sellers, trade size. No screen code. |
 | `site/ask.js` | Asks Binance for past prices, only what's on the screen, and slows down when told to. |
-| `site/haul.js` | Keeps what Haul handed over, and tells when a price has got to a trade's stop or target. No screen code. |
-| `site/link.js` | The link between the two apps, both ways. It's a copy of `haul/link.js`, and a test checks the two are the same. |
+| `site/haul.js` | Keeps what each app handed over, and tells when a price has got to a trade's stop or target. No screen code. |
+| `site/link.js` | The links between the apps, both ways. It's a copy of `haul/link.js`, and a test checks the two are the same. |
 | `site/jumps.js`, `team.js` | The Jumps tile's rule. `team.js` is a copy of Haul's, and a test checks the two are the same. |
 | `site/names.js` | What each market is called, and what it's called at Binance and Coinbase. |
 | `netlify/edge-functions/stream.js` | The relay. Vembit streams prices to anyone, but not straight into another web page, so the page asks its own address and this passes the stream through. |
@@ -48,6 +48,7 @@ node --test haul/prices/test/*.test.cjs
 | Trade size | What to put in, what the fee takes, where the stop goes, and what being wrong costs. |
 | Jumps | The short trade Haul's team makes: which coins jumped alone, the stop, and where to buy back. |
 | Your trades | What's open in Haul: what each trade is worth right now, its stop and its target. It shows up by itself the first time Haul sends a trade. |
+| Trading Desk | The trades your bots have open, and your paper trade from the Trade tab, each with what it's worth right now. It shows up by itself too. |
 | Price alert | Rings when a price gets where you said, while the page is open. |
 | Notes, Where it comes from, Every change | Your own words, the three sources side by side, and the full list. |
 
@@ -82,6 +83,10 @@ itself. It reads that once, keeps it on the device (`localStorage`), and cleans 
 - **Haul opens a new tab each time.** Several can be open. They share what they know, and the newest link wins.
 - **Fill in Haul's ticket places nothing.** It opens Haul with the market, the way, the size, the leverage and the stop
   typed in. If an app on the way drops that, the same link can be pasted into Haul's amount box.
+- **From the Trading Desk** come the market, each bot's open trade under the bot's name, and your own paper trade. There's no
+  balance in it. The two apps' trades are kept apart and never added together, and neither are real and pretend money. A bot
+  can also get out by its own rule, which this page can't see, and it says so.
+- **A trade sized up here goes to the app that opened this page last.** The Trading Desk has Haul inside, and passes it on.
 - **Anyone can make up a link**, so every piece is checked and anything odd is left out. The worst one can do is show
   made-up trades, on the device that opened it.
 
@@ -109,5 +114,6 @@ It's made for Netlify: publish this folder as it is. `netlify.toml` does the res
 first, because it shares the monthly allowance with every other site on that account. On the free plan each upload costs
 15 of the 300 credits a month, so test here first.
 
-Haul links to it from its price row once the address is in `haul/prices-url.js`. That file is empty here, because this
-repo is public, and filled in only in the live copy of Haul. Haul's own address goes in there too, for the way back.
+Haul links to it from its price row once the address is in `haul/prices-url.js`, and the Trading Desk from its tab bar once
+it's in `trading/apps-url.js`. Both files are empty here, because this repo is public, and filled in only in the live copies.
+The two apps' own ids go in there too, for the way back.

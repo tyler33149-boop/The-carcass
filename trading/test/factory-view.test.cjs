@@ -81,6 +81,27 @@ test("a trial is judged by the factory's own rules", () => {
   assert.match(read(state({ bots: [good], details: { p1: { bot: inside, positions: [], history: [] } } })), /3 closed trades/);
 });
 
+// An open trade the way Vembit lists it for a bot. What it's up or down is only there when the bot is read by itself.
+const held = (o) => Object.assign({ id: "t1", slug: "BTCUSD", side: "short", margin: 200, leverage: 3, entry: 50000, openTime: NOW - 40 * 60000, sl: 52500, fee: 0.12, halfSpread: 0 }, o);
+const holds = (p, o) => bot(Object.assign({ paper: { cash: 799.88, startCash: 1000, positions: [p], totals: { trades: 0 } } }, o)), looked = (b, p) => ({ bots: [b], details: { [b.id]: { bot: b, positions: [p], history: [] } } });
+
+test("a bot in a trade says which way, from where, and what that would come to after fees", () => {
+  const said = (o) => read(state(looked(holds(held()), held(o)))).match(/In a trade now[^.]*(\.\d[^.]*)*\./)[0];
+  assert.match(said({ upnl: -1.37 }), /^In a trade now: short from 50,000\.00, since today at [^,]+, down \$1\.61 after fees\.$/, "the fee it paid, and the same again to get out");
+  assert.match(said({ upnl: 3 }), /, up \$2\.76 after fees\.$/); assert.match(said({ upnl: 3, halfSpread: 0.1, fee: 0 }), /, up \$3\.00 after fees\.$/, "a gap between the prices is in Vembit's figure already");
+  assert.match(said({ unrealisedPnl: 3, lockedFeeRate: 0.0005 }), /, up \$2\.58 after fees\.$/, "a real one goes by another name"); assert.match(said({}), /^In a trade now: short from 50,000\.00, since today at [^,]+\.$/);
+  assert.match(read(state({ bots: [holds(held())] })), /In a trade now: short from 50,000\.00, since today at [^,]+\. /, "the list alone doesn't say");
+});
+
+test("a bot in a trade links to its market in the price window, and one that's waiting doesn't", () => {
+  const links = (o) => [...Object.values(V.sections(state(o))).join("").matchAll(/<a [^>]*class="beside"[^>]*>/g)].map((m) => m[0]), prices = (slug) => `https://prices.example/#${slug}"~1`;
+  const [a, ...more] = links(Object.assign({ prices }, looked(holds(held({ slug: "XAUUSD" }), { slug: "XAUUSD" }), held()))); assert.equal(more.length, 0);
+  assert.match(a, /href="https:\/\/prices\.example\/#XAUUSD&quot;~1"/); assert.match(a, /target="_blank" rel="noopener"/);
+  assert.match(read(state(Object.assign({ prices }, looked(holds(held()), held())))), /Watch it live/);
+  const on = live({ live: { realised: 0, unrealised: 0, trades: 1, openCount: 1 } }); assert.equal(links({ prices, bots: [on] }).length, 1, "one on real money too");
+  assert.deepEqual(links({ prices }), []); assert.deepEqual(links(looked(holds(held()), held())), [], "no address, no link"); assert.deepEqual(links(Object.assign({ prices: () => "" }, looked(holds(held()), held()))), []);
+});
+
 test("a trial past its two weeks says what it is waiting for", () => {
   const few = traded([5, 5], { startedAt: NOW - 16 * DAY });
   assert.match(read(state({ bots: [few] })), /needs 14.*It needs 13 more trades\./);

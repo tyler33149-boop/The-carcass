@@ -11,6 +11,55 @@ const live = async (o, more) => { const p = await open(from(o), more); await p.v
 const see = async (p, k) => { await p.tile(k).scrollIntoViewIfNeeded(); await p.run(400); };
 const has = (t, l) => { for (const w of l) assert.ok(t.includes(w), `${w} is in: ${t}`); }, urls = (p) => p.v(() => new URLSearchParams(window.__net.es.filter((x) => !x.shut).pop().url.split("?")[1]).get("s").split(","));
 
+// What's open on the Trading Desk: a bot's trade, and one of your own from its Trade tab.
+const BOT = { group: "p1", who: "EMA Trend Cross", sym: "BTCUSD", side: -1, lev: 3, stake: 198.16, entry: 49600, sl: 51670.18, tp: 0, gone: 0, cost: 0.0004 }, OWN = { group: "t1", who: "me", sym: "ETHUSD", side: 1, lev: 5, stake: 100, entry: 1570, sl: 1412.5, tp: 0, gone: 0, cost: 0.0004 }, DESK = "z9Y8x7W6v5U4t3S2r1Q0po";
+const desk = (o) => from(Object.assign({ desk: true, id: DESK }, o));
+
+test.describe("Opened from the Trading Desk", { concurrency: 4 }, () => {
+  test("what's open there is in a tile of its own at the front, each bot by its name, with what it's worth right now and whose money it is", on, async () => {
+    const p = await open(desk({ sym: "ETHUSD", trades: [BOT, OWN] })); await p.vembit(SNAP, 100, 0.5, true); await p.run(300); const say = () => p.say("desk"); assert.equal((await p.kinds())[0], "desk"); assert.equal(await p.v(() => location.hash), "#ETHUSD"); assert.ok(!(await p.kinds()).includes("trades"), "Haul hasn't said anything");
+    has(await say(), ["Trading Desk", "EMA Trend Cross: short 3x, $198.16 in at 49,600.00", now([BOT], SNAP.BTCUSD), "Stop 51,670.18", now([BOT], 51670.18), "No target", "Your paper trade: long 5x, $100.00 in at 1,570.00", now([OWN], SNAP.ETHUSD), "2 trades", usd(Link.worth(BOT, SNAP.BTCUSD) + Link.worth(OWN, SNAP.ETHUSD)), "Pretend money", "As of 3:11 p.m. on the Trading Desk", "by its own rule"]); assert.doesNotMatch(await say(), /Balance|Play money|Haul/);
+    await p.vembit({ BTCUSD: 49300 }); await p.run(300); has(await say(), [now([BOT], 49300)]); assert.equal(await p.tile("desk").locator(".foot a").getAttribute("href"), `https://claude.ai/artifact/${DESK}#factory`); assert.equal(await p.tile("desk").locator(".foot a").innerText(), "Open the Trading Desk");
+    await see(p, "plan"); assert.equal(await p.tile("plan").locator("input[name=bal]").inputValue(), "100", "there's no balance in it"); await p.page.reload(); await p.run(400); await p.vembit(SNAP, 100, 0.5, true); await p.run(1500); await see(p, "desk"); has(await say(), ["EMA Trend Cross", "2 trades"]); await p.done();
+  });
+
+  test("Haul's trades and the Desk's never mix, and a trade sized up here goes back to the app that opened this page last", on, async () => {
+    const p = await live({ trades: [MINE] }), go = async (h) => { await p.v((x) => { location.hash = x; }, h); await p.run(500); await see(p, "trades"); }, to = async () => { await see(p, "plan"); return p.tile("plan").locator("a.send").getAttribute("href"); }; assert.match(await to(), new RegExp(`/${ID}#fill-btcusd-`));
+    await go(desk({ at: T0 - 9000, trades: [BOT] })); assert.deepEqual((await p.kinds()).slice(0, 2), ["desk", "trades"]); has(await p.say("trades"), ["Long 50x", `Balance now $${(100 + Link.worth(MINE, SNAP.BTCUSD)).toFixed(2)}`]); assert.doesNotMatch(await p.say("trades"), /EMA/); has(await p.say("desk"), ["EMA Trend Cross", "Pretend money"]); assert.doesNotMatch(await p.say("desk"), /Long 50x/);
+    assert.match(await to(), new RegExp(`/${DESK}#fill-btcusd-long-20-10-`)); has(await p.say("plan"), ["Balance, from Haul"]); await see(p, "trades"); assert.match(await p.tile("trades").locator(".foot a").getAttribute("href"), new RegExp(`/${DESK}#coin-btcusd$`), "Haul is in there too"); await p.run(2000);
+    await go(from({ at: T0 - 5000, trades: [] })); assert.match(await to(), new RegExp(`/${ID}#fill-btcusd-`)); await see(p, "trades"); has(await p.say("trades"), ["Nothing was open in Haul at 3:11 p.m."]); has(await p.say("desk"), ["EMA Trend Cross"]); assert.match(await p.tile("trades").locator(".foot a").getAttribute("href"), new RegExp(`/${ID}#coin-btcusd$`)); await p.done();
+  });
+
+  test("the charts show a bot's way in and its stop by its name, and your own paper trade as that", on, async () => {
+    const own = Object.assign({}, OWN, { sym: "BTCUSD", entry: 49420, sl: 24900 }), p = await live({ trades: [MINE] }); await p.v((h) => { location.hash = h; }, desk({ at: T0 - 9000, trades: [BOT, own] })); await p.run(800); for (const k of ["chart", "candles"]) { await see(p, k); has(await p.tile(k).locator("canvas").getAttribute("aria-label"), ["You're in at 49,400.00", "EMA Trend Cross is in at 49,600.00, stop 51,670.18", "Your paper trade is in at 49,420.00"]); } await p.done();
+  });
+
+  test("a bot on real money says so, and real and pretend are never added up", on, async () => {
+    const real = Object.assign({}, BOT, { group: "p9", who: "Supertrend Flip", sym: "ETHUSD", entry: 1590, sl: 1650, real: true }), p = await open(desk({ trades: [BOT, real] })); await p.vembit(SNAP, 100, 0.5, true); await p.run(300); has(await p.say("desk"), ["Supertrend Flip, real money: short 3x", now([real], SNAP.ETHUSD), "Real and pretend money"]); assert.doesNotMatch(await p.say("desk"), /2 trades/);
+    const q = await open(desk({ trades: [real] })); await q.vembit(SNAP, 100, 0.5, true); await q.run(300); assert.match(await q.say("desk"), /Real money As of/); await q.done(); await p.done();
+  });
+
+  test("when a bot's trade gets to its stop it says whose, once, and only the tile you asked rings", on, async () => {
+    const p = await live({ trades: [MINE] }); await p.v((h) => { location.hash = h; }, desk({ at: T0 - 9000, trades: [BOT] })); await p.run(500); await p.tap(p.tile("trades").locator(".ring")); const rang = () => p.v(() => window.__net.rang), one = await rang(); await p.vembit({ ETHUSD: 1577 }); await p.vembit({ BTCUSD: 51671 }); await p.run(300);
+    has(await p.say("desk"), ["Got to its stop by 3:12 p.m.", now([BOT], 51670.18)]); has(await p.say("trades"), ["Got to its target"]); const two = await rang(); assert.equal(two - one, 8, "Haul's did, and that's the one that was asked to"); await p.done();
+    const q = await open(desk({ trades: [BOT] })); await q.vembit(SNAP, 100, 0.5, true); await q.run(300); await q.vembit({ BTCUSD: 51671 }); await q.run(300); assert.match(await q.text("#toast"), /Bitcoin got to EMA Trend Cross's stop, 51,670\.18/); assert.equal(await q.v(() => window.__net.rang), 0); await q.done();
+  });
+
+  test("with nothing open there it says so, taken off it stays off, and another tab of this page hears about it", on, async () => {
+    const p = await open(desk({ trades: [] })); await p.vembit(SNAP, 100, 0.5, true); await p.run(300); assert.ok(!(await p.kinds()).includes("desk")); await p.tap("#more"); await p.tap("#sheet [data-add=desk]", 300); has(await p.say("desk"), ["Nothing was open on the Trading Desk at 3:11 p.m."]);
+    const q = await p.tab(desk({ at: T0 - 2000, trades: [BOT] })); await q.vembit(SNAP, 100, 0.5, true); await q.run(400); has(await p.say("desk"), ["EMA Trend Cross"]); await p.tap(p.tile("desk").locator(".dots")); await p.tap("#sheet [data-do=off]", 300); await p.v((h) => { location.hash = h; }, desk({ at: T0 - 1000, trades: [BOT, OWN] })); await p.run(400); assert.ok(!(await p.kinds()).includes("desk")); await p.done();
+    const n = await open("", { grid: ["desk", "chart"] }); await n.vembit(SNAP, 100, 0.5, true); await n.run(300); has(await n.say("desk"), ["Open this page from the Trading Desk", "tap Prices"]); assert.ok(!(await n.tile("desk").locator(".foot a").isVisible())); await n.done();
+  });
+
+  test("it all fits and can be read and tapped with both on the page", on, async () => {
+    const more = ["Bollinger Mean Reversion", "Liquidation Sweep Reclaim", "Learner machine learning"].map((who, i) => Object.assign({}, BOT, { group: "b" + i, who, sym: ["XAUUSD", "NAS100", "SOLUSD"][i], entry: [3630, 21000, 60][i], sl: [3700, 22000, 63][i], real: i === 2 }));
+    for (const [w, h, scheme] of [[360, 900, "light"], [390, 844, "dark"], [1280, 800, "light"]]) {
+      const p = await open(from({ trades: [MINE, ...THREE] }), { size: { width: w, height: h }, scheme }); await p.vembit(SNAP, 117, 0.5, true); await p.v((x) => { location.hash = x; }, desk({ at: T0 - 9000, trades: [BOT, OWN, ...more] })); await p.vembit(Object.assign({}, SNAP, { GALAUSD: 0.0162 }), 117, 0.5, true); await p.run(900); await fits(p, `${w} wide, ${scheme}`);
+      const cut = await p.v(() => { const t = document.querySelector("[data-kind=desk]"), b = t.getBoundingClientRect(); return [...t.querySelectorAll(".sum,.say,a,li:first-child")].filter((e) => e.getClientRects().length && (e.getBoundingClientRect().bottom > b.bottom + 1 || e.scrollWidth > e.clientWidth + 1)).map((e) => e.className || e.tagName); }); assert.deepEqual(cut, [], `${w} wide`); if (process.env.SHOTS) await p.page.screenshot({ path: `${process.env.SHOTS}/desk-tile-${w}-${scheme}.png` }); await p.done();
+    }
+  });
+});
+
 test.describe("Opened from Haul", { concurrency: 4 }, () => {
   test("your trade is at the top of the grid with what it's worth right now, and the address keeps none of it", on, async () => {
     const p = await live({ trades: [MINE] }), say = () => p.say("trades"); assert.equal((await p.kinds())[0], "trades"); assert.equal(await p.v(() => location.hash), "#BTCUSD");
