@@ -3,92 +3,113 @@
 <head>
 <meta charset="utf-8">
 <title>Crash Test</title>
-<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money, or trade it yourself on a live chart: hold the top half to go long and the bottom half to go short. It looks like a crash-test lab: yellow and black, with a test car that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money, or trade it yourself on a live chart: hold the top half to go long and the bottom half to go short. It looks like an inventor's workshop at night: dark drafting-grid panels, copper geometry and electric blue light, with a test car sketched in ink on vellum that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5a5a5a,#a8a8a8);--line:light-dark(#dddddd,#333333);--card:light-dark(#f4f4f2,#1c1c1c);--y:#ffd400;--yi:#111111;--red:light-dark(#c8201a,#ff6a5f);--num:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* A workshop at night: da Vinci's ink and copper, Tesla's blue light. One palette in both themes. */
+:root{color-scheme:dark;--bg:#0a0e13;--bg2:#0f151d;--card:#121a24;--ink:#ece6d6;--mute:#9aa4ae;--line:#243041;--cu:#d19a5b;--cu2:#8a5a2b;--volt:#6fe3ff;--gain:#63f0c0;--red:#ff6b5e;--vel:#efe2c4;--sep:#3b2814;--num:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif;--cap:"Cinzel",Georgia,serif}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Sofia Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{margin:0;line-height:1.05}h2{font-size:24px}h3{font-size:18px}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.5 "Sofia Sans",system-ui,sans-serif;overflow-x:clip;min-height:100vh;
+  background:radial-gradient(1200px 500px at 85% -10%,rgba(111,227,255,.13),transparent 60%),radial-gradient(900px 600px at -10% 30%,rgba(209,154,91,.10),transparent 60%),
+  repeating-linear-gradient(0deg,rgba(236,230,214,.035) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(236,230,214,.035) 0 1px,transparent 1px 28px),var(--bg);
+  padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0;line-height:1.1;font-family:var(--cap);font-weight:700;letter-spacing:.02em}h2{font-size:26px;color:var(--cu)}h3{font-size:17px;color:var(--cu);margin-bottom:8px}
+a{color:var(--volt)}
 button,select,input{font:inherit;color:inherit}
-button{min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);padding:0 16px;font-weight:800;cursor:pointer}
-button.go{background:var(--yi);color:var(--y);border-color:var(--yi)}
-:root[data-theme=dark] button.go{background:var(--y);color:var(--yi);border-color:var(--y)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.go{background:var(--y);color:var(--yi);border-color:var(--y)}}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(#18222e,#121a24);padding:0 16px;font-weight:700;cursor:pointer}
+button.go{background:linear-gradient(135deg,#8ff0ff,#2fb4e6);color:#051018;border:0;box-shadow:0 0 0 1px rgba(111,227,255,.4),0 6px 24px -6px rgba(111,227,255,.6)}
 button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
-select{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;width:100%}
-.top{background:var(--y);color:var(--yi);padding:14px 16px 0}
-.top .in{max-width:1100px;margin:0 auto}
-.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.brand h1{font-family:var(--num);font-weight:900;font-size:44px;letter-spacing:.5px}
-.brand p{margin:0;font-weight:600}
-.tabs{display:flex;gap:4px;margin-top:10px}
-.tabs a{flex:1;text-align:center;padding:12px 6px;font-weight:800;color:var(--yi);text-decoration:none;border-radius:10px 10px 0 0}
-.tabs a[aria-current]{background:var(--bg);color:var(--ink)}
+:focus-visible{outline:2px solid var(--volt);outline-offset:2px}
+select,input[type=number]{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);padding:0 12px;width:100%}
+.top{position:relative;overflow:hidden;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(18,26,36,.95),rgba(10,14,19,.6))}
+.top .in{max-width:1100px;margin:0 auto;position:relative;display:flex;align-items:center;gap:12px}
+.top .codex{position:absolute;right:-30px;top:-34px;width:230px;height:230px;opacity:.5;pointer-events:none}
+.mark{width:46px;height:46px;flex:none}
+.brand h1{font-size:30px;font-weight:800;letter-spacing:.08em;background:linear-gradient(90deg,var(--cu),#f3d3a5 60%,var(--volt));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{margin:2px 0 0;color:var(--mute);font-style:italic;font-size:14px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:2px;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px);background:rgba(10,14,19,.94);border-top:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;justify-content:center;font-size:13px;font-weight:700;color:var(--mute);text-decoration:none;border-radius:12px}
+.tabs a svg{width:22px;height:22px}
+.tabs a[aria-current]{color:var(--ink);background:rgba(111,227,255,.08);box-shadow:inset 0 2px 0 var(--volt)}
+.tabs a[aria-current] svg{color:var(--volt);filter:drop-shadow(0 0 6px rgba(111,227,255,.7))}
 main{max-width:1100px;margin:0 auto;padding:16px}
 .say{color:var(--mute)}
 .note{font-size:14px;color:var(--mute)}
-.bad{color:var(--red)}
+.bad{color:var(--red)}.good{color:var(--gain)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media(min-width:860px){.grid2{grid-template-columns:minmax(0,340px) minmax(0,1fr)}}
-.panel{background:var(--card);border-radius:14px;padding:14px}
+.panel,.run,.realbox,.seal,.cmp{background:linear-gradient(180deg,rgba(24,34,46,.9),rgba(16,23,32,.9));border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 1px 0 rgba(236,230,214,.05) inset}
 .coins{display:flex;flex-wrap:wrap;gap:6px}
-.coins button{min-width:56px;padding:0 10px;border-width:2px;border-color:var(--line)}
-.coins button[aria-pressed=true]{background:var(--y);color:var(--yi);border-color:var(--yi)}
-.seg{display:flex;gap:4px}.seg button{flex:1;padding:0 4px;border-color:var(--line)}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.coins button{min-width:54px;padding:0 10px;border-radius:999px;font-family:var(--num);font-size:18px;letter-spacing:.03em}
+.coins button[aria-pressed=true]{background:var(--volt);color:#051018;border-color:var(--volt);box-shadow:0 0 14px -2px rgba(111,227,255,.7)}
+.seg{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}.seg button{flex:1;padding:0 4px;border:0;background:none;border-radius:10px}
+.seg button[aria-pressed=true]{background:linear-gradient(135deg,#e7b57a,var(--cu2));color:#1a0f05}
 label.row{display:block;margin-top:12px;font-weight:600}
-label.row span{float:right;font-family:var(--num);font-size:20px;font-weight:700}
-input[type=range]{width:100%;height:44px;accent-color:#111}
-:root[data-theme=dark] input[type=range]{accent-color:var(--y)}
-.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:center}
+label.row span{float:right;font-family:var(--num);font-size:20px;font-weight:700;color:var(--volt)}
+input[type=range]{width:100%;height:44px;accent-color:var(--volt)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:center}
 @media(min-width:600px){.hero{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
-.stage{background:var(--y);border-radius:14px;padding:8px;color:var(--yi)}
+.stage{background:var(--vel);color:var(--sep);border-radius:6px;padding:10px;box-shadow:0 0 0 1px #c7b48b inset,0 10px 30px -10px rgba(0,0,0,.7);
+  background-image:radial-gradient(circle at 30% 20%,rgba(255,255,255,.5),transparent 50%),radial-gradient(circle at 80% 90%,rgba(140,100,50,.18),transparent 55%)}
 .stage svg{display:block;width:100%;height:auto}
-.score{font-family:var(--num);font-weight:900;font-size:64px;line-height:.9}
-.score small{font-size:28px}
+.score{font-family:var(--num);font-weight:900;font-size:72px;line-height:.9;color:var(--volt);text-shadow:0 0 22px rgba(111,227,255,.45)}
+.score small{font-size:28px;color:var(--mute);text-shadow:none}
 .marks{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
 .marks li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start}
 .marks b{display:block}.marks em{font-style:normal;font-size:14px;color:var(--mute)}
-.big{font-family:var(--num);font-weight:700;font-size:30px;line-height:1}
+.big{font-family:var(--num);font-weight:700;font-size:32px;line-height:1}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}
-.figs div{border-top:3px solid var(--ink);padding-top:6px}.figs span{display:block;font-size:14px;color:var(--mute)}
-.chart svg{width:100%;height:220px;display:block}
+.figs div{border-top:1px solid var(--cu);padding-top:6px}.figs span{display:block;font-size:14px;color:var(--mute)}
+.chart svg{width:100%;height:220px;display:block;color:var(--volt)}
 .bars{display:grid;gap:4px}
 .bars .r{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:15px}
-.bars .t{display:flex;align-items:center;gap:6px}.bars i{display:block;height:12px;background:var(--ink);border-radius:2px}.bars i.neg{background:var(--red)}
+.bars .t{display:flex;align-items:center;gap:6px}.bars i{display:block;height:10px;background:linear-gradient(90deg,#2fb4e6,var(--volt));border-radius:6px;box-shadow:0 0 8px -2px rgba(111,227,255,.6)}.bars i.neg{background:linear-gradient(90deg,#b23b32,var(--red));box-shadow:none}
 .bars .h{font-size:13px;color:var(--mute)}
 section{margin-top:22px}
 .lad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;text-align:center}
-.lad div{border:2px solid var(--line);border-radius:10px;padding:8px 2px}.lad div.on{border-color:var(--ink);background:var(--y);color:var(--yi)}
-.lad b{display:block;font-family:var(--num);font-size:22px}
-.seal{border:3px dashed var(--ink);border-radius:14px;padding:14px;margin-top:22px}
+.lad div{border:1px solid var(--line);border-radius:12px;padding:8px 2px;font-size:14px;background:var(--bg2)}.lad div.on{border-color:var(--volt);box-shadow:0 0 16px -6px var(--volt)}
+.lad b{display:block;font-family:var(--num);font-size:22px;color:var(--cu)}
+.seal{border:1px dashed var(--cu);margin-top:22px}
+.cmp{border-color:var(--cu2)}
 .runs{display:grid;gap:12px}
-.run{border:2px solid var(--line);border-radius:14px;padding:14px}
 .run header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.run.real{border-color:#ff9a5e;box-shadow:0 0 18px -10px #ff9a5e}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.haulbox{min-height:70vh;border-radius:14px;overflow:hidden;border:2px solid var(--line)}
-.trtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-#trChart{display:block;width:100%;height:320px;margin-top:10px;border:2px solid var(--ink);border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
-.trrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:8px}
-.grabwrap{height:170px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--line);border-radius:14px}
-.grab{width:86%;min-height:64px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border-radius:12px;background:var(--y);color:var(--yi);touch-action:none;user-select:none;cursor:grab;transition:transform .12s}
-.grab.buy{background:#1f9d55;color:#fff}.grab.sell{background:#c8201a;color:#fff}
-.tog{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.tog input{width:24px;height:24px}
+.haulbox{min-height:70vh;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
 .small{font-size:13px;color:var(--mute);margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
 .load{padding:28px 0;font-weight:600}
+.trtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#trPrice{font-size:44px;color:var(--ink);text-shadow:0 0 18px rgba(111,227,255,.35)}
+#trChart{display:block;width:100%;height:340px;margin-top:10px;border:1px solid var(--line);border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;background:radial-gradient(600px 240px at 70% 30%,rgba(111,227,255,.08),transparent 70%),#0b1118}
+.realmode #trChart{border-color:#ff9a5e;box-shadow:0 0 24px -10px #ff9a5e}
+.trrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:8px}
+.grabwrap{height:170px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--cu2);border-radius:16px;background:repeating-linear-gradient(0deg,transparent 0 13px,rgba(209,154,91,.12) 13px 14px)}
+.grab{width:86%;min-height:64px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border-radius:14px;background:linear-gradient(135deg,#e7b57a,var(--cu2));color:#1a0f05;touch-action:none;user-select:none;cursor:grab;transition:transform .12s;box-shadow:0 8px 20px -8px rgba(0,0,0,.8)}
+.grab.buy{background:linear-gradient(135deg,#8ff7d3,#1fb486);color:#03140d}.grab.sell{background:linear-gradient(135deg,#ff9a8f,#c8301f);color:#fff}
+.tog{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.tog input{width:24px;height:24px;accent-color:var(--volt)}
+.realbox{margin-top:16px}.rlon{color:#ffb27a;font-weight:700}
+.rlrail{position:relative;height:56px;border-radius:999px;border:1px solid #6b3f22;background:linear-gradient(90deg,rgba(255,154,94,.08),rgba(255,154,94,.22));padding:4px;margin:8px 0}
+.rlknob{height:46px;width:62%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,#ffcf9e,#c3622b);color:#1a0b03;touch-action:none;user-select:none;cursor:grab}
+.arc{stroke:var(--volt);filter:drop-shadow(0 0 4px var(--volt));animation:arc 2.6s infinite steps(1)}
+@keyframes arc{0%,100%{opacity:.9}30%{opacity:.2}55%{opacity:1}75%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header class="top"><div class="in">
-  <div class="brand"><h1>Crash Test</h1><p>Every bot gets driven into the wall first.</p></div>
-  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test">Test</a><a href="#practice" id="t-practice">Practice</a><a href="#trade" id="t-trade">Trade</a><a href="#haul" id="t-haul">Haul</a></nav>
+  <svg class="codex" viewBox="0 0 200 200" aria-hidden="true" fill="none">
+    <g stroke="#d19a5b" stroke-width=".8" opacity=".7"><circle cx="100" cy="100" r="82"/><rect x="30" y="30" width="140" height="140"/><circle cx="100" cy="100" r="58"/><path d="M18 100h164M100 18v164M30 30l140 140M170 30 30 170"/><path d="M100 18a82 82 0 0 1 0 164" stroke-dasharray="2 4"/></g>
+    <g stroke="#6fe3ff" stroke-width="1"><path d="M100 150v-60" stroke-width="3"/><ellipse cx="100" cy="86" rx="16" ry="6"/><path d="M90 150h20M94 140h12M92 128h16M94 116h12M92 104h16"/>
+    <path class="arc" d="M116 84l12-8-4 10 14-6-8 12 16-2"/><path class="arc" style="animation-delay:.8s" d="M84 84l-14-6 6 9-15-3 9 10-17 1"/></g>
+  </svg>
+  <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" fill="none"><circle cx="24" cy="24" r="21" stroke="#d19a5b" stroke-width="1.5"/><rect x="9" y="9" width="30" height="30" stroke="#d19a5b" stroke-width="1"/><path d="M27 6l-8 18h7l-6 18 14-24h-8l7-12z" fill="#6fe3ff" style="filter:drop-shadow(0 0 4px #6fe3ff)"/></svg>
+  <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div>
+  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#haul" id="t-haul"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16l-2 12H6z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Haul</a></nav>
 </div></header>
 <main>
   <div id="view-test">
@@ -122,7 +143,7 @@ section{margin-top:22px}
     <div class="runs" id="runs"></div>
   </div>
   <div id="view-trade" hidden>
-    <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note">Pretend money. Real money is off.</div></div>
+    <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note" id="trWhich">Pretend money unless you turn real money on below.</div></div>
     <div class="coins" id="trCoins" role="group" aria-label="Coin to trade"></div>
     <canvas id="trChart" tabindex="0" aria-label="Live chart. Hold the top half to go long and the bottom half to go short; let go to close. Or hold the up or down arrow key."></canvas>
     <p class="note" id="trSay">Prices come about once a second, as fast as Vembit answers through Claude. <a id="trWin" href="#" hidden>Your price window</a></p>
@@ -130,6 +151,14 @@ section{margin-top:22px}
       <div class="grabwrap"><div class="grab" id="trGrab" tabindex="0" role="button" aria-label="Slide up to buy or down to sell"><b id="trGrabT">Slide up to buy, down to sell</b></div></div>
       <div><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div><p class="note" id="trModeSay"></p></div>
     </div>
+    <section class="realbox"><h3>Real money</h3>
+      <p id="rlState" class="note"></p>
+      <div class="rlrail" id="rlRail"><div class="rlknob" id="rlKnob" tabindex="0" role="button" aria-label="Slide right to turn real money on, or press Shift and Enter">Slide right to trade real money</div></div>
+      <button type="button" id="rlOff" hidden>Turn real money off</button>
+      <div class="trrow"><label class="row" for="rlPer">Each real trade uses ($)<input type="number" id="rlPer" min="1" max="100" step="1" inputmode="decimal"></label>
+      <label class="row" for="rlLimit">Stop for the day after losing ($)<input type="number" id="rlLimit" min="1" max="1000" step="1" inputmode="decimal"></label></div>
+      <div class="runs" id="rlOpen"></div>
+    </section>
     <p id="trNote" aria-live="polite" style="font-weight:600;min-height:1.5em"></p>
     <section><h3>Suggested by the bots</h3><div id="trSug"></div>
       <label class="tog"><input type="checkbox" id="trAuto"> Let the bots trade by themselves while this tab is open</label></section>
@@ -148,6 +177,7 @@ section{margin-top:22px}
 <script src="engine.js"></script>
 <script src="prices.js"></script>
 <script src="desk.js"></script>
+<script src="real.js"></script>
 <script src="trade.js"></script>
 <script src="app.js"></script>
 </body>

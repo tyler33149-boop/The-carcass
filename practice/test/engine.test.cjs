@@ -154,3 +154,18 @@ test("practice works the trades out again from the start time, and marks an open
   near(p.value, 1000 * 130 / b[45].o, 1e-6); assert.equal(p.days, 16); assert.equal(p.next, 1);
   assert.deepEqual(C.practice(b, D({ bot: "slow", set: { len: 30 } }), { at, cash: 1000 }, { now: b[59].t + DAY, price: 130 }).value, p.value);
 });
+
+test("learns from losses: after a loss it takes the other side the next time that pattern shows up, and plain never flips", () => {
+  const cs = Array.from({ length: 400 }, (_, i) => 100 + 15 * Math.sin(i / 9) + 4 * Math.sin(i / 2.3)), b = days(cs);
+  const d = D({ bot: "learn", set: { len: 20, hold: 2 } }), r = C.run(b, d), p = C.run(b, d, { plain: true });
+  assert.ok(r.trades.length > 30);
+  let flips = 0;
+  for (let i = 0; i < r.trades.length; i++) {
+    const t = r.trades[i], next = r.trades.slice(i + 1).find((x) => x.tag === t.tag);
+    if (next && t.share < 0) { assert.equal(next.side, -t.side, `after losing ${t.tag}`); flips++; }
+    if (next && t.share > 0) assert.equal(next.side, t.side);
+  }
+  assert.ok(flips > 3);
+  for (const t of p.trades) assert.equal(t.side, t.tag.startsWith("above") ? 1 : -1);
+  assert.ok(r.trades.every((t) => t.to - t.from <= 2 * DAY || t.why !== "rule"));
+});

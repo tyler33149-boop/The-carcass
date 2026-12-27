@@ -12,6 +12,9 @@ module.exports = function world(cfg) {
     await new Promise((r) => setTimeout(r, 5)); window.__busy--;
     if (server !== "Vembit") throw new Error("not declared");
     if (tool === "get_ticker") return { payload: { tickers: input.symbols.split(",").map((s) => ({ symbol: s, price: (coins[s.replace("USD", "")] || make(100)).slice(-1)[0].c * 1.02, at: now })) } };
+    if (tool === "open_position") { window.__real = window.__real || []; const p = { id: "p" + (window.__real.length + 1), entry: (coins[input.symbol.replace("USD", "")] || make(100)).slice(-1)[0].c * 1.02, margin: input.margin, clientOrderId: input.clientOrderId }; window.__real.push(p); return { payload: { position: p } }; }
+    if (tool === "list_positions") return { payload: { positions: window.__real || [] } };
+    if (tool === "close_position") { window.__real = (window.__real || []).filter((p) => p.id !== input.id); return { payload: { closed: { pnl: 0.5, fee: 0.01, closeFee: 0.01, exit: 1 } } }; }
     if (tool !== "get_candles") throw new Error("not declared");
     const c = input.symbol.replace("USD", ""); coins[c] = coins[c] || make(c === "BTC" ? 15000 : 50);
     return { payload: { candles: coins[c].filter((b) => input.end == null || b.t < input.end).slice(-(input.limit || 100)) } };

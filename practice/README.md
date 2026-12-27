@@ -1,7 +1,8 @@
 # Crash Test
 
-A practice page for trading bots, made for a phone and run as a private claude.ai page. Pretend money only: it never places,
-changes or closes a trade anywhere, and it only reads prices (`get_candles`, `get_ticker`) through the owner's own Vembit connector.
+A practice page for trading bots, made for a phone and run as a private claude.ai page. Everything runs on pretend money, except
+the Trade tab's real-money switch, which the owner turns on with a full slide and which is off again each time the page opens.
+Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`); real orders go only through `real.js`.
 
 | Tab | What |
 |---|---|
@@ -15,6 +16,7 @@ changes or closes a trade anywhere, and it only reads prices (`get_candles`, `ge
 | `engine.js` | The rules: seven bots, costs, stops, leverage and wipe-outs, the report, the crashes, the five marks, the sealed year, the leverage ladder, practice. Pure functions. |
 | `desk.js` | The Trade tab's pretend account: opening, closing, stops and targets, wipe-outs, suggestions, the bots trading by themselves. Pure functions, no real-money path. |
 | `trade.js` | The Trade tab itself. |
+| `real.js` | Real orders on the Trade tab: one at a time, each sent once with its own id and always a stop, a fixed dollar amount per trade (at most $100), and a daily loss limit that turns real money off. The only file that opens or closes anything on Vembit. |
 | `prices.js` | Daily prices from 2018, paged in one call at a time and kept between visits; live prices. |
 | `app.js`, `index.html` | The page. |
 | `links.js` | Where Haul is. Empty here because this repo is public; only the live private copy has it filled in. |
@@ -36,6 +38,13 @@ the latest price the chart has, which can be up to a second old.
   other, then the close. On daily prices these two come out a little worse than on hourly ones, so their steps start at 8% and 5%.
 - The newest 365 days are the sealed year. The report never looks at them. You open them once per coin; that first look decides
   the fifth mark for those settings. Any other settings on that coin can earn it only with 90 days of practice in profit.
+
+## Learns from losses
+
+It starts with the trend. Each close gets a pattern (above or below its average; RSI low, middling or high; the last two days both
+up, both down or mixed). When a trade loses, it takes the other side the next time that pattern shows up; a win keeps the side.
+It only learns from trades that have already closed. The Test tab shows the same bot without the flipping beside it, costs
+included, so it's plain whether the flipping pays.
 
 ## The five marks (fixed before any results were seen; don't tune them)
 

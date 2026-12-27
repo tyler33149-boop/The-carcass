@@ -1,14 +1,17 @@
 /* Crash Test: the Trade tab. A live chart you trade by holding it, a slide, the bots' suggestions and the bots trading by
-   themselves, on a pretend $1,000 (desk.js). Real money is off: nothing in this file can place an order anywhere. */
+   themselves, on a pretend $1,000 (desk.js). Real money goes through real.js, only while its switch is on. The switch takes a full
+   slide to turn on, and is off again every time the page opens. */
 {
   const K = window.Desk, P = window.Prices, $ = (id) => document.getElementById(id), X = () => window.__crash;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const usd = (x) => (x < 0 ? "−$" : "$") + Math.abs(x).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const px = (x) => (x >= 100 ? x.toLocaleString("en", { maximumFractionDigits: 2 }) : x >= 1 ? x.toFixed(4) : x.toPrecision(4));
   const HOLD_MS = 220, WINDOW = 120000;
+  const R = window.Real;
+  let real = R.fresh(), live = [], lastSync = 0;
   let coin = "BTC", acct = K.fresh(), ticks = {}, timer = 0, on = false, held = null, sug = null, raf = 0, note = "";
 
-  const save = () => { const x = X(); if (x) { x.state.desk = acct; x.keep(); } };
+  const save = () => { const x = X(); if (x) { x.state.desk = acct; x.state.real = Object.assign({}, real, { busy: false }); x.state.live = live; x.keep(); } };
   const price = (c) => { const t = ticks[c]; return t && t.length ? t[t.length - 1].p : null; };
   const buzz = () => { try { navigator.vibrate(12); } catch (e) { /* no buzz here */ } };
 
@@ -16,7 +19,7 @@
   async function poll() {
     clearTimeout(timer); if (!on) return;
     const x = X(), call = x && x.call(); if (!call) { say("This tab needs your Vembit connector for live prices."); return; }
-    const want = [...new Set([coin, ...acct.open.map((p) => p.coin)])];
+    const want = [...new Set([coin, ...acct.open.map((p) => p.coin), ...live.map((p) => p.coin)])];
     try {
       const got = await P.live(call, want), now = Date.now();
       for (const c of Object.keys(got)) {
@@ -27,17 +30,55 @@
         if (r.closed.length) save();
       }
       const bars = x.bars(coin); if (bars) sug = K.suggest(coin, bars, ticks[coin]);
-      if (acct.auto && sug) { const r = K.auto(acct, sug, price(coin), now); if (r.did) { acct = r.a; save(); note = r.did.pnl !== undefined ? `The bots closed ${r.did.coin}: ${usd(r.did.pnl)}.` : `The bots went ${r.did.side > 0 ? "long" : "short"} on ${r.did.coin} at ${px(r.did.entry)}.`; } }
-      if (held && !acct.open.some((p) => p.id === held.id)) held = null;
+      if (live.length && now - lastSync > 10000) { lastSync = now; sync(call); }
+      if (real.on && acct.auto && sug) botsReal(call, sug, now);
+      else if (acct.auto && sug) { const r = K.auto(acct, sug, price(coin), now); if (r.did) { acct = r.a; save(); note = r.did.pnl !== undefined ? `The bots closed ${r.did.coin}: ${usd(r.did.pnl)}.` : `The bots went ${r.did.side > 0 ? "long" : "short"} on ${r.did.coin} at ${px(r.did.entry)}.`; } }
+      if (held && !held.real && !acct.open.some((p) => p.id === held.id)) held = null;
+      if (held && held.real && held.id && !live.some((p) => p.id === held.id)) held = null;
       draw();
     } catch (e) { say("Vembit didn't answer just now; trying again."); }
-    timer = setTimeout(poll, held || acct.open.length ? 1000 : 1500);
+    timer = setTimeout(poll, held || acct.open.length || live.length ? 1000 : 1500);
   }
   const say = (t) => { $("trSay").textContent = t; };
   const told = (d) => { note = `${d.coin} ${d.side > 0 ? "long" : "short"} closed${d.why === "stop" ? " at its stop" : d.why === "target" ? " at its target" : d.why === "wiped" ? ": wiped out" : ""}: ${usd(d.pnl)}.`; };
 
   // ---- opening and closing
+  // ---- real money: the same moves, sent to Vembit through real.js. Only when the switch is on.
+  async function goReal(side, how, why) {
+    const x = X(), call = x && x.call(), p = price(coin), m = K.MODES[acct.mode];
+    if (!call || !p) { note = "No live price yet."; draw(); return null; }
+    note = `Sending a real ${side > 0 ? "long" : "short"} on ${coin}…`; draw();
+    const a = await R.open(call, real, { coin, side, lev: m.lev, price: p, stop: how === "hold" ? null : m.stop, take: how === "hold" ? null : m.take, now: Date.now() });
+    if (a.err) { note = a.err; draw(); return null; }
+    const pos = { id: "r" + Date.now().toString(36), coin, side, entry: a.entry, margin: a.margin, lev: a.lev, pid: a.pid, how, sl: a.sl, tp: a.tp, at: Date.now(), why: String(why || "").slice(0, 160) };
+    live = live.concat([pos]); save(); buzz(); note = `Real ${side > 0 ? "long" : "short"} ${coin} at ${px(a.entry)}: $${a.margin} at ${a.lev}x, stop ${px(a.sl)}.`; draw(); poll(); return pos;
+  }
+  async function shutReal(id) {
+    const p = live.find((x) => x.id === id), x = X(), call = x && x.call(); if (!p || !call || p.closing) return;
+    p.closing = true; draw();
+    const r = await R.close(call, real, p.pid, Date.now());
+    if (r.err) { p.closing = false; note = r.err; draw(); return; }
+    live = live.filter((q) => q !== p); save();
+    note = r.gone ? `The real ${p.coin} trade had already closed on Vembit.` : `Real ${p.coin} ${p.side > 0 ? "long" : "short"} closed${r.pnl === null ? "." : `: ${usd(r.pnl)} after fees.`}${real.on ? "" : " Today's loss limit was reached, so real money is now off."}`;
+    draw();
+  }
+  // Real trades Vembit closed by itself (a stop or a target) leave the list.
+  async function sync(call) {
+    try { const l = await call("list_positions", {}), ids = new Set(((l && l.positions) || []).map((x) => String(x.id))); const gone = live.filter((p) => !ids.has(p.pid) && !p.closing); if (gone.length) { live = live.filter((p) => !gone.includes(p)); note = `Vembit closed ${gone.map((p) => p.coin).join(", ")} at its stop or target.`; save(); draw(); } } catch (e) { /* next time */ }
+  }
+  let botBusy = false;
+  async function botsReal(call, s, now) {
+    if (botBusy) return; botBusy = true;
+    try {
+      const mine = live.filter((p) => p.coin === s.coin && p.how === "bot");
+      for (const p of mine) if (s.side !== p.side) { await shutReal(p.id); return; }
+      if (!s.side || mine.length || !s.along || live.filter((p) => p.how === "bot").length >= K.MODES[acct.mode].most) return;
+      await goReal(s.side, "bot", s.say);
+    } finally { botBusy = false; }
+  }
+
   function go(side, how, why) {
+    if (real.on) { goReal(side, how, why); return null; }
     const p = price(coin); const r = K.open(acct, { coin, side, price: p, how, why });
     if (r.err) { note = r.err; draw(); return null; }
     acct = r.a; save(); buzz(); note = `${side > 0 ? "Long" : "Short"} ${coin} at ${px(p)}, ${usd(r.p.put)} at ${r.p.lev}x.`; draw(); poll(); return r.p;
@@ -54,27 +95,29 @@
     if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext && cv.getContext("2d"); if (!g || !w) { raf = requestAnimationFrame(frame); return; } g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const ink = getComputedStyle(document.body).color, l = ticks[coin] || [], now = Date.now();
-    g.fillStyle = "rgba(255,212,0,.16)"; g.fillRect(0, 0, w, h / 2);
-    g.fillStyle = "rgba(200,32,26,.07)"; g.fillRect(0, h / 2, w, h / 2);
+    g.fillStyle = "rgba(99,240,192,.06)"; g.fillRect(0, 0, w, h / 2);
+    g.fillStyle = "rgba(255,107,94,.06)"; g.fillRect(0, h / 2, w, h / 2); g.strokeStyle = "rgba(209,154,91,.35)"; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([]);
     g.font = "600 14px 'Sofia Sans', sans-serif"; g.fillStyle = ink; g.globalAlpha = 0.55;
     g.fillText(held ? "" : "Hold here to go long", 12, 22); g.fillText(held ? "" : "Hold here to go short", 12, h - 12); g.globalAlpha = 1;
     if (l.length) {
       const last = l[l.length - 1], pts = l.concat([{ t: now, p: last.p }]).filter((x) => x.t >= now - WINDOW);
-      const mine = acct.open.filter((p) => p.coin === coin), vals = pts.map((x) => x.p).concat(mine.map((p) => p.entry));
+      const mine = acct.open.filter((p) => p.coin === coin).concat(live.filter((p) => p.coin === coin)), vals = pts.map((x) => x.p).concat(mine.map((p) => p.entry));
       let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * 0.25, last.p * 0.0008); lo -= pad; hi += pad;
       const Xp = (t) => 8 + (w - 72) * (1 - (now - t) / WINDOW), Y = (v) => 30 + (h - 60) * (1 - (v - lo) / (hi - lo));
-      for (const p of mine) { g.strokeStyle = p.side > 0 ? "#1f9d55" : "#c8201a"; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, Y(p.entry)); g.lineTo(w, Y(p.entry)); g.stroke(); g.setLineDash([]); }
-      g.strokeStyle = ink; g.lineWidth = 2.5; g.beginPath();
-      pts.forEach((x, i) => { const yy = Y(x.p); if (i) g.lineTo(Xp(x.t), yy); else g.moveTo(Math.max(0, Xp(x.t)), yy); }); g.stroke();
-      const lx = Xp(now), ly = Y(last.p); g.fillStyle = "#ffd400"; g.strokeStyle = "#111"; g.lineWidth = 2; g.beginPath(); g.arc(lx, ly, 6, 0, 7); g.fill(); g.stroke();
+      for (const p of mine) { g.strokeStyle = p.pid ? "#ff9a5e" : p.side > 0 ? "#63f0c0" : "#ff6b5e"; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, Y(p.entry)); g.lineTo(w, Y(p.entry)); g.stroke(); g.setLineDash([]); }
+      g.strokeStyle = "#6fe3ff"; g.shadowColor = "#6fe3ff"; g.shadowBlur = 12; g.lineWidth = 2.5; g.beginPath();
+      pts.forEach((x, i) => { const yy = Y(x.p); if (i) g.lineTo(Xp(x.t), yy); else g.moveTo(Math.max(0, Xp(x.t)), yy); }); g.stroke(); g.shadowBlur = 0;
+      const lx = Xp(now), ly = Y(last.p); g.fillStyle = "#ece6d6"; g.strokeStyle = "#6fe3ff"; g.lineWidth = 3; g.beginPath(); g.arc(lx, ly, 6, 0, 7); g.fill(); g.stroke();
       g.fillStyle = ink; g.font = "700 15px 'Sofia Sans Extra Condensed', sans-serif"; g.fillText(px(last.p), lx + 10, ly + 5);
       if (held) {
-        const p = acct.open.find((x) => x.id === held.id);
-        if (p) { const v = K.pnlOf(p, last.p); g.font = "900 28px 'Sofia Sans Extra Condensed', sans-serif"; g.fillStyle = v < 0 ? "#c8201a" : ink; g.fillText((v >= 0 ? "+" : "") + usd(v) + "  let go to close", 12, p.side > 0 ? 34 : h - 14); }
+        const p = held.real ? (live.find((x) => x.id === held.id) && realAsPos(live.find((x) => x.id === held.id))) : acct.open.find((x) => x.id === held.id);
+        if (p) { const v = K.pnlOf(p, last.p); g.font = "900 28px 'Sofia Sans Extra Condensed', sans-serif"; g.fillStyle = v < 0 ? "#ff6b5e" : "#63f0c0"; g.fillText((v >= 0 ? "+" : "") + usd(v) + "  let go to close", 12, p.side > 0 ? 34 : h - 14); }
       }
     } else { g.fillStyle = ink; g.fillText("Waiting for the first price…", 12, h / 2 + 5); }
     raf = requestAnimationFrame(frame);
   }
+
+  const realAsPos = (p) => ({ side: p.side, size: p.margin * p.lev / p.entry, entry: p.entry, put: p.margin });
 
   // ---- the rest of the tab
   function draw() {
@@ -95,6 +138,10 @@
     else $("trSug").innerHTML = `<p><b>${sug.side ? (sug.side > 0 ? "Up" : "Down") + (sug.strong ? ", all three bots agree" : ", two of three bots agree") : "No suggestion"}.</b> ${esc(sug.say)}</p>` +
       (sug.side ? `<button type="button" id="trTake" class="go">Take it: ${sug.side > 0 ? "long" : "short"} ${coin}</button>` : "");
     const t = $("trTake"); if (t) t.onclick = () => go(sug.side, "slide", sug.say);
+    $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money at the mode's leverage, always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
+    $("rlState").className = real.on ? "rlon" : "note"; $("rlOff").hidden = !real.on; $("rlRail").hidden = real.on; for (const [id, v] of [["rlPer", real.per], ["rlLimit", real.limit]]) if (document.activeElement !== $(id)) $(id).value = v;
+    $("view-trade").classList.toggle("realmode", real.on);
+    $("rlOpen").innerHTML = live.map((o) => { const v = price(o.coin) ? K.pnlOf(realAsPos(o), price(o.coin)) : 0; return `<div class="run real"><header><b>Real ${o.side > 0 ? "long" : "short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>about ${v >= 0 ? "+" : ""}${usd(v)}</b></span></header><p class="note">$${o.margin} at ${o.lev}x, stop ${px(o.sl)}${o.tp ? `, target ${px(o.tp)}` : ""}. ${o.how === "bot" ? "The bots' trade." : o.how === "hold" ? "Held." : "Slid."}</p><button type="button" data-rclose="${esc(o.id)}"${o.closing ? " disabled" : ""}>${o.closing ? "Closing…" : "Close for real"}</button></div>`; }).join("");
     $("trOpen").innerHTML = acct.open.length ? acct.open.map((o) => {
       const v = K.pnlOf(o, price(o.coin) || o.entry);
       return `<div class="run"><header><b>${o.side > 0 ? "Long" : "Short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>${v >= 0 ? "+" : ""}${usd(v)}</b></span></header>
@@ -117,8 +164,12 @@
     });
     // Hold the chart: top half long, bottom half short; let go to close. A quick tap does nothing.
     const cv = $("trChart"); let down = null;
-    const start = (side) => { if (held) return; const p = go(side, "hold", "Held on the chart"); if (p) held = { id: p.id }; };
-    const end = () => { if (held) { shut(held.id, "you"); held = null; } };
+    const start = (side) => {
+      if (held) return;
+      if (real.on) { held = { real: true, side }; goReal(side, "hold", "Held on the chart").then((p) => { if (!p) { held = null; return; } if (held && held.real && !held.id) held.id = p.id; else shutReal(p.id); }); return; }
+      const p = go(side, "hold", "Held on the chart"); if (p) held = { id: p.id };
+    };
+    const end = () => { if (!held) return; const h = held; held = null; if (h.real) { if (h.id) shutReal(h.id); } else shut(h.id, "you"); };
     cv.addEventListener("pointerdown", (e) => {
       const r = cv.getBoundingClientRect(), side = e.clientY - r.top < r.height / 2 ? 1 : -1;
       try { cv.setPointerCapture(e.pointerId); } catch (x) { /* gone */ }
@@ -137,6 +188,17 @@
     const drop = (fire) => () => { if (!s) return; const d = fire ? s.r : 0; s = null; g.style.transform = ""; look(0); if (d) go(d, "slide", "Slid"); };
     g.addEventListener("pointerup", drop(true)); g.addEventListener("pointercancel", drop(false));
     g.addEventListener("keydown", (e) => { const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0; if (d) { e.preventDefault(); if (!e.repeat) go(d, "slide", "Slid"); } });
+    $("rlOpen").addEventListener("click", (e) => { const b = e.target.closest("[data-rclose]"); if (b) shutReal(b.dataset.rclose); });
+    $("rlOff").addEventListener("click", () => { real = Object.assign({}, real, { on: false }); note = "Real money is off. Open real trades stay open until you close them or they reach their stop."; save(); draw(); });
+    const num = (el, f) => el.addEventListener("change", () => { real = R.tidy(Object.assign({}, real, f(+el.value))); save(); draw(); });
+    num($("rlPer"), (v) => ({ per: v })); num($("rlLimit"), (v) => ({ limit: v }));
+    // Turning real money on takes a full slide to the right, so it can't happen by a stray tap.
+    const k = $("rlKnob"), rail = $("rlRail"); let sx = null;
+    k.addEventListener("pointerdown", (e) => { sx = e.clientX; try { k.setPointerCapture(e.pointerId); } catch (x) { /* gone */ } });
+    k.addEventListener("pointermove", (e) => { if (sx === null) return; const room = rail.clientWidth - k.offsetWidth - 8, by = Math.max(0, Math.min(room, e.clientX - sx)); k.style.transform = `translateX(${by}px)`; k.dataset.full = by >= room - 2 ? "1" : ""; });
+    const let_ = () => { if (sx === null) return; sx = null; const full = k.dataset.full === "1"; k.style.transform = ""; k.dataset.full = ""; if (full) { const r2 = R.tidy(Object.assign({}, real, { on: true })), why = R.check(r2, Date.now()); if (why) { note = why; } else { real = r2; note = "Real money is on. Holds, slides, Take it and the bots now place real orders."; buzz(); } save(); draw(); } };
+    k.addEventListener("pointerup", let_); k.addEventListener("pointercancel", () => { sx = null; k.style.transform = ""; });
+    k.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) { real = R.tidy(Object.assign({}, real, { on: true })); save(); draw(); } });
     const L = window.LINKS || {}; if (L.PRICES && /^https:\/\//.test(L.PRICES)) { $("trWin").href = L.PRICES; $("trWin").hidden = false; }
   }
 
@@ -147,11 +209,12 @@
       if (!wired) { wired = true; wire(); }
       on = yes; if (!yes) { clearTimeout(timer); end0(); return; }
       const x = X(); if (x && x.state.desk) acct = K.tidy(x.state.desk);
+      if (x) { real = Object.assign(R.tidy(x.state.real), { on: on && real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && (p.side === 1 || p.side === -1) && +p.entry > 0 && +p.margin > 0) : []; }
       x.days(coin).then(() => { sug = K.suggest(coin, x.bars(coin), ticks[coin]); draw(); }).catch(() => {});
       draw(); poll();
     },
-    load(a) { acct = K.tidy(a); if (on) draw(); },
+    load(a) { acct = K.tidy(a); const x = X(); if (x) { real = Object.assign(R.tidy(x.state.real), { on: real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && +p.entry > 0 && +p.margin > 0) : live; } if (on) draw(); },
   };
   // Leaving the tab while holding closes the hold, as letting go would.
-  function end0() { if (held) { shut(held.id, "you"); held = null; } }
+  function end0() { if (!held) return; const h = held; held = null; if (h.real) { if (h.id) shutReal(h.id); } else shut(h.id, "you"); }
 }

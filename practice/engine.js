@@ -20,6 +20,8 @@
       set: { inn: n("Beats the last", 20, 10, 90, 1, "days"), out: n("Leaves past the last", 10, 3, 45, 1, "days") } },
     dip: { name: "Dip buyer", say: "Buys when the price has fallen hard for days (a low RSI) and sells once it has bounced.",
       set: { low: n("Buys under RSI", 30, 10, 45, 1, ""), high: n("Sells over RSI", 55, 40, 80, 1, "") } },
+    learn: { name: "Learns from losses", say: "Goes with the trend at first. When a trade loses, it remembers the pattern it went in on (trend, RSI, the last two days) and takes the other side the next time that pattern shows up. A win keeps the side it had.",
+      set: { len: n("Trend: average of the last", 50, 20, 200, 10, "days"), hold: n("Holds each trade", 3, 1, 15, 1, "days") } },
     more: { name: "Buys more as it falls", up: true, nostop: true, say: "Buys a piece, then another each time the price falls further, and sells everything once it's back above the average price paid by a set amount.",
       set: { drop: n("Buys again every", 8, 5, 25, 1, "% lower"), take: n("Sells at", 8, 4, 30, 1, "% over the average"), buys: n("Pieces at most", 5, 2, 10, 1, "") } },
     grid: { name: "Grid", up: true, nostop: true, say: "Spreads buy lines under the price and sells each piece one line higher. Earns in a sideways market, gets stuck in a long fall.",
@@ -118,7 +120,29 @@
 
   function run(bars, d, o) {
     d = tidy(d); o = o || {};
-    return d.bot === "more" || d.bot === "grid" ? inday(bars, d, o) : follow(bars, want(bars, d), d, o);
+    if (d.bot === "more" || d.bot === "grid") return inday(bars, d, o);
+    return follow(bars, d.bot === "learn" ? learner(bars, d, o) : want(bars, d), d, o);
+  }
+
+  /* Learns from losses. Each close is given a pattern: is the price above its average, is RSI low, middling or high, and were the
+     last two days both up, both down or mixed. It starts on the trend's side. After each finished trade it remembers the result
+     for the pattern it went in on: a loss means the other side next time, a win keeps the side. It only learns from trades that
+     have already closed, so it never knows how a trade ends before it does. With o.plain it never flips, for comparison. */
+  function pattern(c, m, r, j) {
+    if (m[j] === null || r[j] === null || j < 2) return null;
+    const tr = c[j] > m[j] ? 1 : -1, rb = r[j] < 40 ? 0 : r[j] > 60 ? 2 : 1, a = Math.sign(c[j] - c[j - 1]), b = Math.sign(c[j - 1] - c[j - 2]);
+    return { tr, key: `${tr > 0 ? "above" : "below"}|${["rsi low", "rsi mid", "rsi high"][rb]}|${a > 0 && b > 0 ? "2 up" : a < 0 && b < 0 ? "2 down" : "mixed"}` };
+  }
+  function learner(bars, d, o) {
+    const c = bars.map((x) => x.c), m = sma(c, d.set.len), r = rsi(c, 14), mem = {};
+    let seen = 0;
+    return (j, trades, pos) => {
+      for (; seen < trades.length; seen++) { const t = trades[seen]; if (t.tag && !o.plain) mem[t.tag] = t.share < 0 ? -t.side : t.side; }
+      if (pos) { const age = j - (pos.i0 == null ? (pos.i0 = j) : pos.i0); return { side: age + 1 >= d.set.hold ? 0 : pos.side }; }
+      const p = pattern(c, m, r, j); if (!p) return { side: 0 };
+      let side = mem[p.key] || p.tr; if (d.side === "up" && side < 0) side = 0;
+      return { side, tag: p.key };
+    };
   }
 
   function follow(bars, w, d, o) {
@@ -131,23 +155,24 @@
       if (pnl < -pos.put) pnl = -pos.put;
       const fee = why === "wiped" ? 0 : pos.size * p * cost, before = pos.before;
       paid += fee; cash += pos.put + pnl - fee;
-      trades.push({ from: pos.from, to: t, side: pos.side, entry: pos.entry, exit: p, gain: pos.side * (p / pos.entry - 1) * d.lev, share: (cash - before) / before, buys: 1, why });
+      trades.push({ from: pos.from, to: t, side: pos.side, entry: pos.entry, exit: p, gain: pos.side * (p / pos.entry - 1) * d.lev, share: (cash - before) / before, buys: 1, why, tag: pos.tag });
       if (why === "stop" || why === "wiped") block = pos.side;
       if (why === "wiped") wiped++;
       pos = null;
       if (cash < start * 0.01) dead = true;
     };
-    const open = (t, p, side) => {
+    const open = (t, p, side, tag) => {
       const put = cash * d.stake / 100, size = put * d.lev / p, fee = size * p * cost;
       if (put <= 0 || dead) return;
       paid += fee; const before = cash; cash -= put + fee;
-      pos = { side, entry: p, from: t, buys: 1, put, size, before };
+      pos = { side, entry: p, from: t, buys: 1, put, size, before, tag, i: 0 };
     };
     for (let i = i0; i < i1; i++) {
-      const b = bars[i], wantNow = i > 0 ? w[i - 1] : 0;
+      const b = bars[i], ask = typeof w === "function" ? (i > 0 ? w(i - 1, trades, pos) : { side: 0 }) : null, wantNow = ask ? ask.side : i > 0 ? w[i - 1] : 0;
       if (pos && wantNow !== pos.side) close(b.t, b.o, "rule");
       if (block && wantNow !== block) block = 0;
-      if (!pos && wantNow && wantNow !== block && !dead) open(b.t, b.o, wantNow);
+      if (!pos && wantNow && wantNow !== block && !dead) open(b.t, b.o, wantNow, ask && ask.tag);
+      if (pos) pos.i = i;
       if (pos) {
         const wipeAt = pos.entry * (1 - pos.side / d.lev), stopAt = stop ? pos.entry * (1 - pos.side * stop) : null;
         // Whichever the price reaches first going against the trade: the stop if it's nearer, else the wipe-out.
@@ -266,7 +291,7 @@
   function report(bars, d, o) {
     d = tidy(d); o = o || {};
     const now = o.now != null ? o.now : bars.length ? bars[bars.length - 1].t + DAY : Date.now(), S = sealed(now);
-    const r = run(bars, d, { from: FIRST, to: S.from, cash: 1000 });
+    const r = run(bars, d, { from: FIRST, to: S.from, cash: 1000, plain: o.plain });
     if (r.bars < 60) return null;
     const [i0] = span(bars, { from: FIRST }), p0 = bars[i0].c;
     const days = r.eq.map((x, i) => ({ t: x.t, eq: x.v, hold: 1000 * bars[i0 + i].c / p0 }));
@@ -333,7 +358,7 @@
 
   // The sealed year, run once the settings are picked.
   function unseal(bars, d, o) {
-    const S = sealed(o && o.now != null ? o.now : Date.now()), r = run(bars, d, { from: S.from, to: S.to, cash: 1000 });
+    const S = sealed(o && o.now != null ? o.now : Date.now()), r = run(bars, d, { from: S.from, to: S.to, cash: 1000, plain: o && o.plain });
     if (!r.bars) return null;
     const [i0, i1] = span(bars, S);
     return { from: S.from, to: S.to, bot: r.end / 1000 - 1, coin: bars[i1 - 1].c / bars[i0].o - 1, drop: worstDrop(r.eq.map((x) => x.v)).drop, trades: r.trades.length, days: r.bars };

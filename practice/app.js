@@ -19,7 +19,7 @@
   function keep() {
     window.claude?.hot?.snapshot?.(() => state);
     if (!loaded) return; // never save over what's stored before it has been read
-    const body = { v: 1, design: state.design, seen: state.seen, runs: state.runs.slice(0, 20), desk: state.desk || null };
+    const body = { v: 1, design: state.design, seen: state.seen, runs: state.runs.slice(0, 20), desk: state.desk || null, real: state.real || null, live: state.live || [] };
     local.set("crash-state", body);
     if (doc) saving = saving.then(() => doc.set(body)).catch(() => { $("liveAt").textContent = "Couldn't save just now. It'll try again on your next change."; });
   }
@@ -27,6 +27,8 @@
     if (!x || typeof x !== "object") return;
     if (x.design) state.design = C.tidy(x.design);
     if (x.seen && typeof x.seen === "object") for (const k of Object.keys(x.seen)) if (P.COINS.includes(k) && x.seen[k] && typeof x.seen[k].key === "string") state.seen[k] = x.seen[k];
+    if (x.real && typeof x.real === "object") state.real = window.Real.tidy(x.real);
+    if (Array.isArray(x.live)) state.live = x.live.slice(0, 20);
     if (x.desk && typeof x.desk === "object") { state.desk = window.Desk.tidy(x.desk); window.CrashTrade?.load(state.desk); }
     if (Array.isArray(x.runs)) state.runs = x.runs.filter((r) => r && r.design && Number.isFinite(+r.at)).map((r) => ({ id: String(r.id), design: C.tidy(r.design), at: +r.at, cash: +r.cash || 1000 }));
   }
@@ -74,24 +76,24 @@
   // ---- the test car: drawn against the wall, its front crumpled by the worst fall.
   function car(drop, coin, crashes) {
     const k = Math.min(1, drop), front = 300 - 120 * k, dent = 14 * k, bag = drop >= 0.3;
-    const cracks = k > 0.15 ? `<path d="M332 60 l-14 18 l10 10 l-12 22 M332 120 l-10 8 l8 14" fill="none" stroke="#111" stroke-width="2"/>` : "";
+    const cracks = k > 0.15 ? `<path d="M332 60 l-14 18 l10 10 l-12 22 M332 120 l-10 8 l8 14" fill="none" stroke="#3b2814" stroke-width="2"/>` : "";
     return `<svg viewBox="0 0 360 170" role="img" aria-label="A test car against a wall, crumpled by a ${Math.round(drop * 100)}% fall">
-      <rect x="332" y="10" width="28" height="150" fill="#111"/>
-      ${[20, 50, 80, 110, 140].map((y, i) => `<rect x="${i % 2 ? 340 : 332}" y="${y}" width="${i % 2 ? 20 : 28}" height="14" fill="#ffd400" opacity=".9"/>`).join("")}
+      <rect x="332" y="10" width="28" height="150" fill="#3b2814"/>
+      ${[20, 50, 80, 110, 140].map((y, i) => `<rect x="${i % 2 ? 340 : 332}" y="${y}" width="${i % 2 ? 20 : 28}" height="14" fill="#efe2c4" opacity=".55"/>`).join("")}
       ${cracks}
-      <line x1="0" y1="152" x2="332" y2="152" stroke="#111" stroke-width="3"/>
-      <path d="M30 120 L40 92 L90 88 L120 58 L${front - 70 + dent} 56 L${front - 34} 88 L${front - dent * 0.6} 92 L${front} ${104 + dent} L${front} 128 L30 128 Z" fill="#fff" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M126 64 L${front - 74 + dent} 62 L${front - 44} 88 L126 88 Z" fill="#111" opacity=".85"/>
-      <circle cx="78" cy="132" r="18" fill="#111"/><circle cx="78" cy="132" r="7" fill="#ffd400"/>
-      <circle cx="${front - 58}" cy="132" r="18" fill="#111"/><circle cx="${front - 58}" cy="132" r="7" fill="#ffd400"/>
-      <g transform="translate(150 72)"><circle r="8" fill="#ffd400" stroke="#111" stroke-width="2"/><path d="M-8 0h16M0 -8v16" stroke="#111" stroke-width="2"/></g>
-      ${bag ? `<circle cx="${front - 82}" cy="80" r="13" fill="#fff" stroke="#111" stroke-width="2"/>` : ""}
-      <text x="96" y="114" font-family="Sofia Sans Extra Condensed, Arial Narrow, sans-serif" font-weight="900" font-size="22" fill="#111">${esc(coin)}</text>
-      <text x="12" y="30" font-family="Sofia Sans Extra Condensed, Arial Narrow, sans-serif" font-weight="900" font-size="30" fill="#111">−${Math.round(drop * 100)}%</text>
-      <text x="12" y="48" font-family="Sofia Sans, sans-serif" font-size="13" fill="#111">worst fall · ${crashes} crash${crashes === 1 ? "" : "es"}</text>
+      <line x1="0" y1="152" x2="332" y2="152" stroke="#3b2814" stroke-width="3"/>
+      <path d="M30 120 L40 92 L90 88 L120 58 L${front - 70 + dent} 56 L${front - 34} 88 L${front - dent * 0.6} 92 L${front} ${104 + dent} L${front} 128 L30 128 Z" fill="#f7ecd3" stroke="#3b2814" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M126 64 L${front - 74 + dent} 62 L${front - 44} 88 L126 88 Z" fill="#3b2814" opacity=".85"/>
+      <circle cx="78" cy="132" r="18" fill="#3b2814"/><circle cx="78" cy="132" r="7" fill="#b8742f"/>
+      <circle cx="${front - 58}" cy="132" r="18" fill="#3b2814"/><circle cx="${front - 58}" cy="132" r="7" fill="#b8742f"/>
+      <g transform="translate(150 72)"><circle r="8" fill="#b8742f" stroke="#3b2814" stroke-width="2"/><path d="M-8 0h16M0 -8v16" stroke="#3b2814" stroke-width="2"/></g>
+      ${bag ? `<circle cx="${front - 82}" cy="80" r="13" fill="#f7ecd3" stroke="#3b2814" stroke-width="2"/>` : ""}
+      <text x="96" y="114" font-family="Sofia Sans Extra Condensed, Arial Narrow, sans-serif" font-weight="900" font-size="22" fill="#3b2814">${esc(coin)}</text>
+      <text x="12" y="30" font-family="Sofia Sans Extra Condensed, Arial Narrow, sans-serif" font-weight="900" font-size="30" fill="#3b2814">−${Math.round(drop * 100)}%</text>
+      <text x="12" y="48" font-family="Sofia Sans, sans-serif" font-size="13" fill="#3b2814">worst fall · ${crashes} crash${crashes === 1 ? "" : "es"}</text>
     </svg>`;
   }
-  const target = (ok) => `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="${ok === true ? "#ffd400" : "none"}" stroke="currentColor" stroke-width="2.5"/>${ok === true ? `<path d="M14 2a12 12 0 0 1 12 12H14zM14 26A12 12 0 0 1 2 14h12z" fill="#111"/>` : ok === null ? `<path d="M9 14h10" stroke="currentColor" stroke-width="2.5"/>` : `<path d="M9 9l10 10M19 9L9 19" stroke="currentColor" stroke-width="2.5"/>`}</svg>`;
+  const target = (ok) => `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" style="color:${ok === true ? "#6fe3ff" : ok === null ? "#9aa4ae" : "#ff6b5e"}"><circle cx="14" cy="14" r="12" fill="${ok === true ? "rgba(111,227,255,.15)" : "none"}" stroke="currentColor" stroke-width="2"/>${ok === true ? `<path d="M8 14.5l4 4 8-9" stroke="currentColor" stroke-width="2.5" fill="none"/>` : ok === null ? `<path d="M9 14h10" stroke="currentColor" stroke-width="2.5"/>` : `<path d="M9 9l10 10M19 9L9 19" stroke="currentColor" stroke-width="2.5"/>`}</svg>`;
 
   // A chart of the bot against just holding, on a log scale, drawn at its own width.
   function chart(svg, r, upto) {
@@ -122,10 +124,10 @@
     let prac = null; if (pr && b.length) prac = C.practice(b, pr.design, pr, { now, price: live[d.coin] && live[d.coin].price });
     const r = C.report(b, d, { now, crashBars: btc, seen, days: prac ? prac.days : 0, live: prac ? prac.change : 0 });
     if (!r) { out.innerHTML = `<p class="load">${NAMES[d.coin]} hasn't enough history before its sealed year to test.</p>`; return; }
-    last = r; draw(r, C.ladder(b, d, { now, crashBars: btc }), seen, b);
+    last = r; draw(r, C.ladder(b, d, { now, crashBars: btc }), seen, b, d.bot === "learn" ? C.report(b, d, { now, crashBars: btc, plain: true }) : null);
   }
 
-  function draw(r, lad, seen, b) {
+  function draw(r, lad, seen, b, plainR) {
     const d = r.design, s = C.score(r.marks), hold = C.HOLD, out = $("out");
     const yrMax = Math.max(0.01, ...r.years.flatMap((y) => [Math.abs(y.bot), Math.abs(y.coin)]));
     const bar = (x) => `<span class="t"><i class="${x < 0 ? "neg" : ""}" style="width:${Math.max(2, 70 * Math.abs(x) / yrMax).toFixed(1)}%"></i><span class="${x < 0 ? "bad" : ""}">${pc(x)}</span></span>`;
@@ -141,6 +143,7 @@
         <div><b class="big">${usd(r.paid)}</b><span>paid in costs</span></div>
       </div>
       <p><b>What hurt it:</b> ${esc(r.hint)}</p>
+      ${plainR ? `<p class="cmp"><b>Did flipping pay?</b> The same bot without ever flipping (always with the trend): ${pc(plainR.perYear)} a year, worst ${Math.round(plainR.worst.drop * 100)}% under, ${plainR.trades} trades. With flipping: ${pc(r.perYear)} a year. ${r.perYear > plainR.perYear ? "Flipping did better here, costs included." : "Flipping did worse here, costs included."}</p>` : ""}
       <section class="chart"><h3>$1,000 from ${new Date(r.from).getUTCFullYear()}: the bot in bold, just holding in grey</h3><svg id="eq" role="img" aria-label="The bot's money over time against just holding"></svg></section>
       <section><h3>Year by year</h3><div class="bars"><div class="r h"><span></span><span>${esc(C.BOTS[d.bot].name)}</span><span>${esc(hold.name)}</span></div>
         ${r.years.map((y) => `<div class="r"><b>${y.year}</b>${bar(y.bot)}${bar(y.coin)}</div>`).join("")}</div></section>
@@ -173,10 +176,10 @@
     const el = $("seal"), d = state.design, S = C.sealed(Date.now());
     if (!seen) {
       el.innerHTML = `<h3>The sealed year: ${day(S.from)} to ${day(S.to - C.DAY)}</h3><p>This bot hasn't seen ${NAMES[d.coin]}'s last year, and neither have you. Pick your settings first, then open it once: that first look is the only fair one for this coin.</p><button type="button" class="go" id="open">Open the sealed year with these settings</button>`;
-      $("open").onclick = () => { const u = C.unseal(b, d, { now: Date.now() }); if (!u) return; state.seen[d.coin] = { key: C.key(d), ok: u.bot > 0, bot: u.bot, coin: u.coin, drop: u.drop, trades: u.trades, at: Date.now(), name: C.BOTS[d.bot].name }; keep(); go(); };
+      $("open").onclick = () => { const u = C.unseal(b, d, { now: Date.now() }); if (!u) return; const u2 = d.bot === "learn" ? C.unseal(b, d, { now: Date.now(), plain: true }) : null; state.seen[d.coin] = { key: C.key(d), ok: u.bot > 0, bot: u.bot, coin: u.coin, drop: u.drop, trades: u.trades, at: Date.now(), name: C.BOTS[d.bot].name, plain: u2 ? u2.bot : null }; keep(); go(); };
       return;
     }
-    const line = `${esc(seen.name || "A bot")} made ${pc(seen.bot)} (${NAMES[d.coin]} itself ${pc(seen.coin)}), ${seen.trades} trades, worst ${Math.round(seen.drop * 100)}% under its best. Opened ${day(seen.at)}.`;
+    const line = `${esc(seen.name || "A bot")} made ${pc(seen.bot)} (${NAMES[d.coin]} itself ${pc(seen.coin)}), ${seen.trades} trades, worst ${Math.round(seen.drop * 100)}% under its best.${Number.isFinite(seen.plain) ? ` Without flipping it would have made ${pc(seen.plain)}.` : ""} Opened ${day(seen.at)}.`;
     el.innerHTML = mine ? `<h3>The sealed year, opened with these settings</h3><p class="${seen.bot < 0 ? "bad" : ""}">${line}</p>`
       : `<h3>${NAMES[d.coin]}'s sealed year is already open</h3><p>Its first look was with other settings: ${line}</p><p class="note">Any new settings on ${d.coin} have seen that year now, so only 90 days of practice in profit can earn the fifth mark.</p>`;
   }
