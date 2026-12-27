@@ -23,8 +23,8 @@
     // a candidate, on prices it was not tuned on
     minTrades: 30, minProfitFactor: 1.1, maxDrawdownPct: 15, minNudgeWins: 0.7,
     shortlist: 6, checkDays: 90,
-    // paper trial
-    maxPaper: 3, maxPaperPerMarket: 2, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
+    // paper trials: with five bots allowed to run, one place stays the owner's
+    maxPaper: 4, maxPaperPerMarket: 2, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
     // real money
     maxLive: 1, minTradeUsd: 1.2, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
     // Vembit's caps, with one bot slot left for the owner

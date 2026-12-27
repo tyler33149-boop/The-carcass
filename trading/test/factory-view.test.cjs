@@ -45,6 +45,23 @@ test("a new trial shows its progress, how often to expect trades, and what block
   assert.equal(t.match(/one of your own bots is live on/g).length, 1, "said once, not on the card as well");
 });
 
+test("gold and the indexes close from Friday 17:00 to Sunday 18:00 in New York; coins never close", () => {
+  const at = (month, d, h, min = 0) => Date.UTC(2026, month, d, h, min), opens = at(11, 27, 23);
+  assert.equal(V.opensAt("XAUUSD", at(11, 25, 21, 59)), null); assert.equal(V.opensAt("XAUUSD", at(11, 25, 22)), opens);
+  assert.equal(V.opensAt("NAS100", at(11, 27, 22, 59)), opens); assert.equal(V.opensAt("NAS100", opens), null);
+  assert.equal(V.opensAt("BTCUSD", at(11, 26, 12)), null);
+  assert.equal(V.opensAt("XAUUSD", at(6, 18, 12)), at(6, 19, 22), "an hour earlier by UTC in summer");
+});
+
+test("a trial says it's running or when its market opens, and that the far-off date is only for judging it", () => {
+  const SAT = Date.UTC(2026, 11, 27, 3, 5), card = (slug, now) => read(state({ now, runs: [], bots: [bot({ slug, startedAt: now - HOUR })] }));
+  const shut = card("XAUUSD", SAT), coin = card("BTCUSD", SAT);
+  assert.match(shut, /Market closed/); assert.match(shut, /Gold is closed for the weekend\. The bot looks for trades once it opens, \w+ at [^.]+\./);
+  assert.match(coin, /Running/); assert.match(card("XAUUSD", NOW), /Running/); for (const t of [coin, card("XAUUSD", NOW)]) assert.doesNotMatch(t, /Market closed|for the weekend/);
+  assert.match(coin, /It keeps trading all along\. Its results get judged on \w+, Jan \d+ at the earliest\./); assert.doesNotMatch(coin, /Earliest decision/);
+  assert.match(read(state({ bots: [bot({ startedAt: NOW - 13.9 * DAY })] })), /Its results get judged (today|tomorrow) at [^.]+ at the earliest\./);
+});
+
 test("a reason that only holds for one of the trials sits on that card", () => {
   const V1 = V.sections(state({ bots: [bot(), bot({ id: "p2", slug: "SOLUSD" }), own()] }));
   assert.doesNotMatch(V1.fHead, /one of your own bots/); assert.match(V1.fBots, /one of your own bots/);
@@ -86,7 +103,7 @@ test("a live bot shows its result and how close it is to the loss limit", () => 
 test("on paper only, the tab says so and never talks of going live", () => {
   for (const money of [null, {}, { paperOnly: true, at: NOW }]) { // until the owner has said otherwise, it's paper
     const t = read(state({ money, bots: [bot(), own()] }));
-    assert.match(t, /1 bot on paper trial Everything runs on pretend money for now\. A bot that passes stays on paper until you ask Claude for real money\./);
+    assert.match(t, /1 bot running on pretend money It trades whenever its market is open\. A bot that passes its trial stays on pretend money until you ask Claude for real money\./);
     assert.match(t, /The first can pass \w+, Jan \d+ at [^.]+ at the earliest, with 15 trades and a profit\./);
     assert.match(t, /How a bot passes its trial/); assert.match(t, /Off for now, because you asked for paper only/);
     assert.doesNotMatch(t, /go live|goes live|none live yet|earns real money|One bot at a time/i);

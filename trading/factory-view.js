@@ -133,6 +133,16 @@
   }
   // When the nightly run first gets to decide on this trial.
   const decisionAt = (b, sched) => { const t = (b.startedAt || 0) + F.limits(b).paperDays * DAY; return nextRun(t, sched) || t; };
+  // Gold and the indexes sleep at weekends, from Friday 17:00 to Sunday 18:00 in New York. When this market opens
+  // again, or null if it's open now. Coins never close.
+  const SLEEPS = ["XAUUSD", "NAS100", "SPX500"], OPENING = { time: "18:00", tz: "America/New_York" };
+  function opensAt(symbol, now) {
+    const there = (t) => new Date(wallClock(t, OPENING.tz)), d = there(now).getUTCDay(), h = there(now).getUTCHours();
+    if (!SLEEPS.includes(symbol) || !(d === 6 || (d === 5 && h >= 17) || (d === 0 && h < 18))) return null;
+    let t = now;
+    do t = nextRun(t, OPENING); while (there(t).getUTCDay() !== 0);
+    return t;
+  }
   // What would keep this trial from going live today, in words, or null.
   function blockOf(b, s) {
     const why = s.trip && !s.trip.tripped && F.liveBlock(b.slug, F.afterStopping(s.bots, b), s.account.equity, false);
@@ -142,11 +152,13 @@
   function trialCard(row, s) {
     const d = s.details[row.id], b = full(row, d), R = F.limits(b), t = F.trial(b, s.now), trades = F.closedTrades(b), notes = [];
     const good = t.returnPct > 0 && t.profitFactor !== null && t.profitFactor >= R.minProfitFactor;
-    const state = !t.trades ? ["", "No trades yet"] : !d ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
+    const opens = opensAt(b.slug, s.now), judged = decisionAt(b, s.schedule);
+    const state = !t.trades ? opens ? ["", "Market closed"] : ["good", "Running"] : !d ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
     const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock || s.paperOnly ? null : blockOf(b, s);
     if (hold) notes.push(hold);
+    if (opens) notes.push(dot(`${market(b.slug)} is closed for the weekend. The bot looks for trades once it opens, ${when(opens, s.now)}`));
     if (!t.trades) notes.push(`${hold ? "No trade has closed yet." : "It hasn't traded yet."}${how ? ` In ${Fast.of(b) ? "tests" : "Vembit's test"} it traded ${how}.` : ""}`);
-    if (t.days < R.paperDays) notes.push(dot(`Earliest decision: ${when(decisionAt(b, s.schedule), s.now)}`));
+    if (t.days < R.paperDays) notes.push(`It keeps trading all along. Its results get judged ${judged - s.now > 7 * DAY ? `on ${day(judged)}` : when(judged, s.now)} at the earliest.`);
     else if (t.trades < R.paperTrades) notes.push(`It needs ${many(R.paperTrades - t.trades, "more trade")}. If they don't come by ${day(b.startedAt + R.paperGiveUpDays * DAY)}, the trial ends.`);
     else notes.push(s.paperOnly && d && F.judgePaper(b, s.now).verdict === "promote" ? "It has passed, and stays on pretend money for now." : "The next nightly run decides on this one.");
     const hasLine = trades.length && Number.isFinite(t.equity), settled = t.equity - ((b.live && +b.live.unrealised) || 0);
@@ -204,8 +216,8 @@
       lines.push(`It's ${tidy(pnl, 2) < 0 ? "down" : "up"} ${money(Math.abs(pnl))} on ${market(live[0].slug)}.${trials.length ? ` ${many(trials.length, "more bot")} on paper trial.` : ""}`);
       if (s.paperOnly) warn.push("You asked for everything to run on paper, and this bot doesn't. Stop it at vembit.com/bots.");
     } else if (trials.length && s.paperOnly) {
-      title = `${many(trials.length, "bot")} on paper trial`;
-      lines.push("Everything runs on pretend money for now. A bot that passes stays on paper until you ask Claude for real money.");
+      title = `${many(trials.length, "bot")} running on pretend money`;
+      lines.push(`${trials.length === 1 ? "It trades whenever its market is" : "They trade whenever their markets are"} open. A bot that passes its trial stays on pretend money until you ask Claude for real money.`);
       if (first.length === trials.length) lines.push(`The first can pass ${when(first[0], s.now)} at the earliest, with ${needs} trades and a profit.`);
     } else if (trials.length) {
       title = `${many(trials.length, "bot")} on paper trial, none live yet`;
@@ -233,7 +245,7 @@
   }
 
   // ---------------------------------------------------------------- the fast lane
-  const PLACE = { live: ["good", "Live"], trial: ["good", "On trial"], failed: ["bad", "Not passing"], tried: ["", "Tried before"], error: ["", "No prices"] };
+  const PLACE = { live: ["good", "Live"], trial: ["good", "Running"], failed: ["bad", "Not passing"], tried: ["", "Tried before"], error: ["", "No prices"] };
   function fastLane(s) {
     const run = (s.runs || []).find((r) => r.fast && r.fast.length), same = (list, r) => (list || []).find((x) => F.signature(x) === F.signature(r));
     const result = (t) => (t && t.trades ? `<b class="${tone(t.returnPct)}">${esc(pct(t.returnPct))}</b><small>${esc(many(t.trades, "trade"))}</small>` : `<small>${t ? "No trades yet" : "Not yet"}</small>`);
@@ -382,7 +394,7 @@
     });
   }
 
-  const FactoryView = { sections, wire, nextRun, missedRun, curve, when };
+  const FactoryView = { sections, wire, nextRun, missedRun, opensAt, curve, when };
   if (inNode) module.exports = FactoryView;
   else root.FactoryView = FactoryView;
 })(typeof self !== "undefined" ? self : this);

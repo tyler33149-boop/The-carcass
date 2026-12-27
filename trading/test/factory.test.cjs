@@ -112,6 +112,13 @@ test("new bots start on paper only, up to the cap, and need Vembit's backtest to
   assert.equal(bad.calls.length, 0);
 });
 
+test("a fourth trial fits beside three and a fifth doesn't, so one of Vembit's five running places stays the owner's", async () => {
+  const on = (slug, i) => paper({ id: "t" + i, slug, startedAt: NOW - DAY, paper: { startCash: 1000, totals: { trades: 1 } }, live: { equity: 1001 } });
+  const starts = async (...slugs) => { const api = fake(slugs.map(on), { bars: wave, stats: good }); await go(api); return api.calls.filter((c) => c[0] === "start").length; };
+  assert.equal(await starts("NAS100", "EURUSD", "XAGUSD"), 1);
+  assert.equal(await starts("NAS100", "EURUSD", "XAGUSD", "USOIL"), 0);
+});
+
 test("a full bot list or a full set of running bots blocks new ones", async () => {
   const full = fake(Array.from({ length: 19 }, (_, i) => ({ id: "x" + i, name: "Old", status: "paused" })), { bars: wave, stats: good });
   await go(full); assert.equal(full.calls.length, 0);

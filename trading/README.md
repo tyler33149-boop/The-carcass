@@ -118,7 +118,7 @@ real money again. Every limit is in `RULES` at the top of `factory.js`; no AI ma
    trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves, and a profit in 70% of the
    runs with one setting nudged about 15%.
 2. **Check:** the best six must also pass Vembit's own 90-day backtest.
-3. **Trial:** up to three bots on paper, two on any one market, for 14+ days and 15+ trades. An idea that is
+3. **Trial:** up to four bots on paper, two on any one market, for 14+ days and 15+ trades. An idea that is
    losing in the hourly watch's practice trials doesn't get a place.
 4. **Go live:** only with real money on; until then a bot that passes stays on paper. One live factory bot at a
    time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss limit, 6 trades a day, and never on a market
