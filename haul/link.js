@@ -47,8 +47,9 @@
 
   // ---------------------------------------------------------------- the same sums in both apps
   const FEED = ["BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD"]; // seen being charged the plain fee. Vembit can charge other coins more, through a gap between its prices
-  // What a trade comes to if it closed at p, with everything Vembit takes off. It has to be what Haul says (Goal.worth in core.js).
-  function worth(t, p) { const v = t.stake * t.lev * (t.side * (p / t.entry - 1) - t.cost); return r6(t.floor ? Math.max(-t.stake, v) : v); }
+  // What a trade comes to if it closed at p, with everything Vembit takes off. It has to be what Haul says (Goal.worth in core.js). A play
+  // trade that's run out of room is over, with all of what went in gone.
+  function worth(t, p) { const v = t.stake * t.lev * (t.side * (p / t.entry - 1) - t.cost), out = t.floor && t.gone && t.side * (p - t.gone) <= 0; return r6(out ? -t.stake : t.floor ? Math.max(-t.stake, v) : v); }
   const even = (t) => t.entry * (1 + t.side * t.cost); // the price where it has paid for itself
   // What the price has got to, if anything: its stop, the price that wipes it out, or its target.
   const met = (t, p) => (t.sl && t.side * (p - t.sl) <= 0 ? "stop" : t.gone && t.side * (p - t.gone) <= 0 ? "gone" : t.tp && t.side * (p - t.tp) >= 0 ? "target" : "");
@@ -65,7 +66,7 @@
     return p.share >= 1 && p.share <= 100 && p.lev >= 1 && p.lev <= 1000 && !(m[5] && !(p.stop > 0)) ? p : null;
   }
 
-  const Link = { FEED, pack, open, worth, even, met, page, fill, coin, read };
+  const Link = { FEED, MOST: TRADES, pack, open, worth, even, met, page, fill, coin, read };
   if (inNode) module.exports = Link;
   else root.Link = Link;
 })(typeof self !== "undefined" ? self : this);

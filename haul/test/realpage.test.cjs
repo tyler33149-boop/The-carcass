@@ -2,31 +2,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const L = require("../ladder.js");
-const { on, open, dollars, GOALS, account, slide, fits, START, Q, T, G, Desk } = require("./phone.cjs");
+const { on, open, dollars, GOALS, account, slide, fits, real, sheet, turnOn, onAlready, START, Q, T, G, Desk } = require("./phone.cjs");
 
 const WRITES = ["open_position", "close_position", "set_tp_sl", "close_all_positions"], JUMP = { GALAUSD: [[START + 1, 1.08], [START + 3, 0.955]] };
 const BOTS = [{ id: "b1", name: "Fast <one>", status: "live", risk: { leverage: 84 } }, { id: "b2", name: "Paper one", status: "paper", risk: { leverage: 3 } }];
-async function real(cfg, size) {
-  const p = await open(Object.assign({ vembit: { cash: 100 } }, cfg), size);
-  p.sent = (...tools) => p.page.evaluate((l) => window.__money.filter((c) => !l.length || l.includes(c.tool)), tools); // everything asked about the money, or only these
-  p.v = (f, a) => p.page.evaluate(f, a);
-  p.book = async () => (await p.stored()).rm.book;
-  p.strip = () => p.text("#rStrip");
-  p.toast = () => p.page.locator("#toast").textContent();
-  return p;
-}
-const sheet = async (p) => { await p.page.locator("#mny label", { hasText: "Real money" }).click(); await p.run(5000); };
-async function turnOn(p, o = {}) {
-  await sheet(p);
-  if (o.use !== undefined) { await p.page.locator("#rUse").fill(String(o.use)); await p.page.locator("#rUse").blur(); }
-  for (const [k, id] of [["size", "#rz"], ["day", "#rd"], ["lev", "#rl"]]) if (o[k]) await p.page.locator(`${id} label`, { hasText: new RegExp(`^${o[k]}$`) }).click();
-  await p.page.locator("#rKnob").press("ArrowRight"); await p.run(5000);
-}
-// An account that had real money on when it was last saved: the play one, with the real one put away inside it.
-function onAlready(now, o = {}) {
-  const b = account(now, Object.assign({ cash: 100, start: 100, goals: GOALS.map((g) => Object.assign({}, g, { pot: 0 })) }, o.book)); b.bot.risk = 1; b.bot.limit = o.limit || 50;
-  return account(now, Object.assign({}, o.play, { rm: Object.assign({ on: true, use: 100, lev: 10, base: 0, at: now - 36e5, book: Desk.pack(b) }, o.rm) }));
-}
 const seconds = (p) => p.page.evaluate(() => window.__now());
 
 test.describe("Haul with real money", { concurrency: 4 }, () => {

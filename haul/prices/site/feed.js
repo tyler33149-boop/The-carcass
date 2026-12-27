@@ -101,7 +101,8 @@
   const fee = (p) => p * FEE;
   // How far the price has to go before a trade has paid for itself: the fee on a coin, or the whole gap where Haul has seen it. half: half of that gap.
   const toll = (s, p, half) => (half > 0 ? 2 * half : coin(s) ? fee(p) : 0);
-  const money = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // One formatter for each number of decimals, kept, because making a new one for every price is slow.
+  const nf = [], num = (x, d) => (nf[d] = nf[d] || new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })).format(x), money = (x) => "$" + num(x, 2);
   // What the last stretch was worth. r is track().range(). The most any trade could have made is from its lowest to its highest price.
   function room(s, p, r, now, half) {
     if (!r || !(p > 0)) return "";
@@ -116,7 +117,7 @@
 
   // ---------------------------------------------------------------- how it's written
   const places = (p) => Math.min(12, Math.max(2, 4 - Math.floor(Math.log10(p))));
-  const px = (p, d = places(p)) => p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const px = (p, d = places(p)) => num(p, d);
   // The part of a price that stayed the same, and the part that changed.
   function split(a, b) { if (a.length !== b.length) return ["", b]; let i = 0; while (i < b.length && a[i] === b[i]) i++; return [b.slice(0, i), b.slice(i)]; }
   // The gap between marks: the smallest round number that fits no more than n of them in a span.

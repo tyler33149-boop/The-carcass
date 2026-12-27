@@ -31,11 +31,11 @@ async function phone(size = { width: 390, height: 844 }, o) {
 }
 async function open(cfg, size) {
   const { ctx, page } = await phone(size);
-  if (cfg.prices) await page.route("**/prices-url.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.PRICES = ${JSON.stringify(cfg.prices)};` }));
+  if (cfg.prices) await page.route("**/prices-url.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.PRICES = ${JSON.stringify(cfg.prices)}; window.HAUL = ${JSON.stringify(cfg.haul || "")};` }));
   await page.addInitScript((c) => { window.__cfg = c; }, Object.assign({ now: START * Q + 5000, list: T.ALL }, cfg));
   await page.addInitScript({ path: path.join(__dirname, "vembit.js") });
   await page.addInitScript({ path: path.join(__dirname, "stub.js") });
-  await page.goto(base + "/index.html");
+  await page.goto(`${base}/index.html${cfg.hash ? "#" + cfg.hash : ""}`);
   const p = { page, run: (ms) => page.evaluate((x) => window.__run(x), ms), saved: () => page.evaluate(() => window.__saved()), stored: () => page.evaluate(() => window.__stored()), text: (sel) => page.locator(sel).innerText(), errors: () => page.evaluate(() => window.__errors), calls: () => page.evaluate(() => window.__calls) };
   p.to = async (t) => p.run(t - (await page.evaluate(() => window.__now())));
   p.go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await p.run(300); };
@@ -79,4 +79,27 @@ async function fits(p, where) {
   assert.deepEqual(bad, [], where);
 }
 
-module.exports = { on, phone, open, dollars, GOALS, account, older, slide, fits, START, Q, T, G, Desk };
+// ---- real money, on the stand-in Vembit account from vembit.js
+async function real(cfg, size) {
+  const p = await open(Object.assign({ vembit: { cash: 100 } }, cfg), size);
+  p.sent = (...tools) => p.page.evaluate((l) => window.__money.filter((c) => !l.length || l.includes(c.tool)), tools); // everything asked about the money, or only these
+  p.v = (f, a) => p.page.evaluate(f, a);
+  p.book = async () => (await p.stored()).rm.book;
+  p.strip = () => p.text("#rStrip");
+  p.toast = () => p.page.locator("#toast").textContent();
+  return p;
+}
+const sheet = async (p) => { await p.page.locator("#mny label", { hasText: "Real money" }).click(); await p.run(5000); };
+async function turnOn(p, o = {}) {
+  await sheet(p);
+  if (o.use !== undefined) { await p.page.locator("#rUse").fill(String(o.use)); await p.page.locator("#rUse").blur(); }
+  for (const [k, id] of [["size", "#rz"], ["day", "#rd"], ["lev", "#rl"]]) if (o[k]) await p.page.locator(`${id} label`, { hasText: new RegExp(`^${o[k]}$`) }).click();
+  await p.page.locator("#rKnob").press("ArrowRight"); await p.run(5000);
+}
+// An account that had real money on when it was last saved: the play one, with the real one put away inside it.
+function onAlready(now, o = {}) {
+  const b = account(now, Object.assign({ cash: 100, start: 100, goals: GOALS.map((g) => Object.assign({}, g, { pot: 0 })) }, o.book)); b.bot.risk = 1; b.bot.limit = o.limit || 50;
+  return account(now, Object.assign({}, o.play, { rm: Object.assign({ on: true, use: 100, lev: 10, base: 0, at: now - 36e5, book: Desk.pack(b) }, o.rm) }));
+}
+
+module.exports = { on, phone, open, dollars, GOALS, account, older, slide, fits, real, sheet, turnOn, onAlready, START, Q, T, G, Desk };

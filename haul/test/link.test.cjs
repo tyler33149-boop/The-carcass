@@ -81,6 +81,12 @@ test("it knows where a trade pays for itself, and when the price has got to its 
   const o = Object.assign({}, t, { sl: 0, tp: 0, gone: 95000 }); assert.deepEqual([96000, 95000].map((p) => Link.met(o, p)), ["", "gone"]); assert.equal(Link.met(Object.assign({}, o, { gone: 0 }), 1), "");
 });
 
+test("a play trade with no room left loses all that went in, the way Haul counts it. A real one can lose more", () => {
+  const T1 = Object.assign({}, LONG, { sl: 0, gone: 95500, cost: G.FEE }), [play, real] = [false, true].map((r) => Link.open(Link.pack(sent({ real: r, trades: [T1] }))).trades[0]);
+  assert.ok(Link.worth(play, 95600) > -T1.stake); assert.deepEqual([95500, 95000, 90000].map((p) => Link.worth(play, p)), [-T1.stake, -T1.stake, -T1.stake]); assert.ok(Link.worth(real, 90000) < -T1.stake * 2);
+  const s = Object.assign({}, play, { side: -1, gone: 99000 }); assert.equal(Link.worth(s, 99000), -T1.stake); assert.ok(Link.worth(s, 98900) > -T1.stake);
+});
+
 test("both apps agree on which coins are known to pay the plain fee", () => {
   assert.deepEqual(Link.FEED, ["BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD"]);
 });

@@ -15,8 +15,10 @@
   window.setTimeout = (f, ms, ...a) => add(f, ms, 0, a);
   window.setInterval = (f, ms, ...a) => add(f, ms, Math.max(1, +ms || 0), a);
   window.clearTimeout = window.clearInterval = (id) => { timers.delete(id); };
-  window.requestAnimationFrame = (f) => add(() => f(now), 16, 0, []);
-  window.cancelAnimationFrame = window.clearTimeout;
+  // The page is drawn four times a second of its own time, and always once more at the end of a run, so what a test reads is never old.
+  // A real screen draws far more often, and most of the time these tests took went into pictures nobody saw.
+  const frames = new Set(); window.requestAnimationFrame = (f) => { const id = add(() => { frames.delete(id); f(now); }, 250, 0, []); frames.add(id); return id; };
+  window.cancelAnimationFrame = (id) => { frames.delete(id); timers.delete(id); };
   window.__errors = [];
   addEventListener("error", (e) => window.__errors.push(String((e.error && e.error.stack) || e.message)));
   addEventListener("unhandledrejection", (e) => window.__errors.push("unhandled: " + String((e.reason && e.reason.stack) || (e.reason && e.reason.message) || JSON.stringify(e.reason))));
@@ -33,6 +35,7 @@
       await settle();
     }
     now = to; await settle();
+    for (let i = 0; i < 3 && frames.size; i++) { for (const id of [...frames]) { const t = timers.get(id); frames.delete(id); timers.delete(id); if (t) try { t.f(...t.a); } catch (e) { window.__errors.push(String(e && e.stack)); } } await settle(); }
     return now;
   };
   const later = (ms) => new Promise((go) => add(go, ms, 0, []));

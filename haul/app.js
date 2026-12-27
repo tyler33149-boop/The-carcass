@@ -5,19 +5,21 @@ const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) 
 const G = Goal, P = Pit, T3 = Team, LD = Ladder, TF = G.TF, TFA = Object.assign({ "1s": 1000 }, G.TF), $ = (id) => document.getElementById(id), KEY = "goal-trader";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const num = (x, d) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+// The makers of numbers and times are kept: making a new one for each was a third of all the work this page did.
+const nf = [], num = (x, d) => (nf[d] = nf[d] || new Intl.NumberFormat(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })).format(Number(x));
 const usd = (x) => (x < 0 ? "−$" : "$") + num(Math.abs(x), 2), tidy = (x) => (Math.abs(x % 1) < 0.005 ? "$" + num(x, 0) : usd(x)), gain = (x) => (x > 0 ? "+" : "") + usd(x);
 const px = (x) => num(x, x >= 1000 ? 2 : x >= 10 ? 3 : x >= 1 ? 4 : Math.min(9, 4 - Math.floor(Math.log10(x || 1))));
 const pc = (x) => { const v = x * 100; return num(v, v < 0.1 ? 3 : v < 10 ? 2 : 1) + "%"; }, side = (s) => (s > 0 ? "Buy" : "Sell"), tone = (x) => (x > 0 ? "up" : x < 0 ? "dn" : "");
 const brief = (x) => { const a = Math.abs(x), s = x < 0 ? "−$" : "$"; for (const [k, u] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e4, "K"]]) if (a >= k * 0.99995) { const v = u === "K" ? a / 1e3 : a / k; return s + num(v, v >= 100 || Math.abs(v - Math.round(v)) < 0.005 ? 0 : v >= 10 ? 1 : 2) + u; } if (a > 0 && a < 0.0995) { const v = a * 100; return `${x < 0 ? "−" : ""}${num(v, v >= 1 ? 1 : v >= 0.1 ? 2 : 3)}¢`; } return a >= 1000 ? s + num(a, 0) : a % 1 > 0.004 ? s + num(a, 2) : s + num(a, 0); }, gain2 = (x) => (x > 0 ? "+" : "") + brief(x);
-const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), day = (t) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
+const timed = (o) => { let f = null; return (t) => { const d = new Date(t); return isNaN(d) ? "" : (f = f || new Intl.DateTimeFormat([], o)).format(d); }; };
+const clock = timed({ hour: "numeric", minute: "2-digit" }), hms = timed({ hour: "numeric", minute: "2-digit", second: "2-digit" }), day = timed({ month: "short", day: "numeric" });
 const dots = (t) => t.replace(/([ap]\.m\.)\./g, "$1"); // "3:00 p.m." already ends a sentence
 const put = (el, t) => { t = dots(t); if (el.textContent !== t) el.textContent = t; }, html = (el, t) => { t = dots(t); if (el._w !== t && !(pressed && el.contains(pressed))) { el._w = t; el.innerHTML = t; } };
 // A button being pressed is never redrawn under the finger.
 let pressed = null; addEventListener("pointerdown", (e) => { pressed = e.target.closest && e.target.closest("button,input,select,a,label,summary"); }, true); for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { pressed = null; }, 60), true);
 // Canvas text in the page's own typeface. A browser that can't read the narrow form keeps the plain one set just before it.
 const face = (g, w, s) => { g.font = `${w} ${s}px Archivo,system-ui,sans-serif`; g.font = `${w} condensed ${s}px Archivo,system-ui,sans-serif`; };
-let tt = 0, toldAt = 0; const toast = (t) => { toldAt = Date.now(); put($("toast"), t); $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), 4500); };
+let tt = 0, toldAt = 0; const toast = (t, ms = 4500) => { toldAt = Date.now(); put($("toast"), t); $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), ms); };
 
 // ---------------------------------------------------------------- colours the owner can change
 const THEMES = [["Chambers", "#12294b", "#9db8de"], ["Oxblood", "#4a1220", "#dcb9ae"], ["Bottle", "#12382d", "#a6cbb8"], ["Onyx", "#15181c", "#c3c9d1"], ["Lagoon", "#0c4a4e", "#ff7a59"], ["Berry", "#7a1440", "#ffb38a"], ["Graphite", "#24292e", "#5fc3ff"], ["Pine", "#1f4d2e", "#f2c14e"], ["Clay", "#a4452c", "#ffd9a0"], ["Royal", "#1d3fa6", "#ffc83d"], ["Rose", "#d6336c", "#2b2d42"], ["Sunshine", "#ffd60a", "#14130e"]];
@@ -282,7 +284,7 @@ const noGo = () => (mcp ? RM.block() : fault ? "Vembit isn't connected here." : 
 // Once a different account is on the screen, everything that was about the last one goes.
 function swapped() {
   gone = null; away = ""; heard = null; backing = false; picked = ""; focus = "draft"; shutWin(); if (tf === "1s") { tf = "1m"; $("tf-1m").checked = true; load(); }
-  clean(); showLev(); RM.again(); for (const k in memo) delete memo[k]; retell(); restart(); blade.mark = 0; mode(); refresh();
+  relay(); clean(); showLev(); RM.again(); for (const k in memo) delete memo[k]; retell(); restart(); blade.mark = 0; mode(); refresh();
 }
 // Turning it on. a: the account as Vembit has just given it. o: {use, size, day, lev}, the limits you picked. What was in the real account
 // last time comes back, records and all; what's in the bank is always what Vembit says.
@@ -402,7 +404,7 @@ function floorHtml() {
   <h2>The scouts</h2><p class="mute">Each guards its own markets and calls it when one jumps, or breaks its high or low.</p>${fold("scouts", "Who watches what", `<ul class="plain">${TM().scouts.map((s) => { const c = T3.covers(s.id, T3.ALL).filter((x) => qt[x]), z = c.map((x) => by[x]).filter(Boolean).sort((a, b) => a.gap - b.gap)[0]; return `<li><div><span><b>${esc(s.name)}</b> <span class="mute">${esc(and(c.map(NAME)) || "Spare")}</span></span><span class="${z ? tone(z.side) : ""}">${z ? (z.gap > 5e-5 ? esc(pc(z.gap)) : "Past it") : ""}</span></div></li>`; }).join("")}</ul>`)}`;
 }
 // ---------------------------------------------------------------- a window for every trade: yours, the firm's and each trader's
-let winKey = "", winWas = null, marksAt = [], barAsk = {}; const hms = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+let winKey = "", winWas = null, marksAt = [], barAsk = {};
 const len = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60); return s < 90 ? `${s} ${s === 1 ? "second" : "seconds"}` : m < 90 ? `${m} min${s % 60 && m < 10 ? ` ${s % 60} s` : ""}` : h < 48 ? `${h} h ${m % 60} min` : `${Math.floor(h / 24)} days`; };
 const times = (n) => (n === 1 ? "1 time" : `${n} times`), idOf = (t, o) => `t${t.id}-${o.at}`;
 // One shape for all of them, so every trade shows the same things. A jump that was sold in pieces is one trade here: all holds every
@@ -565,7 +567,7 @@ async function second() { const s = st.cmp, me = ++cmpN; if (!s || s === sym) re
 // ---------------------------------------------------------------- the chart
 const view = { n: 70, off: 0 }; let geo = null, q = false, picked = "", focus = "draft", held = null; const tint = {}; let tintAt = 0;
 function hue() { if (Date.now() - tintAt > 1500) { tintAt = Date.now(); for (const k of ["ink", "mute", "rule", "up", "dn", "bg", "soft", "c20", "c50", "c200", "cvw", "cbb", "ccmp"]) { $("probe").style.color = `var(--${k})`; tint[k] = getComputedStyle($("probe")).color; } } return tint; }
-const draw = () => { if (!q) { q = true; requestAnimationFrame(() => { q = false; if (page === "trade") chart(); lists(); }); } };
+const draw = () => { if (!q) { q = true; requestAnimationFrame(() => { q = false; land(); if (page === "trade") chart(); lists(); bridge(); }); } };
 const focused = () => (focus === "draft" ? null : st.open.find((t) => t.id === focus && t.symbol === sym));
 // The three prices you can take hold of: a new order's, or those of the open trade you picked.
 function held3() {
@@ -578,7 +580,6 @@ function chart() {
   const cv = $("cv"), subs = ["rsi", "macd", "press"].filter(onTop); $("box").style.setProperty("--extra", subs.length * 78 + "px"); const W = cv.clientWidth, H = cv.clientHeight, D = Math.min(3, devicePixelRatio || 1), g = cv.getContext("2d"), c = hue(), b = list(); if (!W) return;
   if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
   g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); face(g, 600, 13); geo = null;
-  if (liveAt && $("pxL").hash !== "#" + sym) { $("pxL").href = liveAt + "#" + sym; $("pxL").hidden = false; }
   const t = tick[sym]; flash(t); put($("px"), t ? px(t.p) : b.length ? px(b[b.length - 1].c) : "–"); $("chg").className = "mute " + (t ? tone(t.change) : ""); put($("chg"), t && isFinite(t.change) ? `${t.change > 0 ? "+" : ""}${num(t.change, 2)}% in 24h` : "");
   const old = t && !fake && Date.now() - t.at > 9e5; put($("note"), fault || (aside && t && !old ? `Live from Vembit, ${clock(tickAt)}. Drag a tag to move the stop or target.` : fake ? "Practice prices: these are made up, because live prices aren't connected here." : tapeOn() ? `Every second from Binance, about 35 seconds behind, lined up with Vembit's price. ${Math.floor(leftT() / 120)} h ${Math.floor((leftT() % 120) / 2)} min of it left today.` : secWhy === "idle" ? "Second-by-second prices paused because nobody's touched the screen. Tap to carry on." : secWhy === "spent" ? "Today's second-by-second prices are used up. They're back at " + clock(Math.ceil(Date.now() / 864e5) * 864e5) + ". Until then prices update twice a minute." : old ? "This market is closed right now, so its price isn't moving." : t ? `Live, ${clock(tickAt)}. Drag a tag to move it, or tap a price to set your way in.` : "Connecting to live prices…"));
   if (b.length < 2) { handles([]); if (!fault) { g.fillStyle = c.mute; g.textAlign = "center"; face(g, 500, 14); g.fillText("Reading the candles…", W / 2, H / 2); g.textAlign = "left"; } return; }
@@ -588,7 +589,7 @@ function chart() {
   const pad = (hi - lo) * 0.08 || hi * 1e-4; lo -= pad; hi += pad; if (held) { if (!held.r) held.r = { lo, hi }; const s = (held.r.hi - held.r.lo) * 0.05; held.r.hi = Math.max(held.r.hi, held.p + s); held.r.lo = Math.min(held.r.lo, held.p - s); lo = held.r.lo; hi = held.r.hi; }
   const y = (p) => top + (1 - (p - lo) / (hi - lo)) * ph, X = (i) => (i - from + 0.5) * w; geo = { from, n: v.length, w, pw, top, ph, lo, hi, R };
   g.lineWidth = 1; g.fillStyle = c.mute; g.strokeStyle = c.rule; for (let k = 0; k < 5; k++) { const p = lo + ((hi - lo) * (k + 0.5)) / 5, Y = Math.round(y(p)) + 0.5; g.beginPath(); g.moveTo(0, Y); g.lineTo(pw, Y); g.stroke(); g.fillText(px(p), pw + 7, Y + 4); }
-  g.textAlign = "center"; for (let k = 1; k < 4; k++) { const x = v[Math.floor((v.length * k) / 4)]; g.fillText(TFA[tf] >= 144e5 ? day(x.t) : tf === "1s" ? new Date(x.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }).replace(/\s?[ap]\.?m\.?/i, "") : clock(x.t), ((v.length * k) / 4) * w, H - 8); } g.textAlign = "left";
+  g.textAlign = "center"; for (let k = 1; k < 4; k++) { const x = v[Math.floor((v.length * k) / 4)]; g.fillText(TFA[tf] >= 144e5 ? day(x.t) : tf === "1s" ? hms(x.t).replace(/\s?[ap]\.?m\.?/i, "") : clock(x.t), ((v.length * k) / 4) * w, H - 8); } g.textAlign = "left";
   g.save(); g.beginPath(); g.rect(0, 0, pw, top + ph); g.clip(); const legend = [];
   const line = (a, col, wd = 1.6, at = y) => { g.strokeStyle = col; g.lineWidth = wd; g.beginPath(); let on = false; for (let i = from; i < e; i++) { const p = a[i]; if (!isFinite(p)) { on = false; continue; } if (on) g.lineTo(X(i), at(p)); else { g.moveTo(X(i), at(p)); on = true; } } g.stroke(); };
   if (onTop("vol") && v.some((x) => x.v)) { const mx = Math.max(...v.map((x) => x.v || 0)); g.globalAlpha = 0.3; v.forEach((x, i) => { const h = ((x.v || 0) / mx) * ph * 0.18; g.fillStyle = x.c >= x.o ? c.up : c.dn; g.fillRect(i * w + w * 0.12, top + ph - h, w * 0.76, h); }); g.globalAlpha = 1; }
@@ -664,6 +665,7 @@ function worthOf(t) { const m = /^\s*\$?\s*([\d,]*\.?\d+)\s*([kmb])?\w*\s*$/i.ex
 // The first button is the smallest trade there is, which depends on whose money it is. An amount that has become too small goes up to it, unless it's being typed.
 const PCS = ["$5", "$10", "20%", "50%", "All"]; let low = 0;
 // 20% is a fifth of everything you have, not of what's free, and it keeps to that as your balance moves until you pick or type something else.
+// A trade brought over from the price window is a share too, of any size.
 // It holds still while you're typing, and while an order is on its way, so what goes is what was on the screen.
 const share = () => { if (!last.of || going || document.activeElement === $("amt")) return; const v = Math.max(0, Math.floor(bank() * last.of * 100 + 1e-6) / 100); if (v !== last.stake) { last.stake = v; showAmt(); } };
 function showPcs() {
@@ -671,7 +673,7 @@ function showPcs() {
   if (!last.of && last.stake < low && document.activeElement !== $("amt")) { last.stake = low; showAmt(); }
 }
 $("pcs").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const v = b.dataset.p, fr = Math.max(0, avail()); last.of = v === "20%" ? 0.2 : 0; if (last.of) share(); else last.stake = v[0] === "$" ? +v.slice(1) : Math.floor(fr * (v === "All" ? 100 : 50)) / 100; showAmt(); draw(); });
-const showAmt = () => { $("amt").value = last.stake ? tidy(last.stake) : ""; }; $("amt").addEventListener("input", (e) => { const v = worthOf(e.target.value); last.of = 0; last.stake = v > 0 ? v : 0; draw(); }); $("amt").addEventListener("focus", (e) => e.target.select()); $("amt").addEventListener("blur", showAmt); $("amt").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+const showAmt = () => { $("amt").value = last.stake ? tidy(last.stake) : ""; }; $("amt").addEventListener("input", (e) => { const x = Link.read(e.target.value); if (x && x.side) { e.target.blur(); return bring(x); } const v = worthOf(e.target.value); last.of = 0; last.stake = v > 0 ? v : 0; draw(); }); $("amt").addEventListener("focus", (e) => e.target.select()); $("amt").addEventListener("blur", showAmt); $("amt").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 $("lever").addEventListener("input", (e) => { last.lev = G.LEVERS[+e.target.value]; $("levN").value = last.lev + "x"; e.target.setAttribute("aria-valuetext", last.lev + "x"); draw(); });
 const showLev = () => { last.lev = Math.min(last.lev, capL()); $("lever").max = G.LEVERS.filter((l) => l <= capL()).length - 1; $("levN").value = last.lev + "x"; $("lever").value = G.LEVERS.reduce((m, l, i) => (l <= last.lev ? i : m), 0); }; $("levN").addEventListener("change", (e) => { const v = Math.round(money(e.target.value)); if (v >= 1) last.lev = Math.min(capL(), v); showLev(); draw(); }); $("levN").addEventListener("focus", (e) => e.target.select()); $("levN").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 let sugM = {}; // every candle size's own suggestion, read once and then kept for its candle
@@ -679,13 +681,13 @@ async function suggests() { const s = sym; for (const f of Object.keys(TF)) { tr
 $("sug").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; const f = b.dataset.f, g = G.suggest((cache[key(sym, f)] || { list: [] }).list); if (!g || !price()) return; focus = "draft"; clean(); const p = price(); dr.side = g.side; dr.entry = p; dr.sl = p * (1 - g.side * g.stop); dr.tp = p * (1 + g.side * g.target); if (f !== tf) { tf = f; $("tf-" + f).checked = true; load(); } draw(); });
 const box2 = (id, v) => { if (document.activeElement !== $(id) && $(id).value !== v) $(id).value = v; };
 function ticket() {
-  showPcs(); share(); $("pcs").querySelector("[data-p='20%']").setAttribute("aria-pressed", String(last.of > 0)); const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
+  showPcs(); share(); $("pcs").querySelector("[data-p='20%']").setAttribute("aria-pressed", String(last.of === 0.2)); const x = fit(), t = focused(), p = price(); $("focus").hidden = !t; if (t) put($("focT"), `${t.live ? "Your open" : "Your waiting"} ${side(t.side).toLowerCase()} is on the chart. Drag its tags.`);
   const no = aside ? noGo() : ""; $("rWhy").hidden = !no; put($("rWhy"), no && `On hold. ${no}`); for (const id of ["ty-limit", "ty-stop", "iE"]) $(id).disabled = !!aside; if (last.lev > capL()) showLev();
   $("side" + (dr.side > 0 ? "B" : "S")).checked = true; $("ty-" + dr.type).checked = true; const nm = NAME(sym), dn = side(dr.side);
   put($("typeT"), aside ? `${dn}s right away at Vembit's live price. Orders that wait for a price are play money only.` : dr.type === "market" ? `${dn}s right away at the live price.` : dr.type === "limit" ? `Waits for a better price: ${dr.side > 0 ? "buys if it drops" : "sells if it rises"} to your price.` : `Waits for a breakout: ${dr.side > 0 ? "buys if it climbs" : "sells if it falls"} past your price. A fast move can fill it a little worse.`);
   if (x) { box2("iE", px(x.entry)); box2("iS", px(x.sl)); box2("iT", px(x.tp)); put($("iEt"), dr.type === "market" ? "Live price" : `${pc(Math.abs(x.entry / p - 1))} ${x.entry > p ? "above" : "below"}`); put($("iSt"), `${pc(x.cut)} away`); put($("iTt"), `${pc(x.target)} away`); }
   html($("sug"), Object.keys(TF).map((f) => { const g = G.suggest((cache[key(sym, f)] || { list: [] }).list); return `<button type="button" data-f="${f}" ${g ? "" : "disabled"} aria-label="${f} candles: ${g ? side(g.side) : "loading"}">${f}<small class="${g ? tone(g.side) : ""}">${g ? side(g.side) : "…"}</small></button>`; }).join(""));
-  const fr = avail(), of = last.of ? `${last.of * 100}% of your ${usd(bank())}` : "", ctl = `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free.`;
+  const fr = avail(), of = last.of ? `${Math.round(last.of * 100)}% of your ${usd(bank())}` : "", ctl = `Controls ${brief(last.stake * last.lev)} of ${nm}. ${brief(fr)} free.`;
   put($("amtT"), of && last.stake < low ? `${of} is ${brief(last.stake)}. The smallest trade is ${G.plain(low)}, so you need ${G.plain(Math.ceil(low / last.of * 100 - 1e-6) / 100)} for this.` : last.stake > fr + 0.001 ? (of ? `${of} is ${usd(last.stake)}, more than the ${usd(fr)} you have free.` : `That's more than the ${usd(fr)} you have free.`) : of ? `${of}. ${ctl}` : `${ctl} ${last.stake < low ? `The smallest trade is ${G.plain(low)}.` : `Type any amount from ${G.plain(low)}.`}`);
   feeSay(x, nm); const a = G.atr(list()); put($("leverT"), `A ${pc(G.wipe(last.lev, costs()))} move against you takes all ${brief(last.stake)}.${a > 0 ? ` A normal ${tf} candle moves ${pc(a)}.` : ""}${capL() < 1000 ? ` Your limit is ${capL()}x.` : ""}`);
   const b = $("place"); b.className = dr.side > 0 ? "b" : "s"; b.disabled = !x || !(x.win > 0) || !(last.stake >= low) || last.stake > fr + 0.001 || !!no; put(b, `${dr.type === "market" ? dn : `Place ${dn.toLowerCase()} ${dr.type}`} ${last.stake ? brief(last.stake) : ""} at ${last.lev}x${aside ? ", real money" : ""}`);
@@ -696,10 +698,9 @@ function ticket() {
 // What Vembit takes, in and out, and how far a coin has to move to pay for it. That distance is the same at any leverage. What changes is
 // how much of your money the fee eats. Gold, currencies and the rest are charged through their spread instead, so they only get the amount.
 // So are many small coins, and theirs can be several times the fee. Which ones is only known once there's been a trade on them.
-const FEED = ["BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD"]; // seen being charged the fee
 function feeSay(x, nm) {
   const fee = costs(), gap = gapNow() > 0, part = last.lev * fee, far = x && x.entry * fee, coin = BOTM.includes(sym) || T3.ALL.includes(sym); if (!x || !(last.stake > 0)) return html($("feeT"), "");
-  html($("feeT"), `${gap ? `The gap between Vembit's buying and selling price costs ${brief(x.fee)}` : `Fees ${brief(x.fee)}`}, in and out${part >= 0.0095 ? `, which is <b>${Math.round(part * 100)}% of what you're putting in</b>` : ""}.${coin || gap ? ` ${esc(nm)} has to move ${far >= 0.01 && !gap ? usd(far) : pc(fee)} your way just to cover ${gap ? "it" : "them"}.` : ""}${aside && coin && !gap && !FEED.includes(sym) ? " Vembit charges some small coins more than this. Once you've had a trade on one, Haul knows what it costs." : ""}`);
+  html($("feeT"), `${gap ? `The gap between Vembit's buying and selling price costs ${brief(x.fee)}` : `Fees ${brief(x.fee)}`}, in and out${part >= 0.0095 ? `, which is <b>${Math.round(part * 100)}% of what you're putting in</b>` : ""}.${coin || gap ? ` ${esc(nm)} has to move ${far >= 0.01 && !gap ? usd(far) : pc(fee)} your way just to cover ${gap ? "it" : "them"}.` : ""}${aside && coin && !gap && !Link.FEED.includes(sym) ? " Vembit charges some small coins more than this. Once you've had a trade on one, Haul knows what it costs." : ""}`);
 }
 const asleep = (s) => !fake && tick[s] && Date.now() - tick[s].at > 9e5;
 async function submit(quick) { // quick: the slide's side, at the live price with the suggested stop and target
@@ -733,13 +734,44 @@ let slideLook = () => {};
 let page = "trade"; const NAME = (s) => names[s] || String(s).replace(/USD$/, "");
 
 // ---------------------------------------------------------------- the moving ticker, and the slide that cashes everything out
-// The real-time price page, once it's online (prices-url.js). A page inside Claude can't hold a live stream, so it's a page of its own.
+// The price window: real-time prices on a page of their own, once it's online (prices-url.js), because a page inside Claude can't hold a live
+// stream. The two hand each other what they know in links (link.js).
 const liveAt = /^https:\/\//.test(window.PRICES || "") ? window.PRICES.replace(/\/*$/, "/") : "";
+// What goes over: your bank, what each market has been seen to cost, and every trade that's open, yours first. Until the account's known,
+// nothing. An order still on its way in or out isn't listed, so the bank without the listed ones (rest) still has it.
+function carried() {
+  if (!acct || !okAt || (aside && !seenR())) return { trades: [] }; const R = !!aside, on = (t) => t.live && (!R || (t.v === "open" && !t.away));
+  const own = (t, who) => ({ v: valOf(t), group: t.cs || t.id, who, sym: t.symbol, side: t.side, lev: t.lev, stake: t.stake, entry: t.entry, sl: t.bare || (t.wiped && !R) ? 0 : t.sl, tp: t.tp, gone: t.wiped && !R ? t.sl : 0, cost: t.cost === undefined ? G.FEE : t.cost }); // a real one keeps its stop on Vembit even where it has no room left
+  const site = (p) => ({ v: Real.made(p), group: p.id, who: "out", sym: p.symbol, side: p.side === "long" ? 1 : -1, lev: p.leverage, stake: p.margin, entry: p.entry, sl: p.sl || 0, tp: p.tp || 0, gone: p.sl ? 0 : Math.max(0, p.liq || 0), cost: (Real.cost(p) || { left: G.FEE }).left });
+  const trades = [...st.open.filter(on).map((t) => own(t, "me")), ...(R ? RM.view().outside.map(site) : []), ...teamL().filter(on).map((t) => own(t, whoIs(t.tr || 0).name))].slice(0, Link.MOST);
+  return { at: R ? RM.view().seen : Math.floor(Date.now() / 1000) * 1000, real: R, bal: bank(), rest: bank() - trades.reduce((a, t) => a + t.v, 0), id: window.HAUL || "", gaps: R ? aside.rm.gaps : {}, trades };
+}
+// A link is read as it's tapped, too late to change it then. So it's put right each time the page is drawn.
+function bridge() {
+  if (!liveAt) return; const d = carried(), [t] = d.trades;
+  for (const [id, s] of [["pxL", sym], ["lvL", t && t.sym]]) { const a = $(id), to = s ? `${liveAt}#${Link.pack(Object.assign({ sym: s }, d))}` : ""; a.hidden = !to; if (to && a._to !== to) a.href = a._to = to; }
+}
+// And what comes back: a trade sized up there. It's a name after the # of this page's address, or pasted into the amount box. It's only ever
+// typed into the ticket. Placing it stays with you. It waits for your account and a price, because the amount is a share of your balance.
+let brought = null, listed = false, laid = null; // listed: Vembit's whole list of markets is in, or it can't be had. laid: the last one that went on the ticket
+// Your real account can turn up after it, and clear the ticket. Then it goes on again, unless you've changed something in the meantime.
+const asLaid = () => [sym, dr.side, dr.sl, dr.tp, last.of, last.lev].join(), relay = () => { if (laid && Date.now() - laid.at < 6e4 && laid.as === asLaid()) brought = laid.x; };
+function bring(x) { brought = x; if (x.side && !(acct && okAt && (!aside || seenR()))) toast("Reading your account, then your trade goes on the ticket."); draw(); }
+function land() {
+  const x = brought; if (!x || going || (!mcp && !fake)) return;
+  if (!names[x.sym]) { if (listed || fake) { brought = null; toast(`Vembit has no market called ${x.sym.replace(/USD$/, "")} right now, so the ticket is as it was.`); } return; }
+  if (x.sym !== sym) { pickS(x.sym, true); brought = x; } if (!x.side) { brought = null; return; }
+  const p = price(); if (!p || !acct || !okAt || (aside && !seenR())) return; brought = null; st.follow = false;
+  const past = x.stop && (fake || x.side * (p - x.stop) <= 0), cut = x.lev > capL(); how("ticket"); focus = "draft"; clean(); dr.side = x.side; dr.entry = p; if (x.stop && !past) dr.sl = x.stop; last.of = x.share / 100; last.lev = x.lev; showLev(); share(); showAmt(); laid = { x, at: Date.now(), as: asLaid() };
+  toast(`Your ${NAME(sym)} trade from the price window is on the ticket. Check it, then place it.${cut ? ` Your limit is ${capL()}x, so it isn't at ${x.lev}x.` : ""}${past ? (fake ? " These prices are made up, so the stop is Haul's own." : " The price has gone past that stop, so Haul put in another.") : ""}`, cut || past ? 9000 : 6000); $("how").scrollIntoView({ block: "start" });
+}
+// What you fill in by hand while one is still on its way here wins over it.
+for (const k of ["input", "click"]) $("how").parentNode.addEventListener(k, (e) => { if (e.target.name !== "how" && (k === "input" || e.target.closest("button"))) brought = null; }, true);
 let flashed = [0, ""]; function flash(t) { if (!t) return; if (flashed[1] === sym && flashed[0] && t.p !== flashed[0]) { const e = $("px"); e.classList.remove("fup", "fdn"); void e.offsetWidth; e.classList.add(t.p > flashed[0] ? "fup" : "fdn"); } flashed = [t.p, sym]; }
 $("run").innerHTML = [0, 1].map((k) => TAPE.map((s) => `<button data-m="${s}" ${k ? 'tabindex="-1" aria-hidden="true"' : ""}><b>${SHORT[s] || s.replace("USD", "")}</b><span></span><i></i></button>`).join("")).join("");
 function tape() { for (const b of $("run").children) { const t = tick[b.dataset.m]; if (!t) continue; put(b.children[1], px(t.p)); const c = isFinite(t.change) ? t.change : 0; b.children[2].className = tone(c); put(b.children[2], `${c > 0 ? "▲" : c < 0 ? "▼" : ""}${num(Math.abs(c), 1)}%`); } }
 $("run").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; pickS(b.dataset.m); });
-function pickS(s, keep, auto) { if (!auto && s !== sym) st.follow = false; if (tf === "1s" && s !== sym) { tf = "1m"; $("tf-1m").checked = true; } if (s !== sym && !keep) clean(); if (!keep) focus = "draft"; sym = s; if (![...$("sym").options].some((o) => o.value === s)) $("sym").add(new Option(NAME(s), s)); $("sym").value = s; tickAt = 0; if (location.hash !== "#trade" && page !== "trade") location.hash = "#trade"; refresh(); load(); restart(); if (onTop("whales")) readTape(s); }
+function pickS(s, keep, auto) { if (!auto) brought = null; if (!auto && s !== sym) st.follow = false; if (tf === "1s" && s !== sym) { tf = "1m"; $("tf-1m").checked = true; } if (s !== sym && !keep) clean(); if (!keep) focus = "draft"; sym = s; if (![...$("sym").options].some((o) => o.value === s)) $("sym").add(new Option(NAME(s), s)); $("sym").value = s; tickAt = 0; if (location.hash !== "#trade" && page !== "trade") location.hash = "#trade"; refresh(); load(); restart(); if (onTop("whales")) readTape(s); }
 const liveOnes = () => st.open.filter((t) => t.live); let watching = 0, watchNo = 0, waits4 = false;
 function dock() {
   const l = liveOnes(), on = page === "trade" && l.length > 0; $("dock").hidden = !on; const w = watching > Date.now() ? (waits4 ? "Waiting for the team" : `Watching, ${Math.ceil((watching - Date.now()) / 1000)}s`) : "Watch closely"; for (const id of ["dW", "pxW"]) { $(id).hidden = tapeOn(); put($(id), w); } document.body.classList.toggle("docked", on); if (!on) return;
@@ -773,7 +805,7 @@ slideTo($("knob"), $("rail"), cashAll, () => { if (Date.now() - tickAt > 2000) r
 const EVN = { fed: "Fed decision", cpi: "US inflation (CPI)", jobs: "US jobs report" }, nextEv = (k) => EV.find((e) => e.t > Date.now() && (!k || e.k === k));
 const MIN = 6e4, quietNow = () => EV.find((e) => Date.now() > e.t - 30 * MIN && Date.now() < e.t + 15 * MIN);
 const until = (t) => { const m = Math.max(0, Math.round((t - Date.now()) / MIN)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? `${d} ${d === 1 ? "day" : "days"} ${h} h` : h ? `${h} h ${m % 60} min` : `${m} min`; };
-const when = (t) => new Date(t).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = timed({ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 // ---------------------------------------------------------------- the tape: real trades from Binance's public record, for spotting big ones
 const tapes = {}, DAILY = 480; const crypto = (s) => !noTape.has(s) && (BOTM.includes(s) || T3.ALL.includes(s)); let tapeOff = "";
@@ -1141,7 +1173,7 @@ const dress = (v) => { Object.assign(st.look, v); paint(); style(); save(); };
 $("sw").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (b) dress({ main: THEMES[b.dataset.s][1], pop: THEMES[b.dataset.s][2] }); });
 for (const [id, k] of [["cMain", "main"], ["cPop", "pop"]]) { $(id).addEventListener("input", (e) => { st.look[k] = e.target.value; paint(); }); $(id).addEventListener("change", (e) => dress({ [k]: e.target.value })); }
 $("cand").addEventListener("change", (e) => dress({ cand: e.target.value })); $("mode").addEventListener("change", (e) => dress({ mode: e.target.value }));
-function turn() { const h = location.hash.slice(1); page = h === "bot" ? "firm" : ["live", "shop", "firm", "haul", "style"].includes(h) ? h : "trade"; for (const p of ["trade", "live", "shop", "firm", "haul", "style"]) $("view-" + p).hidden = p !== page; for (const a of document.querySelectorAll("#nav a")) if (a.hash === "#" + page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); if (page === "style") style(); if (page === "firm") { readWire(); } scrollTo(0, 0); draw(); }
+function turn() { const x = Link.read(location.hash); if (x) history.replaceState(null, "", "#trade"); const h = location.hash.slice(1); page = h === "bot" ? "firm" : ["live", "shop", "firm", "haul", "style"].includes(h) ? h : "trade"; for (const p of ["trade", "live", "shop", "firm", "haul", "style"]) $("view-" + p).hidden = p !== page; for (const a of document.querySelectorAll("#nav a")) if (a.hash === "#" + page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); if (page === "style") style(); if (page === "firm") { readWire(); } scrollTo(0, 0); draw(); if (x) bring(x); }
 addEventListener("hashchange", turn);
 
 // ---------------------------------------------------------------- start
@@ -1163,11 +1195,11 @@ async function allMarkets() {
     const p = await call("list_markets", {}, "Vembit", Object.assign({ cache: false }, within(25000))), l = ((p && p.markets) || []).filter((x) => /^[A-Z0-9]+$/.test(x.symbol));
     for (const x of l) { names[x.symbol] = names[x.symbol] || x.name || x.symbol.replace(/USD$/, ""); if (x.minMargin > 0) mins[x.symbol] = x.minMargin; }
     if (l.length && l.length !== $("sym").options.length) fill(l.map((x) => x.symbol)); draw();
-  } catch (e) { /* the short list still works, and so does the smallest trade as it was */ }
+  } catch (e) { /* the short list still works, and so does the smallest trade as it was */ } finally { listed = true; if (brought) draw(); }
 }
 use("mcp").then(async (m) => {
   clearTimeout(slow); if (!m) return practise();
-  if (fake) { fake = false; st = Desk.choices(real, st); real = null; clean(); begin(); gone = st.at ? Desk.mark(st, st.at) : null; }
+  if (fake) { fake = false; st = Desk.choices(real, st); real = null; relay(); clean(); begin(); gone = st.at ? Desk.mark(st, st.at) : null; }
   mcp = m; await refresh(); load(); restart(); beat();
   allMarkets();
 });

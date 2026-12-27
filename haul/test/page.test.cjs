@@ -149,8 +149,8 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     const now = START * Q + 5000, was = account(now), p = await open({ now, stored: was, local: was }); await p.run(15000);
     assert.equal(await p.page.locator("#pxL").isVisible(), false); assert.deepEqual(await p.page.evaluate(() => window.PRICES), "", "the address stays out of the repo"); await p.done();
     const q = await open({ now, stored: was, local: was, prices: "https://prices.example" }, { width: 360, height: 740 }), a = q.page.locator("#pxL"), goes = () => a.evaluate((e) => [e.href, e.target, e.rel]); await q.run(15000);
-    assert.equal(await a.innerText(), "Real-time prices"); assert.deepEqual(await goes(), ["https://prices.example/#BTCUSD", "_blank", "noopener"]); await fits(q, "the Trade page with the link");
-    await q.page.locator("#sym").selectOption("SOLUSD"); await q.run(2000); assert.equal((await goes())[0], "https://prices.example/#SOLUSD", "it opens on the market you're looking at"); await q.done();
+    assert.equal(await a.innerText(), "Real-time prices"); const [to, ...how] = await goes(); assert.ok(to.startsWith("https://prices.example/#BTCUSD~"), to); assert.deepEqual(how, ["_blank", "noopener"]); await fits(q, "the Trade page with the link");
+    await q.page.locator("#sym").selectOption("SOLUSD"); await q.run(2000); assert.ok((await goes())[0].startsWith("https://prices.example/#SOLUSD~"), "it opens on the market you're looking at"); await q.done();
   });
 
   test("stopping the team stops new trades, and starting it again begins from now", on, async () => {
@@ -198,7 +198,8 @@ test.describe("Haul on a phone", { concurrency: 4 }, () => {
     await p.run(120000); await p.go("live"); await p.run(1000);
     assert.equal(await p.page.locator("#wins .wcard").count(), 12);
     const drawn = (y) => p.page.evaluate(async (to) => { const P = CanvasRenderingContext2D.prototype, was = P.clearRect, seen = new Set(); P.clearRect = function (...a) { if (this.canvas.closest("#wins")) seen.add(this.canvas); return was.apply(this, a); }; scrollTo(0, to); dispatchEvent(new Event("scroll")); await window.__run(20); P.clearRect = was; return seen.size; }, y);
-    await drawn(8); assert.equal(await drawn(0), 0, "a chart that was already drawn is drawn again");
+    let again = 1; for (let i = 0; i < 5 && again; i++) { await drawn(8); again = await drawn(0); } // a new price can land in the middle of one
+    assert.equal(again, 0, "a chart that was already drawn is drawn again");
     const n = await drawn(1000), close = await p.page.evaluate(() => [...document.querySelectorAll("#wins .wcard")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > -600 && r.top < innerHeight + 600; }).length);
     assert.ok(n >= 2 && n <= close && close < 12, `${n} charts drawn, ${close} close by`);
     assert.equal(await p.page.evaluate(() => [...document.querySelectorAll("#wins canvas")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && !c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); }).length), 0, "a chart on the screen is blank");

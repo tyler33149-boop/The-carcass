@@ -15,7 +15,8 @@ move money in or out of Vembit.
 | `ladder.js`, `hot.js` | What a gain would buy, and the starter shop list. |
 | `app.js`, `index.html` | The page. |
 | `prices/` | A separate page with real-time prices to the millisecond and a grid of trading tiles. It has its own README. |
-| `prices-url.js` | Where that page is online. Empty here, and then there's no link to it. Only the live copy has it filled in. |
+| `link.js` | What the two hand each other, in links. `prices/site/` has a copy, and a test checks they match. |
+| `prices-url.js` | Where that page is online, and Haul's own id for the way back. Empty here, and then there's no link. Only the live copy has them filled in. |
 
 Tests: `node --test haul/test/*.test.cjs`. The page tests need Playwright and are skipped without it.
 
@@ -33,8 +34,26 @@ The team never uses more than 10x. When the bank is 10% under its best, bets are
 The page checks prices every 30 seconds by itself, and always once more right before an order goes. **Watch closely**
 checks every three seconds or so for one minute, when it's tapped, with or without a trade open. Vembit answers 120
 questions a minute, and just after each quarter-hour the team needs nearly all of them, so then the button waits and says
-so. A page inside Claude can't hold a live stream. That's what `prices/` is for, and **Real-time prices** under the
-market's name opens it on the market you're looking at.
+so. A page inside Claude can't hold a live stream. That's what the price window (`prices/`) is for.
+
+## Haul and the price window
+
+**Real-time prices** under the market's name, and **See them in real time** on the Live page, open the price window. It gets
+the market, your whole balance, every open trade (yours, the team's and ones opened outside Haul) and what each market has
+been seen to cost. So it can show what each trade is worth as the price moves, by the same sums Haul uses.
+
+A trade sized up there comes back with **Fill in Haul's ticket**. Haul picks the market, opens the order ticket and fills in
+the way, the share of your balance, the leverage and the stop. **It never places it.** You check it and tap the button.
+
+- **It waits for your account**, because the amount is a share of what you have right now.
+- **Your leverage limit still counts.** It says so when it had to lower the leverage.
+- **If the price has gone past that stop**, it says so and puts in Haul's own.
+- **If Haul opens without it**, copy the link in the price window and paste it in the amount box.
+- **Everything goes after the `#` of an address**, which a browser doesn't send to any site. The balance and the trades stay
+  between Haul and the device that opened the link. No key or password is ever in it.
+
+An order still on its way in or out isn't in the link. The window can't see what happens after it was opened, so tap
+**Real-time prices** again for the latest.
 
 ## What a trade costs
 
