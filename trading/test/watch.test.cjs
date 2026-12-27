@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const W = require("../watch.js"), F = require("../factory.js"), V = require("../factory-view.js");
+F.RULES.tunedBots = true; // these are about trials for tuned ideas, which are off by default now (slow.test.cjs tests that)
 const real = JSON.parse(fs.readFileSync(path.join(__dirname, "prices.json"))).BTCUSD, H = 3600000, DAY = 24 * H, NOW = real[real.length - 1].t + H;
 const bot = (o) => Object.assign({ id: "p", name: "Factory · supertrend · BTCUSD 1h", templateId: "supertrend", slug: "BTCUSD", timeframe: "1h", params: {}, status: "paper", mode: "paper", live: { realised: 0, trades: 0 } }, o);
 const live = (o) => bot(Object.assign({ id: "l", name: "Factory LIVE · supertrend · BTCUSD 1h", status: "live", mode: "live" }, o));
@@ -50,7 +51,8 @@ test("the list stays full but capped; tested ideas push out usual settings; lose
   const next = W.roster(first, [{ board: [idea, Object.assign({}, loser, { params: { period: 99 } })] }], NOW + DAY).keep;
   assert.equal(next.length, W.PRACTICE.max); assert.ok(next.some((x) => x.held && x.symbol === "SPX500" && x.timeframe === "15m"));
   assert.equal(next.find((x) => F.spot(x) === F.spot(loser)).returnPct, -30);
-  assert.equal(W.roster(first, [], NOW + 46 * DAY).ended, first.length);
+  const slow = first.filter((p) => p.templateId === "slow-trend").length; assert.equal(slow, 3);
+  assert.equal(W.roster(first, [], NOW + 46 * DAY).ended, first.length - slow, "a slow rule needs longer than that"); assert.equal(W.roster(first, [], NOW + 366 * DAY).ended, first.length);
 });
 test("trials spread over markets, and a loser in practice gets none", async () => {
   const pass = { returnPct: 9, trades: 90, maxDrawdownPct: 3, profitFactor: 2 }, made = [];

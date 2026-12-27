@@ -29,6 +29,7 @@
   const many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const upper = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
   const dot = (s) => (/[.!?]$/.test(s) ? s : s + ".");
+  const listed = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
   const MARKETS = { BTCUSD: "BTC/USD", ETHUSD: "ETH/USD", SOLUSD: "SOL/USD", XAUUSD: "Gold", SPX500: "S&P 500", NAS100: "Nasdaq 100" };
   const CANDLES = { "5m": "5-minute candles", "15m": "15-minute candles", "1h": "1-hour candles", "4h": "4-hour candles" };
@@ -128,9 +129,9 @@
   // How often the same settings traded in Vembit's test, so a quiet first few days don't look like a fault.
   function pace(s, b) {
     for (const r of s.runs || []) for (const c of (r.board || []).concat(r.fast || [])) {
-      const t = c.test || c.vembit; // a fast rule's own test is the longer of its two
+      const t = c.test || c.vembit; // a fixed rule's own test is the longer of its two
       if (!t || !t.trades || F.signature(c) !== F.signature(b)) continue;
-      const perDay = t.trades / (c.test ? R.fast.days : R.checkDays);
+      const perDay = t.trades / (c.test ? F.limits(c).days : R.checkDays);
       return perDay >= 1.3 ? `about ${tidy(perDay, 1)} times a day` : perDay >= 0.7 ? "about once a day" : `about once every ${Math.round(1 / perDay)} days`;
     }
     return null;
@@ -147,6 +148,8 @@
     do t = nextRun(t, OPENING); while (there(t).getUTCDay() !== 0);
     return t;
   }
+  // A tuned bot that is still running can't pass any more: its trial ends when its time is up or a fixed rule needs the place.
+  const leaving = (b) => !R.tunedBots && !Fast.of(b);
   // What would keep this trial from going live today, in words, or null.
   function blockOf(b, s) {
     const why = s.trip && !s.trip.tripped && F.liveBlock(b.slug, F.afterStopping(s.bots, b), s.account.equity, false);
@@ -157,12 +160,13 @@
     const d = s.details[row.id], b = full(row, d), R = F.limits(b), t = F.trial(b, s.now), trades = F.closedTrades(b), notes = [];
     const good = t.returnPct > 0 && t.profitFactor !== null && t.profitFactor >= R.minProfitFactor;
     const opens = opensAt(b.slug, s.now), judged = decisionAt(b, s.schedule);
-    const state = !t.trades ? opens ? ["", "Market closed"] : ["good", "Running"] : !d ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
+    const state = !t.trades ? opens ? ["", "Market closed"] : ["good", "Running"] : !d || leaving(b) ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
     const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock || s.paperOnly ? null : blockOf(b, s);
     if (hold) notes.push(hold);
     if (opens) notes.push(dot(`${market(b.slug)} is closed for the weekend. The bot looks for trades once it opens, ${when(opens, s.now)}`));
     if (!t.trades) notes.push(`${hold ? "No trade has closed yet." : "It hasn't traded yet."}${how ? ` In ${Fast.of(b) ? "tests" : "Vembit's test"} it traded ${how}.` : ""}`);
-    if (t.days < R.paperDays) notes.push(`It keeps trading all along. Its results get judged ${judged - s.now > 7 * DAY ? `on ${day(judged)}` : when(judged, s.now)} at the earliest.`);
+    if (leaving(b)) notes.push("Tuned ideas only practise now, so this trial gives up its place as soon as a fixed rule needs it.");
+    else if (t.days < R.paperDays) notes.push(`It keeps trading all along. Its results get judged ${judged - s.now > 7 * DAY ? `on ${day(judged)}` : when(judged, s.now)} at the earliest.`);
     else if (t.trades < R.paperTrades) notes.push(`It needs ${many(R.paperTrades - t.trades, "more trade")}. If they don't come by ${day(b.startedAt + R.paperGiveUpDays * DAY)}, the trial ends.`);
     else notes.push(s.paperOnly && d && F.judgePaper(b, s.now).verdict === "promote" ? "It has passed, and stays on pretend money for now." : "The next nightly run decides on this one.");
     const hasLine = trades.length && Number.isFinite(t.equity), settled = t.equity - ((b.live && +b.live.unrealised) || 0);
@@ -207,7 +211,7 @@
   function head(s) {
     if (!s.bots) return s.error ? `<h2 class="lead">Can't read your Vembit bots right now</h2><p>${esc(dot(s.error))}</p>` : `<h2 class="lead">Reading your factory bots…</h2>`;
     const { live, trials, trip } = s, next = nextRun(s.now, s.schedule), lines = [], warn = [];
-    const waiting = trials.filter((b) => F.trial(b, s.now).days < F.limits(b).paperDays).sort((a, b) => decisionAt(a, s.schedule) - decisionAt(b, s.schedule));
+    const able = trials.filter((b) => !leaving(b)), waiting = able.filter((b) => F.trial(b, s.now).days < F.limits(b).paperDays).sort((a, b) => decisionAt(a, s.schedule) - decisionAt(b, s.schedule));
     const first = waiting.map((b) => decisionAt(b, s.schedule)), needs = waiting.length ? F.limits(waiting[0]).paperTrades : R.paperTrades;
     const onPaper = trials.map((b) => F.trial(b, s.now)).reduce((sum, t) => sum + (Number.isFinite(t.equity) ? t.equity - t.start : 0), 0);
     let title;
@@ -222,7 +226,7 @@
     } else if (trials.length && s.paperOnly) {
       title = `${many(trials.length, "bot")} running on pretend money`;
       lines.push(`${trials.length === 1 ? "It trades whenever its market is" : "They trade whenever their markets are"} open. A bot that passes its trial stays on pretend money until you ask Claude for real money.`);
-      if (first.length === trials.length) lines.push(`The first can pass ${when(first[0], s.now)} at the earliest, with ${needs} trades and a profit.`);
+      if (first.length && first.length === able.length) lines.push(`The first can pass ${when(first[0], s.now)} at the earliest, with ${needs} trades and a profit.`);
     } else if (trials.length) {
       title = `${many(trials.length, "bot")} on paper trial, none live yet`;
       lines.push(first.length === trials.length ? `The first can go live ${when(first[0], s.now)} at the earliest, if it has made ${needs} trades and a profit by then.` : "At least one has done its time. The next nightly run decides on it.");
@@ -234,7 +238,16 @@
     const missed = missedRun(s), last = realRuns(s)[0];
     if (missed) warn.push(`The run due ${when(missed, s.now)} hasn't reported. Ask Claude to check on it.`);
     if (last && last.error) warn.push(`The last run stopped early: ${dot(last.error)}`);
-    if (s.bots.length >= R.maxBots - 2) warn.push(`Your Vembit bot list is nearly full. The factory stops adding bots at ${R.maxBots}, so delete old ones at vembit.com/bots.`);
+    // rules that passed and only lack a place in Vembit's list, as many as their lane has room for: "Slow trend on BTC/USD and ETH/USD"
+    const kept = {}, room = {}, fixed = (s.runs || []).find((r) => r.fast && r.fast.length);
+    if (s.bots.length >= R.maxBots) for (const c of (fixed && fixed.fast) || []) if (c.why === F.FULL && Fast.of(c)) {
+      const k = Fast.of(c).lane;
+      room[k] = (room[k] ?? R[k].maxPaper - trials.filter((b) => (Fast.of(b) || {}).lane === k).length) - 1;
+      if (room[k] >= 0) (kept[agent(c)] = kept[agent(c)] || []).push(market(c.symbol));
+    }
+    const names = Object.entries(kept).map(([who, on]) => `${who} on ${listed([...new Set(on)])}`);
+    if (names.length) warn.push(`${listed(names)} passed and can't start, because Vembit's bot list is full. Delete ${s.done.length ? "the finished bots listed under Paper trials" : "old bots"} at vembit.com/bots, and the next nightly run starts them.`);
+    else if (s.bots.length >= R.maxBots - 2) warn.push(`Your Vembit bot list is nearly full. The factory stops adding bots at ${R.maxBots}, so delete old ones at vembit.com/bots.`);
     if (s.error) warn.push(`${s.readAt ? `Couldn't refresh, so this is from ${when(s.readAt, s.now)}` : "Some of this is missing"}: ${dot(s.error)}`);
     return `<h2 class="lead">${esc(title)}</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}${warn.map((w) => `<p class="warn">${esc(w)}</p>`).join("")}
       <div class="grid">${s.paperOnly ? kpi(gain(onPaper), "made or lost on paper") : kpi(trip ? gain(trip.pnl) : "–", "made or lost with real money")}${kpi(`${trials.length} of ${R.maxPaper}`, "paper trials running")}${next ? kpi(clock(next), `next run, ${dayName(next, s.now)}`) : ""}${kpi(`${s.bots.length} of ${R.maxBots + 1}`, "bot places used on Vembit")}</div>`;
@@ -244,13 +257,13 @@
     if (!s.bots) return "";
     return (s.live.length ? `<section><h2>Real money</h2><div class="bots">${s.live.map((b) => liveCard(b, s)).join("")}</div></section>` : "") +
       `<section><h2>Paper trials</h2><p class="mute">Real prices, pretend money. Every bot starts with ${esc(money(R.paperCash))}.</p>
-      ${s.trials.length ? `<div class="bots">${s.trials.map((b) => trialCard(b, s)).join("")}</div>` : `<p>No trials running. The nightly run starts one when a strategy passes both tests.</p>`}
+      ${s.trials.length ? `<div class="bots">${s.trials.map((b) => trialCard(b, s)).join("")}</div>` : `<p>No trials running. The nightly run starts one when a rule passes both tests.</p>`}
       ${s.detailError ? `<p class="note">Couldn't read every bot's trade list: ${esc(dot(s.detailError))}</p>` : ""}${finished(s)}</section>`;
   }
 
-  // ---------------------------------------------------------------- the fast lane
+  // ---------------------------------------------------------------- the fixed rules, slow and fast
   const PLACE = { live: ["good", "Live"], trial: ["good", "Running"], failed: ["bad", "Not passing"], tried: ["", "Tried before"], error: ["", "No prices"] };
-  function fastLane(s) {
+  function lane(name, s) {
     const run = (s.runs || []).find((r) => r.fast && r.fast.length), same = (list, r) => (list || []).find((x) => F.signature(x) === F.signature(r));
     const result = (t) => (t && t.trades ? `<b class="${tone(t.returnPct)}">${esc(pct(t.returnPct))}</b><small>${esc(many(t.trades, "trade"))}</small>` : `<small>${t ? "No trades yet" : "Not yet"}</small>`);
     const row = (r) => {
@@ -258,13 +271,25 @@
       const st = PLACE[standing(Object.assign({}, r, now), s)] || ["", "Waiting for a place"];
       return `<tr><td>${esc(agent(r))} ${r.held ? chip(...st) : ""}<br><span class="mute">${esc(where(r))}${c && c.why && st[0] === "bad" ? `. ${esc(upper(dot(c.why)))}` : ""}</span></td><td>${result(c && c.test)}${c && c.test ? `<small>worst drop ${esc(num(c.test.maxDrawdownPct, 1))}%</small>` : ""}</td><td>${result(p)}</td></tr>`;
     };
-    const table = (list) => `<div class="scroll"><table class="cells"><thead><tr><th>Bot</th><th>Last ${R.fast.days} days</th><th>Practice</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>`;
-    const able = Fast.RECIPES.filter((r) => r.held), rest = Fast.RECIPES.filter((r) => !r.held);
+    const table = (list) => `<div class="scroll"><table class="cells"><thead><tr><th>Bot</th><th>Last ${R[name].days} days</th><th>Practice</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>`;
+    const mine = Fast.RECIPES.filter((r) => r.lane === name), able = mine.filter((r) => r.held), rest = mine.filter((r) => !r.held);
+    if (name === "slow") return `<section><h2>Slow bots</h2><p>They go with a coin's big moves, up or down, on 4-hour candles, and hold on for days. The rule is fixed: go with the direction that two of three averages agree on (10, 30 and 60 days).</p>
+      ${table(able)}
+      <p class="note">Most of their trades lose: about four trades in five, sometimes twenty or more in a row. A few big moves pay for the rest. Over all the years the worst drop was ${esc(num(Math.max(...able.map((r) => r.drop)), 0))}%.</p>${yearly(able)}</section>`;
     const winners = [...new Set(able.map((r) => market(r.symbol)))];
     return `<section><h2>Fast bots</h2><p class="mute">Fixed rules on 5- and 15-minute candles, tested every night on the last ${R.fast.days} days, after costs.</p>
-      <ul>${Object.values(Fast.KINDS).map((k) => `<li><b>${esc(k.name)}.</b> ${esc(k.blurb)}</li>`).join("")}</ul>
+      <ul>${Object.values(Fast.KINDS).filter((k) => k.lane === name).map((k) => `<li><b>${esc(k.name)}.</b> ${esc(k.blurb)}</li>`).join("")}</ul>
       ${table(able)}<details data-k="fast"><summary>${esc(`${rest.length} more, practice only`)}</summary>${table(rest)}</details>
       <p class="note">Only the run riders on ${esc(winners.join(" and the "))} made money in the year they were checked on, so only those can get a bot. The rest practise on live prices with pretend money.</p></section>`;
+  }
+
+  // Every year a slow rule was tested on, the bad ones too. The last line is the year it was checked on after it had been picked.
+  function yearly(list) {
+    const years = [...new Set(list.flatMap((r) => r.years.map(([y]) => y)))].sort(), of = (r, y) => (r.years.find(([x]) => x === y) || [])[1];
+    const cell = (x) => (x === undefined ? "<td>–</td>" : `<td class="${tone(x)}">${esc(pct(x, 0))}</td>`), last = years[years.length - 1];
+    const line = (label, get) => `<tr><td>${esc(label)}</td>${list.map((r) => cell(get(r))).join("")}</tr>`;
+    return `<details data-k="years"><summary>Every year since ${esc(years[0])}</summary><div class="scroll"><table><thead><tr><th>Year</th>${list.map((r) => `<th>${esc(market(r.symbol).split("/")[0])}</th>`).join("")}</tr></thead><tbody>${years.map((y) => line(y === last ? `${y}, to November` : String(y), (r) => of(r, y))).join("")}${line("The year after", (r) => r.year.returnPct)}<tr><td>Worst drop</td>${list.map((r) => `<td>${esc(num(r.drop, 0))}%</td>`).join("")}</tr></tbody></table></div>
+      <p class="note">After costs, with ${R.pct}% of the balance in each trade at ${R.slow.leverage}x. The rule was picked on the years up to November ${esc(last)} and then checked on the year after. Good years behind it don't promise good ones ahead.</p></details>`;
   }
 
   const STATUS = { live: ["good", "Live"], trial: ["good", "On trial"], passed: ["good", "Passed"], failed: ["bad", "Failed"],
@@ -282,12 +307,15 @@
     const run = (s.runs || []).find((r) => r.tested), title = "<h2>Leaderboard</h2>";
     if (!run) return `<section>${title}<p>${esc(s.runsNote || "No results yet. The first ones arrive with the next nightly run.")}</p></section>`;
     const weaker = (c) => (c.vembit ? Math.min(c.unseen.returnPct, c.vembit.returnPct) : c.unseen.returnPct), group = (c) => (c.status in GROUP ? GROUP[c.status] : 2);
-    const list = (run.board || []).map((c) => Object.assign({}, c, { status: standing(c, s) })).sort((a, b) => group(a) - group(b) || weaker(b) - weaker(a));
+    // Vembit's test is only shown for reports from when it still checked new ideas. Since then ideas only practise, so just the ones with a bot get a label.
+    const seen = R.tunedBots || run.checked > 0, label = (c) => { const st = standing(c, s); return R.tunedBots || !["queued", "tried"].includes(st) ? st : "practice"; };
+    const list = (run.board || []).map((c) => Object.assign({}, c, { status: label(c) }, seen ? {} : { vembit: undefined })).sort((a, b) => group(a) - group(b) || weaker(b) - weaker(a));
     const vals = list.flatMap((c) => [c.unseen.returnPct, c.vembit ? c.vembit.returnPct : 0]).concat(0);
     const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 1) * 0.05, x = (v) => tidy(((v - lo + pad) / (hi - lo + 2 * pad)) * 100, 2);
     const ends = [...new Set([lo, 0, hi])].filter((v) => v === 0 || Math.abs(x(v) - x(0)) > 14);
     const axis = `<div class="ax" aria-hidden="true">${ends.map((v) => `<span style="left:${x(v)}%">${esc(v ? pct(v, 0) : "0%")}</span>`).join("")}</div>`;
     const test = (t, days) => (t ? `<b class="${tone(t.returnPct)}">${esc(pct(t.returnPct))}</b><small>${esc(many(t.trades, "trade"))}<span class="d">, ${esc(days)} days</span></small>` : "<b>–</b>");
+    const chips = list.some((c) => c.status !== "practice"); // nothing to say in a column, no column
     const row = (c, i) => {
       const a = x(c.unseen.returnPct), b = c.vembit ? x(c.vembit.returnPct) : a, st = STATUS[c.status] || ["", c.status];
       const settings = Object.entries(c.params || {}).map(([k, v]) => `${k} ${v}`).join(", ");
@@ -295,22 +323,22 @@
       return `<tr role="row"><td role="cell" class="n">${i + 1}</td>
         <td role="cell" class="who" title="${esc(settings)}"><b>${esc(agent(c))}</b><small>${esc(where(c))}</small></td>
         <td role="cell" class="plot" aria-hidden="true"><div class="db"><i class="zero" style="left:${x(0)}%"></i><i class="gap" style="left:${Math.min(a, b)}%;width:${tidy(Math.abs(a - b), 2)}%"></i><i class="o" style="left:${a}%"></i>${c.vembit ? `<i class="v" style="left:${b}%"></i>` : ""}</div></td>
-        <td role="cell" data-l="Unseen, ${esc(c.unseenDays)} days">${test(c.unseen, c.unseenDays)}</td><td role="cell" data-l="Vembit, ${R.checkDays} days">${test(c.vembit, R.checkDays)}</td>
+        <td role="cell" data-l="Unseen, ${esc(c.unseenDays)} days">${test(c.unseen, c.unseenDays)}</td>${seen ? `<td role="cell" data-l="Vembit, ${R.checkDays} days">${test(c.vembit, R.checkDays)}</td>` : ""}
         <td role="cell" data-l="Worst drop"><b>${esc(num(Math.max(c.unseen.maxDrawdownPct, c.vembit ? c.vembit.maxDrawdownPct : 0), 1))}%</b></td>
-        <td role="cell" class="st">${chip(...st)}${why ? `<small>${esc(upper(why))}</small>` : ""}</td></tr>`;
+        ${chips ? `<td role="cell" class="st">${c.status === "practice" ? "" : chip(...st)}${why ? `<small>${esc(upper(why))}</small>` : ""}</td>` : ""}</tr>`;
     };
     const step = (n, text) => `<li><b>${esc(n ?? "–")}</b><span>${esc(text)}</span></li>`;
-    const table = (rows, from) => `<table class="lb" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">#</th><th role="columnheader">Strategy</th><th role="columnheader" class="plot">${axis}</th><th role="columnheader">Unseen prices</th><th role="columnheader">Vembit's test</th><th role="columnheader">Worst drop</th><th role="columnheader">Result</th></tr></thead><tbody role="rowgroup">${rows.map((c, i) => row(c, from + i)).join("")}</tbody></table>`;
-    const checked = list.filter((c) => c.vembit), rest = list.filter((c) => !c.vembit);
+    const table = (rows, from) => `<table class="lb" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">#</th><th role="columnheader">Strategy</th><th role="columnheader" class="plot">${axis}</th><th role="columnheader">Unseen prices</th>${seen ? `<th role="columnheader">Vembit's test</th>` : ""}<th role="columnheader">Worst drop</th>${chips ? `<th role="columnheader">Result</th>` : ""}</tr></thead><tbody role="rowgroup">${rows.map((c, i) => row(c, from + i)).join("")}</tbody></table>`;
+    const checked = R.tunedBots || seen ? list.filter((c) => c.vembit) : list.slice(0, 5), rest = list.filter((c) => !checked.includes(c));
     const skips = {};
     for (const k of run.skipped || []) (skips[k.symbol] = skips[k.symbol] || []).push(k.timeframe);
     const missing = Object.entries(skips).map(([sym, tfs]) => market(sym) + (tfs.length < R.frames.length ? ` on ${tfs.map((tf) => CANDLES[tf] || tf).join(" and ")}` : ""));
-    return `<section>${title}<p class="mute">${run.mode === "dry" ? "Test run" : "Tested"} ${esc(when(run.at, s.now))}, on $1,000 of pretend money with ${R.pct}% in each trade at ${R.leverage}x.${missing.length ? ` ${esc(missing.join(" and "))} had to be skipped: Vembit didn't give enough prices.` : ""}</p>
-      <ol class="steps">${step(run.tested, "ideas tested")}${step(run.heldUp, "held up on unseen prices")}${step(run.checked, "new ones checked by Vembit")}${step(run.passed, "of those passed")}</ol>
-      ${list.length ? `<p class="key" aria-hidden="true"><span><i class="o"></i>On prices it never trained on</span><span><i class="v"></i>In Vembit's own ${R.checkDays}-day test</span><span class="nar"><i class="z"></i>0%</span></p>
+    return `<section>${title}${R.tunedBots ? "" : `<p>Practice only: none of these gets a bot. They are tuned to past prices every night, and when that was replayed over more than two years, the ones that passed lost money in the month after.</p>`}<p class="mute">${run.mode === "dry" ? "Test run" : "Tested"} ${esc(when(run.at, s.now))}, on $1,000 of pretend money with ${R.pct}% in each trade at ${R.leverage}x.${missing.length ? ` ${esc(missing.join(" and "))} had to be skipped: Vembit didn't give enough prices.` : ""}</p>
+      <ol class="steps">${step(run.tested, "ideas tested")}${step(run.heldUp, "held up on unseen prices")}${run.checked || R.tunedBots ? step(run.checked, "new ones checked by Vembit") + step(run.passed, "of those passed") : ""}</ol>
+      ${list.length ? `<p class="key" aria-hidden="true"><span><i class="o"></i>On prices it never trained on</span>${seen ? `<span><i class="v"></i>In Vembit's own ${R.checkDays}-day test</span>` : ""}<span class="nar"><i class="z"></i>0%</span></p>
       ${checked.length ? table(checked, 0) : ""}
-      ${rest.length ? `<details data-k="rest"><summary>${esc(checked.length ? `${rest.length} more held up but Vembit hasn't checked them` : many(rest.length, "idea") + " held up")}</summary>${table(rest, checked.length)}</details>` : ""}
-      <p class="note">Strategies that passed both tests come first, then the rest by the weaker of their two results. When Vembit's number is much worse, the first one was probably luck. Vembit checks the best ${R.shortlist} new ones each night.</p>` : "<p>Nothing held up this time. Most ideas fail, and no new bot is better than a bad one.</p>"}</section>`;
+      ${rest.length ? `<details data-k="rest"><summary>${esc(checked.length ? `${rest.length} more held up${seen ? " but Vembit hasn't checked them" : ""}` : many(rest.length, "idea") + " held up")}</summary>${table(rest, checked.length)}</details>` : ""}
+      ${seen ? `<p class="note">Strategies that passed both tests come first, then the rest by the weaker of their two results. When Vembit's number is much worse, the first one was probably luck.${R.tunedBots ? ` Vembit checks the best ${R.shortlist} new ones each night.` : ""}</p>` : ""}` : "<p>Nothing held up this time. Most ideas fail, and no new bot is better than a bad one.</p>"}</section>`;
   }
 
   // ---------------------------------------------------------------- the hourly watch and the stop switch
@@ -340,19 +368,34 @@
     return `<section><h2>Nightly log</h2>${list.map((r, i) => `<details data-k="n-${esc(r.at)}"${i ? "" : " open"}><summary><b>${esc(upper(when(r.at, s.now)))}</b> <span class="mute">${esc(sum(r))}</span></summary><ul>${(r.log || []).map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>`).join("")}</section>`;
   }
 
+  // What the best-known bots do, and what came of it on these markets. The numbers are in trading/README.md.
+  const TESTED = [
+    ["Slow trend following, the big trend funds' way", "On bitcoin and ether it made money in every year from 2018, but not in every month", "Yes, the slow bots"],
+    ["Bots that don't move together", "Two slow coin bots with the gold and Nasdaq run riders fell 7% at worst. Bitcoin's slow bot alone fell 17%", "Yes, two of each"],
+    ["A smaller size where prices swing more", "Smaller falls, and slightly more made for the risk taken", "Yes, slow bots use 2x"],
+    ["New settings every night", "Lost 0.6% on average in the month after, and more in the last year", "Practice only"],
+    ["Grid bots", "Lost 9% to 18% on all four markets last year", "No"],
+    ["Buying more as the price falls (DCA)", "Lost 8% to 23% on all four markets last year", "No"],
+    ["Trading only in the busy hours", "Made less than trading all day", "No"],
+    ["Trading coins only while bitcoin rises", "Hardly any difference", "No"],
+  ];
+  const words = (tag, text) => `<${tag} style="text-align:left">${esc(text)}</${tag}>`; // tables here line numbers up on the right
   function rules(s) {
     const agents = Object.values(Desk.AGENTS).filter((a) => a.vembit !== false).length, places = R.markets.map(market), last = places.pop();
+    const slow = F.limits(Fast.RECIPES.find((r) => r.lane === "slow")), quick = F.limits(Fast.RECIPES.find((r) => r.lane === "fast"));
+    const term = (L) => `${L.paperDays} days and ${L.paperTrades} trades, and a drop of ${L.paperMaxLossPct}% ends it`;
     const steps = [
-      ["Find", `Every night it tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw.`],
-      ["Check", `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test: a profit, at least ${R.minTrades} trades, $${num(R.minProfitFactor)} won for each $1 lost, and no drop over ${R.maxDrawdownPct}%.`],
-      ["Trial", `Up to ${R.maxPaper} bots, ${R.maxPaperPerMarket} on any one market, trade pretend money for at least ${R.paperDays} days and ${R.paperTrades} trades. A drop of ${R.paperMaxLossPct}% ends the trial.`],
-      ["Fast bots", `Their rules are never tuned. They need a profit over the last ${R.fast.days} days and in Vembit's test, and then ${R.fast.paperDays} days and ${R.fast.paperTrades} trades on trial, because they win small and often lose.`],
+      ["Check", `Every night each slow and fast rule has to have made money over the last ${slow.days} days, and then again in Vembit's own test. The rules themselves never change.`],
+      ["Trial", `Up to ${R.maxPaper} bots trade pretend money: ${slow.maxPaper} slow and ${quick.maxPaper} fast, no more than ${R.maxPaperPerMarket} on one market. A slow one needs ${term(slow)}. A fast one needs ${term(quick)}. Both have to be in profit.`],
+      ["Tuned ideas", `Every night it also tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw. ${R.tunedBots ? `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test, and then ${R.paperDays} days and ${R.paperTrades} trades on trial.` : "They only practise on live prices, with no bot."}`],
     ].concat(s.paperOnly ? [["Real money", "Off for now, because you asked for paper only. A bot that passes stays on pretend money until you ask Claude to change that."]] : [
-      ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade at ${R.leverage}x, a ${R.slPct}% stop and a ${R.dailyLossPct}% daily loss limit. Never on a market where one of your own bots is live.`],
+      ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade: a slow bot at ${slow.leverage}x with a ${slow.slPct}% stop, the others at ${R.leverage}x with a ${R.slPct}% stop. All stop for the day after losing ${R.dailyLossPct}%. Never on a market where one of your own bots is live.`],
       ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money.`],
     ]);
     return `<section><h2>${s.paperOnly ? "How a bot passes its trial" : "How a bot earns real money"}</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
-      <p class="note">The search runs once a night. The stop rules are checked every hour, so a loss can go a little past them in between. To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p></section>`;
+      <p class="note">The search runs once a night. The stop rules are checked every hour, so a loss can go a little past them in between. To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p>
+      <details data-k="tested"><summary>What other bots do, tested here</summary><div class="scroll"><table class="cells"><thead><tr><th>Idea</th>${words("th", "What happened")}${words("th", "Used here")}</tr></thead><tbody>${TESTED.map(([idea, result, used]) => `<tr><td>${esc(idea)}</td>${words("td", result)}${words("td", used)}</tr>`).join("")}</tbody></table></div>
+      <p class="note">On real prices, after costs. "Last year" is December 2025 to December 2026.</p></details></section>`;
   }
 
   // One bad record must not blank the whole tab.
@@ -363,7 +406,7 @@
       trip: s.account && s.bots ? F.factoryTripped(s.bots, s.account.equity) : null });
     const blocks = s.live.length || s.paperOnly ? [] : s.trials.map((b) => blockOf(b, s));
     s.sharedBlock = blocks[0] && blocks.every((w) => w === blocks[0]) ? blocks[0] : null; // said once at the top, not on every card
-    return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s) + safe(fastLane, s), fBoard: safe(board, s), fNights: safe(nights, s), fRules: safe(rules, s) };
+    return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s) + safe((x) => lane("slow", x), s) + safe((x) => lane("fast", x), s), fBoard: safe(board, s), fNights: safe(nights, s), fRules: safe(rules, s) };
   }
 
   // Finger, mouse or arrow keys over a balance line: show the nearest point's balance and time.
@@ -398,7 +441,7 @@
     });
   }
 
-  const FactoryView = { sections, wire, nextRun, missedRun, opensAt, curve, when, agent, OUT };
+  const FactoryView = { sections, wire, nextRun, missedRun, opensAt, curve, when, agent, pct, OUT };
   if (inNode) module.exports = FactoryView;
   else root.FactoryView = FactoryView;
 })(typeof self !== "undefined" ? self : this);

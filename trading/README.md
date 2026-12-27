@@ -17,7 +17,7 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | `trade.js`, `trade.css` | The Trade tab itself: the handle, the chart, the ladder and the paper account. |
 | `live.html`, `live.js` | The same screen as a page of its own, outside Claude, with the price and the order book streaming (below). |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
-| `fast.js` | The fast lane (below): fixed rules on 5- and 15-minute candles that ride the runs and buy the dips. |
+| `fast.js` | The factory's fixed rules (below): a slow lane on 4-hour candles that follows big moves in coins, and a fast lane on 5- and 15-minute ones that rides the runs and buys the dips. |
 | `rules.js` | Reads Vembit's "Custom Rules" wording and runs it here, so the rule that gets tested is word for word the rule the bot runs. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
@@ -94,6 +94,7 @@ Haul (`../haul`) and the real-time price window (`../haul/prices`) are on the ta
   reversion at the bottom. On Vembit's last 6 months of hourly BTC it was the other way round
   (Z-Score +7.9%, Parabolic SAR on 4h -7.2%, ADX trend -3.4% at 3x). Markets change regime, which is
   why the arena retunes and races on recent prices instead of trusting one old winner.
+- **Trend-following funds:** the slow bots. See "The slow lane" and "What other bots do, tested here" below.
 - **FreqAI / Qlib:** the Learner agent, a small logistic regression trained online on closed bars only.
 - **StarNet by androoAGI (MIT):** rooms as teams. The arena groups agents into a Trend room, a
   Reversion room, a Learner lab and a Council chamber. See `NOTICE-STARNET.md`.
@@ -136,15 +137,15 @@ keys: the `--live` flag, and `settings/money` in the page's database saying `{pa
 or no answer, means paper. The owner asked for paper only on 2026-12-24, so both are off until the owner asks for
 real money again. Every limit is in `RULES` at the top of `factory.js`; no AI makes a trading decision.
 
-1. **Find:** tune every strategy on the older 70% of prices, then test on the newest 30%. It needs 30+
-   trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves, and a profit in 70% of the
-   runs with one setting nudged about 15%.
-2. **Check:** the best six must also pass Vembit's own 90-day backtest.
-3. **Trial:** up to four bots on paper, two on any one market, for 14+ days and 15+ trades. An idea that is
+1. **Test:** the bots follow fixed rules (`fast.js`) in two lanes, slow and fast. Every night each rule is run over
+   the last 180 days of prices, at the size its bot would trade. It has to have made money after costs.
+2. **Check:** it must also pass Vembit's own 180-day backtest.
+3. **Trial:** up to four bots on paper, two slow and two fast, two at most on any one market. A slow one needs 90+
+   days and 12+ trades, and ends at -20%. A fast one needs 56+ days and 40+ trades, and ends at -10%. A rule that is
    losing in the hourly watch's practice trials doesn't get a place.
 4. **Go live:** only with real money on; until then a bot that passes stays on paper. One live factory bot at a
-   time, 20% of the balance per trade, 3x, 5% stop, 8% daily loss limit, 6 trades a day, and never on a market
-   where one of the owner's own bots is live.
+   time, 20% of the balance per trade (slow: 2x with an 8% stop, fast: 3x with a 5% stop), 8% daily loss limit, 6
+   trades a day, and never on a market where one of the owner's own bots is live.
 5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
    profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
 
@@ -152,6 +153,59 @@ Limits are checked every night and by the hourly watch; in between, only Vembit'
 protect the balance.
 It only touches bots whose name starts with "Factory". It never retries a write. The key needs the trade
 scope and is read from `VEMBIT_API_KEY` or the environment's network secret for `vembit.com`.
+
+**Tuned ideas only practise.** Every strategy is still tuned each night on the older 70% of prices and tested on the
+newest 30% (30+ trades, profit factor 1.1+, a drop of 15% or less, a profit in both halves and in 70% of the runs with
+one setting nudged about 15%). The ones that hold up are shown and followed on live prices, but get no bot
+(`tunedBots: false`), because that search was replayed and lost money. A tuned bot still on trial gives up its place
+when a fixed rule needs it. The new bot is saved first, then the old one stops, so nothing stops for a bot that can't
+start. When Vembit's list of bots is full, nothing changes until the owner deletes some.
+
+### What other bots do, tested here
+
+On 2026-12-27 the best-known ideas were tested on real prices, after costs and half as much again for slipping.
+"Before" is up to November 2025, "the year after" December 2025 to December 2026. That year is now used up here too.
+
+| Idea | Who does it | What happened | Used |
+|---|---|---|---|
+| Follow slow trends | Trend funds, and [published tests on coins](https://concretumgroup.com/catching-crypto-trends-a-tactical-approach-for-bitcoin-and-altcoins/) | Bitcoin and ether made money in every year from 2018 | Yes, the slow lane |
+| Bots that don't move together | Most large funds | Two slow coin bots plus the gold and Nasdaq run riders: worst drop 6.8% before, 5.7% the year after. Bitcoin's slow bot alone: 17.4% and 10.2% | Yes, two of each |
+| Size by how much prices swing | [Funds that target volatility](https://people.duke.edu/~charvey/Research/Published_Papers/P135_The_impact_of.pdf) | Smaller falls, slightly more made for the risk. Vembit can't resize each trade | As a fixed 2x for slow bots |
+| Retune every night | This factory, FreqAI | Replayed every three weeks from June 2024 to November 2026 on 10 markets: the picks that passed lost 0.6% on average in the next 30 days (517 picks, 41% made money), and 1.9% in the last year. Untuned settings lost about the same. How good a pick had looked said almost nothing about its next month | Practice only |
+| Grid | 3Commas, Bitsgap, Pionex | Vembit's defaults, the year after: BTC -18%, ETH -17%, SOL -17%, gold -9% | No |
+| Buy more as it falls (DCA) | 3Commas, Cryptohopper | Vembit's defaults, the year after: BTC -20%, ETH -12%, SOL -23%, gold -8% | No |
+| Trade only in busy hours | Day-trading bots | The gold run rider made 19.0% and 9.9% all day, 9.6% and -2.5% in New York's hours | No |
+| Trade coins only while bitcoin is above its average | Many coin bots | Hardly any difference, and Vembit's rules can't look at another market | No |
+
+Good results in a test say little about live ones: across [888 strategies on Quantopian](https://quantpedia.com/quantopians-academic-paper-about-in-vs-out-of-sample-performance-of-trading-alg/)
+the two were barely related. That is why the trials are long, and why one bad year is shown next to the good ones.
+
+### The slow lane
+
+One fixed rule on bitcoin, ether and Solana, on 4-hour candles: go long when price is above two of its 10-, 30- and
+60-day averages, short when it's below two of them. It's in a trade nearly all the time, for about six days at a time,
+with 20% of the balance at 2x and an 8% stop. After costs:
+
+| | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025, to Nov | The year after | Worst drop, all years |
+|---|---|---|---|---|---|---|---|---|---|---|
+| BTC | +10% | +49% | +85% | +26% | +11% | +28% | +24% | +4% | +22.9%, 74 trades, drop 10.2% | 44% |
+| ETH | +52% | +48% | +87% | +65% | +9% | +10% | +29% | +49% | +24.1%, 77 trades, drop 12.3% | 41% |
+| SOL | | | -37% | +817% | +35% | +164% | +6% | +30% | +6.6%, 114 trades, drop 26.7% | 42% |
+
+- **It loses about four trades in five.** The longest losing runs were 19, 17 and 26 trades. The best five trades make
+  up more than half of the gain, so stopping a slow bot because it keeps losing is how to miss them.
+- **The settings hardly matter,** which is a good sign: every set of averages from 5, 15 and 30 days up to 30, 90 and 180
+  days made money before December 2025, and so did every stop from 8% to 25%.
+- **Coins only.** Tried over decades on other markets, it made about what holding the Nasdaq did with half the fall, lost
+  on oil, and has made nothing on currencies since 2010.
+- **Both ways.** Going long only made about as much with smaller falls, but lost in 2018 and 2022 and made nothing in the
+  year after.
+- **The trial is long because luck is big.** Even a good bitcoin or ether bot is up after 90 days only about two times in
+  three, and falls 10% at some point in those days about one time in five. A fall of 20% happened in 1% to 2% of them.
+- Vembit's simulator and `desk.js` made the same number of trades on all three coins over the last 180 days, with
+  results within a percentage point.
+- Vembit lists no overnight fee. If it ever charges the usual 0.01% every 8 hours, that takes about 4% a year.
+- The older prices are Binance's public files. Its terms allow personal use of them, not commercial use.
 
 ### The fast lane
 
@@ -191,8 +245,9 @@ session with `--settings FILE --runs FILE`, saved listings of the page's `settin
 2. **Stop switch:** the owner's button on the Factory tab writes `settings/halt {on, at}`. While it is on, the
    watch stops every factory bot and the nightly run (given `--settings FILE`) starts nothing. If the nightly
    run can't read the switch it starts nothing either.
-3. **Practice:** the fast rules and up to 40 other ideas followed on live prices with pretend money, no Vembit bot needed. Each is judged
-   only on prices after it joined, for 45 days. Losers stay on the list until then.
+3. **Practice:** the fixed rules and up to 40 other ideas followed on live prices with pretend money, no Vembit bot
+   needed. Each is judged only on prices after it joined, for 45 days (a slow rule: a year). Losers stay on the list
+   until then.
 
 The result goes to `settings/watch`. If the settings can't be read, the bots are still checked but nothing is
 saved, so old practice results are never overwritten. After 2.5 hours without a check the tab says so.
@@ -212,7 +267,7 @@ never reach the factory's rules.
 
 ### The Factory tab
 
-It shows the factory's trials, live bot, fast bots, leaderboard and nightly log, and says whether real money is on
+It shows the factory's trials, live bot, slow and fast bots, leaderboard and nightly log, and says whether real money is on
 (`settings/money`). It has two sources:
 
 - **Vembit**, read each time the tab opens and every five minutes after: what each bot is doing now.

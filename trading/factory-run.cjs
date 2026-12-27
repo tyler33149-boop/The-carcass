@@ -97,7 +97,7 @@ async function main(flags) {
   if (equity !== null) console.log(`Balance $${equity}. Factory real-money result so far: $${realPnl}.`);
   console.log(log.join("\n"));
   const test = (s) => (s ? `${s.returnPct}% (${s.trades} trades, drop ${s.maxDrawdownPct}%)` : "not run");
-  for (const c of report.fast) console.log(`FAST ${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | half a year ${test(c.test)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
+  for (const c of report.fast) console.log(`FIXED ${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | half a year ${test(c.test)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
   for (const c of report.board) {
     console.log(`${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | unseen ${test(c.unseen)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
   }

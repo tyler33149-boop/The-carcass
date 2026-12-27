@@ -14,16 +14,16 @@ const good = { returnPct: 4, trades: 60, profitFactor: 1.3, maxDrawdownPct: 3, l
 function fake(bots = [], o = {}) {
   const calls = [], asked = [];
   return { calls, asked, account: async () => ({ equity: 0 }), bots: async () => bots.slice(), bot: async (id) => bots.find((b) => b.id === id),
-    candles: async (s, tf, days) => { asked.push([s, tf, days]); return o.bars || runs; }, backtest: async (b) => { calls.push(["test", b]); return { stats: o.stats || good }; },
+    candles: async (s, tf, days) => { asked.push([s, tf, days]); return tf === "4h" ? [] : o.bars || runs; }, backtest: async (b) => { calls.push(["test", b]); return { stats: o.stats || good }; },
     draft: async (d) => { calls.push(["draft", d]); return { id: "n" + calls.length, name: d.name }; }, start: async (id, mode) => { calls.push(["start", id, mode]); }, stop: async () => {} };
 }
 const drafts = (api) => api.calls.filter((c) => c[0] === "draft").map((c) => c[1]), only = (o) => Object.assign({}, R, { markets: [] }, o);
 
-test("every fast rule can be read, is listed once, and gets a bot only if it made money in the year it had never seen", () => {
+test("every fixed rule can be read, is listed once, and gets a bot only if it made money in the year it had never seen", () => {
   assert.equal(new Set(Fast.RECIPES.map(F.signature)).size, Fast.RECIPES.length);
   for (const r of Fast.RECIPES) {
     assert.ok(Rules.parse(r.params.long).length + Rules.parse(r.params.short).length > 0);
-    assert.ok(r.params.slAtr > 0 && r.params.maxBars > 0, "every trade has a stop and a time limit");
+    if (r.lane === "fast") assert.ok(r.params.slAtr > 0 && r.params.maxBars > 0, "every fast trade has a stop and a time limit");
     assert.ok(Desk.AGENTS[r.id].name && !Object.keys(Desk.AGENTS).includes(r.id));
     if (r.held) assert.ok(r.year.returnPct > 0 && r.year.trades >= 50);
   }
@@ -61,7 +61,7 @@ test("the nightly run starts the fast bots that made money, on paper, word for w
   assert.match(made[0].name, /^Factory · run-rider · XAUUSD 5m$/); assert.equal(made[0].risk.paperCash, 1000);
   assert.ok(api.calls.filter((c) => c[0] === "test").every((c) => c[1].templateId === "custom-rules"));
   assert.ok(api.calls.filter((c) => c[0] === "test").every((c) => c[1].days === 180), "Vembit's longest test, so a rule that trades once or twice a week can pass");
-  assert.ok(api.asked.every((a) => a[2] === R.fast.days)); assert.equal(new Set(api.asked.map(String)).size, api.asked.length, "no prices are fetched twice");
+  assert.ok(api.asked.filter((a) => a[1] !== "4h").every((a) => a[2] === R.fast.days)); assert.equal(new Set(api.asked.map(String)).size, api.asked.length, "no prices are fetched twice");
   assert.equal(report.fast.length, Fast.RECIPES.length); assert.equal(report.fast[0].status, "trial"); assert.ok(report.fast[0].test.trades > 20);
   for (const c of report.fast) if (!Fast.of(c).held) assert.equal(c.status, "practice");
 });
@@ -88,7 +88,7 @@ test("a fast bot gets a longer trial than the others, and one bad fortnight does
   assert.equal(F.judgePaper(b({ startedAt: NOW - R.fast.paperDays * DAY, paper: { startCash: 1000, totals: { trades: 90 }, history: [{ pnl: 60 }, { pnl: -30 }] }, live: { equity: 1030 } }), NOW).verdict, "promote");
 });
 
-test("the hourly check follows every fast rule with pretend money, even when its list is full", async () => {
+test("the hourly check follows every fixed rule with pretend money, even when its list is full", async () => {
   const old = Array.from({ length: W.PRACTICE.max }, (_, i) => ({ templateId: "breakout", symbol: "M" + i, timeframe: "1h", params: {}, since: NOW - DAY, trades: 0, days: 1, returnPct: 0 }));
   const list = W.roster(old, [], NOW).keep; assert.equal(list.length, W.PRACTICE.max);
   for (const r of Fast.RECIPES) assert.ok(list.some((p) => F.signature(p) === F.signature(r)), r.id + r.symbol);

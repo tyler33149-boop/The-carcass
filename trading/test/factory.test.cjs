@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const F = require("../factory.js");
 const R = F.RULES, NOW = 1798000000000, DAY = 86400000;
+F.RULES.tunedBots = true; // these are about trials for tuned ideas, which are off by default now (slow.test.cjs tests that)
 
 const paper = (o = {}) => Object.assign({ id: "p1", name: "Factory · supertrend · SOLUSD 1h", templateId: "supertrend", slug: "SOLUSD", timeframe: "1h",
   params: { period: 10, mult: 3 }, status: "paper", mode: "paper", startedAt: NOW - 15 * DAY,

@@ -4,6 +4,7 @@ const assert = require("node:assert");
 const F = require("../factory.js");
 const V = require("../factory-view.js");
 const R = F.RULES, DAY = 86400000, HOUR = 3600000, NOW = Date.UTC(2026, 11, 28, 15);
+F.RULES.tunedBots = true; // these are about trials for tuned ideas, which are off by default now (slow.test.cjs tests that)
 const TZ = "America/New_York", schedule = { time: "20:15", tz: TZ, since: NOW - 10 * DAY };
 
 const bot = (o = {}) => Object.assign({ id: "p1", name: "Factory · psar-trend · BTCUSD 1h", templateId: "psar-trend", slug: "BTCUSD", timeframe: "1h", params: { a: 1 },
