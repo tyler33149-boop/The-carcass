@@ -10,6 +10,7 @@
   "use strict";
   const inNode = typeof module !== "undefined" && module.exports;
   const Desk = inNode ? require("./desk.js") : root.Desk;
+  const Fast = inNode ? require("./fast.js") : root.Fast;
 
   const PREFIX = "Factory";
   const DAY = 86400000;
@@ -28,19 +29,29 @@
     maxLive: 1, minTradeUsd: 1.2, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
     // Vembit's caps, with one bot slot left for the owner
     maxBots: 19, maxRunning: 5,
+    // the fast lane (fast.js). It wins small and often loses, so any profit will do for a start and the trial is long:
+    // over three years even the gold rule, which made money, would have passed a two-week trial only half the time.
+    fast: { days: 180, checkDays: 180, maxPaper: 2, minTrades: 20, minProfitFactor: 1, paperDays: 56, paperTrades: 40, paperGiveUpDays: 90 },
   };
+
+  // What Vembit takes from a trade, in and out, in % of its size: measured in its own simulator, December 2026.
+  // Every market not listed is charged what most coins cost. Tests charge half as much again, for slipping.
+  const COST = { XAUUSD: 0.0054, NAS100: 0.0056, SPX500: 0.0069, USDJPY: 0.0019, EURUSD: 0.0028, USOIL: 0.024, XAGUSD: 0.046 }, COIN = 0.04;
+  const costs = (symbol) => { const c = COST[symbol] || COIN; return { feeRate: c / 200, slippageBps: c * 25 }; };
 
   const isFactory = (b) => String(b.name || "").startsWith(PREFIX + " ");
   const isRunning = (b) => b.status === "live" || b.status === "paper" || b.status === "running";
   const isLive = (b) => isRunning(b) && b.mode === "live";
   const isTrial = (b) => isFactory(b) && isRunning(b) && b.mode !== "live";
   const sortKeys = (o) => Object.fromEntries(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
-  const signature = (b) => [b.templateId, b.slug || b.symbol, b.timeframe, JSON.stringify(sortKeys(b.params))].join("|");
+  const strategy = (b) => (Fast.of(b) || b).templateId; // a fast bot goes by its own name, not Vembit's "custom-rules"
+  const signature = (b) => [strategy(b), b.slug || b.symbol, b.timeframe, Fast.of(b) ? "fixed" : JSON.stringify(sortKeys(b.params))].join("|");
+  const limits = (b, R = RULES) => (Fast.of(b) ? Object.assign({}, R, R.fast) : R);
   const round2 = (x) => Math.round(x * 100) / 100;
   const usd = (x) => (round2(x) < 0 ? "-$" : "$") + Math.abs(round2(x)).toFixed(2);
   const many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-  const deskRisk = (R) => ({ pct: R.pct, leverage: R.leverage, slPct: R.slPct, tpPct: 0, maxTradesPerDay: R.maxTradesPerDay,
+  const deskRisk = (R, symbol) => ({ ...costs(symbol), pct: R.pct, leverage: R.leverage, slPct: R.slPct, tpPct: 0, maxTradesPerDay: R.maxTradesPerDay,
     startCash: R.paperCash, dailyLossLimitUsd: (R.paperCash * R.dailyLossPct) / 100 });
 
   const botRisk = (R, cash) => ({ mode: "percent", amount: R.pct, leverage: R.leverage, tpPct: 0, slPct: R.slPct, maxOpen: 1,
@@ -75,7 +86,7 @@
   }
 
   function findCandidates(bars, symbol, timeframe, R = RULES) {
-    const risk = deskRisk(R), cut = Math.floor(bars.length * 0.7), unseen = bars.slice(cut), found = [];
+    const risk = deskRisk(R, symbol), cut = Math.floor(bars.length * 0.7), unseen = bars.slice(cut), found = [];
     if (bars.length < 600) return { tested: 0, found };
     const test = (b, id, params) => Desk.backtest(b, { mode: "solo", members: [{ id, params }], risk }).stats;
     const unseenDays = Math.round((unseen[unseen.length - 1].t - unseen[0].t) / DAY);
@@ -99,6 +110,9 @@
     return { tested, found };
   }
 
+  // A fixed rule has nothing to tune, so it's tested on the whole stretch.
+  const testFixed = (bars, c, R = RULES) => Desk.backtest(bars, { mode: "solo", members: [{ id: c.templateId, params: c.params }], risk: deskRisk(R, c.symbol) }).stats;
+
   // ---------------------------------------------------------------- judging running bots
   // A closed trade's result after fees. Vembit's per-bot list has fees taken out already (it carries a
   // separate gross figure); the raw trade record lists them beside the result.
@@ -116,8 +130,8 @@
       profitFactor: !nets.length ? null : lost > 0 ? won / lost : won > 0 ? Infinity : 0 };
   }
 
-  function judgePaper(bot, now, R = RULES) {
-    const t = trial(bot, now, R);
+  function judgePaper(bot, now, rules = RULES) {
+    const R = limits(bot, rules), t = trial(bot, now, R);
     if (t.returnPct === null) return { verdict: "wait", why: "no paper balance reported" };
     const facts = `${t.returnPct > 0 ? "+" : ""}${round2(t.returnPct)}% over ${many(t.trades, "trade")} in ${many(Math.floor(t.days), "day")}`;
     if (t.returnPct <= -R.paperMaxLossPct) return { verdict: "retire", why: facts };
@@ -173,8 +187,8 @@
   }
 
   // Practice results from the hourly watch, by strategy, market and candle size. A clear loser there gets no trial.
-  const spot = (x) => [x.templateId, x.slug || x.symbol, x.timeframe].join("|");
-  const losing = (p) => !!p && p.trades >= 10 && p.days >= 5 && p.returnPct < 0;
+  const spot = (x) => [strategy(x), x.slug || x.symbol, x.timeframe].join("|");
+  const losing = (p, trades = 10) => !!p && p.trades >= trades && p.days >= 5 && p.returnPct < 0;
 
   // ---------------------------------------------------------------- one night
   // opts: act = create bots and trial them on paper; live = also use real money. Both off is a dry run.
@@ -185,7 +199,7 @@
   async function run(api, opts = {}, R = RULES, now = Date.now()) {
     const act = !!opts.act, live = act && !!opts.live;
     const report = { at: now, mode: live ? "live" : act ? "paper" : "dry", tested: 0, heldUp: 0, checked: 0, passed: 0, skipped: [],
-      started: [], wentLive: [], stopped: [], board: [], log: [], error: null };
+      started: [], wentLive: [], stopped: [], board: [], fast: [], log: [], error: null };
     const out = { log: report.log, report, equity: null, realPnl: null };
     try { await night(api, act, live && !opts.hold, R, now, out, opts); } catch (e) {
       report.error = e.message;
@@ -241,7 +255,7 @@
       const block = live ? liveBlock(b.slug, afterStopping(bots, b), equity, trip.tripped, R) : "real money is switched off for this run";
       if (block) { say(`Paper bot ${b.name} passed (${j.why}) but isn't live yet: ${block}.`); continue; }
       // the draft comes first: if Vembit won't save it, the trial just carries on
-      const d = await api.draft({ name: `${PREFIX} LIVE · ${b.templateId} · ${b.slug} ${b.timeframe}`.slice(0, 60), templateId: b.templateId,
+      const d = await api.draft({ name: `${PREFIX} LIVE · ${strategy(b)} · ${b.slug} ${b.timeframe}`.slice(0, 60), templateId: b.templateId,
         symbol: b.slug, timeframe: b.timeframe, params: b.params, risk: botRisk(R, equity) });
       const wrong = riskMismatch(d.risk, botRisk(R, equity));
       await end(b, false, wrong ? `it passed, but Vembit saved its live copy with a different ${wrong}` : "it passed, and its real-money copy took over");
@@ -260,8 +274,11 @@
     const paperNow = bots.filter(isTrial);
     let room = Math.min(R.maxPaper - paperNow.length, R.maxBots - bots.length, R.maxRunning - bots.filter(isRunning).length);
     const pool = (report.board = []);
+    const asked = {}, prices = (...k) => asked[k] || (asked[k] = api.candles(...k, now)); // the same prices are only fetched once
     const sets = R.markets.flatMap((symbol) => R.frames.map((f) => ({ symbol, tf: f.tf, days: f.days })));
-    const loaded = await Promise.allSettled(sets.map((s) => api.candles(s.symbol, s.tf, s.days, now)));
+    const lane = (report.fast = Fast.RECIPES.map((r) => ({ templateId: r.id, symbol: r.symbol, timeframe: r.timeframe })));
+    const [loaded, laneLoaded] = await Promise.all([Promise.allSettled(sets.map((s) => prices(s.symbol, s.tf, s.days))),
+      Promise.allSettled(lane.map((c) => prices(c.symbol, c.timeframe, R.fast.days)))]);
     sets.forEach((s, i) => {
       const skip = (why) => { report.skipped.push({ symbol: s.symbol, timeframe: s.tf, why }); say(`Skipped ${s.symbol} ${s.tf}: ${why}`); };
       if (loaded[i].status === "rejected") return skip(loaded[i].reason.message);
@@ -281,46 +298,63 @@
       const b = mine.get(signature(c));
       c.status = !b ? "queued" : isLive(b) ? "live" : isRunning(b) ? "trial" : "tried";
     }
+    // The fast lane: a rule has to have made money over the last half year, and then in Vembit's own test.
+    const quick = Object.assign({}, R, R.fast);
+    lane.forEach((c, i) => {
+      const r = Fast.of(c), b = mine.get(signature(c)), got = laneLoaded[i], n = got.value ? got.value.length : 0;
+      c.status = b ? (isLive(b) ? "live" : isRunning(b) ? "trial" : "tried") : r.held ? "queued" : "practice";
+      if (n < 600) { c.why = got.reason ? got.reason.message : `only ${n} candles available`; if (!b) c.status = "error"; return; }
+      const s = testFixed(got.value, r, R), why = weakness(s, quick);
+      c.test = brief(s);
+      if (why) c.why = why;
+      if (why && c.status === "queued") c.status = "failed";
+    });
+    const sprint = lane.filter((c) => c.status === "queued").slice(0, R.shortlist);
+    say(`Tested ${many(lane.length, "fast rule")} over the last ${R.fast.days} days. ${lane.filter((c) => c.test && !c.why).length} made money.`);
+
     // Vembit checks the best new ones, plus the ones already running so their latest numbers show too
     const fresh = pool.filter((c) => c.status === "queued").slice(0, R.shortlist);
-    const toCheck = pool.filter((c) => c.status === "trial" || c.status === "live").concat(fresh);
-    const checks = await Promise.allSettled(toCheck.map((c) => api.backtest({ templateId: c.templateId, symbol: c.symbol, timeframe: c.timeframe,
-      params: c.params, days: R.checkDays, risk: botRisk(R, R.paperCash) })));
+    const toCheck = pool.concat(lane).filter((c) => c.status === "trial" || c.status === "live").concat(sprint, fresh);
+    const checks = await Promise.allSettled(toCheck.map((c) => api.backtest({ ...Fast.forVembit(c), symbol: c.symbol, timeframe: c.timeframe,
+      days: limits(c, R).checkDays, risk: botRisk(R, R.paperCash) })));
     toCheck.forEach((c, i) => {
-      const isNew = fresh.includes(c), failed = checks[i].status === "rejected";
+      const isNew = fresh.includes(c) || sprint.includes(c), failed = checks[i].status === "rejected";
       if (!failed) c.vembit = brief(checks[i].value.stats);
       if (!isNew) return;
-      c.why = failed ? checks[i].reason.message : weakness(checks[i].value.stats, R);
+      c.why = failed ? checks[i].reason.message : weakness(checks[i].value.stats, limits(c, R));
       c.status = failed ? "error" : c.why ? "failed" : "passed";
     });
     report.checked = fresh.length;
     report.passed = fresh.filter((c) => c.status === "passed").length;
 
     // markets with the fewest trials first, so the bots don't all lose on the same bad day
-    const busy = new Set(paperNow.map((b) => b.templateId + b.slug)), onMarket = {};
+    const busy = new Set(paperNow.map((b) => strategy(b) + b.slug)), onMarket = {};
+    let quickRoom = R.fast.maxPaper - paperNow.filter((b) => Fast.of(b)).length;
     for (const b of paperNow) onMarket[b.slug] = (onMarket[b.slug] || 0) + 1;
     const practice = new Map((opts.practice || []).map((p) => [spot(p), p]));
     const next = fresh.filter((x) => x.status === "passed").sort((a, b) => (onMarket[a.symbol] || 0) - (onMarket[b.symbol] || 0));
-    for (const c of next) {
+    for (const c of sprint.filter((x) => x.status === "passed").concat(next)) {
+      const r = Fast.of(c);
       if (opts.hold) { c.why = "the stop switch couldn't be read"; continue; }
       if (busy.has(c.templateId + c.symbol)) { c.why = "the same strategy is already on trial on this market"; continue; }
-      if (losing(practice.get(spot(c)))) { c.why = "it's losing in practice on live prices"; continue; }
+      if (losing(practice.get(spot(c)), r ? R.fast.paperTrades : undefined)) { c.why = "it's losing in practice on live prices"; continue; }
       if ((onMarket[c.symbol] || 0) >= R.maxPaperPerMarket) { c.why = `${R.maxPaperPerMarket} bots are already on trial on this market`; continue; }
+      if (r && quickRoom <= 0) { c.why = `${R.fast.maxPaper} fast bots are already on trial`; continue; }
       if (room <= 0) { c.why = "no free place for another trial"; continue; }
       if (act) {
-        const d = await api.draft({ name: `${PREFIX} · ${c.templateId} · ${c.symbol} ${c.timeframe}`.slice(0, 60), templateId: c.templateId,
-          symbol: c.symbol, timeframe: c.timeframe, params: c.params, risk: Object.assign(botRisk(R, R.paperCash), { paperCash: R.paperCash }) });
+        const d = await api.draft({ name: `${PREFIX} · ${c.templateId} · ${c.symbol} ${c.timeframe}`.slice(0, 60), ...Fast.forVembit(c),
+          symbol: c.symbol, timeframe: c.timeframe, risk: Object.assign(botRisk(R, R.paperCash), { paperCash: R.paperCash }) });
         await api.start(d.id, "paper");
         c.status = "trial";
         report.started.push({ id: d.id, name: d.name });
       }
-      busy.add(c.templateId + c.symbol); room--; onMarket[c.symbol] = (onMarket[c.symbol] || 0) + 1;
+      busy.add(c.templateId + c.symbol); room--; if (r) quickRoom--; onMarket[c.symbol] = (onMarket[c.symbol] || 0) + 1;
       say(`${act ? "Started" : "Would start"} a paper trial: ${c.templateId} on ${c.symbol} ${c.timeframe}.`);
     }
     if (bots.length >= R.maxBots) say("Vembit's 20-bot list is nearly full. Delete old bots on vembit.com/bots so new ones can be tried.");
   }
 
-  const Factory = { RULES, PREFIX, isFactory, isRunning, isLive, isTrial, signature, weakness, passes, nudges, findCandidates, net, closedTrades,
+  const Factory = { RULES, PREFIX, isFactory, isRunning, isLive, isTrial, strategy, signature, limits, costs, weakness, passes, nudges, findCandidates, net, closedTrades,
     trial, stopAll, spot, losing, judgePaper, livePnl, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
   if (inNode) module.exports = Factory;
   else root.Factory = Factory;

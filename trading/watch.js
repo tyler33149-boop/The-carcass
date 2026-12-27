@@ -9,10 +9,12 @@ const fs = require("node:fs");
 const Desk = require("./desk.js");
 const F = require("./factory.js");
 const G = require("./groups.js");
+const Fast = require("./fast.js");
 
 const HOUR = 3600000, DAY = 24 * HOUR;
-const PRACTICE = { max: 40, warm: 300, days: 45, events: 30 };
-const STEP = { "15m": 0.25 * HOUR, "1h": HOUR, "4h": 4 * HOUR };
+const PRACTICE = { max: 49, warm: 300, days: 45, events: 30 };
+const WARM = { "5m": 864 }; // three days, so that a weekend's closed market doesn't leave a fast rule cold
+const STEP = { "5m": HOUR / 12, "15m": 0.25 * HOUR, "1h": HOUR, "4h": 4 * HOUR };
 const r2 = (x) => Math.round(x * 100) / 100;
 
 const valueOf = (flags, name) => (flags.includes(name) ? flags[flags.indexOf(name) + 1] : undefined);
@@ -31,8 +33,8 @@ function readDocs(file) {
 }
 
 // ---------------------------------------------------------------- practice trials
-// Ideas that held up in the nightly tests come first, then every strategy on its usual settings, one for each
-// strategy, market and candle size. Each keeps the time it joined and is only ever judged on prices after that.
+// The fast rules (fast.js) always have a place. Then come ideas that held up in the nightly tests, then every
+// strategy on its usual settings, one for each strategy, market and candle size. Each keeps the time it joined and is only ever judged on prices after that.
 // Losers stay listed until their time is up, so an idea can't lose, drop off and come back with a clean slate.
 function roster(old, runs, now, R = F.RULES) {
   const keep = old.filter((p) => now - p.since <= PRACTICE.days * DAY), ended = old.length - keep.length;
@@ -47,13 +49,14 @@ function roster(old, runs, now, R = F.RULES) {
     }
     keep.push({ templateId: c.templateId, symbol: c.symbol, timeframe: c.timeframe, params: c.params, held, since: now, days: 0, trades: 0, returnPct: 0 });
   };
+  for (const r of Fast.RECIPES) add(r, true);
   for (const r of runs) for (const c of r.board || []) add(c, true);
   for (const symbol of R.markets) for (const id of Object.keys(Desk.AGENTS)) add({ templateId: id, symbol, timeframe: "1h", params: Desk.AGENTS[id].defaults }, false);
   return { keep, ended };
 }
 
 function practise(p, bars, R = F.RULES) {
-  const risk = { pct: R.pct, leverage: R.leverage, slPct: R.slPct, tpPct: 0, maxTradesPerDay: R.maxTradesPerDay, startCash: R.paperCash,
+  const risk = { ...F.costs(p.symbol), pct: R.pct, leverage: R.leverage, slPct: R.slPct, tpPct: 0, maxTradesPerDay: R.maxTradesPerDay, startCash: R.paperCash,
     dailyLossLimitUsd: (R.paperCash * R.dailyLossPct) / 100 };
   const t = Desk.backtest(bars, { mode: "solo", members: [{ id: p.templateId, params: p.params }], risk, from: p.since });
   const done = t.trades.filter((x) => x.why !== "end"), sum = (f) => done.filter(f).reduce((s, x) => s + Math.abs(x.pnl), 0), lost = sum((x) => x.pnl <= 0);
@@ -64,7 +67,7 @@ function practise(p, bars, R = F.RULES) {
 async function practice(api, old, runs, now, say) {
   const { keep, ended } = roster(old, runs, now), sets = new Map();
   for (const p of keep) {
-    const k = p.symbol + "|" + p.timeframe, days = (now - p.since + PRACTICE.warm * STEP[p.timeframe]) / DAY;
+    const k = p.symbol + "|" + p.timeframe, days = (now - p.since + (WARM[p.timeframe] || PRACTICE.warm) * STEP[p.timeframe]) / DAY;
     sets.set(k, Math.max(sets.get(k) || 0, days));
   }
   const names = [...sets.keys()], got = await Promise.allSettled(names.map((k) => api.candles(...k.split("|"), sets.get(k), now)));

@@ -14,6 +14,8 @@ at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
 | `trade.js`, `trade.css` | The Trade tab itself: the handle, the chart, the ladder and the paper account. |
 | `live.html`, `live.js` | The same screen as a page of its own, outside Claude, with the price and the order book streaming (below). |
 | `factory.js`, `factory-run.cjs` | The bot factory (below): a nightly script that finds, trials and promotes Vembit bots by fixed rules. |
+| `fast.js` | The fast lane (below): fixed rules on 5- and 15-minute candles that ride the runs and buy the dips. |
+| `rules.js` | Reads Vembit's "Custom Rules" wording and runs it here, so the rule that gets tested is word for word the rule the bot runs. |
 | `watch.js`, `watch-run.cjs` | The hourly watch (below): looks after the factory's bots between nightly runs and follows practice trials. |
 | `lab.js` | The Bot Lab on the Desk tab: five sweep and breakout agents that place their own stops, paper-traded side by side at several leverages, next to Vembit's own simulator results. Vembit can't run them, so the factory never uses them. |
 | `learner.js` | The Bot Lab's learning engine: tunes a bot on older prices, scores the pick on prices it never saw, reshuffles its trades to show the range of luck, and says what each bot wants on the latest candle. |
@@ -129,6 +131,34 @@ protect the balance.
 It only touches bots whose name starts with "Factory". It never retries a write. The key needs the trade
 scope and is read from `VEMBIT_API_KEY` or the environment's network secret for `vembit.com`.
 
+### The fast lane
+
+Bots on 5- and 15-minute candles that ride the runs and buy the dips (`fast.js`). They're never tuned: each is one
+fixed rule. The rules were picked on prices up to November 2025, then checked once on December 2025 to December
+2026. That year is now used up: don't pick or tune a rule on it. Results are after costs and half as much again for
+slipping, with 20% of the balance in each trade at 3x:
+
+| Rule | Market | Two years to Nov 2025 | The year after | Worst drop that year |
+|---|---|---|---|---|
+| Run rider | Gold, 5m | +19.0%, 1,046 trades | +9.9%, 534 trades | 7.0% |
+| Run rider | Nasdaq 100, 5m | +26.7%, 1,145 trades | +7.8%, 576 trades | 8.7% |
+| Run rider | Gold, 15m | +9.2%, 182 trades | +2.5%, 63 trades | 4.8% |
+| Run rider | BTC, ETH, SOL, 15m | +20%, +31%, +18% | -6.7%, -7.6%, -14.8% | 7.5% to 18.2% |
+| Dip buyer | BTC, ETH, SOL, 15m | +2.8%, -1.2%, +1.4% | -2.9%, -4.4%, +1.7% | 2.9% to 7.3% |
+
+- **Runs on gold held up.** 92% of 270 versions of the 5-minute rule made money in the year after, while gold fell
+  14%. They win about one trade in three; the winners are bigger. On the Nasdaq it's weaker, and just holding the
+  Nasdaq made more. On silver, the euro, oil and the S&P 500 it isn't there, so gold may be partly luck.
+- **No dip rule held up.** About a thousand versions on gold and the indexes did no better than holding, and selling
+  the drop didn't hold up either. The dip buyers are here to be watched, not because they work.
+- Only the rules that made money in the year after may get a bot, two at a time at most. They need a profit over the
+  last 180 days and in Vembit's longest test, then 56+ days and 40+ trades on paper. Over three years even the gold
+  rule would have passed a two-week trial only half the time.
+- Vembit's simulator and `rules.js` gave the same number of trades in six runs out of six, and results within about
+  a percentage point.
+- `costs()` in `factory.js` charges each market what Vembit really takes, measured in its simulator: gold 0.0054% of
+  the position in and out, the Nasdaq 0.0056%, coins about 0.04%.
+
 ### The hourly watch
 
 `node trading/watch-run.cjs` looks and changes nothing. `--go` lets it stop factory bots. It never starts,
@@ -139,7 +169,7 @@ session with `--settings FILE --runs FILE`, saved listings of the page's `settin
 2. **Stop switch:** the owner's button on the Factory tab writes `settings/halt {on, at}`. While it is on, the
    watch stops every factory bot and the nightly run (given `--settings FILE`) starts nothing. If the nightly
    run can't read the switch it starts nothing either.
-3. **Practice:** up to 40 ideas followed on live prices with pretend money, no Vembit bot needed. Each is judged
+3. **Practice:** the fast rules and up to 40 other ideas followed on live prices with pretend money, no Vembit bot needed. Each is judged
    only on prices after it joined, for 45 days. Losers stay on the list until then.
 
 The result goes to `settings/watch`. If the settings can't be read, the bots are still checked but nothing is
@@ -160,7 +190,7 @@ never reach the factory's rules.
 
 ### The Factory tab
 
-It shows the factory's trials, live bot, leaderboard and nightly log, and says whether real money is on
+It shows the factory's trials, live bot, fast bots, leaderboard and nightly log, and says whether real money is on
 (`settings/money`). It has two sources:
 
 - **Vembit**, read each time the tab opens and every five minutes after: what each bot is doing now.

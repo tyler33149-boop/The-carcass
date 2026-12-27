@@ -29,6 +29,13 @@ function turn() {
   nextStart = at + 600;
   return sleep(at - Date.now());
 }
+// Vembit also runs at most ten bot tests a minute: nine go at once, the next wait until there's room again.
+const tests = [];
+function slot(starts, now) {
+  const at = Math.max(now, (starts[starts.length - 9] || 0) + 61000);
+  starts.push(at);
+  return at;
+}
 const curl = (args, input) => new Promise((ok, fail) => {
   const p = execFile("curl", args, { encoding: "utf8", maxBuffer: 5e7 }, (e, out) => (e ? fail(new Error("Vembit could not be reached (curl " + e.code + ")")) : ok(out)));
   p.stdin.end(input);
@@ -51,7 +58,7 @@ async function call(method, path, body) {
   }
 }
 
-const STEP = { "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000 };
+const STEP = { "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000 };
 const api = {
   account: () => call("GET", "/account"),
   bots: async () => (await call("GET", "/bots")).bots,
@@ -67,7 +74,7 @@ const api = {
     }
     return [...seen.values()].sort((a, b) => a.t - b.t);
   },
-  backtest: (b) => call("POST", "/bot-backtests", b),
+  async backtest(b) { await sleep(slot(tests, Date.now()) - Date.now()); return call("POST", "/bot-backtests", b); },
   draft: async (d) => (await call("POST", "/bot-drafts", Object.assign({ confirm: true }, d))).bot,
   start: (id, mode) => call("POST", `/bots/${id}/start`, mode === "live" ? { mode, ack: true } : { mode }),
   stop: (id, closeOpen) => call("POST", `/bots/${id}/stop`, { closeOpen }),
@@ -90,6 +97,7 @@ async function main(flags) {
   if (equity !== null) console.log(`Balance $${equity}. Factory real-money result so far: $${realPnl}.`);
   console.log(log.join("\n"));
   const test = (s) => (s ? `${s.returnPct}% (${s.trades} trades, drop ${s.maxDrawdownPct}%)` : "not run");
+  for (const c of report.fast) console.log(`FAST ${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | half a year ${test(c.test)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
   for (const c of report.board) {
     console.log(`${c.status.toUpperCase()} ${c.templateId} ${c.symbol} ${c.timeframe} | unseen ${test(c.unseen)} | Vembit ${test(c.vembit)}${c.why ? " | " + c.why : ""}`);
   }
@@ -101,4 +109,4 @@ async function main(flags) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error("Factory run stopped: " + e.message); process.exitCode = 1; });
-module.exports = { api, documentFor, options };
+module.exports = { api, documentFor, options, slot };
