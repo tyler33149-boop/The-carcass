@@ -133,6 +133,9 @@ body.space #trChart{border-radius:4px;background:#05060a}
 #brCandles{display:block;width:100%;height:230px;border:1px solid var(--line);border-radius:4px;background:#020305;margin-top:6px}
 .brwhy{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.brwhy.muted{opacity:.45}
 @media(max-width:420px){.brwhy{grid-template-columns:minmax(0,1fr)}}
+.brask{display:flex;gap:8px;margin-top:10px}.brask input{flex:1;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:4px;background:var(--bg2);padding:0 12px}
+.branswer{white-space:pre-wrap;border-left:3px solid var(--volt);padding:6px 10px;margin-top:10px;min-height:1em}
+.branswer:empty{display:none}
 .brpickhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .bracts{display:flex;gap:4px}.bracts button{min-height:36px;padding:0 8px;font-size:12px}
 @media(max-width:420px){.brrow{grid-template-columns:44px 80px minmax(0,1fr)}.bracts{grid-column:1/-1}}
@@ -158,6 +161,10 @@ body.space #trChart{border-radius:4px;background:#05060a}
       <div id="brWhy"></div>
       <canvas id="brCandles" aria-label="The last 90 days of the coin it locked on, with Trend flip's buys, sells and exits"></canvas>
       <p class="note">Last 90 days, one candle a day, the 20-day average in yellow, and where Trend flip went in and out.</p></section>
+    <section><h3>Ask Claude</h3><p class="note">Ask about the lock, a coin or the bots. Claude sees what the brain sees right now. It uses your Claude plan.</p>
+      <div class="acts" id="brQuick"><button type="button">Why did it lock on this coin?</button><button type="button">What could go wrong with a trade on it?</button><button type="button">Which coin do the bots agree on most?</button></div>
+      <form id="brAskForm" class="brask"><input type="text" id="brQ" maxlength="500" placeholder="Ask the brain anything" aria-label="Your question" autocomplete="off"><button type="submit" class="go" id="brAsk">Ask</button></form>
+      <p id="brAnswer" class="branswer" aria-live="polite"></p></section>
     <section><h3>Scoreboard</h3><div id="brScore"></div></section>
     <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many must agree before the brain locks on.</p>
       <div class="coins" id="brBots" role="group" aria-label="Bots that vote"></div>

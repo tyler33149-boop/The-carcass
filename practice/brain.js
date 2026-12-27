@@ -232,8 +232,35 @@
     $("brNeedSay").textContent = `It locks on when ${need()} of the ${n} voting bots agree.`;
     $("brFollow").checked = cfg.follow;
   }
+  // Ask Claude: the question goes to Claude with what the brain knows right now (each coin's votes and why, the lock, the scoreboard).
+  // It uses your Claude plan, nothing else. The answer is shown as plain text.
+  let asking = null;
+  async function ask(q) {
+    q = String(q || "").trim().slice(0, 500); if (!q) return;
+    const sample = await Promise.resolve().then(() => window.claude?.use?.("sample")).catch(() => null), out = $("brAnswer");
+    if (!sample) { out.textContent = "Ask Claude isn't available in this view."; return; }
+    if (asking) asking.abort(); asking = new AbortController();
+    const x = X(), score = window.Desk.lockScore((x.state.brain && x.state.brain.locks) || [], (c) => x.bars(c));
+    const coins = P.COINS.filter((c) => votes[c]).map((c) => { const b = x.bars(c); return `${c}: net ${net(votes[c])} of ${active().length}; ` + VOTERS.map((k) => `${C.BOTS[k].name} ${votes[c][k] > 0 ? "up" : votes[c][k] < 0 ? "down" : "out"}${cfg.mute.includes(k) ? " (muted)" : ""}${b ? " - " + why(c, b, k) : ""}`).join("; "); });
+    const lockLine = shown ? `The brain is locked on ${shown.c} ${shown.side > 0 ? "UP" : "DOWN"}.` : "The brain hasn't locked on anything yet.";
+    const prompt = `You are the assistant inside Crash Test, a phone app where six rule-based trading bots vote on 12 crypto coins from daily prices. Answer the owner's question in plain, friendly words, in under 120 words. Use only the data below. Don't promise profits or tell them what to buy; say what the numbers show, what could go wrong, and what in the app they could try (muting bots, the lock threshold, the Test tab's sealed year, Steady or Big bets). Costs are 0.1% each way plus borrowing at leverage.
+
+${lockLine} It locks when ${need()} of ${active().length} voting bots agree.
+Scoreboard: ${score.n} locks, ${score.checked} checked a day later, ${score.right} went the right way, average move ${(score.avg * 100).toFixed(2)}% before costs.
+Votes:
+${coins.join("\n")}
+
+Question: ${q}`;
+    out.textContent = "Thinking…"; $("brAsk").disabled = true;
+    try { const r = await sample(prompt, { modelTier: "default", signal: asking.signal, onText: ({ text }) => { out.textContent = text; } }); out.textContent = r.text + (r.truncated ? " …" : ""); }
+    catch (e) { out.textContent = e && e.code === "not_granted" ? "Ask Claude needs your OK. Tap Ask again and allow it when Claude asks." : e && e.code === "rate_limited" ? "Claude is busy. Try again in a minute." : e && e.name === "AbortError" ? "" : "Claude didn't answer just now. Try again."; }
+    finally { $("brAsk").disabled = false; }
+  }
+
   let wired = false;
   function wire() {
+    $("brAskForm").addEventListener("submit", (e) => { e.preventDefault(); ask($("brQ").value); });
+    $("brQuick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("brQ").value = b.textContent; ask(b.textContent); } });
     $("brBots").addEventListener("click", (e) => { const b = e.target.closest("[data-bot]"); if (!b) return; const k = b.dataset.bot, m = cfg.mute.includes(k); if (!m && active().length <= 1) return; cfg.mute = m ? cfg.mute.filter((x) => x !== k) : cfg.mute.concat([k]); keepCfg(); drawCfg(); drawList(); });
     $("brFollow").addEventListener("change", (e) => { cfg.follow = e.target.checked; keepCfg(); say(cfg.follow ? "FOLLOWING LOCKS INTO THE TRADE TAB" : "STOPPED FOLLOWING LOCKS"); });
     $("brNeed").addEventListener("click", (e) => { const b = e.target.closest("[data-need]"); if (!b) return; cfg.need = +b.dataset.need; keepCfg(); drawCfg(); });
