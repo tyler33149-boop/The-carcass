@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Crash Test</title>
-<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money. It looks like a crash-test lab: yellow and black, with a test car that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
+<meta name="claude:search" content="Crash Test is a private practice page for trading bots. Pick a bot and a coin, see how it would have done every year since 2018 and through every crash, get a rating out of five, then run it on live prices with pretend money, or trade it yourself on a live chart: hold the top half to go long and the bottom half to go short. It looks like a crash-test lab: yellow and black, with a test car that crumples against a wall by the bot's worst fall. A backtester and paper-trading simulator; no real money.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -73,6 +73,13 @@ section{margin-top:22px}
 .run header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .haulbox{min-height:70vh;border-radius:14px;overflow:hidden;border:2px solid var(--line)}
+.trtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#trChart{display:block;width:100%;height:320px;margin-top:10px;border:2px solid var(--ink);border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.trrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin-top:8px}
+.grabwrap{height:170px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--line);border-radius:14px}
+.grab{width:86%;min-height:64px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border-radius:12px;background:var(--y);color:var(--yi);touch-action:none;user-select:none;cursor:grab;transition:transform .12s}
+.grab.buy{background:#1f9d55;color:#fff}.grab.sell{background:#c8201a;color:#fff}
+.tog{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.tog input{width:24px;height:24px}
 .small{font-size:13px;color:var(--mute);margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
 .load{padding:28px 0;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -81,7 +88,7 @@ section{margin-top:22px}
 <body>
 <header class="top"><div class="in">
   <div class="brand"><h1>Crash Test</h1><p>Every bot gets driven into the wall first.</p></div>
-  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test">Test</a><a href="#practice" id="t-practice">Practice</a><a href="#haul" id="t-haul">Haul</a></nav>
+  <nav class="tabs" aria-label="Views"><a href="#test" id="t-test">Test</a><a href="#practice" id="t-practice">Practice</a><a href="#trade" id="t-trade">Trade</a><a href="#haul" id="t-haul">Haul</a></nav>
 </div></header>
 <main>
   <div id="view-test">
@@ -114,6 +121,22 @@ section{margin-top:22px}
     <p class="note" id="liveAt"></p>
     <div class="runs" id="runs"></div>
   </div>
+  <div id="view-trade" hidden>
+    <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note">Pretend money. Real money is off.</div></div>
+    <div class="coins" id="trCoins" role="group" aria-label="Coin to trade"></div>
+    <canvas id="trChart" tabindex="0" aria-label="Live chart. Hold the top half to go long and the bottom half to go short; let go to close. Or hold the up or down arrow key."></canvas>
+    <p class="note" id="trSay">Prices come about once a second, as fast as Vembit answers through Claude. <a id="trWin" href="#" hidden>Your price window</a></p>
+    <div class="trrow">
+      <div class="grabwrap"><div class="grab" id="trGrab" tabindex="0" role="button" aria-label="Slide up to buy or down to sell"><b id="trGrabT">Slide up to buy, down to sell</b></div></div>
+      <div><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div><p class="note" id="trModeSay"></p></div>
+    </div>
+    <p id="trNote" aria-live="polite" style="font-weight:600;min-height:1.5em"></p>
+    <section><h3>Suggested by the bots</h3><div id="trSug"></div>
+      <label class="tog"><input type="checkbox" id="trAuto"> Let the bots trade by themselves while this tab is open</label></section>
+    <section><h3>Open trades</h3><div class="runs" id="trOpen"></div></section>
+    <section><h3>Pretend account</h3><p><span class="big" id="trEq">$1,000.00</span></p><p class="note" id="trStats"></p><div id="trDone"></div>
+      <div class="acts"><button type="button" id="trReset">Start over</button></div></section>
+  </div>
   <div id="view-haul" hidden>
     <h2>Haul</h2>
     <p class="say">The trading game, with play money. It opens here if it can, or on its own.</p>
@@ -124,6 +147,8 @@ section{margin-top:22px}
 <script src="links.js"></script>
 <script src="engine.js"></script>
 <script src="prices.js"></script>
+<script src="desk.js"></script>
+<script src="trade.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

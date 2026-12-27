@@ -7,16 +7,25 @@ changes or closes a trade anywhere, and it only reads prices (`get_candles`, `ge
 |---|---|
 | Test | Pick a bot and a coin, see every year since 2018 and every crash, and a rating out of five. The newest year stays sealed. |
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
+| Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
 | Haul | The Haul trading game, inside the page where it can be, else a link. |
 
 | File | What |
 |---|---|
 | `engine.js` | The rules: seven bots, costs, stops, leverage and wipe-outs, the report, the crashes, the five marks, the sealed year, the leverage ladder, practice. Pure functions. |
+| `desk.js` | The Trade tab's pretend account: opening, closing, stops and targets, wipe-outs, suggestions, the bots trading by themselves. Pure functions, no real-money path. |
+| `trade.js` | The Trade tab itself. |
 | `prices.js` | Daily prices from 2018, paged in one call at a time and kept between visits; live prices. |
 | `app.js`, `index.html` | The page. |
 | `links.js` | Where Haul is. Empty here because this repo is public; only the live private copy has it filled in. |
 
 Tests: `node --test practice/test/*.test.cjs`. The page tests need Playwright and its browser, and are skipped without them.
+
+## Live prices on Trade
+
+The chart asks Vembit for a price about once a second while the tab is open (every 1.5 s with nothing open). That's as fast as a
+page inside Claude can get them; the separate price window (`haul/prices/`) is the one for millisecond prices. Letting go closes at
+the latest price the chart has, which can be up to a second old.
 
 ## How a test runs
 

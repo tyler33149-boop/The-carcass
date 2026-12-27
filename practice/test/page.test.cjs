@@ -13,7 +13,7 @@ const APP = path.join(__dirname, ".."), MIME = { ".html": "text/html", ".js": "t
 let browser, server, base;
 
 test.before(async () => {
-  if (!pw) return;
+  if (!has) return;
   server = http.createServer((q, r) => { const f = path.join(APP, new URL(q.url, "http://x").pathname); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": MIME[path.extname(f)] || "text/plain" }); r.end(e ? "" : b); }); });
   await new Promise((go) => server.listen(0, "127.0.0.1", go));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -90,6 +90,21 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
     await shot(p, "practice-light");
     await p.page.locator("[data-stop]").click();
     await p.page.waitForFunction(() => window.__store.get("data/users/u_test/crash").runs.length === 0);
+    await p.done();
+  });
+
+  test("on Trade, holding the top half goes long and letting go closes it; a quick tap does nothing", on, async () => {
+    const p = await open({ hash: "trade" });
+    await p.page.waitForFunction(() => /\d/.test(document.getElementById("trPrice").textContent));
+    const box = await p.page.locator("#trChart").boundingBox();
+    await p.page.mouse.move(box.x + box.width / 2, box.y + 40); await p.page.mouse.down(); await p.page.waitForTimeout(500);
+    assert.match(await p.page.locator("#trNote").innerText(), /^Long BTC/);
+    await p.page.mouse.up(); await p.page.waitForTimeout(100);
+    assert.match(await p.page.locator("#trNote").innerText(), /BTC long closed/);
+    await p.page.mouse.move(box.x + box.width / 2, box.y + box.height - 40); await p.page.mouse.down(); await p.page.waitForTimeout(60); await p.page.mouse.up();
+    assert.equal(await p.page.locator("#trOpen .run").count(), 0);
+    assert.ok(await p.fits()); await shot(p, "trade-light");
+    assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
     await p.done();
   });
 
