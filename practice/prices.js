@@ -62,6 +62,18 @@
   // A market's last n daily candles in one call, for markets outside the twelve coins.
   async function recent(call, sym, n) { const p = await one(() => call("get_candles", { symbol: sym, interval: "1d", limit: Math.min(500, n || 300) })); return clean(p && p.candles); }
 
-  const Prices = { all, recent, COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
+  // The last `pages` × 500 candles of one market at a shorter interval (1m to 1h), for the Heavy hitter's test. Paged back one call at a
+  // time with a pause between, like the daily history.
+  async function intraday(call, sym, interval, pages, o) {
+    o = o || {}; let bars = [], end = null;
+    for (let i = 0; i < Math.max(1, Math.min(4, pages || 1)); i++) {
+      const p = await one(() => call("get_candles", Object.assign({ symbol: sym, interval, limit: PAGE }, end ? { end } : {})));
+      const got = clean(p && p.candles); if (!got.length || (end && got[0].t >= end)) break;
+      bars = merge(bars, got); end = got[0].t; if (o.onStep) o.onStep(bars.length);
+      await new Promise((r) => setTimeout(r, o.gap != null ? o.gap : 500));
+    }
+    return bars;
+  }
+  const Prices = { intraday, all, recent, COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
   if (typeof module === "object" && module.exports) module.exports = Prices; else root.Prices = Prices;
 })(typeof self !== "undefined" ? self : this);

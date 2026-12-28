@@ -162,6 +162,9 @@ body.space #trChart{border-radius:4px;background:#05060a}
   .seg.wrap button{flex:1 0 22%;min-height:42px}
   .amthead{display:flex;justify-content:space-between;align-items:baseline}
   .trnote{font-weight:600;min-height:1.5em;margin:8px 0}
+  .hvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
+  .hvgrid select,.hvgrid input{width:100%}
+  .heavy h4{margin:14px 0 6px}
 </style>
 </head>
 <body class="space">
@@ -244,6 +247,21 @@ body.space #trChart{border-radius:4px;background:#05060a}
       </form>
       <div id="out"><p class="load" id="status">Getting ready…</p></div>
     </div>
+    <section class="heavy" id="heavy"><h3>Heavy hitter</h3>
+      <p class="say">Waits for a burst candle that breaks the last 20 candles' high or low, jumps in with a small stake at very high leverage, and holds until the candles tire or it gives back half its best gain. Vembit allows up to 1000x on its crypto markets.</p>
+      <div class="hvgrid">
+        <label class="row" for="hvSym">Market<select id="hvSym"></select></label>
+        <label class="row" for="hvIv">Candles<select id="hvIv"><option value="1m">1 minute</option><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="1h">1 hour</option></select></label>
+        <label class="row" for="hvPages">How far back<select id="hvPages"><option value="1">500 candles</option><option value="2">1,000 candles</option><option value="4">2,000 candles</option></select></label>
+        <label class="row" for="hvPut">Stake ($)<input type="number" id="hvPut" min="1" max="1000" step="1" inputmode="decimal"></label>
+        <label class="row" for="hvCost">Spread each way (%)<input type="number" id="hvCost" min="0" max="1" step="0.005" inputmode="decimal"></label>
+        <label class="row" for="hvStop">Exit plan<select id="hvStop"><option value="liq">Ride it, no stop (wiped at 1/leverage)</option><option value="chart">Chart stop, leverage cut to fit it</option></select></label>
+        <label class="row" for="hvSide">Ways<select id="hvSide"><option value="both">Long and short</option><option value="up">Only long</option></select></label>
+      </div>
+      <div class="row" style="margin-top:10px;font-weight:600">Leverage</div><div class="seg wrap" id="hvLev" role="group" aria-label="Leverage"></div>
+      <p class="note" id="hvMath"></p>
+      <button type="button" class="go" id="hvGo">Test it on Vembit's candles</button>
+      <div id="hvOut"></div></section>
   </div>
   <div id="view-practice" hidden>
     <h2>Practice</h2>
@@ -301,6 +319,8 @@ body.space #trChart{border-radius:4px;background:#05060a}
 <script src="desk.js"></script>
 <script src="real.js"></script>
 <script src="trade.js"></script>
+<script src="heavy.js"></script>
+<script src="heavyui.js"></script>
 <script src="crawler.js"></script>
 <script src="brain.js"></script>
 <script src="vembit.js"></script>
