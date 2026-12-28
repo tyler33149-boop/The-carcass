@@ -13,14 +13,16 @@
     big: { name: "Big bets", say: "Big swings: 25% of the account at 5x, a 3% stop and a 9% target. Wins and losses come fast.", stake: 25, lev: 5, stop: 3, take: 9, most: 2 },
   };
   const COST = 0.001, START = 1000, KEEP = 200;
-  const fresh = () => ({ v: 1, cash: START, open: [], done: [], mode: "steady", auto: false, n: 0 });
+  const fresh = () => ({ v: 1, cash: START, open: [], done: [], mode: "steady", auto: false, n: 0, amt: 0 });
+  // amt: dollars per trade the owner picked. 0 means the mode's share of the account.
+  const AMT_MAX = 1000;
 
   function tidy(a) {
     const f = fresh();
     if (!a || typeof a !== "object") return f;
     const ok = (p) => p && ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"].includes(p.coin) && (p.side === 1 || p.side === -1) && [p.entry, p.put, p.size].every((x) => Number.isFinite(+x) && +x > 0);
     return {
-      v: 1, cash: Number.isFinite(+a.cash) ? +a.cash : START, mode: MODES[a.mode] ? a.mode : "steady", auto: !!a.auto, n: +a.n || 0,
+      v: 1, cash: Number.isFinite(+a.cash) ? +a.cash : START, mode: MODES[a.mode] ? a.mode : "steady", auto: !!a.auto, n: +a.n || 0, amt: Number.isFinite(+a.amt) ? Math.min(AMT_MAX, Math.max(0, Math.round(+a.amt))) : 0,
       open: (Array.isArray(a.open) ? a.open : []).filter(ok).slice(0, 20),
       done: (Array.isArray(a.done) ? a.done : []).filter((x) => x && Number.isFinite(+x.pnl)).slice(-KEEP),
     };
@@ -33,9 +35,9 @@
   function open(a, o) {
     const m = MODES[a.mode], stake = o.stake != null ? o.stake : m.stake, lev = o.lev != null ? o.lev : m.lev, price = +o.price;
     if (!(price > 0)) return { a, err: "No live price yet." };
-    const put = equity(a, { [o.coin]: price }) * stake / 100;
-    if (put > a.cash || put < 1) return { a, err: "Not enough pretend money left for that." };
+    const put = o.amt > 0 ? +o.amt : o.stake == null && a.amt > 0 ? a.amt : equity(a, { [o.coin]: price }) * stake / 100;
     const size = put * lev / price, fee = size * price * COST, side = o.side;
+    if (put + fee > a.cash || put < 1) return { a, err: "Not enough pretend money left for that." };
     const stop = o.how === "hold" ? null : price * (1 - side * (o.stop != null ? o.stop : m.stop) / 100);
     const take = o.how === "hold" ? null : price * (1 + side * (o.take != null ? o.take : m.take) / 100);
     const p = { id: "t" + (a.n + 1), coin: o.coin, side, entry: price, at: o.at || Date.now(), put, size, lev, stop, take, how: o.how || "slide", why: String(o.why || "").slice(0, 160) };
@@ -114,6 +116,11 @@
     return locks.concat([l]).slice(-60);
   }
 
-  const Desk = { lockScore, addLock, MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
+  // What one trade would put in and risk, for the amount picker: {put, controls, atStop}.
+  function sizeOf(a, price, coin) {
+    const m = MODES[a.mode], put = a.amt > 0 ? a.amt : equity(a, { [coin]: price }) * m.stake / 100;
+    return { put, lev: m.lev, controls: put * m.lev, atStop: Math.min(put, put * m.lev * m.stop / 100), stop: m.stop, take: m.take };
+  }
+  const Desk = { AMT_MAX, sizeOf, lockScore, addLock, MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
   if (typeof module === "object" && module.exports) module.exports = Desk; else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);

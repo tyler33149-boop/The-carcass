@@ -143,6 +143,25 @@ body.space #trChart{border-radius:4px;background:#05060a}
 .brpickhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .bracts{display:flex;gap:4px}.bracts button{min-height:36px;padding:0 8px;font-size:12px}
 @media(max-width:420px){.brrow{grid-template-columns:44px 80px minmax(0,1fr)}.bracts{grid-column:1/-1}}
+
+  .brtabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px 0;margin:6px 0 4px;background:var(--bg,#05060a);scrollbar-width:none}
+  .brtabs::-webkit-scrollbar{display:none}
+  .brtabs button{flex:1 0 auto;min-height:40px;padding:0 14px;border-radius:20px;font-weight:700;letter-spacing:.04em}
+  .brtabs button[aria-selected="true"]{background:var(--volt,#ffe14d);color:#000;border-color:transparent}
+  .brlog{cursor:pointer}
+  .brlog.full{max-height:340px;overflow-y:auto;cursor:default}
+  .ingrid{width:100%;border-collapse:collapse;font-family:var(--mono,monospace);font-size:12px}
+  .ingrid th,.ingrid td{padding:6px 4px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}
+  .ingrid th:first-child,.ingrid td:first-child{text-align:left}
+  .ingrid tr[data-c]{cursor:pointer}
+  .ingrid tr.open td{background:rgba(255,225,77,.07)}
+  .ingrid tr.why td{text-align:left;font-family:inherit;font-size:13px;line-height:1.4;padding:8px 6px}
+  .ingrid .lock{color:#000;background:var(--gain,#5fe08a);border-radius:4px;padding:1px 5px;font-weight:800}
+  .incall{display:grid;grid-template-columns:4.5em 1fr 4em 1.5em;gap:6px;font-family:var(--mono,monospace);font-size:12px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .seg.wrap{flex-wrap:wrap}
+  .seg.wrap button{flex:1 0 22%;min-height:42px}
+  .amthead{display:flex;justify-content:space-between;align-items:baseline}
+  .trnote{font-weight:600;min-height:1.5em;margin:8px 0}
 </style>
 </head>
 <body class="space">
@@ -160,18 +179,39 @@ body.space #trChart{border-radius:4px;background:#05060a}
   <div id="view-brain" hidden>
     <div class="brbar"><span><b>BRAIN</b> · 12 COINS · 6 BOTS</span><span id="brCount">0 OF 12 READ</span><b id="brBal">$1,000.00 PRETEND</b><span class="seg" id="brSpeed" role="group" aria-label="Speed"><button type="button" data-s="0">Pause</button><button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2">2x</button><button type="button" data-s="4">4x</button></span></div>
     <canvas id="brCanvas" aria-label="Each coin's bot votes flowing into the brain and out to groups of coins"></canvas>
-    <div class="brlog" id="brLog" aria-live="polite"></div>
+    <div class="brlog" id="brLog" aria-live="polite" role="button" tabindex="0" title="Tap to see everything"></div>
+    <div class="brtabs" id="brTabs" role="tablist" aria-label="Brain views"><button type="button" role="tab" data-pane="live" aria-selected="true">Live</button><button type="button" role="tab" data-pane="inside" aria-selected="false">Inside</button><button type="button" role="tab" data-pane="movers" aria-selected="false">Movers</button><button type="button" role="tab" data-pane="ask" aria-selected="false">Ask</button><button type="button" role="tab" data-pane="bots" aria-selected="false">Bots</button></div>
+<div data-pane="live">
     <section id="brPick" hidden><div class="brpickhead"><h3 id="brPickT"></h3><button type="button" class="go" id="brPickGo">Trade it</button></div>
       <div id="brWhy"></div>
       <canvas id="brCandles" aria-label="The last 90 days of the coin it locked on, with Trend flip's buys, sells and exits"></canvas>
       <p class="note">Last 90 days, one candle a day, the 20-day average in yellow, and where Trend flip went in and out.</p></section>
+    <section><h3>What the brain says</h3><p class="note">Six bots vote on each coin from its daily prices: up, down or out. Most agreement first. A vote is a reading of the rules, not a promise.</p><div id="brList"></div></section>
+    <section><h3>Scoreboard</h3><div id="brScore"></div></section>
+</div>
+<div data-pane="inside" hidden>
+    <section><h3>Right now</h3><div class="figs" id="inNow"></div><p class="note" id="inDoing"></p></section>
+    <section><h3>Every vote</h3><p class="note">Each coin and mover, each bot. A lock needs the number in Rule. Tap a row for every bot's reason.</p><div id="inGrid"></div></section>
+    <section><h3>Vembit calls</h3><p class="note" id="inCallsSay"></p><div id="inCalls"></div></section>
+    <section><h3>Everything it said</h3><div class="brlog full" id="inLog"></div></section>
+</div>
+<div data-pane="movers" hidden>
     <section><h3>Crawler</h3><p class="note" id="brEyes">Starting the crawler…</p>
       <select id="brKind" aria-label="Which markets"><option value="all">Every market</option><option value="crypto">Crypto</option><option value="metal">Metals</option><option value="energy">Energy</option><option value="index">Indices</option><option value="fx">Currencies</option></select>
       <div id="brCrawl"></div><p class="note">Fastest movers first: the last 5 minutes count most, then 15 minutes, then the day. The six biggest movers outside your twelve coins get the bots' votes too, and join the brain as MOVERS.</p></section>
+</div>
+<div data-pane="ask" hidden>
     <section><h3>Ask Claude</h3><p class="note">Ask about the lock, a coin or the bots. Claude sees what the brain sees right now. It uses your Claude plan.</p>
       <div class="acts" id="brQuick"><button type="button">Why did it lock on this coin?</button><button type="button">What could go wrong with a trade on it?</button><button type="button">Which coin do the bots agree on most?</button></div>
       <form id="brAskForm" class="brask"><input type="text" id="brQ" maxlength="500" placeholder="Ask the brain anything" aria-label="Your question" autocomplete="off"><button type="submit" class="go" id="brAsk">Ask</button></form>
       <p id="brAnswer" class="branswer" aria-live="polite"></p></section>
+</div>
+<div data-pane="bots" hidden>
+    <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many must agree before the brain locks on.</p>
+      <div class="coins" id="brBots" role="group" aria-label="Bots that vote"></div>
+      <div class="seg" id="brNeed" role="group" aria-label="How many bots must agree" style="margin-top:10px"></div><p class="note" id="brNeedSay"></p>
+      <label class="tog"><input type="checkbox" id="brFollow"> Open a trade on each lock</label>
+      <p class="note">It uses the Trade tab's Steady or Big bets size, with its stop and target. Pretend money, unless you've switched real money on in the Trade tab during this visit. Pretend stops are checked while the Trade tab is open; real ones sit on Vembit.</p></section>
     <section><h3>Your bot</h3><p class="note">Build your own rule. Turn it on and it votes in the brain beside the six bots.</p>
       <label class="tog"><input type="checkbox" id="myOn"> Your bot votes</label>
       <label class="row" for="myKind">Its rule</label><select id="myKind"><option value="avg">Price against its average</option><option value="rsi">RSI low or high</option><option value="brk">Breaks a high or low</option><option value="mom">Momentum</option></select>
@@ -179,13 +219,7 @@ body.space #trChart{border-radius:4px;background:#05060a}
       <div id="myXBox"><label class="row" for="myX">Trigger <span id="myXV"></span></label><input type="range" id="myX" step="1"></div>
       <div class="seg" id="mySide" role="group" aria-label="Which ways it votes" style="margin-top:10px"><button type="button" data-v="both">Up and down</button><button type="button" data-v="up">Only up</button></div>
       <p id="mySay"></p><p class="note" id="myTest"></p></section>
-    <section><h3>Scoreboard</h3><div id="brScore"></div></section>
-    <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many must agree before the brain locks on.</p>
-      <div class="coins" id="brBots" role="group" aria-label="Bots that vote"></div>
-      <div class="seg" id="brNeed" role="group" aria-label="How many bots must agree" style="margin-top:10px"></div><p class="note" id="brNeedSay"></p>
-      <label class="tog"><input type="checkbox" id="brFollow"> Open a trade on each lock</label>
-      <p class="note">It uses the Trade tab's Steady or Big bets size, with its stop and target. Pretend money, unless you've switched real money on in the Trade tab during this visit. Pretend stops are checked while the Trade tab is open; real ones sit on Vembit.</p></section>
-    <section><h3>What the brain says</h3><p class="note">Six bots vote on each coin from its daily prices: up, down or out. Most agreement first. A vote is a reading of the rules, not a promise.</p><div id="brList"></div></section>
+</div>
   </div>
   <div id="view-test" hidden>
     <div class="grid2">
@@ -226,18 +260,21 @@ body.space #trChart{border-radius:4px;background:#05060a}
       <div class="grabwrap"><div class="grab" id="trGrab" tabindex="0" role="button" aria-label="Slide up to buy or down to sell"><b id="trGrabT">Slide up to buy, down to sell</b></div></div>
       <div><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div><p class="note" id="trModeSay"></p></div>
     </div>
+    <p id="trNote" class="trnote" aria-live="polite"></p>
+    <section class="amtbox"><div class="amthead"><h3>Amount per trade</h3><b class="big" id="trAmtV"></b></div>
+      <div class="seg wrap" id="trAmt" role="group" aria-label="Amount per trade"><button type="button" data-a="0">Mode</button><button type="button" data-a="5">$5</button><button type="button" data-a="10">$10</button><button type="button" data-a="25">$25</button><button type="button" data-a="50">$50</button><button type="button" data-a="100">$100</button><button type="button" data-a="250">$250</button></div>
+      <label class="row" for="trAmtIn">Or type your own ($)<input type="number" id="trAmtIn" min="1" max="1000" step="1" inputmode="decimal" placeholder="e.g. 40"></label>
+      <p class="note" id="trAmtSay"></p></section>
+    <section><h3>Open trades</h3><div class="runs" id="trOpen"></div></section>
     <section class="realbox"><h3>Real money</h3>
       <p id="rlState" class="note"></p>
       <div class="rlrail" id="rlRail"><div class="rlknob" id="rlKnob" tabindex="0" role="button" aria-label="Slide right to turn real money on, or press Shift and Enter">Slide right to trade real money</div></div>
       <button type="button" id="rlOff" hidden>Turn real money off</button>
-      <div class="trrow"><label class="row" for="rlPer">Each real trade uses ($)<input type="number" id="rlPer" min="1" max="100" step="1" inputmode="decimal"></label>
-      <label class="row" for="rlLimit">Stop for the day after losing ($)<input type="number" id="rlLimit" min="1" max="1000" step="1" inputmode="decimal"></label></div>
+      <label class="row" for="rlLimit">Stop for the day after losing ($)<input type="number" id="rlLimit" min="1" max="1000" step="1" inputmode="decimal"></label>
       <div class="runs" id="rlOpen"></div>
     </section>
-    <p id="trNote" aria-live="polite" style="font-weight:600;min-height:1.5em"></p>
     <section><h3>Suggested by the bots</h3><div id="trSug"></div>
       <label class="tog"><input type="checkbox" id="trAuto"> Let the bots trade by themselves while this tab is open</label></section>
-    <section><h3>Open trades</h3><div class="runs" id="trOpen"></div></section>
     <section><h3>Pretend account</h3><p><span class="big" id="trEq">$1,000.00</span></p><p class="note" id="trStats"></p><div id="trDone"></div>
       <div class="acts"><button type="button" id="trReset">Start over</button></div></section>
   </div>

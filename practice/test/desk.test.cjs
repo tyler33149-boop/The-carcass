@@ -72,3 +72,12 @@ test("the brain's scoreboard checks each lock a day later, and doesn't count the
   assert.deepEqual([s.n, s.checked, s.right], [3, 2, 1]);
   near(s.rows[0].move, -0.1); near(s.rows[1].move, 0.1); assert.equal(s.rows[2].move, null);
 });
+
+test("a picked amount sets every trade's size, kept within $1,000, and 0 goes back to the mode's share", () => {
+  let a = K.tidy(Object.assign(K.fresh(), { amt: 30 }));
+  let r = K.open(a, { coin: "BTC", side: 1, price: 100, how: "slide" });
+  near(r.p.put, 30); near(K.sizeOf(a, 100, "BTC").controls, 60); near(K.sizeOf(a, 100, "BTC").atStop, 1.2);
+  assert.equal(K.tidy({ amt: 5000 }).amt, 1000); assert.equal(K.tidy({ amt: -4 }).amt, 0);
+  r = K.open(K.tidy({ amt: 2000 }), { coin: "BTC", side: 1, price: 100, how: "hold" }); assert.ok(r.err);
+  r = K.open(Object.assign(a, { amt: 0 }), { coin: "BTC", side: 1, price: 100, how: "slide" }); near(r.p.put, 50);
+});

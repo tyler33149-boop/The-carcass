@@ -322,7 +322,7 @@ Question: ${q}`;
         await agents(call, now);
       } catch (e) { $("brEyes").textContent = "The crawler couldn't read Vembit just now. It tries again in 30 seconds."; }
     }
-    crawlTimer = setTimeout(crawlMarkets, 30000);
+    crawlTimer = setTimeout(crawlMarkets, 30000); nextCrawl = Date.now() + 30000;
   }
   // Puts the six bots on the six biggest movers outside the twelve coins: one market's daily prices per sweep, each kept for an hour.
   async function agents(call, now) {
@@ -345,9 +345,59 @@ Question: ${q}`;
     $("brCrawl").innerHTML = eyes.filter((m) => f === "all" || m.kind === f).slice(0, 12).map((m) => `<div class="brrow crawl"><b>${esc(m.name)}</b><span class="${(m.m5 || 0) < 0 ? "bad" : (m.m5 || 0) > 0 ? "good" : ""}">${pc(m.m5)} 5m</span><span class="note">${pc(m.m15)} 15m · ${pc(m.ch24)} 24h${m.top ? " · day's high" : m.bottom ? " · day's low" : ""}</span><span class="note">${esc(W.KINDS[m.kind])}</span></div>`).join("") || `<p class="note">Reading every market…</p>`;
   }
 
+
+  // ---- the Brain's views: Live, Inside, Movers, Ask and Bots, one at a time under the wheel. The last one used is remembered.
+  let pane = "live", openRow = null, inTimer = 0, nextCrawl = 0;
+  const PANES = ["live", "inside", "movers", "ask", "bots"];
+  function setPane(n) {
+    pane = PANES.includes(n) ? n : "live"; try { localStorage.setItem("crash-brpane", pane); } catch (e) { /* not kept */ }
+    for (const b of $("brTabs").children) b.setAttribute("aria-selected", b.dataset.pane === pane);
+    for (const d of document.querySelectorAll("#view-brain > div[data-pane]")) d.hidden = d.dataset.pane !== pane;
+    if (pane === "live" && shown) candles();
+    if (pane === "movers") drawCrawl();
+    clearInterval(inTimer); if (pane === "inside" && on) { drawInside(); inTimer = setInterval(drawInside, 1000); }
+  }
+  // Inside: what the brain is doing this second, every vote it holds, every Vembit call this page made, and everything it said.
+  function drawInside() {
+    if (!on || pane !== "inside") return;
+    const x = X(), calls = (x && x.calls && x.calls()) || [], now = Date.now(), min = calls.filter((c) => now - c.t < 60000);
+    const read = P.COINS.filter((c) => votes[c]).length, movers = GROUPS[5].coins.length, wait = Math.max(0, Math.round((nextCrawl - now) / 1000));
+    const doing = !x || !x.call() ? "Waiting for Vembit" : crawling && read < P.COINS.length ? `Reading ${P.COINS.find((c) => !votes[c]) || "coins"}` : scanCoin ? `Scanning ${scanCoin}` : "Starting";
+    const fig = (v, l) => `<div><b class="big">${esc(v)}</b><span>${esc(l)}</span></div>`;
+    $("inNow").innerHTML = fig(doing, "doing now") + fig(`${read} of ${P.COINS.length}`, "coins read") + fig(movers, "movers voted on") + fig(eyes.length, "markets watched")
+      + fig(`${min.length}`, "Vembit calls in the last minute") + fig(on ? `${wait}s` : "–", "next crawl") + fig(`${need()} of ${active().length}`, "bots must agree") + fig(speed ? speed + "x" : "Paused", "wheel speed");
+    const lk = locked ? `It last locked on ${locked.coin} ${locked.side > 0 ? "up" : "down"} with ${Math.abs(locked.n)} of ${active().length} bots.` : "It hasn't locked on anything yet.";
+    $("inDoing").textContent = `${lk} The wheel moves to the next coin every 1.6 seconds. Daily prices for each coin are kept for the visit; a mover's are read again after an hour. ${cfg.follow ? "Each lock opens a trade on the Trade tab." : "Locks don't trade: following is off in Bots."}`;
+    const rows = Object.keys(votes).map((c) => ({ c, v: votes[c], n: net(votes[c]) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n) || a.c.localeCompare(b.c));
+    const cell = (v, m) => `<td class="${m ? "note" : v > 0 ? "good" : v < 0 ? "bad" : "note"}">${m ? "–" : v > 0 ? "▲" : v < 0 ? "▼" : "·"}</td>`;
+    $("inGrid").innerHTML = !rows.length ? `<p class="note">No votes yet. They come in as each coin's daily prices are read.</p>` :
+      `<table class="ingrid"><thead><tr><th>Coin</th>${VOTERS.map((b) => `<th title="${esc(botName(b))}">${SHORT[b]}</th>`).join("")}<th>Net</th><th>Rule</th></tr></thead><tbody>` +
+      rows.map((r) => {
+        const gap = need() - Math.abs(r.n), st = gap <= 0 ? `<span class="lock">LOCK ${r.n > 0 ? "▲" : "▼"}</span>` : `${gap} more`, isOpen = openRow === r.c, b = isOpen && barsOf(r.c);
+        return `<tr data-c="${esc(r.c)}" class="${isOpen ? "open" : ""}"><td><b>${esc(r.c)}</b>${P.COINS.includes(r.c) ? "" : " <span class=\"note\">mover</span>"}</td>${VOTERS.map((k) => cell(r.v[k], cfg.mute.includes(k))).join("")}<td class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "+" : ""}${r.n}</td><td>${st}</td></tr>`
+          + (b ? `<tr class="why"><td colspan="${VOTERS.length + 3}">${VOTERS.map((k) => `<div class="brwhy${cfg.mute.includes(k) ? " muted" : ""}"><b class="${r.v[k] > 0 ? "good" : r.v[k] < 0 ? "bad" : ""}">${r.v[k] > 0 ? "▲" : r.v[k] < 0 ? "▼" : "·"} ${esc(botName(k))}${cfg.mute.includes(k) ? " (not voting)" : ""}</b><span>${esc(why(r.c, b, k))}</span></div>`).join("")}<p class="note">From ${b.length.toLocaleString("en")} daily candles; last close ${fmt(b[b.length - 1].c)}.</p></td></tr>` : "");
+      }).join("") + `</tbody></table>`;
+    const by = {}; for (const c of min) by[c.tool] = (by[c.tool] || 0) + 1;
+    const bad = min.filter((c) => !c.ok && c.ms).length, avg = min.length ? Math.round(min.reduce((a, c) => a + c.ms, 0) / min.length) : 0;
+    $("inCallsSay").textContent = min.length ? `${min.length} in the last minute from this page (${Object.keys(by).map((k) => `${by[k]} ${k.replace(/_/g, " ")}`).join(", ")}), about ${avg} ms each${bad ? `, ${bad} failed` : ""}. Vembit allows about 120 a minute for your whole account, bots included.` : "No Vembit calls in the last minute.";
+    const tm = (t) => new Date(t).toLocaleTimeString("en", { hour12: false });
+    $("inCalls").innerHTML = calls.slice(-12).reverse().map((c) => `<div class="incall"><span>${tm(c.t)}</span><span>${esc(c.tool)}</span><span>${c.ms ? c.ms + " ms" : "…"}</span><span class="${c.ok ? "good" : c.ms ? "bad" : ""}">${c.ok ? "✓" : c.ms ? "✕" : "…"}</span></div>`).join("");
+    $("inLog").innerHTML = log.map((l) => `<div>${esc(l)}</div>`).join("") || "<div>NOTHING YET</div>";
+  }
+  // Tapping a coin on the wheel's left side opens Inside on that coin; tapping the wheel itself opens Inside.
+  function tapCanvas(e) {
+    const L = layout; if (!L) return; const r = $("brCanvas").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < L.left) { let best = null, d = 1e9; P.COINS.forEach((c, i) => { const dy = Math.abs(L.rowY(i) - y); if (dy < d) { d = dy; best = c; } }); if (best && votes[best] && d < 20) { openRow = best; setPane("inside"); $("inGrid").scrollIntoView?.({ block: "start", behavior: "smooth" }); } return; }
+    if (Math.hypot(x - L.bx, y - L.by) < 80) setPane("inside");
+  }
   let wired = false;
   function wire() {
     $("brKind").addEventListener("change", drawCrawl);
+    $("brTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-pane]"); if (b) setPane(b.dataset.pane); });
+    $("brCanvas").addEventListener("click", tapCanvas);
+    $("brLog").addEventListener("click", () => setPane("inside"));
+    $("brLog").addEventListener("keydown", (e) => { if (e.key === "Enter") setPane("inside"); });
+    $("inGrid").addEventListener("click", (e) => { const t = e.target.closest("tr[data-c]"); if (!t) return; openRow = openRow === t.dataset.c ? null : t.dataset.c; drawInside(); });
     $("myOn").addEventListener("change", (e) => { cfg.mine = Object.assign({}, cfg.mine, { on: e.target.checked }); mineChanged(); say(e.target.checked ? "YOUR BOT JOINED THE VOTE" : "YOUR BOT LEFT THE VOTE"); });
     $("myKind").addEventListener("change", (e) => { const K = KINDS[e.target.value]; cfg.mine = Object.assign({}, cfg.mine, { kind: e.target.value, n: K.n ? K.n[2] : cfg.mine.n, x: K.x ? K.x[2] : cfg.mine.x }); mineChanged(); });
     for (const id of ["myN", "myX"]) $(id).addEventListener("input", (e) => { cfg.mine = Object.assign({}, cfg.mine, { [id === "myN" ? "n" : "x"]: +e.target.value }); mineChanged(); });
@@ -369,7 +419,8 @@ Question: ${q}`;
     show(yes) {
       if (!wired) { wired = true; wire(); drawLog(); }
       if (yes) { loadCfg(); drawCfg(); drawScore(); drawMine(); }
-      on = yes; if (!yes) return;
+      on = yes; if (!yes) { clearInterval(inTimer); return; }
+      let p0 = "live"; try { p0 = localStorage.getItem("crash-brpane") || "live"; } catch (e) { /* none kept */ } setPane(p0);
       t0 = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
       const x = X(); if (x && x.state.desk && window.Desk) { const eq = window.Desk.equity(window.Desk.tidy(x.state.desk), {}); $("brBal").textContent = "$" + eq.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " PRETEND"; }
       crawl(); crawlMarkets();

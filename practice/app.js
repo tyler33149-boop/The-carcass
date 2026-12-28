@@ -35,7 +35,12 @@
   }
 
   // ---- prices
-  async function call(tool, input) { const r = await mcp.callTool("Vembit", tool, input); return r && r.payload; }
+  // Every Vembit call this page makes is written down for the Brain's Inside view: when, which tool, how long, and whether it worked.
+  const calls = [];
+  async function call(tool, input) {
+    const c = { t: Date.now(), tool, ms: 0, ok: false }; calls.push(c); if (calls.length > 300) calls.shift();
+    try { const r = await mcp.callTool("Vembit", tool, input); c.ok = true; return r && r.payload; } finally { c.ms = Date.now() - c.t; }
+  }
   function days(coin, say) {
     if (bars[coin]) return Promise.resolve(bars[coin]);
     if (!asking[coin]) asking[coin] = P.daily(call, coin, { store: local, onStep: (n) => say && say(`Loading ${NAMES[coin]}'s days since 2018… ${n.toLocaleString("en")} so far`) })
@@ -246,7 +251,7 @@
     if (t === "haul") haul();
   }
   addEventListener("hashchange", show);
-  window.__crash = { state, keep, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c],
+  window.__crash = { state, keep, calls: () => calls, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c],
     pickCoin: (c) => { if (!P.COINS.includes(c)) return; state.design = C.tidy(Object.assign({}, state.design, { coin: c })); buildForm(); keep(); test(); } };
   // The look: space (the terminal on a starfield) or the workshop. Kept on this phone only.
   const look = (v) => { document.body.classList.toggle("space", v !== "workshop"); $("lookBtn").textContent = "Theme: " + (v === "workshop" ? "workshop" : "space"); };

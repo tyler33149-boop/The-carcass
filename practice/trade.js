@@ -129,6 +129,7 @@
     for (const b of $("trCoins").children) b.setAttribute("aria-pressed", b.dataset.c === coin);
     for (const b of $("trMode").children) b.setAttribute("aria-pressed", b.dataset.m === acct.mode);
     $("trModeSay").textContent = K.MODES[acct.mode].say;
+    drawAmt(p);
     const prices = {}; for (const c in ticks) prices[c] = price(c);
     const eq = K.equity(acct, prices), st = K.stats(acct);
     $("trEq").textContent = usd(eq); $("trEq").className = "big" + (eq < K.START ? " bad" : "");
@@ -139,8 +140,8 @@
     else $("trSug").innerHTML = `<p><b>${sug.side ? (sug.side > 0 ? "Up" : "Down") + (sug.strong ? ", all three bots agree" : ", two of three bots agree") : "No suggestion"}.</b> ${esc(sug.say)}</p>` +
       (sug.side ? `<button type="button" id="trTake" class="go">Take it: ${sug.side > 0 ? "long" : "short"} ${coin}</button>` : "");
     const t = $("trTake"); if (t) t.onclick = () => go(sug.side, "slide", sug.say);
-    $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money at the mode's leverage, always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
-    $("rlState").className = real.on ? "rlon" : "note"; $("rlOff").hidden = !real.on; $("rlRail").hidden = real.on; for (const [id, v] of [["rlPer", real.per], ["rlLimit", real.limit]]) if (document.activeElement !== $(id)) $(id).value = v;
+    $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money (the amount you picked, at most $${R.CAP}) at the mode's leverage, always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
+    $("rlState").className = real.on ? "rlon" : "note"; $("rlOff").hidden = !real.on; $("rlRail").hidden = real.on; for (const [id, v] of [["rlLimit", real.limit]]) if (document.activeElement !== $(id)) $(id).value = v;
     $("view-trade").classList.toggle("realmode", real.on);
     $("rlOpen").innerHTML = live.map((o) => { const v = price(o.coin) ? K.pnlOf(realAsPos(o), price(o.coin)) : 0; return `<div class="run real"><header><b>Real ${o.side > 0 ? "long" : "short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>about ${v >= 0 ? "+" : ""}${usd(v)}</b></span></header><p class="note">$${o.margin} at ${o.lev}x, stop ${px(o.sl)}${o.tp ? `, target ${px(o.tp)}` : ""}. ${o.how === "bot" ? "The bots' trade." : o.how === "hold" ? "Held." : "Slid."}</p><button type="button" data-rclose="${esc(o.id)}"${o.closing ? " disabled" : ""}>${o.closing ? "Closing…" : "Close for real"}</button></div>`; }).join("");
     $("trOpen").innerHTML = acct.open.length ? acct.open.map((o) => {
@@ -153,7 +154,27 @@
     if (!raf && on) raf = requestAnimationFrame(frame);
   }
 
+  // The amount picker: one amount for pretend trades and real ones. Real trades never use more than real.js's cap.
+  function drawAmt(p) {
+    const z = K.sizeOf(acct, p || 1, coin), m = K.MODES[acct.mode];
+    for (const b of $("trAmt").children) b.setAttribute("aria-pressed", +b.dataset.a === acct.amt || (!acct.amt && b.dataset.a === "0"));
+    if (document.activeElement !== $("trAmtIn")) $("trAmtIn").value = acct.amt && ![5, 10, 25, 50, 100, 250].includes(acct.amt) ? acct.amt : "";
+    $("trAmtV").textContent = usd(real.on ? Math.min(z.put, R.CAP) : z.put);
+    const how = acct.amt ? "" : `${m.name} puts ${m.stake}% of the pretend account in. `;
+    const realLine = real.on ? (acct.amt > R.CAP ? ` Real trades stop at $${R.CAP}, the most one real trade can use.` : ` Real trades use $${real.per}.`) : "";
+    $("trAmtSay").textContent = `${how}${usd(z.put)} at ${z.lev}x moves like ${usd(z.controls)} of ${coin}. At the ${z.stop}% stop you'd lose about ${usd(z.atStop)}; the ${z.take}% target makes about ${usd(z.controls * z.take / 100)}, before costs. Holds have no stop: you let go.${realLine}`;
+  }
+  function setAmt(v) {
+    v = Math.max(0, Math.min(K.AMT_MAX, Math.round(+v || 0)));
+    acct = Object.assign({}, acct, { amt: v });
+    if (v > 0) real = R.tidy(Object.assign({}, real, { per: Math.min(v, R.CAP) }));
+    note = v ? `Each trade now puts in ${usd(v)}.` : `Each trade now uses ${K.MODES[acct.mode].name}'s share of the account.`;
+    save(); draw();
+  }
+
   function wire() {
+    $("trAmt").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) { buzz(); setAmt(+b.dataset.a); } });
+    $("trAmtIn").addEventListener("change", (e) => { const v = +e.target.value; if (v >= 1) setAmt(v); });
     $("trCoins").innerHTML = P.COINS.map((c) => `<button type="button" data-c="${c}">${c}</button>`).join("");
     $("trCoins").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b || held) return; coin = b.dataset.c; sug = null; X().days(coin).then(() => { sug = K.suggest(coin, X().bars(coin), ticks[coin]); draw(); }).catch(() => {}); draw(); poll(); });
     $("trMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; acct = Object.assign({}, acct, { mode: b.dataset.m }); save(); draw(); });
@@ -192,7 +213,7 @@
     $("rlOpen").addEventListener("click", (e) => { const b = e.target.closest("[data-rclose]"); if (b) shutReal(b.dataset.rclose); });
     $("rlOff").addEventListener("click", () => { real = Object.assign({}, real, { on: false }); note = "Real money is off. Open real trades stay open until you close them or they reach their stop."; save(); draw(); });
     const num = (el, f) => el.addEventListener("change", () => { real = R.tidy(Object.assign({}, real, f(+el.value))); save(); draw(); });
-    num($("rlPer"), (v) => ({ per: v })); num($("rlLimit"), (v) => ({ limit: v }));
+    num($("rlLimit"), (v) => ({ limit: v }));
     // Turning real money on takes a full slide to the right, so it can't happen by a stray tap.
     const k = $("rlKnob"), rail = $("rlRail"); let sx = null;
     k.addEventListener("pointerdown", (e) => { sx = e.clientX; try { k.setPointerCapture(e.pointerId); } catch (x) { /* gone */ } });
@@ -210,7 +231,7 @@
       if (!wired) { wired = true; wire(); }
       on = yes; if (!yes) { clearTimeout(timer); end0(); return; }
       const x = X(); if (x && x.state.desk) acct = K.tidy(x.state.desk);
-      if (x) { real = Object.assign(R.tidy(x.state.real), { on: on && real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && (p.side === 1 || p.side === -1) && +p.entry > 0 && +p.margin > 0) : []; }
+      if (x) { real = Object.assign(R.tidy(x.state.real), { on: on && real.on }); live = Array.isArray(x.state.live) ? x.state.live.filter((p) => p && p.pid && p.coin && (p.side === 1 || p.side === -1) && +p.entry > 0 && +p.margin > 0) : []; if (acct.amt > 0) real = R.tidy(Object.assign({}, real, { per: Math.min(acct.amt, R.CAP) })); }
       x.days(coin).then(() => { sug = K.suggest(coin, x.bars(coin), ticks[coin]); draw(); }).catch(() => {});
       draw(); poll();
     },

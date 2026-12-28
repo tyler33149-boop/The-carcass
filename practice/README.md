@@ -64,3 +64,15 @@ included, so it's plain whether the flipping pays.
 It doesn't tell anyone what to buy, and the past promises nothing. The twelve coins all survived; some coins didn't. Before any
 version is offered to other people it needs licensed prices (Vembit's are for the account holder's own use), its own hosting and
 a lawyer's read: see `selling/` and `trading/README.md`.
+
+## Brain views and the amount per trade
+
+The Brain's wheel and log stay on top; under them five views, one at a time: **Live** (the lock, every coin's votes, the scoreboard),
+**Inside** (what it's doing this second, a grid of every bot's vote on every coin and mover with each bot's reason a tap away, every
+Vembit call this page made with how long it took, and the whole log), **Movers** (the crawler), **Ask** (Ask Claude) and **Bots**
+(controls and Your bot). Tapping a coin on the wheel, the wheel itself or the log opens Inside.
+
+The Trade tab's **Amount per trade** sets the dollars each trade puts in: $5 to $250 on buttons, or any amount up to $1,000 typed,
+or Mode for the Steady or Big bets share of the account. It shows what the amount controls at the mode's leverage and about what the
+stop and target come to. The same amount goes to real trades, which still never use more than $100 each, still need the full slide
+to turn on, and still stop for the day at the loss limit.
