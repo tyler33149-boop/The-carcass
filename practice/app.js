@@ -238,10 +238,10 @@
 
   // ---- tabs
   function show() {
-    const t = ["brain", "test", "practice", "trade", "haul"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
+    const t = ["brain", "test", "practice", "trade", "vembit", "haul"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
     state.tab = t;
-    window.CrashTrade?.show(t === "trade"); window.CrashBrain?.show(t === "brain");
-    for (const v of ["brain", "test", "practice", "trade", "haul"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    window.CrashTrade?.show(t === "trade"); window.CrashBrain?.show(t === "brain"); window.CrashVembit?.show(t === "vembit");
+    for (const v of ["brain", "test", "practice", "trade", "vembit", "haul"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     if (t === "practice") { drawRuns(); tick(); }
     if (t === "haul") haul();
   }

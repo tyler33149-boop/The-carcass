@@ -57,6 +57,11 @@
     return out;
   }
 
-  const Prices = { COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
+  // Every market Vembit lists, in one call: [{symbol, price, change24h, high24h, low24h}].
+  async function all(call) { const p = await one(() => call("get_ticker", {})); return (p && Array.isArray(p.tickers)) ? p.tickers : []; }
+  // A market's last n daily candles in one call, for markets outside the twelve coins.
+  async function recent(call, sym, n) { const p = await one(() => call("get_candles", { symbol: sym, interval: "1d", limit: Math.min(500, n || 300) })); return clean(p && p.candles); }
+
+  const Prices = { all, recent, COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
   if (typeof module === "object" && module.exports) module.exports = Prices; else root.Prices = Prices;
 })(typeof self !== "undefined" ? self : this);

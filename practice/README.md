@@ -10,6 +10,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 | Test | Pick a bot and a coin, see every year since 2018 and every crash, and a rating out of five. The newest year stays sealed. |
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
 | Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
+| Vembit | The owner's real Vembit account, read only: money, open positions with live profit and loss, closed trades and every Vembit bot with its results. Account and positions every 30 seconds while open, trades and bots every 2 minutes. |
 | Haul | The Haul trading game, inside the page where it can be, else a link. |
 
 | File | What |
@@ -19,6 +20,8 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 | `trade.js` | The Trade tab itself. |
 | `real.js` | Real orders on the Trade tab: one at a time, each sent once with its own id and always a stop, a fixed dollar amount per trade (at most $100), and a daily loss limit that turns real money off. The only file that opens or closes anything on Vembit. |
 | `brain.js` | The Brain screen. |
+| `crawler.js` | The crawler: every Vembit market from one ticker call every 30 seconds, its 1, 5 and 15 minute and daily moves, and alerts for big moves and the day's highs and lows. The six biggest movers outside the twelve coins get the bots' votes and join the Brain. |
+| `vembit.js` | The Vembit tab. |
 | `prices.js` | Daily prices from 2018, paged in one call at a time and kept between visits; live prices. |
 | `app.js`, `index.html` | The page. |
 | `links.js` | Where Haul is. Empty here because this repo is public; only the live private copy has it filled in. |

@@ -11,8 +11,12 @@ module.exports = function world(cfg) {
     window.__calls.push([server, tool, input]); window.__busy++; window.__most = Math.max(window.__most, window.__busy);
     await new Promise((r) => setTimeout(r, 5)); window.__busy--;
     if (server !== "Vembit") throw new Error("not declared");
+    if (tool === "get_ticker" && !input.symbols) { window.__tk = (window.__tk || 0) + 1; return { payload: { tickers: ["BTCUSD", "ETHUSD", "XAUUSD", "XAGUSD", "NAS100", "EURUSD", "USOIL", "PEPEUSD"].map((s, k) => ({ symbol: s, price: 100 * (1 + k / 10) * (1 + 0.002 * window.__tk * (k % 3 - 1)), change24h: (k - 3) * 1.5, high24h: 200, low24h: 50, at: now })) } }; }
     if (tool === "get_ticker") return { payload: { tickers: input.symbols.split(",").map((s) => ({ symbol: s, price: (coins[s.replace("USD", "")] || make(100)).slice(-1)[0].c * 1.02, at: now })) } };
     if (tool === "open_position") { window.__real = window.__real || []; const p = { id: "p" + (window.__real.length + 1), entry: (coins[input.symbol.replace("USD", "")] || make(100)).slice(-1)[0].c * 1.02, margin: input.margin, clientOrderId: input.clientOrderId }; window.__real.push(p); return { payload: { position: p } }; }
+    if (tool === "get_account") return { payload: { cash: 25, equity: 26.5, available: 20, unrealisedPnl: 1.5, openPositions: 1, tradingHalted: false } };
+    if (tool === "get_history") return { payload: { trades: [{ id: "h1", symbol: "BTCUSD", side: "long", margin: 5, leverage: 3, entry: 1, exit: 1.1, pnl: 1.2, fee: 0.01, closeFee: 0.01, reason: "manual", closeTime: now - 3600e3 }, { id: "h2", symbol: "<b>X</b>USD", side: "short", margin: 7, leverage: 500, pnl: -7, reason: "liquidated", closeTime: now - 7200e3 }], nextBefore: null } };
+    if (tool === "list_bots") return { payload: { bots: [{ id: "b1", name: "Test <i>bot</i>", slug: "BTCUSD", timeframe: "1h", status: "paper", risk: { leverage: 3, slPct: 5 }, live: { mode: "paper", trades: 3, wins: 1, losses: 2, realised: -4, unrealised: 1, equity: 997 } }] } };
     if (tool === "list_positions") return { payload: { positions: window.__real || [] } };
     if (tool === "close_position") { window.__real = (window.__real || []).filter((p) => p.id !== input.id); return { payload: { closed: { pnl: 0.5, fee: 0.01, closeFee: 0.01, exit: 1 } } }; }
     if (tool !== "get_candles") throw new Error("not declared");

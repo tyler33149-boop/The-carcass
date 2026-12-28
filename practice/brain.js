@@ -30,20 +30,24 @@
     { id: "pay", name: "PAYMENTS", coins: ["XRP", "BNB"] },
     { id: "data", name: "DATA", coins: ["LINK"] },
     { id: "meme", name: "MEMES", coins: ["DOGE"] },
+    { id: "mov", name: "MOVERS", coins: [] },
   ];
-  const votes = {}, log = [];
+  const votes = {}, log = [], moverBars = {}, kindOf = {};
+  const W = window.Crawl, CW = W.fresh(), said = {};
+  let crawlTimer = 0, eyes = [], moverAt = {};
+  const barsOf = (c) => (X() && X().bars(c)) || moverBars[c] || null;
   let scanCoin = null, scanAt = -9, locked = null, shown = null;
   // Moves the sweep to the next coin every 1.6 seconds of the wheel's own time (Pause stops it).
   function scan(t) {
     if (t - scanAt < 1.6) return;
-    const read = P.COINS.filter((c) => votes[c]); if (!read.length) { scanCoin = null; return; }
+    const read = P.COINS.filter((c) => votes[c]).concat(GROUPS[5].coins.filter((c) => votes[c])); if (!read.length) { scanCoin = null; return; }
     scanAt = t; const i = read.indexOf(scanCoin); scanCoin = read[(i + 1) % read.length];
     const n = net(votes[scanCoin]);
     if (active().length && Math.abs(n) >= need() && !(locked && locked.coin === scanCoin && t - locked.at < 20)) {
       locked = { coin: scanCoin, side: Math.sign(n), at: t, n };
       say(`LOCKED ON ${scanCoin} ${n > 0 ? "UP" : "DOWN"} · ${Math.abs(n)} OF ${active().length} BOTS AGREE`);
       pickShow(scanCoin, Math.sign(n));
-      const bars = X() && X().bars(scanCoin);
+      const bars = barsOf(scanCoin);
       if (bars && bars.length) { const x = X(), br = Object.assign({}, x.state.brain || {}), ls = Array.isArray(br.locks) ? br.locks : [];
         br.locks = window.Desk.addLock(ls, { coin: scanCoin, side: Math.sign(n), price: bars[bars.length - 1].c, at: Date.now(), n: Math.abs(n), of: active().length });
         if (br.locks !== ls) { x.state.brain = Object.assign(br, cfg); x.keep(); drawScore(); }
@@ -67,9 +71,9 @@
 
   // The coin it locked on: its last 90 days as candles, with where Trend flip went in and out.
   function pickShow(c, side) {
-    const x = X(), bars = x && x.bars(c); if (!bars) return;
+    const bars = barsOf(c); if (!bars) return;
     shown = { c, side, bars: bars.slice(-90), trades: C.run(bars, C.tidy({ bot: "flip", coin: c }), { from: bars[Math.max(0, bars.length - 90)].t }).trades.slice(-12) };
-    $("brPick").hidden = false; $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF 6 BOTS`;
+    $("brPick").hidden = false; $("brPickGo").hidden = !P.COINS.includes(c); $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF 6 BOTS`;
     candles();
     $("brWhy").innerHTML = VOTERS.map((b) => { const v = votes[c][b], m = cfg.mute.includes(b); return `<div class="brwhy${m ? " muted" : ""}"><b class="${v > 0 ? "good" : v < 0 ? "bad" : ""}">${v > 0 ? "▲" : v < 0 ? "▼" : "·"} ${esc(botName(b))}${m ? " (not voting)" : ""}</b><span>${esc(why(c, bars, b))}</span></div>`; }).join("");
   }
@@ -232,14 +236,14 @@
 
   function drawLog() { const el = $("brLog"); if (el) el.innerHTML = log.slice(0, 5).map((l) => `<div>${esc(l)}</div>`).join("") || "<div>READING…</div>"; }
   function drawList() {
-    const rows = P.COINS.filter((c) => votes[c]).map((c) => ({ c, v: votes[c], n: net(votes[c]) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
-    $("brList").innerHTML = rows.map((r) => `<div class="brrow"><b>${r.c}</b><span class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "UP" : r.n < 0 ? "DOWN" : "SPLIT"} ${r.n > 0 ? "+" : ""}${r.n}</span>
+    const rows = Object.keys(votes).map((c) => ({ c, v: votes[c], n: net(votes[c]) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
+    $("brList").innerHTML = rows.map((r) => `<div class="brrow"><b>${esc(r.c)}</b><span class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "UP" : r.n < 0 ? "DOWN" : "SPLIT"} ${r.n > 0 ? "+" : ""}${r.n}</span>
       <span class="brdots">${VOTERS.map((b) => `<i title="${esc(botName(b))}" class="${r.v[b] > 0 ? "up" : r.v[b] < 0 ? "dn" : ""}"></i>`).join("")}</span>
-      <span class="bracts"><button type="button" data-trade="${r.c}">Trade</button><button type="button" data-test="${r.c}">Test</button></span></div>`).join("");
+      <span class="bracts">${P.COINS.includes(r.c) ? `<button type="button" data-trade="${r.c}">Trade</button><button type="button" data-test="${r.c}">Test</button>` : `<span class="note">${esc(W.KINDS[kindOf[r.c]] || "Mover")} · watching</span>`}</span></div>`).join("");
   }
 
   function drawScore() {
-    const x = X(), ls = (x && x.state.brain && x.state.brain.locks) || [], s = window.Desk.lockScore(ls, (c) => x.bars(c)), pc = (v) => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(2) + "%";
+    const x = X(), ls = (x && x.state.brain && x.state.brain.locks) || [], s = window.Desk.lockScore(ls, barsOf), pc = (v) => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(2) + "%";
     $("brScore").innerHTML = !ls.length ? `<p class="note">No locks yet. Each one is written down here and checked a day later.</p>` :
       `<div class="figs"><div><b class="big">${s.n}</b><span>locks so far</span></div><div><b class="big">${s.checked}</b><span>a day old, checked</span></div><div><b class="big">${s.checked ? Math.round(s.right / s.checked * 100) + "%" : "–"}</b><span>went the right way</span></div><div><b class="big ${s.avg < 0 ? "bad" : ""}">${s.checked ? pc(s.avg) : "–"}</b><span>average move a day on</span></div></div>
        <div class="bars">${s.rows.slice(-8).reverse().map((r) => `<div class="r"><b>${esc(r.coin)}</b><span>${r.side > 0 ? "▲ UP" : "▼ DOWN"} · ${r.n || "?"} of ${r.of || 6} · ${new Date(r.at).toLocaleDateString("en", { month: "short", day: "numeric" })}</span><span class="${r.move === null ? "" : r.move > 0 ? "good" : "bad"}">${r.move === null ? "checks in a day" : pc(r.move)}</span></div>`).join("")}</div>
@@ -270,7 +274,7 @@
   }
   function mineChanged() {
     setVoters(); cfg.mute = cfg.mute.filter((x) => VOTERS.includes(x));
-    const x = X(); for (const c of P.COINS) { const b = x && x.bars(c); if (b && votes[c]) votes[c] = vote(c, b); }
+    for (const c of Object.keys(votes)) { const b = barsOf(c); if (b) votes[c] = vote(c, b); }
     keepCfg(); drawMine(); drawCfg(); drawList();
   }
   function drawCfg() {
@@ -287,8 +291,8 @@
     const sample = await Promise.resolve().then(() => window.claude?.use?.("sample")).catch(() => null), out = $("brAnswer");
     if (!sample) { out.textContent = "Ask Claude isn't available in this view."; return; }
     if (asking) asking.abort(); asking = new AbortController();
-    const x = X(), score = window.Desk.lockScore((x.state.brain && x.state.brain.locks) || [], (c) => x.bars(c));
-    const coins = P.COINS.filter((c) => votes[c]).map((c) => { const b = x.bars(c); return `${c}: net ${net(votes[c])} of ${active().length}; ` + VOTERS.map((k) => `${botName(k)} ${votes[c][k] > 0 ? "up" : votes[c][k] < 0 ? "down" : "out"}${cfg.mute.includes(k) ? " (muted)" : ""}${b ? " - " + why(c, b, k) : ""}`).join("; "); });
+    const x = X(), score = window.Desk.lockScore((x.state.brain && x.state.brain.locks) || [], barsOf);
+    const coins = Object.keys(votes).map((c) => { const b = barsOf(c); return `${c}: net ${net(votes[c])} of ${active().length}; ` + VOTERS.map((k) => `${botName(k)} ${votes[c][k] > 0 ? "up" : votes[c][k] < 0 ? "down" : "out"}${cfg.mute.includes(k) ? " (muted)" : ""}${b ? " - " + why(c, b, k) : ""}`).join("; "); });
     const lockLine = shown ? `The brain is locked on ${shown.c} ${shown.side > 0 ? "UP" : "DOWN"}.` : "The brain hasn't locked on anything yet.";
     const prompt = `You are the assistant inside Crash Test, a phone app where six rule-based trading bots vote on 12 crypto coins from daily prices. Answer the owner's question in plain, friendly words, in under 120 words. Use only the data below. Don't promise profits or tell them what to buy; say what the numbers show, what could go wrong, and what in the app they could try (muting bots, the lock threshold, the Test tab's sealed year, Steady or Big bets). Costs are 0.1% each way plus borrowing at leverage.
 
@@ -304,8 +308,46 @@ Question: ${q}`;
     finally { $("brAsk").disabled = false; }
   }
 
+  // ---- the crawler: every market, every 30 seconds while the Brain is open, in one call. Then bots on the biggest movers.
+  async function crawlMarkets() {
+    clearTimeout(crawlTimer); if (!on) return;
+    const x = X(), call = x && x.call();
+    if (call) {
+      try {
+        const now = Date.now(); W.add(CW, await P.all(call), now);
+        eyes = W.movers(CW, now);
+        for (const m of eyes) kindOf[m.name] = m.kind;
+        for (const a of W.alerts(eyes.slice(0, 40), said, now)) say(`CRAWLER  ${a.name}  ${a.why}`);
+        drawCrawl();
+        await agents(call, now);
+      } catch (e) { $("brEyes").textContent = "The crawler couldn't read Vembit just now. It tries again in 30 seconds."; }
+    }
+    crawlTimer = setTimeout(crawlMarkets, 30000);
+  }
+  // Puts the six bots on the six biggest movers outside the twelve coins: one market's daily prices per sweep, each kept for an hour.
+  async function agents(call, now) {
+    const top = eyes.filter((m) => !P.COINS.includes(m.name) && m.kind !== "fx" || (m.kind === "fx" && Math.abs(m.ch24 || 0) > 0.01)).filter((m) => !P.COINS.includes(m.name)).slice(0, 6);
+    GROUPS[5].coins = top.map((m) => m.name).filter((n) => votes[n]);
+    const due = top.find((m) => !moverAt[m.name] || now - moverAt[m.name] > 3600000);
+    if (!due) return;
+    moverAt[due.name] = now;
+    try {
+      const b = await P.recent(call, due.symbol, 300);
+      if (b.length >= 120) { moverBars[due.name] = b; votes[due.name] = vote(due.name, b); GROUPS[5].coins = top.map((m) => m.name).filter((n) => votes[n]); const n = net(votes[due.name]);
+        say(`AGENTS ON ${due.name}  ${(W.KINDS[due.kind] || "").toUpperCase()} · ${active().map((k) => SHORT[k] + (votes[due.name][k] > 0 ? "▲" : votes[due.name][k] < 0 ? "▼" : "·")).join(" ")} · NET ${n > 0 ? "+" : ""}${n}`); drawList(); }
+    } catch (e) { /* next sweep */ }
+  }
+  function drawCrawl() {
+    const moving = eyes.filter((m) => (m.m5 !== null && Math.abs(m.m5) >= 0.002) || Math.abs(m.ch24 || 0) >= 0.03).length, pc = (v) => (v === null || v === undefined ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(2) + "%");
+    const kinds = {}; for (const m of eyes) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
+    $("brEyes").textContent = `Eyes on ${eyes.length} markets (${Object.keys(kinds).map((k) => `${kinds[k]} ${(W.KINDS[k] || k).toLowerCase()}`).join(", ")}). ${moving} moving now. Read once every 30 seconds while the Brain is open.`;
+    const f = $("brKind").value;
+    $("brCrawl").innerHTML = eyes.filter((m) => f === "all" || m.kind === f).slice(0, 12).map((m) => `<div class="brrow crawl"><b>${esc(m.name)}</b><span class="${(m.m5 || 0) < 0 ? "bad" : (m.m5 || 0) > 0 ? "good" : ""}">${pc(m.m5)} 5m</span><span class="note">${pc(m.m15)} 15m · ${pc(m.ch24)} 24h${m.top ? " · day's high" : m.bottom ? " · day's low" : ""}</span><span class="note">${esc(W.KINDS[m.kind])}</span></div>`).join("") || `<p class="note">Reading every market…</p>`;
+  }
+
   let wired = false;
   function wire() {
+    $("brKind").addEventListener("change", drawCrawl);
     $("myOn").addEventListener("change", (e) => { cfg.mine = Object.assign({}, cfg.mine, { on: e.target.checked }); mineChanged(); say(e.target.checked ? "YOUR BOT JOINED THE VOTE" : "YOUR BOT LEFT THE VOTE"); });
     $("myKind").addEventListener("change", (e) => { const K = KINDS[e.target.value]; cfg.mine = Object.assign({}, cfg.mine, { kind: e.target.value, n: K.n ? K.n[2] : cfg.mine.n, x: K.x ? K.x[2] : cfg.mine.x }); mineChanged(); });
     for (const id of ["myN", "myX"]) $(id).addEventListener("input", (e) => { cfg.mine = Object.assign({}, cfg.mine, { [id === "myN" ? "n" : "x"]: +e.target.value }); mineChanged(); });
@@ -330,7 +372,7 @@ Question: ${q}`;
       on = yes; if (!yes) return;
       t0 = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
       const x = X(); if (x && x.state.desk && window.Desk) { const eq = window.Desk.equity(window.Desk.tidy(x.state.desk), {}); $("brBal").textContent = "$" + eq.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " PRETEND"; }
-      crawl();
+      crawl(); crawlMarkets();
     },
     votes: () => votes,
   };
