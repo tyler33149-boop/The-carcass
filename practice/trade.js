@@ -9,7 +9,10 @@
   const HOLD_MS = 220, WINDOW = 120000;
   const R = window.Real;
   let real = R.fresh(), live = [], lastSync = 0;
-  let coin = "BTC", acct = K.fresh(), ticks = {}, timer = 0, on = false, held = null, sug = null, raf = 0, note = "";
+  let coin = "BTC", acct = K.fresh(), ticks = {}, timer = 0, on = false, held = null, sug = null, raf = 0, note = "", tkSide = 1;
+  // The leverage slider runs 0 to 100 and reads as 1x to 1000x on a log scale, so 2x and 900x are both easy to reach.
+  const levAt = (p) => Math.max(1, Math.min(K.LEV_MAX, Math.round(Math.pow(10, +p * 0.03))));
+  const posOf = (lev) => Math.round(Math.log10(Math.max(1, lev)) / 0.03);
 
   const save = () => { const x = X(); if (x) { x.state.desk = acct; x.state.real = Object.assign({}, real, { busy: false }); x.state.live = live; x.keep(); } };
   const price = (c) => { const t = ticks[c]; return t && t.length ? t[t.length - 1].p : null; };
@@ -48,7 +51,8 @@
     const x = X(), call = x && x.call(), p = price(coin), m = K.MODES[acct.mode];
     if (!call || !p) { note = "No live price yet."; draw(); return null; }
     note = `Sending a real ${side > 0 ? "long" : "short"} on ${coin}…`; draw();
-    const a = await R.open(call, real, { coin, side, lev: m.lev, price: p, stop: how === "hold" ? null : m.stop, take: how === "hold" ? null : m.take, now: Date.now() });
+    const ticketStop = how === "bot" ? m.stop : acct.sl > 0 ? acct.sl : null, ticketTake = how === "bot" ? m.take : acct.tp > 0 ? acct.tp : null;
+    const a = await R.open(call, real, { coin, side, lev: m.lev, price: p, stop: how === "hold" ? null : ticketStop, take: how === "hold" ? null : ticketTake, now: Date.now() });
     if (a.err) { note = a.err; draw(); return null; }
     const pos = { id: "r" + Date.now().toString(36), coin, side, entry: a.entry, margin: a.margin, lev: a.lev, pid: a.pid, how, sl: a.sl, tp: a.tp, at: Date.now(), why: String(why || "").slice(0, 160) };
     live = live.concat([pos]); save(); buzz(); note = `Real ${side > 0 ? "long" : "short"} ${coin} at ${px(a.entry)}: $${a.margin} at ${a.lev}x, stop ${px(a.sl)}.`; draw(); poll(); return pos;
@@ -79,7 +83,7 @@
 
   function go(side, how, why) {
     if (real.on) { goReal(side, how, why); return null; }
-    const p = price(coin); const r = K.open(acct, { coin, side, price: p, how, why });
+    const p = price(coin); const r = K.open(acct, how === "bot" ? { coin, side, price: p, how, why } : { coin, side, price: p, how, why, lev: acct.lev, stop: acct.sl, take: acct.tp });
     if (r.err) { note = r.err; draw(); return null; }
     acct = r.a; save(); buzz(); note = `${side > 0 ? "Long" : "Short"} ${coin} at ${px(p)}, ${usd(r.p.put)} at ${r.p.lev}x.`; draw(); poll(); return r.p;
   }
@@ -129,7 +133,7 @@
     for (const b of $("trCoins").children) b.setAttribute("aria-pressed", b.dataset.c === coin);
     for (const b of $("trMode").children) b.setAttribute("aria-pressed", b.dataset.m === acct.mode);
     $("trModeSay").textContent = K.MODES[acct.mode].say;
-    drawAmt(p);
+    drawAmt(p); drawTicket(p);
     const prices = {}; for (const c in ticks) prices[c] = price(c);
     const eq = K.equity(acct, prices), st = K.stats(acct);
     $("trEq").textContent = usd(eq); $("trEq").className = "big" + (eq < K.START ? " bad" : "");
@@ -143,11 +147,11 @@
     $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money (the amount you picked, at most $${R.CAP}) at the mode's leverage, always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
     $("rlState").className = real.on ? "rlon" : "note"; $("rlOff").hidden = !real.on; $("rlRail").hidden = real.on; for (const [id, v] of [["rlLimit", real.limit]]) if (document.activeElement !== $(id)) $(id).value = v;
     $("view-trade").classList.toggle("realmode", real.on);
-    $("rlOpen").innerHTML = live.map((o) => { const v = price(o.coin) ? K.pnlOf(realAsPos(o), price(o.coin)) : 0; return `<div class="run real"><header><b>Real ${o.side > 0 ? "long" : "short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>about ${v >= 0 ? "+" : ""}${usd(v)}</b></span></header><p class="note">$${o.margin} at ${o.lev}x, stop ${px(o.sl)}${o.tp ? `, target ${px(o.tp)}` : ""}. ${o.how === "bot" ? "The bots' trade." : o.how === "hold" ? "Held." : "Slid."}</p><button type="button" data-rclose="${esc(o.id)}"${o.closing ? " disabled" : ""}>${o.closing ? "Closing…" : "Close for real"}</button></div>`; }).join("");
+    $("rlOpen").innerHTML = live.map((o) => { const v = price(o.coin) ? K.pnlOf(realAsPos(o), price(o.coin)) : 0; return `<div class="run real"><header><b>Real ${o.side > 0 ? "long" : "short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>about ${v >= 0 ? "+" : ""}${usd(v)}</b></span></header><p class="note">$${o.margin} at ${o.lev}x, stop ${px(o.sl)}${o.tp ? `, target ${px(o.tp)}` : ""}. ${o.how === "bot" ? "The bots' trade." : o.how === "hold" ? "Held." : o.how === "ticket" ? "Order." : "Slid."}</p><button type="button" data-rclose="${esc(o.id)}"${o.closing ? " disabled" : ""}>${o.closing ? "Closing…" : "Close for real"}</button></div>`; }).join("");
     $("trOpen").innerHTML = acct.open.length ? acct.open.map((o) => {
       const v = K.pnlOf(o, price(o.coin) || o.entry);
       return `<div class="run"><header><b>${o.side > 0 ? "Long" : "Short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>${v >= 0 ? "+" : ""}${usd(v)}</b></span></header>
-        <p class="note">${usd(o.put)} at ${o.lev}x, ${o.how === "hold" ? "held" : o.how === "bot" ? "the bots' trade" : "slid"}${o.stop ? `, stop ${px(o.stop)}, target ${px(o.take)}` : ""}</p>${o.how === "hold" ? "" : `<button type="button" data-close="${esc(o.id)}">Close</button>`}</div>`;
+        <p class="note">${usd(o.put)} at ${o.lev}x, ${o.how === "hold" ? "held" : o.how === "bot" ? "the bots' trade" : o.how === "ticket" ? "order" : "slid"}${o.stop ? `, stop ${px(o.stop)}, target ${px(o.take)}` : ""}</p>${o.how === "hold" ? "" : `<button type="button" data-close="${esc(o.id)}">Close</button>`}</div>`;
     }).join("") + (acct.open.length > 1 ? `<button type="button" id="trAll">Close all</button>` : "") : `<p class="note">No trades open.</p>`;
     const all = $("trAll"); if (all) all.onclick = () => { for (const o of acct.open.slice()) shut(o.id, "you"); };
     $("trDone").innerHTML = acct.done.slice(-8).reverse().map((d) => `<div class="bars"><div class="r"><b>${d.coin}</b><span>${d.side > 0 ? "Long" : "Short"} ${px(d.entry)} to ${px(d.exit)}</span><span class="${d.pnl < 0 ? "bad" : ""}">${d.pnl >= 0 ? "+" : ""}${usd(d.pnl)}</span></div></div>`).join("");
@@ -162,8 +166,26 @@
     $("trAmtV").textContent = usd(real.on ? Math.min(z.put, R.CAP) : z.put);
     const how = acct.amt ? "" : `${m.name} puts ${m.stake}% of the pretend account in. `;
     const realLine = real.on ? (acct.amt > R.CAP ? ` Real trades stop at $${R.CAP}, the most one real trade can use.` : ` Real trades use $${real.per}.`) : "";
-    $("trAmtSay").textContent = `${how}${usd(z.put)} at ${z.lev}x moves like ${usd(z.controls)} of ${coin}. At the ${z.stop}% stop you'd lose about ${usd(z.atStop)}; the ${z.take}% target makes about ${usd(z.controls * z.take / 100)}, before costs. Holds have no stop: you let go.${realLine}`;
+    $("trAmtSay").textContent = `${how}Leverage up to 1000x applies to pretend trades.${realLine}`;
   }
+  // The order ticket: long or short, margin, leverage, take profit and stop loss, and what they add up to.
+  function drawTicket(p) {
+    const z = K.sizeOf(acct, p || 1, coin), liq = p ? p * (1 - tkSide / z.lev) : null, m = K.MODES[acct.mode];
+    for (const b of $("tkSide").children) b.setAttribute("aria-pressed", +b.dataset.side === tkSide);
+    $("tkLevV").textContent = z.lev + "x"; if (document.activeElement !== $("tkLev")) $("tkLev").value = posOf(z.lev);
+    for (const b of $("tkLevQ").children) b.setAttribute("aria-pressed", +b.dataset.l === z.lev);
+    for (const [id, v] of [["tkTp", acct.tp], ["tkSl", acct.sl]]) if (document.activeElement !== $(id)) $(id).value = v > 0 ? v : "";
+    const custom = !(z.lev === m.lev && acct.sl === m.stop && acct.tp === m.take);
+    for (const b of $("trMode").children) b.setAttribute("aria-pressed", !custom && b.dataset.m === acct.mode);
+    const line = (k, v, cls) => `<div class="tkline"><span>${k}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b></div>`;
+    $("tkSum").innerHTML = line("Position size", usd(z.controls)) + line("Liquidation", liq ? `${px(liq)} (${z.room < 1 ? z.room.toFixed(2) : z.room.toFixed(1)}% away)` : "…", z.room <= 0.5 ? "bad" : "")
+      + line("Spread and fees", `about ${usd(z.fee)}`) + line("At the stop", z.stop > 0 ? (z.stop >= z.room ? "wiped out first: " : "") + "−" + usd(Math.min(z.put, z.atStop)) : "no stop: wiped at liquidation", "bad")
+      + line("At the target", z.take > 0 ? "+" + usd(z.controls * z.take / 100) : "no target", "good")
+      + (real.on ? line("Real orders", `$${Math.min(z.put, R.CAP)} at ${m.lev}x (${m.name}), your stop and target`, "rlon") : "");
+    const g = $("tkGo"); g.textContent = `${real.on ? "Real " : ""}${tkSide > 0 ? "long" : "short"} ${coin} at ${z.lev > m.lev && real.on ? m.lev : z.lev}x`; g.className = "tkgo " + (tkSide > 0 ? "long" : "short");
+  }
+  function setTicket(o) { acct = K.tidy(Object.assign({}, acct, o)); save(); draw(); }
+
   function setAmt(v) {
     v = Math.max(0, Math.min(K.AMT_MAX, Math.round(+v || 0)));
     acct = Object.assign({}, acct, { amt: v });
@@ -174,10 +196,17 @@
 
   function wire() {
     $("trAmt").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) { buzz(); setAmt(+b.dataset.a); } });
+    $("tkSide").addEventListener("click", (e) => { const b = e.target.closest("[data-side]"); if (b) { tkSide = +b.dataset.side; buzz(); draw(); } });
+    $("tkLev").addEventListener("input", (e) => { acct = Object.assign({}, acct, { lev: levAt(e.target.value) }); draw(); });
+    $("tkLev").addEventListener("change", () => save());
+    $("tkLevQ").addEventListener("click", (e) => { const b = e.target.closest("[data-l]"); if (b) { buzz(); setTicket({ lev: +b.dataset.l }); } });
+    for (const [id, k] of [["tkTp", "tp"], ["tkSl", "sl"]]) $(id).addEventListener("change", (e) => setTicket({ [k]: e.target.value === "" ? 0 : +e.target.value }));
+    $("tkGo").addEventListener("click", () => { if (held) return; go(tkSide, "ticket", "Order ticket"); });
+    $("tkTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (!b) return; for (const x of $("tkTabs").children) x.setAttribute("aria-selected", x === b); for (const d of document.querySelectorAll(".tkpos > div[data-pt]")) d.hidden = d.dataset.pt !== b.dataset.pt; });
     $("trAmtIn").addEventListener("change", (e) => { const v = +e.target.value; if (v >= 1) setAmt(v); });
     $("trCoins").innerHTML = P.COINS.map((c) => `<button type="button" data-c="${c}">${c}</button>`).join("");
     $("trCoins").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b || held) return; coin = b.dataset.c; sug = null; X().days(coin).then(() => { sug = K.suggest(coin, X().bars(coin), ticks[coin]); draw(); }).catch(() => {}); draw(); poll(); });
-    $("trMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; acct = Object.assign({}, acct, { mode: b.dataset.m }); save(); draw(); });
+    $("trMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; const m = K.MODES[b.dataset.m]; acct = Object.assign({}, acct, { mode: b.dataset.m, lev: m.lev, sl: m.stop, tp: m.take }); note = m.say; save(); draw(); });
     $("trAuto").addEventListener("change", (e) => { acct = Object.assign({}, acct, { auto: e.target.checked }); note = e.target.checked ? "The bots will trade by themselves while this tab is open." : "The bots have stopped trading by themselves. Their open trades stay until you close them."; save(); draw(); });
     $("trOpen").addEventListener("click", (e) => { const b = e.target.closest("[data-close]"); if (b) shut(b.dataset.close, "you"); });
     $("trReset").addEventListener("click", (e) => {

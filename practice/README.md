@@ -88,3 +88,11 @@ up to eight, each wired into the wheel with a line from every coin. The old sing
 
 A burst-chasing bot at up to 1000x, tested on 500 to 2,000 of Vembit's 1-minute to 1-hour candles with pretend money. It shows how often
 it's wiped out next to the same rules at 10x to 1000x, and offers a chart stop that cuts leverage so the stop comes before liquidation.
+
+## The Pulse look and the order ticket
+
+Pulse is the new default look (glass panels, violet and cyan); Space and the workshop are a tap away on the Look button. The Trade tab
+is laid out like an exchange: the market and live chart, then an order ticket with Long and Short, margin, a leverage slider and quick
+picks from 1x to 1000x, take profit and stop loss, and a summary (position size, liquidation price, spread, what the stop and target come
+to). Positions and History sit under it. Pretend trades use the ticket's leverage; real orders keep the mode's 2x or 5x, at most $100
+each, with the ticket's stop and target (and always a stop). Pretend costs are now 0.02% each way, about the spread Vembit charged.

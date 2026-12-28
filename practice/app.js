@@ -241,9 +241,10 @@
   addEventListener("hashchange", show);
   window.__crash = { state, keep, calls: () => calls, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c],
     pickCoin: (c) => { if (!P.COINS.includes(c)) return; state.design = C.tidy(Object.assign({}, state.design, { coin: c })); buildForm(); keep(); test(); } };
-  // The look: space (the terminal on a starfield) or the workshop. Kept on this phone only.
-  const look = (v) => { document.body.classList.toggle("space", v !== "workshop"); $("lookBtn").textContent = "Theme: " + (v === "workshop" ? "workshop" : "space"); };
-  look(local.get("crash-look")); $("lookBtn").addEventListener("click", () => { const v = document.body.classList.contains("space") ? "workshop" : "space"; local.set("crash-look", v); look(v); });
+  // The look: pulse (the default), space (the terminal on a starfield) or the workshop. Kept on this phone only.
+  const LOOKS = ["pulse", "space", "workshop"];
+  const look = (v) => { v = LOOKS.includes(v) ? v : "pulse"; document.body.classList.toggle("pulse", v === "pulse"); document.body.classList.toggle("space", v === "space"); $("lookBtn").textContent = "Look: " + v; return v; };
+  let lookNow = look(local.get("crash-look2")); $("lookBtn").addEventListener("click", () => { lookNow = look(LOOKS[(LOOKS.indexOf(lookNow) + 1) % LOOKS.length]); local.set("crash-look2", lookNow); });
 
   // ---- start
   async function start(hot) {

@@ -12,8 +12,10 @@
     steady: { name: "Steady", say: "Small, methodical bets: 5% of the account at 2x, a 2% stop and a 4% target.", stake: 5, lev: 2, stop: 2, take: 4, most: 3 },
     big: { name: "Big bets", say: "Big swings: 25% of the account at 5x, a 3% stop and a 9% target. Wins and losses come fast.", stake: 25, lev: 5, stop: 3, take: 9, most: 2 },
   };
-  const COST = 0.001, START = 1000, KEEP = 200;
-  const fresh = () => ({ v: 1, cash: START, open: [], done: [], mode: "steady", auto: false, n: 0, amt: 0 });
+  const COST = 0.0002, START = 1000, KEEP = 200; // 0.02% each way, about the spread Vembit charged on the owner's trades (no fee)
+  const fresh = () => ({ v: 1, cash: START, open: [], done: [], mode: "steady", auto: false, n: 0, amt: 0, lev: 2, sl: 2, tp: 4 });
+  // lev, sl and tp: the order ticket's leverage and stop and target (percent of price, 0 for none). The modes fill them in.
+  const LEV_MAX = 1000;
   // amt: dollars per trade the owner picked. 0 means the mode's share of the account.
   const AMT_MAX = 1000;
 
@@ -23,6 +25,9 @@
     const ok = (p) => p && ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"].includes(p.coin) && (p.side === 1 || p.side === -1) && [p.entry, p.put, p.size].every((x) => Number.isFinite(+x) && +x > 0);
     return {
       v: 1, cash: Number.isFinite(+a.cash) ? +a.cash : START, mode: MODES[a.mode] ? a.mode : "steady", auto: !!a.auto, n: +a.n || 0, amt: Number.isFinite(+a.amt) ? Math.min(AMT_MAX, Math.max(0, Math.round(+a.amt))) : 0,
+      lev: Number.isFinite(+a.lev) && +a.lev >= 1 ? Math.min(LEV_MAX, Math.round(+a.lev)) : MODES[a.mode] ? MODES[a.mode].lev : 2,
+      sl: Number.isFinite(+a.sl) ? Math.min(50, Math.max(0, +a.sl)) : MODES[a.mode] ? MODES[a.mode].stop : 2,
+      tp: Number.isFinite(+a.tp) ? Math.min(500, Math.max(0, +a.tp)) : MODES[a.mode] ? MODES[a.mode].take : 4,
       open: (Array.isArray(a.open) ? a.open : []).filter(ok).slice(0, 20),
       done: (Array.isArray(a.done) ? a.done : []).filter((x) => x && Number.isFinite(+x.pnl)).slice(-KEEP),
     };
@@ -38,8 +43,9 @@
     const put = o.amt > 0 ? +o.amt : o.stake == null && a.amt > 0 ? a.amt : equity(a, { [o.coin]: price }) * stake / 100;
     const size = put * lev / price, fee = size * price * COST, side = o.side;
     if (put + fee > a.cash || put < 1) return { a, err: "Not enough pretend money left for that." };
-    const stop = o.how === "hold" ? null : price * (1 - side * (o.stop != null ? o.stop : m.stop) / 100);
-    const take = o.how === "hold" ? null : price * (1 + side * (o.take != null ? o.take : m.take) / 100);
+    const sp = o.stop != null ? +o.stop : m.stop, tk = o.take != null ? +o.take : m.take; // 0 means none
+    const stop = o.how === "hold" || !(sp > 0) ? null : price * (1 - side * sp / 100);
+    const take = o.how === "hold" || !(tk > 0) ? null : price * (1 + side * tk / 100);
     const p = { id: "t" + (a.n + 1), coin: o.coin, side, entry: price, at: o.at || Date.now(), put, size, lev, stop, take, how: o.how || "slide", why: String(o.why || "").slice(0, 160) };
     return { a: Object.assign({}, a, { cash: a.cash - put - fee, n: a.n + 1, open: a.open.concat([p]) }), p };
   }
@@ -118,9 +124,9 @@
 
   // What one trade would put in and risk, for the amount picker: {put, controls, atStop}.
   function sizeOf(a, price, coin) {
-    const m = MODES[a.mode], put = a.amt > 0 ? a.amt : equity(a, { [coin]: price }) * m.stake / 100;
-    return { put, lev: m.lev, controls: put * m.lev, atStop: Math.min(put, put * m.lev * m.stop / 100), stop: m.stop, take: m.take };
+    const m = MODES[a.mode], put = a.amt > 0 ? a.amt : equity(a, { [coin]: price }) * m.stake / 100, lev = a.lev || m.lev, sl = a.sl != null ? a.sl : m.stop, tp = a.tp != null ? a.tp : m.take;
+    return { put, lev, controls: put * lev, atStop: sl > 0 ? Math.min(put, put * lev * sl / 100) : put, stop: sl, take: tp, room: 100 / lev, fee: put * lev * COST * 2 };
   }
-  const Desk = { AMT_MAX, sizeOf, lockScore, addLock, MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
+  const Desk = { LEV_MAX, AMT_MAX, sizeOf, lockScore, addLock, MODES, START, COST, fresh, tidy, equity, open, close, tick, suggest, auto, stats, pnlOf };
   if (typeof module === "object" && module.exports) module.exports = Desk; else root.Desk = Desk;
 })(typeof self !== "undefined" ? self : this);

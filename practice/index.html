@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=JetBrains+Mono:wght@400;600;800&family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;800&family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap" rel="stylesheet">
 <style>
 /* A workshop at night: da Vinci's ink and copper, Tesla's blue light. One palette in both themes. */
 :root{color-scheme:dark;--bg:#0a0e13;--bg2:#0f151d;--card:#121a24;--ink:#ece6d6;--mute:#9aa4ae;--line:#243041;--cu:#d19a5b;--cu2:#8a5a2b;--volt:#6fe3ff;--gain:#63f0c0;--red:#ff6b5e;--vel:#efe2c4;--sep:#3b2814;--num:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif;--cap:"Cinzel",Georgia,serif}
@@ -173,9 +173,66 @@ body.space #trChart{border-radius:4px;background:#05060a}
   .lnk{min-height:32px;justify-self:start;font-size:12px;padding:0 10px}
   .nulist{display:grid;gap:6px;margin:8px 0 12px}.nurow button{width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;min-height:52px}.nurow.on button{border-color:var(--volt)}
   .nued input[type=text]{min-height:44px;width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);padding:0 12px}
+
+/* Pulse: the default look. Glass panels on a deep night, violet and cyan light, an exchange-style order ticket. */
+body.pulse{--bg:#07070d;--bg2:#0e0e18;--card:#12121e;--ink:#eef0ff;--mute:#9a9cb8;--line:rgba(255,255,255,.09);--cu:#a78bfa;--cu2:#6d4fd6;--volt:#22d3ee;--gain:#34d399;--red:#fb7185;
+  --cap:"Space Grotesk",system-ui,sans-serif;--num:"Space Grotesk",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  font-family:"Space Grotesk",system-ui,sans-serif;font-size:15px;
+  background:radial-gradient(900px 500px at 100% -10%,rgba(139,92,246,.22),transparent 60%),radial-gradient(700px 500px at -10% 40%,rgba(34,211,238,.12),transparent 60%),radial-gradient(800px 500px at 50% 120%,rgba(251,113,133,.10),transparent 60%),#07070d;background-attachment:fixed}
+body.pulse h1,body.pulse h2,body.pulse h3{font-family:var(--cap);letter-spacing:-.01em;text-transform:none;font-weight:700}
+body.pulse h2{font-size:22px;color:var(--ink)}body.pulse h3{font-size:15px;color:var(--ink);opacity:.92}
+body.pulse .top{position:sticky;top:0;z-index:30;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(7,7,13,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+body.pulse .top .codex,body.pulse .mark{display:none}
+body.pulse .brand h1{font-size:20px;letter-spacing:.01em;background:linear-gradient(90deg,#c4b5fd,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+body.pulse .brand p{font-style:normal;font-size:12px}
+body.pulse .panel,body.pulse .run,body.pulse .realbox,body.pulse .seal,body.pulse .cmp,body.pulse .ticket{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 50px -30px rgba(0,0,0,.9)}
+body.pulse section{margin-top:18px}
+body.pulse button{border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-family:inherit;text-transform:none;letter-spacing:0;font-weight:600}
+body.pulse button.go{background:linear-gradient(135deg,#8b5cf6,#22d3ee);color:#fff;border:0;box-shadow:0 10px 30px -10px rgba(139,92,246,.8)}
+body.pulse .seg{border-radius:16px;background:rgba(255,255,255,.03)}
+body.pulse .seg button{border:0;background:none;border-radius:12px}
+body.pulse .seg button[aria-pressed=true]{background:linear-gradient(135deg,#8b5cf6,#6d4fd6);color:#fff}
+body.pulse .coins{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}body.pulse .coins::-webkit-scrollbar{display:none}
+body.pulse .coins button{flex:none;border-radius:999px;font-family:inherit;font-size:14px;font-weight:600;min-height:38px}
+body.pulse .coins button[aria-pressed=true]{background:#eef0ff;color:#07070d;border-color:#eef0ff;box-shadow:none}
+body.pulse select,body.pulse input[type=number],body.pulse input[type=text]{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+body.pulse .tabs{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:24px;background:rgba(18,18,30,.82);border:1px solid var(--line);box-shadow:0 20px 40px -10px rgba(0,0,0,.8)}
+body.pulse .tabs a{font-size:11px;border-radius:18px;min-height:50px}
+body.pulse .tabs a[aria-current]{background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(34,211,238,.18));box-shadow:none;color:#fff}
+body.pulse .tabs a[aria-current] svg{color:#fff;filter:none}
+body.pulse .big{font-family:var(--num);font-weight:700}
+body.pulse .figs div{border-top:0;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:10px}
+body.pulse .score{color:#c4b5fd;text-shadow:0 0 24px rgba(139,92,246,.5)}
+body.pulse #trChart,body.pulse #brCanvas,body.pulse #brCandles{border-radius:20px;background:rgba(5,5,10,.7);border-color:var(--line)}
+body.pulse .brlog{background:rgba(34,211,238,.1);color:#bdf4ff;border:1px solid rgba(34,211,238,.3);border-radius:14px}
+body.pulse .brtabs{background:rgba(7,7,13,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body.pulse .brtabs button[aria-selected="true"]{background:#eef0ff;color:#07070d}
+body.pulse .grab{background:linear-gradient(135deg,#8b5cf6,#22d3ee);color:#fff;border-radius:14px}
+body.pulse .grabwrap{border-color:var(--line);border-radius:18px;background:none;height:110px}
+body.pulse .rlrail{border-color:rgba(251,146,60,.4)}
+body.pulse .brrow{font-family:inherit}
+/* the trade screen: market on the left, order ticket on the right (stacked on a phone) */
+.tkgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:860px){.tkgrid{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.ticket{position:sticky;top:80px}}
+.ticket{padding:14px;display:grid;gap:10px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.tkside{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:16px;background:rgba(255,255,255,.04)}
+.tkside button{min-height:44px;border:0;background:none;font-weight:700}
+.tkside .tklong[aria-pressed=true]{background:var(--gain);color:#04140d}
+.tkside .tkshort[aria-pressed=true]{background:var(--red);color:#1d0408}
+.tkline{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}.tkline span{color:var(--mute)}.tkline b{text-align:right}
+.tkline .seg{flex:0 1 auto}.tkline .seg button{min-height:34px;padding:0 10px;font-size:13px}
+.tkhead{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px}.tkhead span{color:var(--mute);font-weight:600}.tkhead .big{font-size:26px}
+.tklevq button{flex:1 0 17%!important;min-height:34px!important;font-size:12px}
+#tkLev{height:36px}
+.tktpsl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tktpsl label.row{margin-top:0;font-size:13px}
+.tksum{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+.tkgo{min-height:54px;border:0;font-size:17px;font-weight:700;border-radius:16px}
+.tkgo.long{background:var(--gain);color:#04140d}.tkgo.short{background:var(--red);color:#1d0408}
+.tkpos{margin-top:16px}.tktabs{display:flex;gap:6px;margin-bottom:10px}.tktabs button{min-height:38px;border-radius:999px}
+.tktabs button[aria-selected=true]{background:#eef0ff;color:#07070d}
 </style>
 </head>
-<body class="space">
+<body class="pulse">
 <header class="top"><div class="in">
   <svg class="codex" viewBox="0 0 200 200" aria-hidden="true" fill="none">
     <g stroke="#d19a5b" stroke-width=".8" opacity=".7"><circle cx="100" cy="100" r="82"/><rect x="30" y="30" width="140" height="140"/><circle cx="100" cy="100" r="58"/><path d="M18 100h164M100 18v164M30 30l140 140M170 30 30 170"/><path d="M100 18a82 82 0 0 1 0 164" stroke-dasharray="2 4"/></g>
@@ -183,7 +240,7 @@ body.space #trChart{border-radius:4px;background:#05060a}
     <path class="arc" d="M116 84l12-8-4 10 14-6-8 12 16-2"/><path class="arc" style="animation-delay:.8s" d="M84 84l-14-6 6 9-15-3 9 10-17 1"/></g>
   </svg>
   <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" fill="none"><circle cx="24" cy="24" r="21" stroke="#d19a5b" stroke-width="1.5"/><rect x="9" y="9" width="30" height="30" stroke="#d19a5b" stroke-width="1"/><path d="M27 6l-8 18h7l-6 18 14-24h-8l7-12z" fill="#6fe3ff" style="filter:drop-shadow(0 0 4px #6fe3ff)"/></svg>
-  <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div><button type="button" class="lookbtn" id="lookBtn">Theme: space</button>
+  <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div><button type="button" class="lookbtn" id="lookBtn">Look: pulse</button>
   <nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#vembit" id="t-vembit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Vembit</a></nav>
 </div></header>
 <main>
@@ -284,31 +341,43 @@ body.space #trChart{border-radius:4px;background:#05060a}
     <div class="runs" id="runs"></div>
   </div>
   <div id="view-trade" hidden>
+    <div class="tkgrid">
+    <div class="tkmkt">
     <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note" id="trWhich">Pretend money unless you turn real money on below.</div></div>
     <div class="coins" id="trCoins" role="group" aria-label="Coin to trade"></div>
     <canvas id="trChart" tabindex="0" aria-label="Live chart. Hold the top half to go long and the bottom half to go short; let go to close. Or hold the up or down arrow key."></canvas>
     <p class="note" id="trSay">Prices come about once a second, as fast as Vembit answers through Claude. <a id="trWin" href="#" hidden>Your price window</a></p>
-    <div class="trrow">
-      <div class="grabwrap"><div class="grab" id="trGrab" tabindex="0" role="button" aria-label="Slide up to buy or down to sell"><b id="trGrabT">Slide up to buy, down to sell</b></div></div>
-      <div><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div><p class="note" id="trModeSay"></p></div>
     </div>
-    <p id="trNote" class="trnote" aria-live="polite"></p>
-    <section class="amtbox"><div class="amthead"><h3>Amount per trade</h3><b class="big" id="trAmtV"></b></div>
+    <div class="ticket" id="ticket">
+      <div class="tkside" id="tkSide" role="group" aria-label="Long or short"><button type="button" class="tklong" data-side="1" aria-pressed="true">Long</button><button type="button" class="tkshort" data-side="-1" aria-pressed="false">Short</button></div>
+      <div class="tkline"><span>Order</span><b>Market</b></div>
+      <div class="tkhead"><span>Margin</span><b class="big" id="trAmtV"></b></div>
       <div class="seg wrap" id="trAmt" role="group" aria-label="Amount per trade"><button type="button" data-a="0">Mode</button><button type="button" data-a="5">$5</button><button type="button" data-a="10">$10</button><button type="button" data-a="25">$25</button><button type="button" data-a="50">$50</button><button type="button" data-a="100">$100</button><button type="button" data-a="250">$250</button></div>
       <label class="row" for="trAmtIn">Or type your own ($)<input type="number" id="trAmtIn" min="1" max="1000" step="1" inputmode="decimal" placeholder="e.g. 40"></label>
-      <p class="note" id="trAmtSay"></p></section>
-    <section><h3>Open trades</h3><div class="runs" id="trOpen"></div></section>
+      <div class="tkhead"><span>Leverage</span><b class="big" id="tkLevV">2x</b></div>
+      <input type="range" id="tkLev" min="0" max="100" step="1" aria-label="Leverage">
+      <div class="seg wrap tklevq" id="tkLevQ" role="group" aria-label="Quick leverage"><button type="button" data-l="1">1x</button><button type="button" data-l="2">2x</button><button type="button" data-l="5">5x</button><button type="button" data-l="10">10x</button><button type="button" data-l="25">25x</button><button type="button" data-l="50">50x</button><button type="button" data-l="100">100x</button><button type="button" data-l="250">250x</button><button type="button" data-l="500">500x</button><button type="button" data-l="1000">1000x</button></div>
+      <div class="tktpsl"><label class="row" for="tkTp">Take profit (%)<input type="number" id="tkTp" min="0" max="500" step="0.1" inputmode="decimal" placeholder="off"></label><label class="row" for="tkSl">Stop loss (%)<input type="number" id="tkSl" min="0" max="50" step="0.1" inputmode="decimal" placeholder="off"></label></div>
+      <div class="tkline"><span>Presets</span><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div></div>
+      <div class="tksum" id="tkSum"></div>
+      <button type="button" class="tkgo long" id="tkGo">Open long</button>
+      <p class="note" id="trAmtSay"></p>
+      <p class="note" id="trModeSay" hidden></p>
+      <div class="grabwrap"><div class="grab" id="trGrab" tabindex="0" role="button" aria-label="Slide up to buy or down to sell"><b id="trGrabT">Slide up to buy, down to sell</b></div></div>
+    </div>
+    </div>
+    <p id="trNote" class="trnote" aria-live="polite"></p>
+    <section class="tkpos"><div class="tktabs" id="tkTabs" role="tablist"><button type="button" role="tab" data-pt="open" aria-selected="true">Positions</button><button type="button" role="tab" data-pt="done" aria-selected="false">History</button></div>
+      <div data-pt="open"><div class="runs" id="rlOpen"></div><div class="runs" id="trOpen"></div></div>
+      <div data-pt="done" hidden><p><span class="big" id="trEq">$1,000.00</span> <span class="note">pretend account</span></p><p class="note" id="trStats"></p><div id="trDone"></div><div class="acts"><button type="button" id="trReset">Start over</button></div></div></section>
     <section class="realbox"><h3>Real money</h3>
       <p id="rlState" class="note"></p>
       <div class="rlrail" id="rlRail"><div class="rlknob" id="rlKnob" tabindex="0" role="button" aria-label="Slide right to turn real money on, or press Shift and Enter">Slide right to trade real money</div></div>
       <button type="button" id="rlOff" hidden>Turn real money off</button>
       <label class="row" for="rlLimit">Stop for the day after losing ($)<input type="number" id="rlLimit" min="1" max="1000" step="1" inputmode="decimal"></label>
-      <div class="runs" id="rlOpen"></div>
     </section>
     <section><h3>Suggested by the bots</h3><div id="trSug"></div>
       <label class="tog"><input type="checkbox" id="trAuto"> Let the bots trade by themselves while this tab is open</label></section>
-    <section><h3>Pretend account</h3><p><span class="big" id="trEq">$1,000.00</span></p><p class="note" id="trStats"></p><div id="trDone"></div>
-      <div class="acts"><button type="button" id="trReset">Start over</button></div></section>
   </div>
   <div id="view-vembit" hidden>
     <div class="trtop"><div><span class="note">Your real Vembit account</span><br><span class="big" id="vbEq">…</span></div><div class="note">Read only. Real orders go only through the Trade tab's switch.</div></div>
