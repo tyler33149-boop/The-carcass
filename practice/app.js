@@ -228,27 +228,15 @@
     liveTimer = setTimeout(tick, 30000);
   }
 
-  // ---- Haul, inside this page if it can be, else a link.
-  let haulAsked = false;
-  async function haul() {
-    if (haulAsked) return; haulAsked = true;
-    const go = $("haulGo"), say = $("haulSay");
-    if (L.HAUL_URL && /^https:\/\/claude\.ai\//.test(L.HAUL_URL)) { go.href = L.HAUL_URL; go.hidden = false; }
-    if (!L.HAUL_SLUG) { say.textContent = go.hidden ? "Haul isn't linked to this copy of the page." : "Haul opens on its own."; return; }
-    const embed = await use("embed");
-    if (!embed || !embed.render) { say.textContent = "Haul can't open inside this page here, so it opens on its own."; return; }
-    try { const box = await embed.render($("haulBox"), { server: "Artifacts", tool: "render_artifact", input: { slug: L.HAUL_SLUG } }); box?.onStatus?.((s) => { if (s && s.status === "fallback") say.textContent = "Haul can't open inside this page here, so it opens on its own."; }); }
-    catch (e) { say.textContent = "Haul didn't load here. Open it on its own."; }
-  }
+
 
   // ---- tabs
   function show() {
-    const t = ["brain", "test", "practice", "trade", "vembit", "haul"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
+    const t = ["brain", "test", "practice", "trade", "vembit"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
     state.tab = t;
     window.CrashTrade?.show(t === "trade"); window.CrashBrain?.show(t === "brain"); window.CrashVembit?.show(t === "vembit");
-    for (const v of ["brain", "test", "practice", "trade", "vembit", "haul"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    for (const v of ["brain", "test", "practice", "trade", "vembit"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     if (t === "practice") { drawRuns(); tick(); }
-    if (t === "haul") haul();
   }
   addEventListener("hashchange", show);
   window.__crash = { state, keep, calls: () => calls, call: () => (mcp ? call : null), days: (c) => days(c), bars: (c) => bars[c],

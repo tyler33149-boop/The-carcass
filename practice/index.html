@@ -80,7 +80,6 @@ section{margin-top:22px}
 .run header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
 .run.real{border-color:#ff9a5e;box-shadow:0 0 18px -10px #ff9a5e}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.haulbox{min-height:70vh;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
 .small{font-size:13px;color:var(--mute);margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
 .load{padding:28px 0;font-weight:600}
 .trtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
@@ -165,6 +164,15 @@ body.space #trChart{border-radius:4px;background:#05060a}
   .hvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
   .hvgrid select,.hvgrid input{width:100%}
   .heavy h4{margin:14px 0 6px}
+  .brsheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .brsheet[hidden]{display:none}
+  .brsheetin{position:relative;width:100%;max-width:640px;max-height:78vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px -20px rgba(0,0,0,.8)}
+  .brx{position:absolute;right:10px;top:10px;min-height:36px;width:36px;padding:0;border-radius:50%}
+  .brline{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}.brline.hot{background:rgba(255,225,77,.08);margin:0 -8px;padding:10px 8px;border-radius:10px}.brline.cut{opacity:.55}
+  .brlhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.brlhead .tog{margin-left:auto;min-height:32px}
+  .lnk{min-height:32px;justify-self:start;font-size:12px;padding:0 10px}
+  .nulist{display:grid;gap:6px;margin:8px 0 12px}.nurow button{width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;min-height:52px}.nurow.on button{border-color:var(--volt)}
+  .nued input[type=text]{min-height:44px;width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);padding:0 12px}
 </style>
 </head>
 <body class="space">
@@ -176,13 +184,14 @@ body.space #trChart{border-radius:4px;background:#05060a}
   </svg>
   <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" fill="none"><circle cx="24" cy="24" r="21" stroke="#d19a5b" stroke-width="1.5"/><rect x="9" y="9" width="30" height="30" stroke="#d19a5b" stroke-width="1"/><path d="M27 6l-8 18h7l-6 18 14-24h-8l7-12z" fill="#6fe3ff" style="filter:drop-shadow(0 0 4px #6fe3ff)"/></svg>
   <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div><button type="button" class="lookbtn" id="lookBtn">Theme: space</button>
-  <nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#vembit" id="t-vembit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Vembit</a><a href="#haul" id="t-haul"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16l-2 12H6z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Haul</a></nav>
+  <nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#vembit" id="t-vembit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Vembit</a></nav>
 </div></header>
 <main>
   <div id="view-brain" hidden>
     <div class="brbar"><span><b>BRAIN</b> · 12 COINS · 6 BOTS</span><span id="brCount">0 OF 12 READ</span><b id="brBal">$1,000.00 PRETEND</b><span class="seg" id="brSpeed" role="group" aria-label="Speed"><button type="button" data-s="0">Pause</button><button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2">2x</button><button type="button" data-s="4">4x</button></span></div>
     <canvas id="brCanvas" aria-label="Each coin's bot votes flowing into the brain and out to groups of coins"></canvas>
     <div class="brlog" id="brLog" aria-live="polite" role="button" tabindex="0" title="Tap to see everything"></div>
+    <div class="brsheet" id="brSheet" hidden role="dialog" aria-label="Inspector"><div class="brsheetin"><button type="button" class="brx" data-close aria-label="Close">✕</button><div id="brSheetIn"></div></div></div>
     <div class="brtabs" id="brTabs" role="tablist" aria-label="Brain views"><button type="button" role="tab" data-pane="live" aria-selected="true">Live</button><button type="button" role="tab" data-pane="inside" aria-selected="false">Inside</button><button type="button" role="tab" data-pane="movers" aria-selected="false">Movers</button><button type="button" role="tab" data-pane="ask" aria-selected="false">Ask</button><button type="button" role="tab" data-pane="bots" aria-selected="false">Bots</button></div>
 <div data-pane="live">
     <section id="brPick" hidden><div class="brpickhead"><h3 id="brPickT"></h3><button type="button" class="go" id="brPickGo">Trade it</button></div>
@@ -210,18 +219,23 @@ body.space #trChart{border-radius:4px;background:#05060a}
       <p id="brAnswer" class="branswer" aria-live="polite"></p></section>
 </div>
 <div data-pane="bots" hidden>
-    <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many must agree before the brain locks on.</p>
+    <section><h3>Brain controls</h3><p class="note">Tap a bot to stop it voting, and pick how many votes it takes to lock on. Tap any coin, line or bot on the wheel to look inside it.</p>
       <div class="coins" id="brBots" role="group" aria-label="Bots that vote"></div>
       <div class="seg" id="brNeed" role="group" aria-label="How many bots must agree" style="margin-top:10px"></div><p class="note" id="brNeedSay"></p>
       <label class="tog"><input type="checkbox" id="brFollow"> Open a trade on each lock</label>
       <p class="note">It uses the Trade tab's Steady or Big bets size, with its stop and target. Pretend money, unless you've switched real money on in the Trade tab during this visit. Pretend stops are checked while the Trade tab is open; real ones sit on Vembit.</p></section>
-    <section><h3>Your bot</h3><p class="note">Build your own rule. Turn it on and it votes in the brain beside the six bots.</p>
-      <label class="tog"><input type="checkbox" id="myOn"> Your bot votes</label>
+    <section><h3>Neurons</h3><p class="note">Your own bots. Each one gets a line from every coin into the wheel. Tap a neuron to change it, or build a new one.</p>
+      <div id="nuList" class="nulist"></div>
+      <div class="panel nued"><div class="brpickhead"><b id="nuHead">New neuron</b><button type="button" id="nuNew">New</button></div>
+      <label class="row" for="nuName">Name<input type="text" id="nuName" maxlength="20" placeholder="e.g. Night owl" autocomplete="off"></label>
+      <label class="tog"><input type="checkbox" id="myOn" checked> It votes</label>
       <label class="row" for="myKind">Its rule</label><select id="myKind"><option value="avg">Price against its average</option><option value="rsi">RSI low or high</option><option value="brk">Breaks a high or low</option><option value="mom">Momentum</option></select>
       <div id="myNBox"><label class="row" for="myN">Looks back <span id="myNV"></span></label><input type="range" id="myN" step="1"></div>
       <div id="myXBox"><label class="row" for="myX">Trigger <span id="myXV"></span></label><input type="range" id="myX" step="1"></div>
       <div class="seg" id="mySide" role="group" aria-label="Which ways it votes" style="margin-top:10px"><button type="button" data-v="both">Up and down</button><button type="button" data-v="up">Only up</button></div>
-      <p id="mySay"></p><p class="note" id="myTest"></p></section>
+      <div class="row" style="margin-top:12px;font-weight:600">Weight</div><div class="seg" id="nuW" role="group" aria-label="Weight"><button type="button" data-w="1">1x</button><button type="button" data-w="2">2x</button><button type="button" data-w="3">3x</button></div>
+      <p id="mySay"></p><p class="note" id="myTest"></p>
+      <div class="acts"><button type="button" class="go" id="nuSave">Add to the brain</button><button type="button" id="nuDel" hidden>Delete</button></div><p class="note" id="nuSay" aria-live="polite"></p></div></section>
 </div>
   </div>
   <div id="view-test" hidden>
@@ -305,11 +319,6 @@ body.space #trChart{border-radius:4px;background:#05060a}
     <section><h3>Open positions</h3><div class="runs" id="vbPos"></div></section>
     <section><h3>Closed trades</h3><div id="vbHistSum"></div><div id="vbHist"></div><button type="button" id="vbMore" hidden>Show older trades</button></section>
     <section><h3>Your Vembit bots</h3><p class="note" id="vbBotSum"></p><div class="runs" id="vbBots"></div></section>
-  </div>
-  <div id="view-haul" hidden>
-    <h2>Haul</h2>
-    <p class="say">The trading game, with play money. It opens here if it can, or on its own.</p>
-    <div class="haulbox" id="haulBox"><p class="load" style="padding:16px" id="haulSay">Haul opens when this tab does.</p><p style="padding:0 16px 16px"><a id="haulGo" href="#" hidden>Open Haul</a></p></div>
   </div>
   <p class="small">Practice software with pretend money. It doesn't tell you what to buy, and the past promises nothing. These twelve coins all survived to today; some coins, like Luna, didn't, and a test on survivors flatters every bot. Prices from your Vembit connection, one candle a day: the two bots that act inside a day (Grid, Buys more as it falls) come out a little worse here than on hourly prices.</p>
 </main>

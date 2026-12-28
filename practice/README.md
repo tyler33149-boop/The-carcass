@@ -11,7 +11,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
 | Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
 | Vembit | The owner's real Vembit account, read only: money, open positions with live profit and loss, closed trades and every Vembit bot with its results. Account and positions every 30 seconds while open, trades and bots every 2 minutes. |
-| Haul | The Haul trading game, inside the page where it can be, else a link. |
+| (removed) | The Haul tab was taken out; Haul is its own app, inside the page where it can be, else a link. |
 
 | File | What |
 |---|---|
@@ -76,3 +76,15 @@ The Trade tab's **Amount per trade** sets the dollars each trade puts in: $5 to 
 or Mode for the Steady or Big bets share of the account. It shows what the amount controls at the mode's leverage and about what the
 stop and target come to. The same amount goes to real trades, which still never use more than $100 each, still need the full slide
 to turn on, and still stop for the day at the loss limit.
+
+## Neurons and the inspector
+
+Tap anything on the Brain's wheel. A coin opens every line flowing from it into the brain, each with its bot's vote and reason and a
+switch to cut that line for that coin. A line opens the same sheet with that line lit. A bot on the wheel opens its weight (off, 1x,
+2x, 3x) and the coins it feeds. Locks count weighted votes. **Neurons** (Bots view) are the owner's own bots: a name, a rule, a weight;
+up to eight, each wired into the wheel with a line from every coin. The old single "Your bot" becomes the first neuron.
+
+## Heavy hitter (Test tab)
+
+A burst-chasing bot at up to 1000x, tested on 500 to 2,000 of Vembit's 1-minute to 1-hour candles with pretend money. It shows how often
+it's wiped out next to the same rules at 10x to 1000x, and offers a chart stop that cuts leverage so the stop comes before liquidation.
