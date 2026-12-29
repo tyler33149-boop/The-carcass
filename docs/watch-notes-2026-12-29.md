@@ -1,0 +1,51 @@
+# Watch notes, 29 December 2026
+
+Read-only watch of the owner's session in the Carcass Live preview. Source: the page's saved records (jobs, files,
+reports, answers, settings). Clicks and what was on screen are not recorded, so nothing here covers them.
+
+## First check: 21:16 to 21:25 UTC
+
+Set-up: "Make an indie game" recipe, Dominion mode (3 jobs at once), full web access. 37 agents hired.
+22 jobs existed at 21:25. 8 came from the owner's request or answer, 2 checked that work, and 12 were started by the
+app or were follow-ups to those.
+
+| # | Seen | Why it happens | Fix to consider |
+|---|---|---|---|
+| 1 | Cobalt spent its first run on files for Frontier Starter Gear, an older product, while the owner's game build waited 268 s | `flow()` picks by agent priority, then oldest first. It ignores who asked. Department backlogs are queued about a minute after opening | Owner's work and its hand-offs always run before work the app starts itself |
+| 2 | A brand-new company got charters about Godot packs, Shopify art prints and XMR Bazaar | `D.LINES` in `91-depts.js`, `88-lines.js` and the Etsy and web scouts have this owner's business written into the code | Move money lines and backlogs into a business profile filled in at set-up. Must be done before selling |
+| 3 | The Etsy scout, web design scout and Closer all started before anything existed to sell | Each runs on its own timer with no check on the mission | Start them only when the profile or plan calls for them |
+| 4 | The game is on course to be built twice: Atlas's hand-off to Cobalt, and step 2 of the "Build a mini game" playbook | The recipe and the playbook don't know about each other | Join a playbook to the running mission, or ask which one to keep |
+| 5 | The owner's idea (thousands of levels, coins, ads) is only in the playbook topic. The company mission is still the recipe's stock sentence | The recipe never asks what the owner wants | Ask first, then write the mission from the answers |
+| 6 | The owner answered "Split the team in two best product gets launched" at 21:23. At the 21:25 check that job was still queued while a single game was being built | An answer is an ordinary job, in age order | An owner's answer goes to the front and holds the work it affects |
+| 7 | Nova's web design job saved the game's balance table instead, and ended "Tool use is off, so I stopped here" with no report. Its real balance-table job is still queued | The job drifted to the mission, then ran out of tool rounds | Check the saved file against the brief before "done"; close a queued job whose file already exists |
+| 8 | Three running jobs restarted when the page's tab changed | The crew runs inside the open page | The work resumed, but unattended running needs a server |
+| 9 | Arcade and Lyra used three runs discussing a missing review of the older product | Stock backlog refers to files a new company doesn't have | Goes away with fix 2 |
+
+Working well: Atlas's design and hand-offs were specific; it flagged the wrong charters itself; hand-offs named files;
+reports said plainly what was untested; interrupted jobs resumed.
+
+## The public page's history
+
+Of its 200 most recent jobs (9 to 24 December), 87 were skipped, 50 of them playbook steps. 6 of its 13 approvals asked
+whether to repeat an old job, and 5 of those 6 were free-time expeditions.
+
+## What stops it being push and forget today
+
+- The crew works only while the page is open, or while a separately scheduled Claude session takes a shift.
+- The Claude route asks the buyer to upload a file and paste a list of connectors (`customer/START-HERE.md`).
+- The server has a business profile, but its defaults describe an "AI Agent Starter Kit". The live page has none.
+- The plans (Base 27.88, Mid-tier 48.33, Lux 99.67 in `carcass/config.py`) differ by AI model and credits, not by results.
+
+## Where paid features could go
+
+| Feature | Where it would appear | Plan idea |
+|---|---|---|
+| Tailored set-up and first-week plan | First screen | Every plan |
+| Works while you're away | After the first finished job | Mid-tier and up |
+| Morning summary by email or text | Home | Mid-tier and up |
+| Business packs (trades, shop, creator, games) | Set-up, Work | One included, more as add-ons |
+| More work at once and deeper checking | Work, when jobs are waiting | Lux |
+| Connected accounts (calendar, email, store) | When a job first needs one | Mid-tier and up |
+| Monthly results report | Money | Lux |
+
+Prices and plan contents are ideas for the owner to decide. Approvals and spending caps stay the same on every plan.
