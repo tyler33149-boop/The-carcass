@@ -94,3 +94,17 @@ Not tested yet: nobody has started a request on Home, so the new questions haven
 - Sable's art plan started at 22:04:30 and has shown no progress since.
 - A sleeping page is as bad as a closed one for long jobs. The game build has now been lost three times: two cuts and one dropped connection. This is the strongest case so far for running on the server, and for saving a first playable version early.
 - No request has been started on Home, and there are no approvals waiting.
+
+## Check 5, 22:37 UTC (last)
+
+- The page woke briefly at 22:18:57 and has been quiet since. The same thing happened to Sable's art plan as to the game: its connection dropped while the page slept, and it's back in line on try 2 of 4.
+- Cobalt started the game again at 22:18:57 and has shown no progress since. `bounce-bank.html` isn't saved.
+- No request was started on Home during the watch, so the new questions are still unproven with the real AI. No approvals were raised.
+
+### What to do next, most important first
+
+1. Save a rough playable version early, then improve it, so a dropped connection costs minutes.
+2. Run on the server. A page that sleeps can't be sold as push and forget.
+3. Fix the two "owner's work first" bugs from check 3.
+4. Check unclear answers with the owner before acting on them.
+5. Cut the talk: fewer rounds of checks on documents while the main product isn't built.
