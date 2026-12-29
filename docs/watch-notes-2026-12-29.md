@@ -60,3 +60,11 @@ The owner approved "your work first, and better done checks", and asked that the
 - Work handed to a teammate is checked against its brief and sent back once. A run that ends with no report and without its file is not called done.
 
 Not proven yet: how good the questions are with the real AI. The tests use a stand-in for Claude, so watch the first real conversations.
+
+## Check 2, 21:42 UTC
+
+No activity since 21:25: the page was closed. It was updated to step 1 at 21:42, so this check says nothing about step 1 yet.
+
+- "Split the team in two" hasn't been acted on. Atlas's job with that answer never started, and `bounce-bank.html` doesn't exist. The game hasn't been built twice, but both routes to it are still in line.
+- New: the answer was read in different ways. The Closer took it as two products and now asks which two. The crew should check what an unclear answer means before passing it on. Step 1 does this for requests typed on Home, but not for answers given to an agent's question.
+- New: a studio lead tried to settle "mission first or backlog first?" and was refused, because the app treats that as a question only the owner can decide. It shouldn't be: the mission already answers it.
