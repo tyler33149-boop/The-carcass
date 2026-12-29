@@ -70,8 +70,7 @@ def test_the_page_wires_it_in():
     page = PAGE.read_text()
     assert "/* 93-cloud.js */" in page and "/* 93-cloud.css */" in page, "rebuild the page: python3 tools/build_live.py"
     assert re.search(r"const inFlight = .*cloudHeld", page), "a cloud job counts as in flight"
-    assert re.search(r"x\.status === \"running\" && !S\.running\[x\.agentId\] && now\(\) - \(x\.startedAt \|\| x\.createdAt\) > STALE_MS && !window\.CX\?\.cloud\?\.cloudHeld", page), \
-        "a cloud job is never re-queued as interrupted"
+    assert "CX.steady.sweep()" in page   # "a cloud job is never re-queued" is run for real in tests/test_live_steady.py
     for f in ("75-life.js", "76-explore.js", "77-art.js", "81-frontier.js"):
         assert "window.CX?.cloud?.workFirst?.()" in (SRC / f).read_text(), f + ": free time waits for real work"
     assert "CX?.cloud?.card" in (SRC / "87-today.js").read_text()

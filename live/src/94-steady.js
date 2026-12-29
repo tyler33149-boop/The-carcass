@@ -1,0 +1,72 @@
+// 94-steady.js: steady runs (v61). A job that is waiting keeps its place while the page is closed, a job that is cut off
+// continues from what it had done, and a dropped connection is tried again after 1, 3 and 8 minutes.
+// While a job runs it saves a heartbeat (beatAt), its last steps (trail) and the end of its text (partial) on its own
+// record. A running job whose heartbeat stopped has lost its page: sweep() puts it back in line, on this or any other
+// open page. The job's prompt is never changed, so the duplicate checks still recognise it.
+const CX = window.CX = window.CX || {};
+const K = CX.steady = CX.steady || {};
+const MIN = 60e3, HOUR = 3600e3;
+K.BEAT = 30e3; K.LOST = 4 * MIN; K.LOST_OLD = 15 * MIN; K.MAX_CUTS = 4;
+const WAITS = [1 * MIN, 3 * MIN, 8 * MIN];
+// Work that is only worth doing near the time it was asked for.
+const TIMELY = /^(trends|curiosity|wander|expedition|autopilot|avenues|schedule|studio)/;
+
+// Why a job that waited `hrs` hours shouldn't run any more, or null.
+K.staleWhy = function staleWhy(t, hrs) {
+  if (TIMELY.test(String((t && t.source) || ""))) return hrs >= 24 ? `it was only useful at the time, ${Math.round(hrs)} hours ago` : null;
+  return hrs >= 14 * 24 ? `it waited ${Math.round(hrs / 24)} days` : null;
+};
+// How long to wait before trying again after a dropped connection, or null when it has had its three tries.
+K.retryIn = t => { const n = Number(t && t.retries) || (t && t.retried ? 1 : 0); return n < WAITS.length ? WAITS[n] : null; };
+K.orphan = function orphan(t, now) {
+  if (!t || t.status !== "running") return false;
+  const began = t.startedAt || t.createdAt || 0, beat = (t.beatAt || 0) >= began ? t.beatAt : 0;   // an older run's heartbeat doesn't count
+  return beat ? now - beat > K.LOST : now - began > K.LOST_OLD;
+};
+K.requeue = function requeue(t, why, now) {
+  const n = (Number(t && t.resumeN) || 0) + 1;
+  if (n >= K.MAX_CUTS) return { status: "error", resumeN: n, finishedAt: now, result: `[This job was cut off ${n} times, so it stopped. What it saved is kept. Try it again as smaller jobs.]` };
+  return { status: "queued", resumeN: n, note: `interrupted (${why}), will continue where it stopped` };
+};
+K.addStep = function addStep(trail, step) {
+  const s = String(step || "").replace(/\s+/g, " ").trim().slice(0, 160), list = [...(trail || [])];
+  return !s || list[list.length - 1] === s ? list : [...list, s].slice(-20);
+};
+K.resumeNote = function resumeNote(t) {
+  if (!t || !(t.resumeN || t.retries)) return "";
+  const steps = (t.trail || []).map(s => `- ${s}`).join("\n");
+  return `YOU ALREADY STARTED THIS JOB and were cut off. Don't start over.\n${steps ? `Steps you finished:\n${steps}\n` : ""}${t.partial ? `The end of what you had written:\n${t.partial}\n` : ""}Open any file you saved, check it, then do only what is left.\n\n`;
+};
+
+/* ---------- glue ---------- */
+const runs = {};   // taskId -> { trail, text, sent, at }
+K.begin = function begin(t) { runs[t.id] = { trail: [...(t.trail || [])], text: "", sent: "", at: 0 }; K.beat(t.id, true); };
+K.step = function step(id, s) { const r = runs[id]; if (!r) return; r.trail = K.addStep(r.trail, s); if (/^(saved|edited|delivered)/i.test(s)) K.beat(id, true); };
+K.text = (id, s) => { if (runs[id]) runs[id].text = String(s || ""); };
+K.end = id => { delete runs[id]; };
+K.beat = function beat(id, force) {
+  const r = runs[id]; if (!r) return; const now = Date.now();
+  if (!force && now - r.at < K.BEAT) return;
+  r.at = now;
+  try { db.doc("tasks/" + id).update({ beatAt: now, trail: r.trail, partial: r.text.slice(-1200) }).catch(() => {}); } catch {}
+};
+K.sweep = async function sweep() {
+  let st = null, base = null; try { st = S; base = db; } catch { return 0; }
+  if (!st || !base || !st.loaded || st.canWrite === false) return 0;
+  let n = 0; const now = Date.now();
+  for (const t of st.tasks || []) {
+    if (runs[t.id] || !K.orphan(t, now)) continue;
+    try { if (CX.cloud && CX.cloud.cloudHeld && CX.cloud.cloudHeld(t, now)) continue; } catch {}   // the cloud shift is working on it
+    try {
+      const fresh = await base.doc("tasks/" + t.id).get(); const cur = fresh.exists ? { id: t.id, ...fresh.data() } : null;
+      if (!K.orphan(cur, now)) continue;   // another page took it, or it finished
+      await base.doc("tasks/" + t.id).update(K.requeue(cur, "the page closed", now)); n++;
+    } catch {}
+  }
+  if (n) try { if (AUTO.on && sample && !RUN.active) flow(0); } catch {}
+  return n;
+};
+K.start = function start() {
+  if (K._timer) return;
+  K.sweep(); setInterval(() => { for (const id of Object.keys(runs)) K.beat(id); }, 10e3); K._timer = setInterval(() => K.sweep(), MIN);
+};
