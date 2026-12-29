@@ -200,6 +200,7 @@ Product files are also copied to the R2 backup bucket when one is set.
 | `CARCASS_SUB_CREDITS` | `base=1400,mid=2400,lux=5000` | Monthly credits per plan. |
 | `CARCASS_SUB_TRIAL_SHARE` | `0.25` | Share of the monthly credits given once during a free trial. |
 | `CARCASS_SUB_PRICE_TIERS` | *(unset)* | Exact CheckoutPage price ids for each plan. |
+| `CARCASS_COINGECKO_KEY` | *(unset)* | CoinGecko API key (Analyst plan or higher): opens Crash Test for customers at `/practice` and puts its plan on the Sales page. |
 | `CARCASS_ETRANSFER_EMAIL` | *(unset)* | Where buyers send e-Transfers. The `/buy` shop is closed until set. |
 | `CARCASS_SHOP_NAME` | `Carcass` | Shop name on the buy pages. |
 | `CARCASS_DOWNLOAD_LIMIT` / `CARCASS_DOWNLOAD_DAYS` | `5` / `14` | Downloads per paid order, and for how long. |

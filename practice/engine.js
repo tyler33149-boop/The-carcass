@@ -329,7 +329,7 @@
   }
   function hint(r) {
     if (r.wiped) return `Leverage wiped out the stake ${r.wiped} time${r.wiped > 1 ? "s" : ""}. Try less leverage or a closer stop.`;
-    if (r.paid > 300) return `Costs came to $${Math.round(r.paid)} on a $1,000 account. Fewer trades would keep more.`;
+    if (r.paid > 300) return `Costs came to $${Math.round(r.paid).toLocaleString("en")} on a $1,000 account. Fewer trades would keep more.`;
     const bad = r.crashes.filter((c) => !c.ok);
     if (bad.length) return `It lost more than 10% in ${bad.length} crash${bad.length > 1 ? "es" : ""}, the worst in ${bad.sort((a, b) => a.bot - b.bot)[0].name}.`;
     const y = r.years.slice().sort((a, b) => a.bot - b.bot)[0];

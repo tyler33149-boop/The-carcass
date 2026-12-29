@@ -30,7 +30,8 @@ Where every folder, branch and outside repo should go: `docs/CODE-MAP.md`.
 | `carcass/db.py` | SQLite schema, migrations (`_migrate`), task queue (`claim_task`) |
 | `carcass/runtime.py`, `scheduler.py`, `tools.py` | how an agent runs a task, the worker, agent tools |
 | `carcass/config.py` | every setting (env vars), plans, model ceilings |
-| `carcass/checkoutpage.py` | CheckoutPage subscriptions (Base/Mid-tier/Lux) and the master shut-off |
+| `carcass/checkoutpage.py` | CheckoutPage subscriptions (Base/Mid-tier/Lux, and Crash Test's own plan) and the master shut-off |
+| `carcass/practice.py`, `coin_prices.py`, `static/practice-runtime.js` | Crash Test for customers at `/practice`: the `practice/` page without its private parts, closed until there's a price key. Read "The version for customers" in `practice/README.md` before touching `practice/index.html` |
 | `carcass/orders.py`, `sales_web.py`, `static/sales.html` | e-Transfer shop `/buy`, download gate, owner page `/sales` |
 | `carcass/console.py`, `static/console.html` | the iPhone console at `/console`: chat, approvals, quotes, view-only trading (`docs/CONSOLE.md`) |
 | `live/console/index.html` | the same console as a private claude.ai artifact, no server needed (`docs/CONSOLE.md`) |

@@ -157,7 +157,7 @@ async function loadSubs() {
     await post("/api/subscriptions/master", { on: !s.master }); await loadSubs();
   });
   $("#tiers").innerHTML = s.tiers.map(t => `<div class="switch ${t.on ? "on" : "off"}" style="margin:6px 0">
-    <div><div class="big">${esc(t.name)}</div><div class="muted">Up to ${esc(t.model)} · ${t.credits} credits/month · ${t.subscribers} active</div></div>
+    <div><div class="big">${esc(t.name)}</div><div class="muted">${t.model ? `Up to ${esc(t.model)} · ${t.credits} credits/month` : "The practice app, no agents"} · ${t.subscribers} active</div></div>
     <button data-tier="${esc(t.id)}" data-on="${t.on ? 0 : 1}" class="${t.on ? "danger" : "primary"}">${t.on ? "Switch off" : "Switch on"}</button></div>`).join("");
   $("#tiers").querySelectorAll("button").forEach(b => b.onclick = () => act(b, async () => {
     await post(`/api/subscriptions/tiers/${b.dataset.tier}`, { on: b.dataset.on === "1" }); await loadSubs();

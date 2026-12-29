@@ -23,20 +23,20 @@
   }
 
   /* Every finished day from `from` on, and today's day so far. `store` is {get(key), set(key, value)} or nothing.
-     `onStep(n)` hears how many days have come in, for a progress line. */
+     `page` is how many days the source sends in one answer. `onStep(n)` hears how many have come in, for a progress line. */
   async function daily(call, coin, o) {
     o = o || {};
-    const now = o.now != null ? o.now : Date.now(), from = o.from != null ? o.from : FIRST, k = "crash-days-" + coin;
+    const now = o.now != null ? o.now : Date.now(), from = o.from != null ? o.from : FIRST, page = o.page || PAGE, k = "crash-days-" + coin;
     let bars = [];
     try { bars = unpack(o.store && o.store.get(k)); } catch (e) { bars = []; }
     const gap = bars.length ? Math.ceil((now - bars[bars.length - 1].t) / DAY) + 2 : Infinity;
-    if (bars.length && bars[0].t <= from + 7 * DAY && gap <= PAGE) {
+    if (bars.length && bars[0].t <= from + 7 * DAY && gap <= page) {
       bars = merge(bars, await fetchPage(call, coin, { limit: gap })); // just the days since the last visit
     } else {
       bars = [];
       let end = null;
       for (let i = 0; i < MOST; i++) {
-        const got = await fetchPage(call, coin, Object.assign({ limit: PAGE }, end ? { end } : {}));
+        const got = await fetchPage(call, coin, Object.assign({ limit: page }, end ? { end } : {}));
         if (!got.length || (end && got[0].t >= end)) break;
         bars = merge(bars, got);
         if (o.onStep) o.onStep(bars.length);

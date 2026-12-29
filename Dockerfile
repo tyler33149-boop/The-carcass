@@ -6,6 +6,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY carcass ./carcass
 COPY live ./live
 COPY game ./game
+COPY practice ./practice
 ENV CARCASS_DATA_DIR=/data
 VOLUME /data
 EXPOSE 8787

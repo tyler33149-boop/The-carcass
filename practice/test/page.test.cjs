@@ -64,6 +64,19 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
     await p.done();
   });
 
+  test("a slider dragged along saves where it stopped, not every step on the way", on, async () => {
+    const p = await open({ hash: "test" });
+    await p.page.locator(".score").waitFor();
+    const saves = await p.page.evaluate(async () => {
+      const was = window.__saves, el = document.getElementById("stake");
+      for (let i = 1; i <= 60; i++) { el.value = i; el.dispatchEvent(new Event("input", { bubbles: true })); }
+      await new Promise((r) => setTimeout(r, 400)); return window.__saves - was;
+    });
+    assert.equal((await p.page.evaluate(() => window.__store.get("data/users/u_test/crash"))).design.stake, 60);
+    assert.ok(saves <= 3, `${saves} saves for one drag`);
+    await p.done();
+  });
+
   test("the sealed year opens once per coin; other settings then need 90 days of practice", on, async () => {
     const p = await open({ hash: "test" });
     await p.page.locator("#open").click();

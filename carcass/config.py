@@ -234,6 +234,16 @@ SUB_TIERS = {
             "credits": int(_sub_credits.get("lux", 5000))},
 }
 SUB_PRICE_TIERS = _pairs(_env("CARCASS_SUB_PRICE_TIERS", ""))
+
+# Crash Test, the practice app for customers at /practice (practice.py). It stays closed, and its plan stays off the list,
+# until there are licensed prices: a CoinGecko key on the Analyst plan or higher (the smaller one has two years of history).
+# The plan is matched by name or by its exact price id only, never by amount: $19 a month is too common a price.
+COINGECKO_KEY = _env("CARCASS_COINGECKO_KEY", "")
+COINGECKO_API = _env("CARCASS_COINGECKO_API", "https://pro-api.coingecko.com/api/v3").rstrip("/")
+PRACTICE = "practice"
+if COINGECKO_KEY:
+    SUB_TIERS[PRACTICE] = {"name": "Crash Test", "labels": ("crash test", "practice", "practice app"), "amount": None,
+                           "ceiling": "quick", "credits": 0}
 BRAIN_MODELS = {"quick": "claude-haiku-5-5", "default": "claude-sonnet-5-5", "complex": "claude-opus-5-5"}
 BRAIN_RANK = {"quick": 0, "default": 1, "complex": 2}
 

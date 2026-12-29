@@ -77,6 +77,7 @@ None are needed. **the-carcass** Worker -> **Settings** -> **Variables and Secre
 
 **Sales (optional):** `CARCASS_CHECKOUTPAGE_KEY` (plans and the shut-off; webhook URL
 `https://<your-worker-url>/api/checkoutpage/webhook`), `CARCASS_ETRANSFER_EMAIL` (opens the `/buy` shop),
+`CARCASS_COINGECKO_KEY` (opens Crash Test for customers at `/practice`),
 `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `https://<your-worker-url>/api/stripe/webhook`).
 Every variable starting with `CARCASS_`, `ANTHROPIC_`, `R2_` or `STRIPE_` is passed to the app.
 

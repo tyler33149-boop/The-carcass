@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import backup, catalog, checkoutpage, config, console, db, icons, mcp_server, ops_web, payments, sales_web, scheduler, seats_web, setup_web, shop_web, station
+from . import backup, catalog, checkoutpage, config, console, db, icons, mcp_server, ops_web, payments, practice, sales_web, scheduler, seats_web, setup_web, shop_web, station
 
 STATIC = Path(__file__).parent / "static"
 
@@ -48,6 +48,7 @@ app.include_router(seats_web.router)  # employee seats, the audit log and read-o
 app.include_router(ops_web.router)  # engineering files, skill versions, spend controls, lessons
 app.include_router(shop_web.router)  # the shop floor: zones, work orders, picking (/shop)
 app.include_router(console.router)  # the phone console: talk to the crew from an iPhone (/console)
+app.include_router(practice.router)  # Crash Test for customers (/practice), closed until there's a price key
 
 
 def default_parent(ws_id: int, listing: catalog.Listing, department: str) -> int | None:
@@ -127,8 +128,8 @@ def backfill_standing_orders() -> None:
             db.execute("UPDATE agents SET standing_order = ? WHERE id = ?", (listing.standing_order, a["id"]))
 
 
-def workspace(x_token: str = Header(default="")) -> dict:
-    """Every call acts inside one workspace, picked by its token.
+def signed_in(x_token: str) -> dict:
+    """The workspace this token belongs to, whatever its plan covers.
 
     A tokenless call is the owner only when the app was started with no owner token AND the
     local-only opt-in is on. Otherwise a token is always required, so a missing env var on a
@@ -141,7 +142,15 @@ def workspace(x_token: str = Header(default="")) -> dict:
     ws = db.workspace_for_token(x_token)
     if not ws:
         raise HTTPException(401, "Sign in with your token.")
+    return ws
+
+
+def workspace(x_token: str = Header(default="")) -> dict:
+    """Every call acts inside one workspace, picked by its token, while its plan is paid up."""
+    ws = signed_in(x_token)
     if ws.get("access_cut") and not ws["is_owner"]:   # the subscription shut-off (checkoutpage.py)
+        if ws["access_cut"] == checkoutpage.PRACTICE_ONLY:
+            raise HTTPException(403, ws["access_cut"])
         raise HTTPException(402, f"Your Carcass plan is paused. {ws['access_cut']} Once the payment goes "
                             "through on CheckoutPage, access comes back by itself within "
                             f"{int(config.CHECKOUTPAGE_SYNC_MINUTES)} minutes.")
@@ -428,7 +437,8 @@ def subscriptions_key(sub_id: str, request: Request, ws: dict = OWNER):
         token = checkoutpage.issue_key(sub_id)
     except KeyError:
         raise HTTPException(404, "That subscriber has no workspace yet.")
-    return {"url": f"{sales_web.public_base(request)}/#key={token}"}
+    tier = db.row("SELECT tier FROM cp_subscriptions WHERE id = ?", (sub_id,))["tier"]
+    return {"url": f"{sales_web.public_base(request)}/{'practice' if tier == config.PRACTICE else ''}#key={token}"}
 
 
 @app.get("/sales")

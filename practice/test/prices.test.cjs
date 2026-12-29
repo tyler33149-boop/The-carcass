@@ -36,6 +36,12 @@ test("a second visit asks only for the days since the first", async () => {
   assert.equal(r.bars[r.bars.length - 1].t, T0 + (N - 1) * DAY);
 });
 
+test("a source that sends more days at once is asked for one big page, from the day its history starts", async () => {
+  const f = fake(), r = await P.daily(f.call, "BTC", { now: NOW, gap: 0, page: 4000, from: T0 });
+  assert.deepEqual(f.calls.map(([, i]) => i.limit), [4000]);
+  assert.deepEqual([r.bars[0].t, r.bars.length], [T0, N]);
+});
+
 test("two coins asked for at once still go to the connector one call at a time", async () => {
   const f = fake();
   await Promise.all([P.daily(f.call, "BTC", { now: NOW, gap: 0 }), P.daily(f.call, "ETH", { now: NOW, gap: 0 }), P.live(f.call, ["BTC", "ETH"])]);

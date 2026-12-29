@@ -37,7 +37,7 @@
 	// No secrets are required. With no CARCASS_OWNER_TOKEN secret, the first visit opens /setup to pick
 	// the owner's password and paste the Anthropic key. Optional secrets (Settings -> Variables and
 	// Secrets): CARCASS_OWNER_TOKEN (replaces the password), ANTHROPIC_API_KEY, CARCASS_CHECKOUTPAGE_KEY,
-	// CARCASS_ETRANSFER_EMAIL, STRIPE_*. See CLOUDFLARE.md.
+	// CARCASS_ETRANSFER_EMAIL, CARCASS_COINGECKO_KEY, STRIPE_*. See CLOUDFLARE.md.
 
 	// Backups: the Worker keeps the app's database in this bucket (no R2 keys needed).
 	"r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "carcass-backups" }]

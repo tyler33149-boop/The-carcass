@@ -55,6 +55,18 @@ A free trial gets the trial credits once, calculated as `monthly credits * CARCA
   </Step>
 </Steps>
 
+## Crash Test, the practice app
+
+Crash Test lets people test trading bots on every year since 2018 and run them on live prices with pretend money. It has a plan of its own, for the page at `/practice` only: a Crash Test subscriber can't open the agents, and Base, Mid-tier and Lux don't include Crash Test. It uses no credits.
+
+It stays closed until the server has licensed prices:
+
+1. Set `CARCASS_COINGECKO_KEY` to a CoinGecko API key on the Analyst plan or higher. The smaller plan has only two years of history. The plan now shows on the Sales page.
+2. In CheckoutPage, name the monthly price **Crash Test**, or pin its ID with `CARCASS_SUB_PRICE_TIERS="price_id=practice"`. It is never matched by amount.
+3. When someone subscribes, press **Issue sign-in key** on the Sales page. The link opens `/practice` and signs them in.
+
+If you take the key away, the page closes and the subscribers see that it isn't open. Their saved work is kept.
+
 ## Master and per-plan switches
 
 The Sales page (`/sales`) gives you three levels of control:
@@ -90,6 +102,7 @@ When a new subscriber appears, the server posts a notice to the owner's board. O
 | `CARCASS_SUB_CREDITS` | `base=1400,mid=2400,lux=5000` | Monthly credits per plan. |
 | `CARCASS_SUB_TRIAL_SHARE` | `0.25` | Share of monthly credits given once during a free trial. |
 | `CARCASS_SUB_PRICE_TIERS` | _(unset)_ | Exact CheckoutPage price IDs for each plan. |
+| `CARCASS_COINGECKO_KEY` | _(unset)_ | CoinGecko API key. Opens Crash Test and its plan. |
 
 <Note>
   Plan ceilings are enforced at the model level. A Base subscriber who requests Opus receives Haiku instead.

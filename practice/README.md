@@ -65,9 +65,34 @@ included, so it's plain whether the flipping pays.
 
 ## What it isn't
 
-It doesn't tell anyone what to buy, and the past promises nothing. The twelve coins all survived; some coins didn't. Before any
-version is offered to other people it needs licensed prices (Vembit's are for the account holder's own use), its own hosting and
-a lawyer's read: see `selling/` and `trading/README.md`.
+It doesn't tell anyone what to buy, and the past promises nothing. The twelve coins all survived; some coins didn't. Vembit's
+prices are for the account holder's own use, so nobody else can be given the private page: customers get the version below.
+
+## The version for customers
+
+The Carcass server can show this same page at `/practice` to customers who pay for it. They get **Test** and **Practice** on pretend
+money. No Brain, Trade, Vembit or Heavy hitter, no orders, no AI, and no line saying what a rule wants to do next, because paid buy
+and sell signals can count as advice.
+
+- **One page, two readers.** `carcass/practice.py` makes the customers' page from `index.html`: what stands between `own:start` and
+  `own:end` is cut, a `customers:` note turns into its words, and only `engine.js`, `prices.js` and `app.js` go with it. Put any new
+  private part between those two marks. With a mark missing its partner, or the word Vembit or Claude left in, the page stays shut.
+- **Sign-in and storage** come from `carcass/static/practice-runtime.js`, which answers what the page asks `window.claude` for. Each
+  customer's settings, opened sealed years and practice runs are kept in their own workspace. A pause loses nothing.
+- **Prices** come from CoinGecko through `carcass/coin_prices.py`: read once a day for everyone, live ones at most every 30 seconds,
+  held in memory only, never written to disk or kept on the phone. They start on 9 February 2018, so results differ a little from
+  the private page's.
+- **It opens with `CARCASS_COINGECKO_KEY`.** Until then `/practice` says it isn't open yet, and the plan isn't on the Sales page. The
+  key needs CoinGecko's Analyst plan or higher (the smaller one has two years of history). When the key goes, it shuts again.
+- **Who gets in:** the owner, and subscribers on a CheckoutPage price named "Crash Test" (or pinned with
+  `CARCASS_SUB_PRICE_TIERS="price_id=practice"`). The master, plan and hold switches on `/sales` cut it like any other plan. This
+  plan doesn't open the agents, and the agents' plans don't open this.
+
+Before the first customer it needs that key, the server online, a customer agreement and a privacy policy read by a lawyer
+(CoinGecko's terms want both, naming CoinGecko), and CoinGecko's word that daily prices may go to signed-in customers' charts. It has
+been tested against a stand-in that answers the way CoinGecko's documents say, not yet against the real paid service.
+
+`uv run pytest tests/test_practice.py` checks all of it, and drives the page in a phone-sized browser with `practice/test/site.cjs`.
 
 ## Brain views and the amount per trade
 

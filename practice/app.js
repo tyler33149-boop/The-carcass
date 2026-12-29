@@ -2,6 +2,8 @@
    year you've opened, your practice runs) goes in your own private document, or on this phone only when that can't be reached. */
 {
   const C = window.Crash, P = window.Prices, L = window.LINKS || {}, $ = (id) => document.getElementById(id);
+  // What's different when customers have the page (carcass/static/practice-runtime.js sets this). The private page has none of it.
+  const SITE = window.CRASH_SITE || {}, VIEWS = SITE.views || ["brain", "test", "practice", "trade", "vembit"];
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const NAMES = { BTC: "Bitcoin", ETH: "Ether", SOL: "Solana", XRP: "XRP", DOGE: "Dogecoin", ADA: "Cardano", LINK: "Chainlink", LTC: "Litecoin", AVAX: "Avalanche", BNB: "BNB", SUI: "Sui", NEAR: "Near" };
   const pc = (x, dp = 0) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(dp) + "%";
@@ -11,7 +13,7 @@
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const state = { v: 1, design: C.tidy({ bot: "slow", coin: "BTC", stake: 20, lev: 2, stop: 8 }), seen: {}, runs: [], tab: "test" };
-  let mcp = null, db = null, doc = null, loaded = false, saving = Promise.resolve(), live = {}, liveTimer = 0;
+  let mcp = null, db = null, doc = null, loaded = false, saving = Promise.resolve(), unsaved = null, live = {}, liveTimer = 0;
   const bars = {}, asking = {};
 
   // ---- keeping things
@@ -21,16 +23,19 @@
     if (!loaded) return; // never save over what's stored before it has been read
     const body = { v: 1, design: state.design, seen: state.seen, runs: state.runs.slice(0, 20), desk: state.desk || null, real: state.real || null, live: state.live || [], brain: state.brain || null };
     local.set("crash-state", body);
-    if (doc) saving = saving.then(() => doc.set(body)).catch(() => { $("liveAt").textContent = "Couldn't save just now. It'll try again on your next change."; });
+    if (!doc) return;
+    // One save at a time, always of the latest: a dragged slider changes things faster than they can be saved.
+    if (!unsaved) saving = saving.then(() => { const b = unsaved; unsaved = null; return doc.set(b); }).catch(() => { $("liveAt").textContent = "Couldn't save just now. It'll try again on your next change."; });
+    unsaved = body;
   }
   function take(x) {
     if (!x || typeof x !== "object") return;
     if (x.design) state.design = C.tidy(x.design);
     if (x.seen && typeof x.seen === "object") for (const k of Object.keys(x.seen)) if (P.COINS.includes(k) && x.seen[k] && typeof x.seen[k].key === "string") state.seen[k] = x.seen[k];
-    if (x.real && typeof x.real === "object") state.real = window.Real.tidy(x.real);
+    if (x.real && typeof x.real === "object" && window.Real) state.real = window.Real.tidy(x.real);
     if (Array.isArray(x.live)) state.live = x.live.slice(0, 20);
     if (x.brain && typeof x.brain === "object") state.brain = { mute: Array.isArray(x.brain.mute) ? x.brain.mute.map(String).slice(0, 6) : [], need: +x.brain.need || 4, locks: Array.isArray(x.brain.locks) ? x.brain.locks.slice(-60) : [], follow: !!x.brain.follow };
-    if (x.desk && typeof x.desk === "object") { state.desk = window.Desk.tidy(x.desk); window.CrashTrade?.load(state.desk); }
+    if (x.desk && typeof x.desk === "object" && window.Desk) { state.desk = window.Desk.tidy(x.desk); window.CrashTrade?.load(state.desk); }
     if (Array.isArray(x.runs)) state.runs = x.runs.filter((r) => r && r.design && Number.isFinite(+r.at)).map((r) => ({ id: String(r.id), design: C.tidy(r.design), at: +r.at, cash: +r.cash || 1000 }));
   }
 
@@ -43,7 +48,7 @@
   }
   function days(coin, say) {
     if (bars[coin]) return Promise.resolve(bars[coin]);
-    if (!asking[coin]) asking[coin] = P.daily(call, coin, { store: local, onStep: (n) => say && say(`Loading ${NAMES[coin]}'s days since 2018… ${n.toLocaleString("en")} so far`) })
+    if (!asking[coin]) asking[coin] = P.daily(call, coin, Object.assign({ store: local, onStep: (n) => say && say(`Loading ${NAMES[coin]}'s days since 2018… ${n.toLocaleString("en")} so far`) }, SITE.daily))
       .then((r) => (bars[coin] = r.bars)).finally(() => { delete asking[coin]; });
     return asking[coin];
   }
@@ -124,7 +129,7 @@
     if (!bars[d.coin] || !bars.BTC) say(`Loading ${NAMES[d.coin]}'s days since 2018…`);
     let b, btc;
     try { btc = await days("BTC", say); b = d.coin === "BTC" ? btc : await days(d.coin, say); }
-    catch (e) { if (my === gen) out.innerHTML = `<p class="load">Vembit didn't send the prices${e && e.retryable ? " (it's busy)" : ""}. <button type="button" id="again">Try again</button></p>`; const a = $("again"); if (a) a.onclick = go; return; }
+    catch (e) { if (my === gen) out.innerHTML = `<p class="load">${e && e.plain ? esc(e.message) : `Vembit didn't send the prices${e && e.retryable ? " (it's busy)" : ""}.`} <button type="button" id="again">Try again</button></p>`; const a = $("again"); if (a) a.onclick = go; return; }
     if (my !== gen) return;
     const now = Date.now(), seen = state.seen[d.coin] || null, k = C.key(d), pr = state.runs.find((x) => C.key(x.design) === k);
     let prac = null; if (pr && b.length) prac = C.practice(b, pr.design, pr, { now, price: live[d.coin] && live[d.coin].price });
@@ -207,7 +212,7 @@
       if (!b) return `<div class="run"><b>${esc(C.BOTS[d.bot].name)} on ${d.coin}</b><p class="bad">Couldn't load ${d.coin}'s prices just now.</p></div>`;
       const p = C.practice(b, d, x, { now: Date.now(), price: live[d.coin] && live[d.coin].price });
       const pos = !p.eq.length ? "It starts trading at the next day's open" : p.pos ? `${p.pos.side > 0 ? "Up" : "Down"} on ${d.coin} since ${day(p.pos.from)}, from ${usd(p.pos.entry)}${p.pos.buys > 1 ? ` (${p.pos.buys} pieces)` : ""}` : "No trade open";
-      const want = p.next === null ? "" : ` The rule wants to be ${p.next > 0 ? "up" : p.next < 0 ? "down" : "out"} at the next open.`;
+      const want = p.next === null || SITE.signals === false ? "" : ` The rule wants to be ${p.next > 0 ? "up" : p.next < 0 ? "down" : "out"} at the next open.`;
       const trial = p.days >= C.TRIAL ? (p.change > 0 ? "90 days in profit: this earns the sealed-year mark." : "90 days done, not in profit.") : `${C.TRIAL - p.days} days to go for the sealed-year mark.`;
       return `<div class="run"><header><h3>${esc(C.BOTS[d.bot].name)} on ${NAMES[d.coin]}</h3><span class="note">${d.lev}x, ${d.stake}% a trade${d.stop ? `, ${d.stop}% stop` : ""}</span></header>
         <p><span class="big ${p.change < 0 ? "bad" : ""}">${usd(p.value)}</span> <b class="${p.change < 0 ? "bad" : ""}">${pc(p.change, 1)}</b> since ${day(x.at)} (${p.days} day${p.days === 1 ? "" : "s"})</p>
@@ -224,7 +229,7 @@
     clearTimeout(liveTimer);
     if (state.tab !== "practice" || !mcp || !state.runs.length) return;
     try { live = Object.assign(live, await P.live(call, [...new Set(state.runs.map((x) => x.design.coin))])); $("liveAt").textContent = "Live prices checked " + new Date().toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }) + ", every 30 seconds while this tab is open."; drawRuns(); }
-    catch (e) { $("liveAt").textContent = "Vembit didn't answer with live prices. Trying again in 30 seconds."; }
+    catch (e) { $("liveAt").textContent = (e && e.plain ? "Live prices aren't coming through." : "Vembit didn't answer with live prices.") + " Trying again in 30 seconds."; }
     liveTimer = setTimeout(tick, 30000);
   }
 
@@ -232,10 +237,10 @@
 
   // ---- tabs
   function show() {
-    const t = ["brain", "test", "practice", "trade", "vembit"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "brain";
+    const t = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : VIEWS[0];
     state.tab = t;
     window.CrashTrade?.show(t === "trade"); window.CrashBrain?.show(t === "brain"); window.CrashVembit?.show(t === "vembit");
-    for (const v of ["brain", "test", "practice", "trade", "vembit"]) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    for (const v of VIEWS) { $("view-" + v).hidden = v !== t; const a = $("t-" + v); if (v === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     if (t === "practice") { drawRuns(); tick(); }
   }
   addEventListener("hashchange", show);

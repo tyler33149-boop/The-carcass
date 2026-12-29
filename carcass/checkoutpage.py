@@ -1,4 +1,4 @@
-"""Subscriptions sold on CheckoutPage (Base, Mid-tier, Lux), with a master shut-off.
+"""Subscriptions sold on CheckoutPage (Base, Mid-tier, Lux, and Crash Test's own plan), with a master shut-off.
 
 Each paying subscriber gets a Carcass workspace on their plan. Access follows the subscription:
 - active or trialing: the workspace works, up to its plan's highest model, with monthly credits
@@ -8,6 +8,9 @@ Each paying subscriber gets a Carcass workspace on their plan. Access follows th
 
 The owner also has three switches: a master switch for every subscriber, one per plan, and a
 hold on any one person. All three cut access whatever CheckoutPage says.
+
+Crash Test's plan (config.PRACTICE) covers the practice app and nothing else. practice.py checks the
+subscription itself; everywhere else a workspace with only that plan counts as cut off.
 
 CheckoutPage is read, never trusted: the webhook endpoint only starts a fresh read of the
 subscriptions from the API with the owner's key, so a forged webhook can't open access. A timed
@@ -61,6 +64,7 @@ TIER_OFF_KEY = "subs.tier_off."
 LAST_SYNC_KEY = "subs.last_sync"
 LAST_ERROR_KEY = "subs.last_error"
 GRANT_EVERY = timedelta(days=30)
+PRACTICE_ONLY = "This plan is for the practice app at /practice, not the agents."
 
 
 class CheckoutPageError(RuntimeError):
@@ -220,7 +224,7 @@ def _cut_reason(s: dict) -> str:
     """Why this subscription has no access right now ('' means it has access)."""
     if not master_on():
         return "All subscriptions are switched off by the owner."
-    if not s["tier"]:
+    if s["tier"] not in config.SUB_TIERS:
         return "Its CheckoutPage price doesn't match a Carcass plan."
     if not tier_on(s["tier"]):
         return f"The {config.SUB_TIERS[s['tier']]['name']} plan is switched off."
@@ -249,12 +253,15 @@ def _workspace_for(s: dict) -> int | None:
     else:
         ws, _token = db.create_workspace(s["name"] or s["email"].split("@")[0], s["email"])
         ws_id = ws["id"]
-        db.execute("UPDATE workspaces SET credits = 0 WHERE id = ?", (ws_id,))   # the plan grants credits, not sign-up
+        # The plan grants credits, not sign-up. And a practice plan is shut to the agents from the first moment.
+        db.execute("UPDATE workspaces SET credits = 0, access_cut = ? WHERE id = ?",
+                   (PRACTICE_ONLY if s["tier"] == config.PRACTICE else "", ws_id))
         tier = config.SUB_TIERS[s["tier"]]["name"]
         db.post(db.owner_workspace()["id"], "system",
                 f"New {tier} subscriber: {s['name'] or s['email']}. Their workspace is ready. Open the Sales page "
                 "(/sales) and press Issue sign-in key to get the link to send them.", "sales")
-        db.post(ws_id, "system", f"Welcome to Carcass {tier}. Add agents from the Market to get started.")
+        if s["tier"] != config.PRACTICE:
+            db.post(ws_id, "system", f"Welcome to Carcass {tier}. Add agents from the Market to get started.")
     db.execute("UPDATE cp_subscriptions SET workspace_id = ? WHERE id = ?", (ws_id, s["id"]))
     return ws_id
 
@@ -262,6 +269,8 @@ def _workspace_for(s: dict) -> int | None:
 def _grant(s: dict, ws_id: int) -> None:
     """Monthly credits while paid, and a share once during a trial."""
     tier = config.SUB_TIERS[s["tier"]]
+    if not tier["credits"]:
+        return
     now = datetime.now(timezone.utc)
     if s["status"] == "active":
         last = s["paid_grant_at"]
@@ -278,9 +287,20 @@ def _grant(s: dict, ws_id: int) -> None:
         db.log_money(ws_id, "credit_grant", 0, note, credits=credits)
 
 
+def _tell(changed: dict, s: dict, cut: str) -> None:
+    """Tell the owner that this subscriber lost access, or has it back."""
+    who, what = s["name"] or s["email"], "Access to Crash Test" if s["tier"] == config.PRACTICE else "Access"
+    changed["cut" if cut else "opened"].append(who)
+    db.post(db.owner_workspace()["id"], "system",
+            f"{what} cut for {who}: {cut}" if cut else f"{what} restored for {who}.", "sales")
+
+
 def apply_access() -> dict:
     """Work out every subscriber's access and set each workspace's plan and cut-off to match."""
     changed = {"opened": [], "cut": []}
+    practised = {r["workspace_id"]: r["had"] for r in db.rows(   # who had Crash Test before this check: 1 yes, 0 not any more
+        "SELECT workspace_id, MAX(access) AS had FROM cp_subscriptions WHERE tier = ? AND workspace_id IS NOT NULL "
+        "GROUP BY workspace_id", (config.PRACTICE,))}
     for s in db.rows("SELECT * FROM cp_subscriptions ORDER BY first_seen_at"):
         reason = _cut_reason(s)
         if not reason and not s["workspace_id"]:
@@ -290,25 +310,28 @@ def apply_access() -> dict:
         db.execute("UPDATE cp_subscriptions SET access = ?, reason = ? WHERE id = ?", (0 if reason else 1, reason, s["id"]))
         if not reason and s["workspace_id"]:
             _grant(s, s["workspace_id"])
-    owner = db.owner_workspace()
     for w in db.rows("SELECT DISTINCT workspace_id FROM cp_subscriptions WHERE workspace_id IS NOT NULL"):
         ws_id = w["workspace_id"]
         ws = db.get_workspace(ws_id)
         if not ws or ws["is_owner"]:
             continue
         subs = db.rows("SELECT * FROM cp_subscriptions WHERE workspace_id = ?", (ws_id,))
-        live = [s for s in subs if s["access"]]
-        best = max(live or subs, key=lambda s: config.BRAIN_RANK.get(config.SUB_TIERS.get(s["tier"], {}).get("ceiling"), -1))
-        cut = "" if live else (best["reason"] or "No active subscription.")
-        if cut != ws["access_cut"] or best["tier"] != ws["plan"]:
+        practice = sorted((s for s in subs if s["tier"] == config.PRACTICE), key=lambda s: s["access"])
+        if practice and practised.get(ws_id, practice[-1]["access"]) != practice[-1]["access"]:
+            _tell(changed, practice[-1], practice[-1]["reason"])
+        agents = [s for s in subs if s["tier"] != config.PRACTICE]
+        live = [s for s in agents if s["access"]]
+        best = max(live or agents or subs, key=lambda s: config.BRAIN_RANK.get(config.SUB_TIERS.get(s["tier"], {}).get("ceiling"), -1))
+        cut = "" if live else (best["reason"] or "No active subscription.") if agents else PRACTICE_ONLY
+        was = ws["access_cut"]
+        if cut != was or best["tier"] != ws["plan"]:
             db.execute("UPDATE workspaces SET access_cut = ?, plan = ? WHERE id = ?", (cut, best["tier"], ws_id))
-            who = best["name"] or best["email"]
-            if cut and not ws["access_cut"]:
-                changed["cut"].append(who)
-                db.post(owner["id"], "system", f"Access cut for {who}: {cut}", "sales")
-            elif not cut and ws["access_cut"]:
-                changed["opened"].append(who)
-                db.post(owner["id"], "system", f"Access restored for {who}.", "sales")
+            if PRACTICE_ONLY in (cut, was):
+                continue   # a first plan of the other kind is neither a pause nor a return
+            if cut and not was:
+                _tell(changed, best, cut)
+            elif not cut and was:
+                _tell(changed, best, "")
                 db.post(ws_id, "system", "Your subscription is active again. Welcome back.")
     return changed
 
@@ -417,7 +440,8 @@ def summary() -> dict:
         "webhook_signed": bool(config.CHECKOUTPAGE_WEBHOOK_SECRET),
         "last_sync": meta_get(LAST_SYNC_KEY, ""),
         "last_error": meta_get(LAST_ERROR_KEY, ""),
-        "tiers": [{"id": k, "name": t["name"], "ceiling": t["ceiling"], "model": config.BRAIN_MODELS[t["ceiling"]],
+        "tiers": [{"id": k, "name": t["name"], "ceiling": t["ceiling"],
+                   "model": "" if k == config.PRACTICE else config.BRAIN_MODELS[t["ceiling"]],
                    "credits": t["credits"], "on": tier_on(k),
                    "subscribers": sum(1 for s in subs if s["tier"] == k and s["access"])}
                   for k, t in config.SUB_TIERS.items()],
