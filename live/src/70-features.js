@@ -590,11 +590,10 @@ async function wipeAll(progress) {
 
 /* ---------- 8 Welcome tour ---------- */
 const TOUR = [
-  { t: "Welcome to Carcass", b: "Your AI crew lives and works in this city. Each building is a department; tap a person to see what they're doing.", el: "#hq" },
-  { t: "The menu", b: "City, Crew, Work, Money and Launch hold every part of the station. Sections with more than one page show sub-tabs.", el: ".cx-menu, #nav" },
-  { t: "Start the crew", b: "Hire the company to create your team, then Open the factory (or turn on Autopilot) to run their jobs.", el: ".door-btn" },
-  { t: "Find anything", b: "Search (the magnifier, Ctrl/⌘ K or /) jumps to agents, files and sections, and holds actions like Playbooks, Schedules, the sky, Follow and Backup.", el: "#cxfSearch" },
-  { t: "Playbooks and schedules", b: "Playbooks queue a chain of jobs across departments in one tap. Schedules repeat a job every day or week.", el: null },
+  { t: "Welcome to Carcass", b: "Type what you want done here. The crew writes a short brief, does the job and checks it. If something important is missing, it asks you first.", el: "#tdText" },
+  { t: "Your yes comes first", b: "Nothing is spent, posted or sent to anyone until you approve it. Those requests wait on Home, under Needs your yes.", el: ".td-need" },
+  { t: "The menu", b: "Home, Crew, Work, Money and World hold everything. Every job is listed under Work, and the city is under World.", el: ".cx-menu, #nav" },
+  { t: "Find anything", b: "Search (the magnifier, Ctrl/⌘ K or /) jumps to agents, files and sections, and holds actions like Playbooks, Schedules and Backup.", el: "#cxfSearch" },
 ];
 function clearSpot() { document.querySelectorAll(".cxf-spot").forEach(e => e.classList.remove("cxf-spot")); }
 function tour(i = 0) {

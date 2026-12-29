@@ -68,6 +68,13 @@ def test_viewers_empty_text_and_an_empty_crew_queue_nothing():
     assert out["calls"] == [] and "Crew" in out["e"]
 
 
+def test_the_first_request_hires_the_crew_but_never_before_the_page_has_loaded():
+    body = "const crew = S.agents; S.agents = []; S.loaded = %s; globalThis.installCrew = async () => { calls.push(['hire']); S.agents = crew; }; reply = [" + GOOD + "]; await B.submit('Write a gutter guide'); return calls.map(c => c[0]);"
+    out = run(body % "true")
+    assert out[0] == "hire" and "add" in out
+    assert run(body % "false") == []
+
+
 JOB = "const t = { id: 'j', agentId: 'nova', source: 'owner', prompt: 'P', ask: 'A', brief: { goal: 'g', done: ['one', 'two'] } }, a = S.agents[1];"
 
 

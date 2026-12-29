@@ -117,3 +117,10 @@ def test_page_has_the_today_section_badge_and_module():
     assert "/* 87-today.js */" in page and "/* 87-today.css */" in page
     src = TODAY.read_text()
     assert ".add(" not in src and ".set(" not in src and ".update(" not in src   # Today never writes to the database itself
+
+
+def test_the_welcome_tour_describes_the_menu_as_it_is():
+    page = PAGE.read_text() if hasattr(PAGE, "read_text") else PAGE
+    tour = page.split("const TOUR = [", 1)[1].split("];", 1)[0]
+    assert "Home, Crew, Work, Money and World" in tour and "#tdText" in tour
+    assert "Launch" not in tour and "lives and works in this city" not in tour

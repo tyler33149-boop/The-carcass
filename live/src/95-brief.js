@@ -97,9 +97,12 @@ B.submit = async function submit(text, answer) {
   text = String(text || "").trim(); if (!text) return null;
   if (B.state.phase === "thinking") return null;
   if (S.canWrite === false) { set({ error: "You can look at this station but not give it work." }); return null; }
-  if (!S.agents.length) { set({ text, error: "Hire the crew first: open Crew." }); return null; }
   if (!sample) { set({ text, error: "Claude isn't reachable from this page. Open it in claude.ai." }); return null; }
   const my = ++turn; set({ phase: "thinking", text, error: "", sent: null });
+  if (!S.agents.length && S.loaded) {   // the first request on a new page hires the crew. Only once the data is in: hiring writes over what is there
+    try { await installCrew(); const all = typeof CREW === "undefined" ? 1 : CREW.length; for (let i = 0; i < 40 && S.agents.length < all; i++) await sleep(150); } catch (e) { console.warn("hire", e); }
+  }
+  if (!S.agents.length) { set({ phase: "idle", text, error: "There is no crew yet. Open Crew to hire one." }); return null; }
   const crew = B.crew(); let b = null;
   try { b = B.parse(await quick(B.ask(text, crew, answer), 60e3), crew.map(a => a.name)); } catch (e) { console.warn("brief", e); }
   if (my !== turn) return null;
