@@ -52,7 +52,7 @@ def test_follow_ups_stop_after_two():
 def test_page_uses_the_helpers():
     page = PAGE.read_text()
     assert "let mcp = null, webProblem" not in page
-    assert "const unfinished = needsFollowUp(status, result, t.contN);" in page
+    assert "const unfinished = needsFollowUp(status, result, t.contN) || (unsaved.length > 0 && (t.contN || 0) < 1);" in page
     assert page.count("webWorked();") >= 2
 
 

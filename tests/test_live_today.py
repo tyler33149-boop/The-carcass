@@ -124,3 +124,18 @@ def test_the_welcome_tour_describes_the_menu_as_it_is():
     tour = page.split("const TOUR = [", 1)[1].split("];", 1)[0]
     assert "Home, Crew, Work, Money and World" in tour and "#tdText" in tour
     assert "Launch" not in tour and "lives and works in this city" not in tour
+
+
+@needs_node
+def test_the_box_plays_back_what_it_understood_and_asks_before_starting():
+    out = run("""CX.today.say({ phase: "confirm", talk: [], draft: { heard: "You want <b>coins</b>", goal: "A game", done: ["game.html"], assumed: ["Phones first"], mission: "Coins", drop: [{ id: "x", agent: "Atlas", title: "Gear pack" }] } })""")
+    assert "&lt;b&gt;coins" in out and "Phones first" in out and "Gear pack" in out
+    assert "data-tdyes" in out and "data-tdfix" in out and 'id="tdDrop" checked' in out
+    asked = run("""CX.today.say({ phase: "ask", talk: [{ q: "Who for?", a: "Kids" }], question: { text: "How big?", choices: [] }, draft: {} })""")
+    assert "Kids" in asked and "data-tdskip" in asked and "td-choices" not in asked
+
+
+@needs_node
+def test_starters_open_a_conversation_not_a_playbook():
+    page = PAGE.read_text()
+    assert "data-tdstart=" in page and run("CX.today.STARTS.every(s => s[2].endsWith('?') || s[2].includes('?'))")

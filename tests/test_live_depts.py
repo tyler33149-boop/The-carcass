@@ -117,3 +117,12 @@ def test_the_page_carries_the_kits_relay_and_the_hook():
     assert 'LISTINGS["relay"]' in page and 'relay: { name: "Relay", listing: "relay"' in page
     assert 'agent.support === "relay" ? ["team_status"' in page
     assert 'k === "relay" ||' in (SRC / "79-super.js").read_text()   # a super agent never stands in for Relay
+
+
+@needs_node
+def test_with_a_mission_departments_build_for_it_instead_of_the_starter_lines():
+    out = run("""const D = CX.depts, k = D.kitFor("gameplay", "Gameplay Code", "game code", "game", "Make a coin game."), none = D.kitFor("gameplay", "Gameplay Code", "game code", "game", "");
+      return { c: D.charter(k, [], null), n: D.charter(none, [], null) };""")
+    for text in out.values():
+        assert "Shopify" not in text and "XMR" not in text and "gear_demo_scene" not in text and "JoltPhysics" not in text
+    assert "Make a coin game." in out["c"] and "hasn't set a mission yet" in out["n"]

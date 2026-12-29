@@ -61,3 +61,12 @@ def test_new_stations_start_from_a_recipe_and_keep_the_mission():
     assert page.count("${recipePicker()}") == 2          # the city and the station both offer the recipes
     assert 'mission: S.ops.mission || ""' in page        # saved with the other settings
     assert "COMPANY MISSION (set by the owner" in page   # and every agent sees it
+
+
+def test_a_recipe_asks_the_owner_instead_of_starting_stock_work():
+    page = PAGE.read_text()
+    recipes = re.search(r"const RECIPES = \[(.*?)\n\];", page, re.S).group(1)
+    assert recipes.count("ask: ") == 6 and "mission:" not in recipes and "first:" not in recipes
+    hire = page[page.index("async function startRecipe(id) {\n  const r = RECIPES"):]
+    hire = hire[:hire.index("/* ---------- running an agent")]
+    assert "CX.brief.open(" in hire and "addTask(" not in hire

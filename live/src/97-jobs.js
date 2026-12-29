@@ -48,7 +48,7 @@ J.open = function open(id) {
 };
 J.retry = async function retry(id) {
   const t = S.tasks.find(x => x.id === id); if (!t || !J.canRetry(t) || S.canWrite === false) return false;
-  await db.doc("tasks/" + id).update({ status: "queued", createdAt: Date.now(), notBefore: 0, retries: 0, retried: false, resumeN: (t.trail || []).length ? 1 : 0, check: null, finishedAt: null, boost: true, note: "you asked to try again" });
+  await db.doc("tasks/" + id).update({ status: "queued", createdAt: Date.now(), notBefore: 0, retries: 0, retried: false, resumeN: (t.trail || []).length ? 1 : 0, check: null, finishedAt: null, boost: true, forOwner: true, note: "you asked to try again" });
   return true;
 };
 J.init = function init() {

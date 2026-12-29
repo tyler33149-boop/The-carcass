@@ -1,4 +1,4 @@
-"""Briefs and done-checks (live/src/95-brief.js)."""
+"""Listening to the owner, briefs and done-checks (live/src/95-brief.js)."""
 import json
 import pathlib
 import shutil
@@ -19,6 +19,7 @@ globalThis.S = { canWrite: true, running: {}, tasks: [], agents: [{ id: 'atlas',
 globalThis.RUN = { paused: false, active: null }; globalThis.LISTINGS = { w: { tagline: 'writes' } }; globalThis.DEPTS = {};
 globalThis.unavailable = a => a.off || ''; globalThis.deptOf = () => 'x'; globalThis.isLead = () => false;
 globalThis.flow = n => calls.push('flow' + n); globalThis.runTask = async id => { calls.push('run ' + id); return 'done'; };
+globalThis.setOps = async p => { calls.push(['ops', p]); };
 globalThis.addTask = async (a, p, s) => { calls.push(['add', a.name, s, p]); return 't' + calls.length; };
 globalThis.findFile = async n => ({ name: n, content: 'body of ' + n });
 globalThis.sample = async p => { calls.push(['ask', p]); const r = reply.shift(); if (r instanceof Error) throw r; return { text: r }; };
@@ -55,12 +56,86 @@ def test_a_bad_reply_or_no_connection_still_sends_the_request_as_typed():
         assert add[1] == "Atlas" and add[3] == "Do the thing"
 
 
-def test_it_asks_once_at_most():
-    q = "JSON.stringify({ goal: 'A post', done: ['saved'], agent: 'Nova', question: { text: 'Which shop?', choices: ['A', 'B'] } })"
-    out = run(f"reply = [{q}, {q}]; await B.submit('Post it'); const first = B.state.phase, n = calls.filter(c => c[0] === 'add').length; await B.submit('Post it', {{ q: 'Which shop?', a: 'A' }}); return {{ first, n, calls }};")
-    assert out["first"] == "ask" and out["n"] == 0
+def reply(**over):
+    base = {"heard": "You want a game.", "size": "small", "question": None, "goal": "A game", "steps": ["Build it"], "done": ["game.html is saved"], "assumed": [], "agent": "Nova", "mission": "", "drop": []}
+    return json.dumps(json.dumps({**base, **over}))
+
+
+ASK1 = reply(size="big", question={"text": "Who is it for?", "choices": ["Kids", "Everyone"]})
+ASK2 = reply(size="big", question={"text": "How does it earn money?", "choices": []})
+BIG = reply(size="big", heard="You want a coin game with thousands of levels.", mission="Make a coin game people play every day.", drop=[1, 9])
+
+
+def test_it_keeps_listening_until_it_understands_then_plays_it_back_and_waits():
+    out = run(f"""reply = [{ASK1}, {ASK2}, {BIG}]; await B.submit('A coin game'); const one = B.state;
+      await B.submit('A coin game', {{ q: 'Who is it for?', a: 'Kids' }}); const two = B.state;
+      await B.submit('A coin game', {{ q: 'How does it earn money?', a: 'Ads' }}); return {{ one, two, three: B.state, calls }};""")
+    assert out["one"]["phase"] == "ask" and out["one"]["question"]["choices"] == ["Kids", "Everyone"]
+    assert out["two"]["question"]["text"] == "How does it earn money?" and out["two"]["talk"] == [{"q": "Who is it for?", "a": "Kids"}]
+    asks = [c[1] for c in out["calls"] if c[0] == "ask"]
+    assert "The owner answered: Kids" in asks[2] and "The owner answered: Ads" in asks[2]      # nothing they said is forgotten
+    assert out["three"]["phase"] == "confirm" and not [c for c in out["calls"] if c[0] in ("add", "ops")]   # nothing starts before their yes
+
+
+CONFIRM = f"S.tasks = [{{ id: 'old', agent: 'Atlas', status: 'queued', source: 'deptkit', prompt: 'gear pack' }}]; window.CX.first = {{}}; reply = [{BIG}]; await B.submit('A coin game');"
+
+
+def test_yes_sets_the_mission_from_their_words_clears_what_it_replaced_and_starts():
+    out = run(CONFIRM + "await B.confirm(); return { calls, writes, state: B.state };")
+    assert ["ops", {"mission": "Make a coin game people play every day."}] in out["calls"]
+    assert ["tasks/old", "stopped"] in [[w[0], w[1].get("status")] for w in out["writes"]]
+    add = next(c for c in out["calls"] if c[0] == "add")
+    assert add[3].startswith("A coin game") and "WHAT THE OWNER WANTS: You want a coin game" in add[3]
+    kept = run(CONFIRM + "await B.confirm(false); return writes;")
+    assert "tasks/old" not in [w[0] for w in kept]
+
+
+def test_a_correction_is_heard_and_played_back_again():
+    out = run(CONFIRM + f"""reply = [{reply(size="big", heard="You want it for adults.")}]; await B.submit('A coin game', {{ q: 'Is this right?', a: 'No, for adults', fix: true }}); return {{ s: B.state, calls }};""")
+    assert out["s"]["phase"] == "confirm" and out["s"]["draft"]["heard"] == "You want it for adults."
+    assert "No, for adults" in out["calls"][-1][1] and not [c for c in out["calls"] if c[0] == "add"]
+
+
+def test_it_stops_asking_after_five_questions():
+    out = run(f"""reply = Array(7).fill({ASK1}); await B.submit('A coin game');
+      for (let i = 0; i < 5; i++) await B.submit('A coin game', {{ q: 'q' + i, a: 'a' + i }}); return {{ p: B.state.phase, last: calls.filter(c => c[0] === 'ask').at(-1)[1] }};""")
+    assert out["p"] == "confirm" and "You have asked enough" in out["last"]
+
+
+def test_answers_are_kept_when_the_ai_drops_out_mid_conversation():
+    out = run(f"reply = [{ASK1}, new Error('offline')]; await B.submit('A coin game'); await B.submit('A coin game', {{ q: 'Who is it for?', a: 'Kids' }}); return calls;")
+    add = next(c for c in out if c[0] == "add")
+    assert add[1] == "Atlas" and "They answered: Kids" in add[3]
+
+
+def test_a_starter_asks_what_they_have_in_mind_and_waits_for_the_crew():
+    out = run(f"""let hired = false; B.open({{ text: 'Make a game', question: 'What game?', choices: ['Suggest some'], wait: sleepy() }});
+      function sleepy() {{ return new Promise(r => setTimeout(() => {{ hired = true; r(); }}, 30)); }}
+      const first = B.state, before = calls.length; reply = [{ASK2}]; await B.submit('Make a game', {{ q: 'What game?', a: 'Coins' }}); return {{ first, before, hired, s: B.state.phase }};""")
+    assert out["first"]["phase"] == "ask" and out["first"]["question"]["text"] == "What game?" and out["before"] == 0
+    assert out["hired"] and out["s"] == "ask"
+
+
+def test_a_conversation_survives_a_reload():
+    out = run(f"""const store = {{}}; globalThis.localStorage = {{ getItem: k => store[k] ?? null, setItem: (k, v) => {{ store[k] = v; }}, removeItem: k => {{ delete store[k]; }} }};
+      reply = [{ASK1}]; await B.submit('A coin game'); B.state = {{ phase: 'idle', text: '', talk: [] }}; const back = B.restore(), s = B.state; B.reset(); return {{ back, s, left: Object.keys(store).length }};""")
+    assert out["back"] and out["s"]["question"]["text"] == "Who is it for?" and out["s"]["text"] == "A coin game" and out["left"] == 0
+
+
+HANDED = "window.CX.first = { mine: () => true }; const a = S.agents[1], t = { id: 'j', agentId: 'nova', source: 'agent:Atlas', depth: 1, prompt: 'Brief: save x.md with prices' };"
+
+
+def test_work_handed_to_a_teammate_is_checked_and_sent_back_once():
+    bad = """'{"done": false, "missing": ["no prices"]}'"""
+    out = run(HANDED + f"reply = [{bad}, {bad}]; const one = await B.handed(a, t, 'r', ['x.md'], 0), two = await B.handed(a, {{ ...t, id: 'k', fixOf: 'j', fixN: 1 }}, 'r', [], 0); return {{ one, two, calls, writes }};")
     adds = [c for c in out["calls"] if c[0] == "add"]
-    assert len(adds) == 1 and "They answered: A" in adds[0][3]
+    assert out["one"] == "fixing" and len(adds) == 1 and adds[0][2] == "agent:Atlas" and "no prices" in adds[0][3]   # same source, so the lead still gets it
+    assert out["two"] == "short" and out["writes"][-1][1]["check"]["missing"] == ["no prices"]
+    assert run(HANDED + """reply = ['{"done": true, "missing": []}']; return B.handed(a, t, 'r', [], 0);""") == "ok"
+
+
+def test_the_apps_own_handoffs_cost_no_check():
+    assert run(HANDED + "window.CX.first.mine = () => false; return [await B.handed(a, t, 'r', [], 0), calls.length];") == [None, 0]
 
 
 def test_viewers_empty_text_and_an_empty_crew_queue_nothing():

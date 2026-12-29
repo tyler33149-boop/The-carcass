@@ -277,7 +277,7 @@ The crew paints at the Art Studio and the owner may sell the best pieces as digi
 const TKEY = "carcass.etsyTrends";
 A.trends = async function trends(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
-  const last = ls.get(TKEY, 0); if (!force && Date.now() - last < 7 * 864e5) return null;
+  const last = ls.get(TKEY, 0); if (!force && (Date.now() - last < 7 * 864e5 || !CX.first?.spare(st.tasks, Date.now()) || !CX.first.fits("trends", st.ops?.mission))) return null;
   if ((st.tasks || []).some(t => t.source === "trends" && ["queued", "running"].includes(t.status))) return null;
   const pick = st.agents.find(a => /market-analyst/.test(a.listing || "")) || st.agents.find(a => /(scout|researcher|growth-hacker)/.test(a.listing || "")) || st.agents.find(a => a.tier !== "apex");
   if (!pick) return null; await addTask(pick, TREND_PROMPT, "trends"); ls.set(TKEY, Date.now());

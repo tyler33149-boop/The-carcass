@@ -201,6 +201,7 @@ C.tick = async function tick() {
     const ctx = { kits: files.filter(f => /\.sale\.json$/i.test(f.name)).map(f => ({ name: f.name, ago: ago(f.createdAt) })),
       passes: passes.slice(-8), outbox: files.filter(f => f.delivered && !/\.sale\.json$/i.test(f.name)).sort((a, b) => (b.deliveredAt || 0) - (a.deliveredAt || 0)).slice(0, 25)
         .map(f => ({ name: f.name, by: f.deliveredBy || f.agent || "", note: f.deliveryNote || "" })) };
+    if (!ctx.kits.length && !ctx.passes.length && !ctx.outbox.length) return;   // nothing finished yet, so nothing to pack
     await addTask(cl, C.closerPrompt(C.ORDER, ctx), "closer", 0);
     sel.last = now; await db.doc("settings/closer").set({ last: now }).catch(() => {});
   } catch (e) { console.warn("closer", e); }

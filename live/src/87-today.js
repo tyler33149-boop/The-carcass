@@ -70,7 +70,8 @@ T.bench = function bench(S, now, steps) {
   return list.map(t => { const own = (steps || {})[t.agentId] || t.trail || [];
     return { id: t.id, agentId: t.agentId, agent: t.agent || "", job: T.title(t), step: clip(own[own.length - 1] || "Reading the job", 110), mins: Math.max(0, Math.round((now - (t.startedAt || now)) / 60e3)) }; });
 };
-T.line = S => ((S && S.tasks) || []).filter(t => t && t.status === "queued").sort((a, b) => (b.boost ? 1 : 0) - (a.boost ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
+T.line = S => { const all = (S && S.tasks) || [], own = all.filter(t => t && t.status === "queued"), prio = t => (t.boost ? 0 : 1);
+  return CX.first ? CX.first.order(own, all, prio) : own.sort((a, b) => prio(a) - prio(b) || (a.createdAt || 0) - (b.createdAt || 0)); };
 
 // A job's name in a few words: the brief's goal, the owner's own words, or the first line of the job.
 T.title = function title(t) {
@@ -129,29 +130,43 @@ function waitItem(w, S) {
 }
 
 /* ---------- the box where the owner says what they want ---------- */
-const STARTS = [["product", "Make something to sell"], ["content", "Plan a week of posts"], ["line-art", "Sell an art print"]];
+// a starter opens the conversation; it doesn't start work: [label, the owner's request in their words, the first question, choices]
+T.STARTS = [["Make something to sell", "Make something to sell", "What do you want to sell, and who would buy it? A rough idea is enough.", ["I need ideas"]],
+  ["Plan a week of posts", "Plan a week of posts", "What are the posts for, and where will you post them?", []],
+  ["Build a website", "Build a website", "Who is the website for, and what should people do when they land on it?", []]];
 function askShell() {
   return `<form class="td-ask" id="tdAsk" aria-label="Give the crew a job"><label for="tdText">Tell the crew what you want done</label>
     <textarea id="tdText" rows="3" maxlength="4000" placeholder="Write a one-page price sheet for gutter cleaning that I can hand to customers"></textarea>
-    <div class="td-askrow"><span class="td-starts">${STARTS.map(([id, l]) => `<button type="button" class="ghost tiny" data-tdplay="${id}">${l}</button>`).join("")}<button type="button" class="linkish" data-tdplay="">All playbooks</button></span>
+    <div class="td-askrow"><span class="td-starts">${T.STARTS.map(([l], i) => `<button type="button" class="ghost tiny" data-tdstart="${i}">${l}</button>`).join("")}<button type="button" class="linkish" data-tdplay="">All playbooks</button></span>
       <button class="act" id="tdGo">Give it to the crew</button></div><div id="tdSay" aria-live="polite"></div></form>`;
 }
 T.say = function say(b) {   // what the box answers: thinking, one question, sent, or what went wrong
   if (!b) return "";
-  if (b.phase === "thinking") return `<p class="td-think">Reading your request and picking who should do it…</p>`;
-  if (b.phase === "ask" && b.question) return `<div class="td-q"><b>${H(b.question.text)}</b><div class="td-choices">${b.question.choices.map(c => `<button type="button" class="ghost" data-tdans="${H(c)}">${H(c)}</button>`).join("")}</div>
-    <div class="td-own"><input id="tdOwn" aria-label="Your answer" placeholder="Or type your answer"><button type="button" class="act tiny" data-tdown>Answer</button><button type="button" class="linkish" data-tdskip>Start without answering</button></div></div>`;
+  const talk = (b.talk || []).filter(x => !x.fix), said = talk.length ? `<dl class="td-talk">${talk.map(x => `<dt>${H(x.q)}</dt><dd>${H(x.a)}</dd>`).join("")}</dl>` : "";
+  if (b.phase === "thinking") return `${said}<p class="td-think">${(b.talk || []).length ? "Thinking about what you said…" : "Reading your request…"}</p>`;
+  const list = (h, xs) => xs && xs.length ? `<h4>${h}</h4><ul>${xs.map(x => `<li>${H(x)}</li>`).join("")}</ul>` : "", warn = b.error ? `<p class="td-warn">${H(b.error)}</p>` : "";
+  if (b.phase === "ask" && b.question) return `${said}<div class="td-q"><b>${H(b.question.text)}</b>${(b.question.choices || []).length ? `<div class="td-choices">${b.question.choices.map(c => `<button type="button" class="ghost" data-tdans="${H(c)}">${H(c)}</button>`).join("")}</div>` : ""}
+    <div class="td-own"><input id="tdOwn" aria-label="Your answer" placeholder="${(b.question.choices || []).length ? "Or type your answer" : "Type your answer"}"><button type="button" class="act tiny" data-tdown>Answer</button></div>
+    <div class="td-own">${b.draft ? `<button type="button" class="linkish" data-tdskip>Start with what you have</button>` : ""}<button type="button" class="linkish" data-tdreset>Start over</button></div>${warn}</div>`;
+  if (b.phase === "confirm" && b.draft) { const d = b.draft; return `<div class="td-q td-ok"><b>Here's what I understood</b><p>${H(d.heard || d.goal)}</p>
+    <h4>First, you get</h4><p>${H(d.goal)}</p>${list("It's done when", d.done)}${list("I'm assuming", d.assumed)}
+    ${d.mission ? `<h4>The whole crew will work toward</h4><p>${H(d.mission)}</p>` : ""}
+    ${(d.drop || []).length ? `<label class="td-drop"><input type="checkbox" id="tdDrop" checked> Take ${d.drop.length === 1 ? "this waiting job" : `these ${d.drop.length} waiting jobs`} out of line, because this replaces ${d.drop.length === 1 ? "it" : "them"}</label><ul>${d.drop.map(x => `<li>${H(x.agent ? x.agent + ": " : "")}${H(x.title)}</li>`).join("")}</ul>` : ""}
+    <div class="td-own"><button type="button" class="act" data-tdyes>Yes, start</button><button type="button" class="linkish" data-tdreset>Start over</button></div>
+    <div class="td-own"><input id="tdFix" aria-label="What to change" placeholder="Not quite? Say what to change"><button type="button" class="ghost tiny" data-tdfix>Change it</button></div>${warn}</div>`; }
   if (b.error) return `<p class="td-warn">${H(b.error)}</p>`;
-  if (b.sent) return `<p class="td-sent"><b>${H(b.sent.agent)} has it.</b> ${H(b.sent.goal)}</p>`;
+  if (b.sent) return `<p class="td-sent"><b>${H(b.sent.agent)} has it.</b> ${H(b.sent.goal)}${(b.sent.assumed || []).length ? ` I assumed: ${H(b.sent.assumed.join("; "))}.` : ""}</p>`;
   return "";
 };
 let saidKey = "";
 function paintAsk() {
   const B = CX.brief, b = B && B.state, box = document.getElementById("tdSay"); if (!box || !b) return;
   const go = document.getElementById("tdGo"), key = T.say(b), text = document.getElementById("tdText");
-  if (key !== saidKey) { saidKey = key; box.innerHTML = key; if (b.sent && b.phase === "idle" && !b.error && text) text.value = ""; }
+  if (key !== saidKey) { saidKey = key; box.innerHTML = key; if (text && b.phase === "idle" && !b.error && (b.sent || !b.text)) text.value = ""; if (text && b.phase !== "idle" && b.text) text.value = b.text;
+    if (b.phase === "ask" && b.talk?.length) document.getElementById("tdOwn")?.focus({ preventScroll: true }); }
   if (go) go.disabled = b.phase !== "idle" || S.canWrite === false;
   if (text) text.readOnly = b.phase !== "idle";
+  const row = document.querySelector("#tdAsk .td-askrow"); if (row) row.hidden = b.phase !== "idle";   // one thing at a time
 }
 
 T.render = function render(force) {
@@ -166,6 +181,7 @@ T.render = function render(force) {
     root.innerHTML = `<div class="td"><h2 class="td-sum" id="tdSum"></h2>${askShell()}<div id="tdMain"></div></div>`; lastHtml = saidKey = ""; built = true;
   }
   const d = T.day(st, now), conn = connRows(), bench = T.bench(st, now, st.logs), line = T.line(st), log = T.log(st, now, 40).filter(t => !t.fixOf && !/^(curiosity|wander|expedition)/.test(t.source || "")).slice(0, 6);
+  const isMine = t => !CX.first || CX.first.mine(t, st.tasks), mine = line.filter(isMine).length, held = (st.tasks || []).some(t => t.status === "running" && isMine(t));
   const sum = document.getElementById("tdSum"), head = T.summary(waits.length, d); if (sum.dataset.s !== head) { sum.dataset.s = head; sum.innerHTML = head.split(/(?<=\.) /).map(x => `<span>${H(x)}</span>`).join(" "); }
   paintAsk();
   let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
@@ -183,6 +199,7 @@ T.render = function render(force) {
       ${bench.length ? `<ul class="td-bs">${bench.map(b => `<li>${portrait(b.agentId, b.agent)}<div><b>${H(b.agent)}</b><p>${H(b.job)}</p><p class="td-step">${H(b.step)}${b.mins ? `, ${b.mins} min in` : ""}</p></div></li>`).join("")}</ul>`
         : `<p class="td-empty">${line.length ? "Nobody is working yet." : "Nobody is working. Type a job above to start."}</p>`}
       ${line.length ? `<p class="td-next"><b>${line.length} waiting.</b> Next: ${H(T.title(line[0]))} ${!bench.length && !(auto && auto.on) && !paused ? `<button class="act tiny" id="tdStart" ${live}>Start the line</button>` : ""} <button class="linkish" data-goto="jobs">See the line</button></p>` : ""}
+      ${mine < line.length && (mine || held) ? `<p class="td-foot">Your work goes first. ${line.length - mine} of the crew's own idea${line.length - mine === 1 ? "" : "s"} wait${line.length - mine === 1 ? "s" : ""} until it's done.</p>` : ""}
       ${auto && auto.on ? `<p class="td-foot">${auto.left} runs left before it stops and asks you.</p>` : ""}</section>
     <section class="td-done" aria-labelledby="tdDoneH"><div class="td-ch"><h3 id="tdDoneH">Finished</h3><button class="linkish" data-goto="jobs">All jobs</button></div>
       ${log.length ? `<ul class="td-fs">${log.map(t => { const c = T.checked(t); return `<li class="${t.status === "error" ? "bad" : ""}"><button data-tdjob="${H(t.id)}">${portrait(t.agentId, t.agent)}<span><b>${H(T.title(t))}</b><small>${t.status === "error" ? `${H(t.agent || "")} couldn't finish it` : H(t.agent || "")}, ${H(ago(t.finishedAt || t.createdAt, now))}${(t.files || []).length ? `, ${H(t.files.slice(0, 2).join(", "))}` : ""}</small></span>${c ? `<em class="${c.cls}">${H(c.text)}</em>` : ""}</button></li>`; }).join("")}</ul>`
@@ -206,9 +223,11 @@ T.init = function init() {
   if (!root || !nav) return;
   const send = () => { const B = CX.brief, v = document.getElementById("tdText")?.value || ""; if (B && v.trim()) B.submit(v); };
   const answer = a => { const B = CX.brief, b = B.state; if (b.question && a.trim()) { const q = b.question.text; b.phase = "idle"; B.submit(b.text, { q, a: a.trim() }); } };
+  const correct = a => { const B = CX.brief, b = B.state; if (b.phase === "confirm" && a.trim()) { b.phase = "idle"; B.submit(b.text, { q: `You played it back as: "${b.draft.heard || b.draft.goal}" Is that right?`, a: a.trim(), fix: true }); } };
   root.addEventListener("submit", e => { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); });
   root.addEventListener("keydown", e => {
     if (e.target.id === "tdOwn" && e.key === "Enter") { e.preventDefault(); answer(e.target.value); }
+    if (e.target.id === "tdFix" && e.key === "Enter") { e.preventDefault(); correct(e.target.value); }
     if (e.target.id === "tdText" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); }
   });
   root.addEventListener("change", e => {
@@ -222,10 +241,15 @@ T.init = function init() {
     if (on("#tdStart")) { try { flow(12); } catch {} setTimeout(() => T.render(true), 400); }
     const c = on("[data-tdans]"); if (c) answer(c.dataset.tdans);
     if (on("[data-tdown]")) answer(document.getElementById("tdOwn")?.value || "");
-    if (on("[data-tdskip]")) { const b = CX.brief.state; CX.brief.send(b.text, b.draft || CX.brief.plain(b.text)); }
+    if (on("[data-tdskip]")) { const b = CX.brief.state; if (b.phase === "ask" && b.draft) CX.brief.send(b.text, b.draft, b.talk); }
+    if (on("[data-tdfix]")) correct(document.getElementById("tdFix")?.value || "");
+    if (on("[data-tdyes]")) CX.brief.confirm(document.getElementById("tdDrop")?.checked !== false);
+    if (on("[data-tdreset]")) { CX.brief.reset(); document.getElementById("tdText")?.focus(); }
+    const st = on("[data-tdstart]"); if (st && CX.brief.state.phase === "idle") { const [, text, question, choices] = T.STARTS[+st.dataset.tdstart]; CX.brief.open({ text, question, choices }); document.getElementById("tdOwn")?.focus(); }
     const j = on("[data-tdjob]"); if (j) CX.jobs?.open?.(j.dataset.tdjob);
     const pb = on("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay || undefined); } catch {} }
   });
+  CX.brief?.restore?.();
   nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
   setInterval(() => T.render(), 3000);
   // open on Today unless the owner picked the City, the page is a TV display, or a preview link names a world

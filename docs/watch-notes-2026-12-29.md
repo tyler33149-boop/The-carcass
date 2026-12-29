@@ -49,3 +49,14 @@ whether to repeat an old job, and 5 of those 6 were free-time expeditions.
 | Monthly results report | Money | Lux |
 
 Prices and plan contents are ideas for the owner to decide. Approvals and spending caps stay the same on every plan.
+
+## Step 1, built the same evening (preview only)
+
+The owner approved "your work first, and better done checks", and asked that the crew listens and works out what they want instead of running a preset.
+
+- The crew asks one question at a time (five at most), says back what it understood, and starts a big job only on "Yes, start". The mission comes from the owner's words. Recipes, starters and playbooks open that conversation; a playbook can still be run as it is.
+- Findings 1 and 2: every job knows whether it traces back to the owner. Answers run first, then the owner's work, then the crew's own ideas once none of the owner's work is running or ready.
+- Department charters follow the mission. Trend and design scouts and the Closer hold until there is time and something to do.
+- Work handed to a teammate is checked against its brief and sent back once. A run that ends with no report and without its file is not called done.
+
+Not proven yet: how good the questions are with the real AI. The tests use a stand-in for Claude, so watch the first real conversations.

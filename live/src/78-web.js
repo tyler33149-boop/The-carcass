@@ -759,7 +759,7 @@ The crew builds small-business websites at the Web Studio (trades and local serv
 const SKEY = "carcass.webScout";
 WB.scout = async function scout(force) {
   let st; try { st = S; } catch { return null; } if (!st?.canWrite) return null;
-  if (!force && Date.now() - ls.get(SKEY, 0) < 7 * 864e5) return null;
+  if (!force && (Date.now() - ls.get(SKEY, 0) < 7 * 864e5 || !CX.first?.spare(st.tasks, Date.now()) || !CX.first.fits("webscout", st.ops?.mission))) return null;
   if ((st.tasks || []).some(t => t.source === "webscout" && ["queued", "running"].includes(t.status))) return null;
   const pick = st.agents.find(a => /(designer|ux|front)/.test(a.listing || "") && !a.retired) || st.agents.find(a => /(researcher|scout|market-analyst)/.test(a.listing || "") && !a.retired) || st.agents.find(a => a.tier !== "apex" && !a.retired);
   if (!pick) return null; await addTask(pick, SCOUT_PROMPT, "webscout"); ls.set(SKEY, Date.now());

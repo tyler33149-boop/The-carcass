@@ -286,10 +286,10 @@ async function recipeTick() {
 async function openRecipes(pre) {
   const { can } = P(), runs = (await loadRuns(true)).filter(r => r.status === "running");
   const body = modal("Playbooks", `
-    <p class="muted small">One tap queues a chain of jobs across your departments; each step reads the files the steps before it saved. The jobs run when the factory is open or Autopilot is on.</p>
+    <p class="muted small">Pick one to start from. The crew can talk it through with you first and shape it to what you have in mind, or run the standard steps as they are.</p>
     ${runs.length ? `<h4>Running</h4>${runs.map(r => `<div class="cxf-run"><b>${H(r.name)}</b>${r.topic ? `<span class="muted small">${H(r.topic)}</span>` : ""}<span class="cxf-steps">${r.steps.map((s, i) => `<i class="${s.status === "done" ? "ok" : i === r.current ? "now" : ""}" title="${H(deptName(s.dept))}"></i>`).join("")}</span><span class="small muted">Step ${Math.min(r.current + 1, r.steps.length)} of ${r.steps.length}${r.steps[r.current]?.agent ? ` · ${H(r.steps[r.current].agent)}` : ""}</span>${can ? `<button class="ghost tiny" data-stop="${H(r.id)}">Stop</button>` : ""}</div>`).join("")}` : ""}
     <div class="cxf-grid">${PLAYBOOKS.map(r => `<button class="cxf-card" type="button" data-r="${r.id}"><b>${H(r.name)}</b><span>${H(r.note)}</span><small>${r.steps.length} steps · ${H([...new Set(r.steps.map(s => deptName(s[0])))].join(", "))}</small></button>`).join("")}</div>
-    <div class="cxf-start" hidden><h4 class="cxf-rname"></h4><label class="cxf-ask small muted"></label><input class="cxf-topic" maxlength="200"><div class="row cxf-actions"><button class="ghost" type="button" data-back>Back</button><button class="act" type="button" data-go ${can ? "" : "disabled"}>Start playbook</button></div></div>`, { wide: true });
+    <div class="cxf-start" hidden><h4 class="cxf-rname"></h4><label class="cxf-ask small muted"></label><textarea class="cxf-topic" rows="3" maxlength="3000"></textarea><div class="row cxf-actions"><button class="ghost" type="button" data-back>Back</button><button class="act" type="button" data-talk ${can ? "" : "disabled"}>Talk it through first</button><button class="ghost" type="button" data-go ${can ? "" : "disabled"}>Run the standard steps</button></div></div>`, { wide: true });
   let pick = null;
   body.addEventListener("click", async e => {
     const c = e.target.closest("[data-r]"), st = e.target.closest("[data-stop]");
@@ -297,6 +297,12 @@ async function openRecipes(pre) {
       pick = PLAYBOOKS.find(r => r.id === c.dataset.r); body.querySelector(".cxf-grid").hidden = true;
       const s = body.querySelector(".cxf-start"); s.hidden = false; s.querySelector(".cxf-rname").textContent = pick.name; s.querySelector(".cxf-ask").textContent = pick.ask; s.querySelector(".cxf-topic").focus();
     } else if (e.target.closest("[data-back]")) { body.querySelector(".cxf-grid").hidden = false; body.querySelector(".cxf-start").hidden = true; }
+    else if (e.target.closest("[data-talk]") && pick) {   // v62: the owner's idea shapes the work; the playbook's steps are only a hint
+      const topic = body.querySelector(".cxf-topic").value.trim(), B = window.CX.brief, usual = pick.steps.map(s => String(s[1]).replace(/\{topic\}/g, "it").replace(/\s*Save it as \{file\}\.?/g, "")).join(" Then: ").slice(0, 2500);
+      closeModal(); document.querySelector('#nav button[data-tab="today"]')?.click();
+      if (B.state.phase !== "idle") B.reset();
+      if (topic) B.submit(`${pick.name}: ${topic}`, undefined, { usual }); else B.open({ text: pick.name, question: pick.ask, usual });
+    }
     else if (e.target.closest("[data-go]") && pick) { const topic = body.querySelector(".cxf-topic").value.trim(); closeModal(); await startRecipe(pick.id, topic); }
     else if (st) { await stopRecipe(st.dataset.stop); closeModal(); openRecipes(); }
   });

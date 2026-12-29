@@ -142,8 +142,19 @@ Task fields: `beatAt`, `trail` (last 20 steps), `partial` (end of the text), `re
 `step`, `text`, `beat`, `end`; the prompt gets `resumeNote(task)`; `t.prompt` itself never changes. `staleWhy(task, hours)`
 decides when a waiting job is too old. `sweep()` runs at start and every minute and never takes a job a cloud shift holds.
 
-## CX.brief: the owner's request (95-brief.js)
-`submit(text, answer?)` -> brief -> job; `state` = { phase: idle | thinking | ask, question, sent, error }. Task fields: `ask` (the
+## CX.first: the owner's work goes first (98-first.js)
+`addTask(agent, prompt, source, depth, from)` marks each job `forOwner`: true when it traces back to something the owner asked
+for (`from` = the job it comes from; pass it whenever you know it). `next(tasks, how)` picks the next job: the owner's answers,
+then their work, then the crew's own ideas, which wait while any owner work runs or is ready. Before queueing an idea of the
+app's own, call `spare(tasks, now)`, and `fits(kind, mission)` if it only suits some companies. `unsaved` and `waitNote` know
+which files a job was told to save.
+
+## CX.brief: listening to the owner (95-brief.js)
+A conversation: `submit(text)` -> one question at a time (at most `MAXQ`), `submit(text, { q, a })` answers it, `{ fix: true }`
+corrects what was played back; a big request then waits at `phase: "confirm"` until `confirm(drop)`. Only confirm sets the
+mission or takes replaced jobs out of line. `open({ text, question, choices, usual, wait })` starts with a question of the page's
+own (starters, recipes, playbooks): never queue a stock first job for the owner. `handed()` checks work passed to a teammate.
+`submit` -> brief -> job; `state` = { phase: idle | thinking | ask | confirm, talk, question, draft, sent, error }. Task fields: `ask` (the
 owner's words), `brief` { goal, steps, done }, `check` { state: ok | short | fixing | team | unchecked, met, missing }, `fixOf`,
 `fixN`. `after()` runs when a job ends: one check, at most one fix round. It never touches approvals.
 

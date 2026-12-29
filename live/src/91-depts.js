@@ -113,7 +113,13 @@ D.KITS = KITS;
 const GROUP_REFS = { eng: ["security"], game: ["godot"] };
 
 // dept id, its display name, its focus line and its group -> the kit (a written one, or one built from the focus)
-D.kitFor = function kitFor(dept, name, focus, group) {
+// mission: undefined = the starter kits written for the owner's own lines; a text (or "") = build for that mission
+D.kitFor = function kitFor(dept, name, focus, group, mission) {
+  if (mission !== undefined) { const f = focus || name, m = String(mission).trim().replace(/[.\s]+$/, "");
+    return { dept, name, focus, serves: m ? "the company's mission" : "whatever the owner asks for", refs: (GROUP_REFS[group] || []).filter(r => r === "security"),
+      mission: m ? `Own ${f} for this company, whose mission is: ${m}.` : `Own ${f} for this company. The owner hasn't set a mission yet, so work from what they ask for.`,
+      builds: [`${slug(dept)}-plan.md: up to 3 things ${name} can build that move ${m ? "the mission" : "the owner's latest request"} forward now, each with the file it ends in and how it's checked. Read the Knowledge Core and the files first, so nothing is a repeat.`,
+        `Build the first item on that plan for real (save the files, test what can be tested), then add the others here as Backlog lines.`] }; }
   const k = KITS[dept];
   if (k) return { ...k, dept, name, focus };
   const f = focus || "its area";
@@ -135,7 +141,7 @@ D.charter = function charter(kit, team, boss) {
   return `# ${kit.name}: charter
 
 **Mission:** ${kit.mission}
-**Money line it serves:** ${kit.serves}. The company's money lines: ${D.LINES}.
+**Money line it serves:** ${kit.serves}.${kit.serves === "the company's mission" || kit.serves === "whatever the owner asks for" ? "" : ` The company's money lines: ${D.LINES}.`}
 **Area:** ${kit.focus || kit.name}
 **Team:** ${(team || []).map(m => `${m.name} (${m.title}${m.lead ? ", lead" : ""})`).join(", ") || "nobody yet"}${boss ? `. The lead reports to ${boss}.` : ""}
 
@@ -220,25 +226,29 @@ const titleOf = a => { try { return (LISTINGS[a.listing] || {}).name || a.listin
 const kitDepts = st => [...new Set((st.agents || []).filter(a => !a.retired && !a.support && a.tier !== "apex" && !a.rank).map(dOf))]
   .filter(d => d && d !== "command" && groupOf(d) !== "core");
 
+// What the company is for, in the owner's words. A station that already runs on the starter kits and has no mission keeps them.
+const missionOf = () => { let m = ""; try { m = String(S.ops?.mission || "").trim(); } catch {} return m || (Object.values(D.state.kits).some(k => k.status === "ready" && k.mission === undefined) ? undefined : ""); };
+const kitNow = d => D.kitFor(d, nameOf(d), focusOf(d), groupOf(d), missionOf());
+
 // the standing order the page uses for a department lead ("" = the page's own check-in)
 D.orderFor = function orderFor(a) {
   if (!a || a.support || a.tier === "apex" || !leadOf(a)) return "";
   const d = dOf(a), k = D.state.kits[d]; if (!k) return "";
-  return D.order(D.kitFor(d, nameOf(d), focusOf(d), groupOf(d)), k.file, D.state.next[d] || "");
+  return D.order(kitNow(d), k.file, D.state.next[d] || "");
 };
 
 async function readText(name) {
   try { const e = await indexEntry(name); if (!e) return null; const f = await fileBody({ id: e.fileId, createdAt: e.createdAt, name: e.name }); return f ? String(f.content || "") : null; } catch { return null; }
 }
 
-async function seed(st, db, d) {
-  const kit = D.kitFor(d, nameOf(d), focusOf(d), groupOf(d)), file = D.fileFor(d);
+async function seed(st, db, d, anew) {   // anew: the owner's mission changed, so the charter is written again (older versions stay in the file's history)
   const ref = db.doc("deptkits/" + slug(d)), snap = await ref.get().catch(() => null);
-  if (snap && snap.exists) { D.state.kits[d] = snap.data(); return false; }
+  if (snap && snap.exists && !anew) { D.state.kits[d] = snap.data(); return false; }
+  const mission = missionOf(), kit = kitNow(d), file = D.fileFor(d);
   await ref.set({ dept: d, file, status: "seeding", at: Date.now() });   // claim it first, so a second tab doesn't seed twice
   const members = (st.agents || []).filter(a => !a.retired && !a.support && dOf(a) === d);
   const lead = members.find(leadOf) || members[0], boss = lead && lead.boss;
-  if (!(await readText(file))) await addFile({ name: file, content: D.charter(kit, members.map(a => ({ name: a.name, title: titleOf(a), lead: a === lead })), boss), agent: "Carcass", createdAt: Date.now() });
+  if (anew || !(await readText(file))) await addFile({ name: file, content: D.charter(kit, members.map(a => ({ name: a.name, title: titleOf(a), lead: a === lead })), boss), agent: "Carcass", createdAt: Date.now() });
   if ((kit.refs || []).includes("security") && !(await readText("security-checklist.md"))) await addFile({ name: "security-checklist.md", content: D.securityFile(), agent: "Carcass", createdAt: Date.now() });
   const kb = [{ q: `What is the ${kit.name} department for, and what is it building?`, a: `${kit.mission} It serves ${kit.serves}. Its charter, team and build Backlog are in ${file}; the lead builds the first unticked Backlog line and ticks it off.`, tags: [d, "department", "charter"] }];
   if ((kit.refs || []).includes("godot")) kb.push({ q: "Which open-source tools can our Godot 4 game packs build on?", a: D.GODOT_REPOS.map(([n, url, what]) => `${n} (${url}): ${what}`).join("; ") + ". " + D.GODOT_NOTE, tags: ["godot", "game", "repos"], source: "owner's reel, 9 Dec 2026" });
@@ -246,16 +256,23 @@ async function seed(st, db, d) {
   for (const e of kb) { try { await kbAdd({ kind: "fact", by: "Carcass", dept: d, source: e.source || file, ...e }); } catch {} }
   const named = [];
   for (const a of members) {
-    const c = a.custom || {}; if (String(c.role || "").trim()) continue;
+    const c = a.custom || {}; if (String(c.role || "").trim() && !(anew && /Your department's charter is /.test(c.role))) continue;   // a role the owner wrote stays
     const base = (() => { try { return (LISTINGS[a.listing] || {}).role || ""; } catch { return ""; } })();
     const custom = { ...c, role: D.roleFor(base, kit, a === lead, a.boss, file), updatedAt: Date.now() };
     try { await db.doc("agents/" + a.id).update({ custom }); a.custom = custom; named.push(a.name); } catch {}
   }
-  const rec = { dept: d, file, status: "ready", at: Date.now(), roles: named, builds: kit.builds.length };
+  const rec = { dept: d, file, status: "ready", at: Date.now(), roles: named, builds: kit.builds.length, started: false, ...(mission === undefined ? {} : { mission }) };
   await ref.set(rec); D.state.kits[d] = rec;
-  try { await post("Carcass", `${kit.name} has its starter kit: ${file} (mission, team, ${kit.builds.length} builds to start on${(kit.refs || []).length ? ", the owner's reference notes" : ""}) and Knowledge Core entries.${named.length ? ` Roles filled in for ${named.join(", ")}.` : ""} ${lead ? lead.name + " starts on the first build." : ""}`, "general"); } catch {}
-  if (lead) { try { if (!unavailable(lead)) await addTask(lead, orderOf(lead), "deptkit", 0); } catch {} }
+  try { await post("Carcass", `${kit.name} has its starter kit: ${file} (mission, team, ${kit.builds.length} builds to start on${(kit.refs || []).length ? ", the owner's reference notes" : ""}) and Knowledge Core entries.${named.length ? ` Roles filled in for ${named.join(", ")}.` : ""} ${lead ? lead.name + " starts on the first build when the crew has time to spare." : ""}`, "general"); } catch {}
   return true;
+}
+// A department starts its backlog on its own only with time to spare, one at a time, and never before it knows what the company is for.
+async function startOne(st, db, now) {
+  if (!CX.first?.spare(st.tasks, now) || missionOf() === "" || (st.tasks || []).some(t => t.source === "deptkit" && t.status === "queued")) return;
+  const d = kitDepts(st).find(x => D.state.kits[x]?.status === "ready" && D.state.kits[x].started === false); if (!d) return;
+  const m = (st.agents || []).filter(a => !a.retired && !a.support && dOf(a) === d), lead = m.find(leadOf) || m[0];
+  if (lead && !unavailable(lead)) await addTask(lead, orderOf(lead), "deptkit", 0);
+  D.state.kits[d] = { ...D.state.kits[d], started: true }; await db.doc("deptkits/" + slug(d)).update({ started: true }).catch(() => {});
 }
 
 async function relayTick(st, db, now) {
@@ -268,7 +285,7 @@ async function relayTick(st, db, now) {
   const pending = D.relayPending(st.tasks, relay.id, D.state.relayCursor);
   if (!D.relayDue(pending, now)) return;
   const jobs = pending.slice(0, D.RELAY_BATCH);
-  await addTask(relay, D.relayPrompt(D.RELAY_ORDER, jobs, t => { const a = (st.agents || []).find(x => x.id === t.agentId); return a ? nameOf(dOf(a)) : ""; }), "relay", 0);
+  await addTask(relay, D.relayPrompt(D.RELAY_ORDER, jobs, t => { const a = (st.agents || []).find(x => x.id === t.agentId); return a ? nameOf(dOf(a)) : ""; }), "relay", 0, jobs.find(t => CX.first?.mine(t, st.tasks)) || jobs[0]);
   D.state.relayCursor = jobs[jobs.length - 1].finishedAt || now;
   await db.doc("settings/relay").set({ cursor: D.state.relayCursor, at: now }).catch(() => {});
 }
@@ -279,6 +296,8 @@ D.tick = async function tick() {
   try {
     const now = Date.now();
     for (const d of kitDepts(st)) {
+      const m = missionOf(), k = D.state.kits[d];
+      if (k?.status === "ready" && m && k.mission !== m) { await seed(st, db, d, true); D.state.nextAt[d] = 0; }
       if (D.state.kits[d]?.status === "ready") {   // refresh the next Backlog line every 10 minutes
         if (now - (D.state.nextAt[d] || 0) > 10 * 60e3) { D.state.nextAt[d] = now; const t = await readText(D.state.kits[d].file); if (t != null) D.state.next[d] = D.nextBuild(t); }
         continue;
@@ -286,6 +305,7 @@ D.tick = async function tick() {
       await seed(st, db, d);
     }
     await relayTick(st, db, now);
+    await startOne(st, db, now);
   } catch (e) { console.warn("depts", e); }
   finally { D.state.busy = false; }
 };
