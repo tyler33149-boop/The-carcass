@@ -68,3 +68,21 @@ No activity since 21:25: the page was closed. It was updated to step 1 at 21:42,
 - "Split the team in two" hasn't been acted on. Atlas's job with that answer never started, and `bounce-bank.html` doesn't exist. The game hasn't been built twice, but both routes to it are still in line.
 - New: the answer was read in different ways. The Closer took it as two products and now asks which two. The crew should check what an unclear answer means before passing it on. Step 1 does this for requests typed on Home, but not for answers given to an agent's question.
 - New: a studio lead tried to settle "mission first or backlog first?" and was refused, because the app treats that as a question only the owner can decide. It shouldn't be: the mission already answers it.
+
+## Check 3, 21:59 UTC (first use of step 1)
+
+The page was in use from about 21:46 to 21:55. 23 jobs finished. The last sign of the open page was at 21:54, and of Cobalt's job at 21:55.
+
+What worked:
+- Both new answers from the owner started within two seconds. The first answer, before step 1, was still waiting half an hour later.
+- Leads now settle priority questions themselves. The gear packs and the Etsy scout were parked as off-mission.
+- No approvals were raised and nothing was published.
+
+What didn't:
+- **The game still isn't built.** Cobalt's build job was cut off twice when the page closed, and shows no progress since 21:55. A job stops for good on its fourth cut. Long builds need the server, or have to save in smaller pieces.
+- **"Split the team in two" was settled as one product.** Atlas decided on Bounce Bank alone and didn't check with the owner. That job also ran after two newer answers.
+- **Bug: some of the app's own ideas count as owner work.** Any job started by a lead's answer is marked `forOwner` (`DIRECT` in `98-first.js` includes `lead:` and `chain`), even when the question came from the app's own Etsy scout. It should follow the job that asked.
+- **Bug: the app's own jobs can run too early after a reload.** Jobs cut off by a closed page stay "running" for up to four minutes, and `F.next` ignores them. The Etsy scout ran at 21:50, before the interrupted owner jobs were back in line. This is the likely cause, from the times and the code; it wasn't reproduced.
+- **A lot of talk for little product.** 18 of the 23 finished jobs were answers between agents, checks and check fixes. The document checks went two rounds while the game waited.
+
+Not tested yet: nobody has started a request on Home, so the new questions haven't been used with the real AI. The mission is still the stock one.
