@@ -8,14 +8,14 @@
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["menu-bar", "notifications"]}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600;700&family=VT323&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=Sora:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600;700&family=VT323&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 <style>
   /* Layout: a calm operations console. Sticky glass header with segmented tabs; content in soft layered panels.
      One dark look by choice (the 3D city is built for it). */
   :root {
-    --bg: #0a0c10; --bg-2: #0e1117; --panel: #13171e; --panel-2: #191e27; --raise: #1f2530;
-    --line: #232a35; --line-2: #2e3644; --text: #eceef2; --muted: #8f98a6; --faint: #5d6675;
-    --accent: #ff7a1a; --accent-2: #ffa149; --accent-ink: #1a0b00; --ok: #3ecf8e; --warn: #f2c14e; --bad: #ff6b6b; --info: #6aa8ff;
+    --bg: #17202b; --bg-2: #1a2532; --panel: #1f2b39; --panel-2: #243243; --raise: #2c3b4e;
+    --line: #33445a; --line-2: #425671; --text: #eef2f4; --muted: #a9b8c6; --faint: #8293a5;
+    --accent: #f2a541; --accent-2: #f8c57f; --accent-ink: #231503; --ok: #3ecf8e; --warn: #f2c14e; --bad: #ff6b6b; --info: #6aa8ff;
     --free: #9aa3b0; --pro: #6aa8ff; --apex: #ff8a33;
     --r-sm: 10px; --r: 14px; --r-lg: 20px;
     --shadow: 0 1px 0 #ffffff08 inset, 0 10px 30px -12px #000c;
@@ -646,8 +646,14 @@ body.display .cx-groups, body.display .cx-subbar, body.display .cx-dock { displa
 /* the header stats give the World button room: none up to 1239 px, one up to 1439 px (Today shows them all) */
 @media (min-width: 900px) and (max-width: 1239.98px) { :root:not(.cx-menu-off) .stats { display: none; } }
 @media (min-width: 1240px) and (max-width: 1439.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+2) { display: none; } }
+
+/* v61: the rarely used sections wait behind More; the one that is open always shows */
+:root:not(.cx-menu-off) .cx-subs:not(.cx-all) .cx-s[data-cx-more]:not([aria-selected="true"]) { display: none; }
+.cx-more { appearance: none; border: 0; background: none; min-height: 36px; padding: 0 12px; font: 500 13.5px/1 var(--body); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.cx-more:hover { color: var(--text); }
+.cx-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 /* 61-ui-skin.css */
-/* 61-ui-skin.css: the Metro look. Graphite surfaces, an amber accent, Sora headings, Inter text: a calm, crisp
+/* 61-ui-skin.css: the Metro look. Slate surfaces, an amber accent, Barlow headings and text: a calm, crisp
    operations product. Everything is scoped to the metro preset, so the older looks keep their own style in Customize:
    surfaces, controls and chrome follow body.panel-slate, type follows body.font-metro, and the v29 Station effects
    (starfield, glows, scanlines, the pulsing door button, the boot wipe) switch off under the metro theme
@@ -872,6 +878,11 @@ body.panel-slate .mon-head { background: var(--panel); border-bottom: 1px solid 
 body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid, .live, .file-pre, .lab-log, .mon-text, .pr-wrap) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent; }
 /* v35: 16px text in fields on touch screens, so iPhones don't zoom the whole page (and the 3D city) when you tap a box */
 @media (pointer: coarse) { textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select { font-size: 16px; } }
+
+/* ---------- v61: labels in sentence case, everywhere in this look ---------- */
+body.font-metro main * { text-transform: none !important; letter-spacing: normal !important; }
+body.font-metro main h3.sub { font-size: 15px; color: var(--text); }
+body.font-metro main :is(.rep-label, .ops-label, .kpis span, .chain-stats span, .pf-stats span, .tl-day, .sugg-label) { font-size: 13px; font-weight: 500; }
 /* 70-features.css */
 /* 70-features.css: modals, the search palette, the follow pill and the tour spotlight for 70-features.js.
    Uses the theme variables, so it fits every look in Customize. */
@@ -1163,67 +1174,73 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .cx-desk span { flex: 1 1 220px; }
 .cx-desk button { font-size: 13px; padding: 6px 12px; }
 /* 87-today.css */
-/* 87-today.css: the Today screen (87-today.js). Uses the theme variables. */
+/* 87-today.css: Home (87-today.js). Theme variables only. One raised surface: the box the owner types in. The rest sits
+   on the page, separated by space and a rule where rows repeat. */
 #today[hidden]{display:none}
-.td{display:grid;gap:16px;padding-top:6px}
-.td-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
-.td-head h2{margin:0;font:700 28px/1.15 var(--display,inherit)}
-.td-date{margin:0 0 2px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#97a1ad)}
-.td-sum{margin:6px 0 0;font-size:15px;color:var(--text,#e8ecf1);max-width:60ch}
-.td-home{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted,#97a1ad)}
-.td-home select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;background:var(--panel,#14181d);color:var(--text,#e8ecf1);border:1px solid var(--line,#252c35)}
-.td-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
-.td-side{display:grid;gap:16px;min-width:0}
-.td-log{grid-column:1/-1}
-.td-card{background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-radius:14px;padding:16px;min-width:0}
-.td-ch{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.td-ch h3{margin:0;font:700 16px var(--display,inherit)}
-.td-ch>span{font-size:12.5px;color:var(--muted,#97a1ad)}
-.td-ch>.linkish{margin-left:auto}
-.td .linkish{appearance:none;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--accent,#f0a14a);cursor:pointer}
+.td{display:grid;gap:28px;padding-top:10px;max-width:1180px;margin:0 auto}
+body .td h2.td-sum{margin:0;font:600 clamp(25px,3.4vw,36px)/1.15 var(--display);letter-spacing:-.01em}
+.td-sum span{display:inline-block}
+.td h3{margin:0;font:600 18px/1.3 var(--display)}
+.td p{margin:0}
+.td-need>h3,.td-ch{min-height:36px}.td-need>h3{display:flex;align-items:center}
+.td button.tiny{min-height:36px;padding:0 12px;font-size:14px}
+.td .linkish{appearance:none;border:0;background:none;padding:4px 0;font:inherit;font-size:14px;color:var(--accent);cursor:pointer;text-align:left}
 .td .linkish:hover{text-decoration:underline}
-.td-empty{margin:0;color:var(--muted,#97a1ad);font-size:13.5px}
-.td-more,.td-foot{margin:10px 0 0;font-size:12.5px;color:var(--muted,#97a1ad)}
-.td-warn{margin:10px 0 0;font-size:12.5px;color:#ff8a7a}
-.td-wait{border-color:color-mix(in srgb,var(--accent,#f0a14a) 35%,var(--line,#252c35))}
-.td-ws{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.td-w{display:grid;gap:4px;padding:12px;border-radius:10px;background:var(--bg-2,#0f1216);border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 5%,transparent)}
-.td-wtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.td-wtop small{font-size:12px;color:var(--muted,#97a1ad)}
-.td-tag{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:999px;color:var(--accent,#f0a14a);background:color-mix(in srgb,var(--accent,#f0a14a) 14%,transparent)}
-.td-question .td-tag{color:#8ab4ff;background:color-mix(in srgb,#8ab4ff 14%,transparent)}
-.td-order .td-tag{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 14%,transparent)}
-.td-w b{font-size:14px;font-weight:600;line-height:1.35}
-.td-w p{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted,#97a1ad)}
-.td-btns{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
-.td-btns button{min-height:34px}
-.td-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.td-tile{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--bg-2,#0f1216);border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 5%,transparent)}
-.td-tile b{font:700 24px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}
-.td-tile span{font-size:12.5px;color:var(--muted,#97a1ad)}
-.td-tile small{font-size:11.5px;color:var(--muted,#97a1ad)}
-.td-tile.ok b{color:var(--ok,#3ecf8e)}.td-tile.bad b{color:#ff8a7a}
-.td-conn{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.td-conn li{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--text,#e8ecf1) 6%,transparent)}
-.td-conn li:last-child{border-bottom:0}
-.td-conn em{font-style:normal;font-size:12.5px;font-weight:600}
-.td-conn em.ok{color:var(--ok,#3ecf8e)}.td-conn em.warn{color:var(--accent,#f0a14a)}.td-conn em.bad{color:#ff8a7a}
-.td-ev{list-style:none;margin:0;padding:0;display:grid}
-.td-ev li{display:grid;grid-template-columns:72px minmax(70px,auto) minmax(0,1fr);gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--text,#e8ecf1) 6%,transparent);font-size:13.5px}
-.td-ev li:last-child{border-bottom:0}
-.td-ev time{white-space:nowrap;font-size:12px;color:var(--muted,#97a1ad);font-variant-numeric:tabular-nums}
-.td-ev span{color:color-mix(in srgb,var(--text,#e8ecf1) 82%,transparent);overflow-wrap:anywhere}
-.td-ev li.bad span{color:#ff8a7a}
-@media (max-width:899.98px){.td-grid{grid-template-columns:minmax(0,1fr)}.td-head h2{font-size:24px}}
-@media (max-width:480px){.td-ev li{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.td-ev li span{grid-column:1/-1}}
-.td-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
-.td-line{display:grid;gap:8px;align-content:start;padding:14px 16px;border-radius:14px;background:var(--panel,#14181d);border:1px solid var(--line,#252c35);border-top:3px solid var(--lc,var(--accent,#f0a14a))}
-.td-l-art{--lc:#e98a5f}.td-l-content{--lc:#8ab4ff}.td-l-bazaar{--lc:#f0a14a}.td-l-gear{--lc:#3ecf8e}
-.td-lh{display:grid;gap:2px}.td-lh b{font:700 15px var(--display,inherit)}.td-lh small{font-size:12px;color:var(--muted,#97a1ad)}
-.td-lnum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.td-lnum b{font:700 26px/1.1 var(--display,inherit);font-variant-numeric:tabular-nums}.td-lnum span{font-size:12.5px;color:var(--muted,#97a1ad)}
-.td-line p{margin:0;font-size:12.5px;color:var(--muted,#97a1ad)}.td-line p b{color:var(--accent,#f0a14a);font-weight:600}
-.td-line button{justify-self:start}
-@media (max-width:899.98px){.td-lines{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.td-line{padding:12px}.td-lnum b{font-size:22px}.td-line button{justify-self:stretch}}
+.td :is(button,input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.td-ask{display:grid;gap:12px;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line-2)}
+.td-ask>label{font:600 17px/1.3 var(--display)}
+.td-ask textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:84px;padding:12px 14px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);font:400 16px/1.5 var(--body)}
+.td-ask textarea::placeholder{color:var(--faint)}
+.td-ask textarea[readonly]{opacity:.75}
+.td-askrow{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.td-starts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#tdGo{min-height:44px;padding:0 20px;font-size:15px}
+#tdSay:empty{display:none}
+.td-think{color:var(--muted)}.td-think::before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:var(--accent);animation:tdPulse 1.2s ease-in-out infinite}
+@keyframes tdPulse{50%{opacity:.25}}
+.td-sent b{color:var(--ok)}
+.td-q{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--line)}.td-q>b{font-size:16px;font-weight:600}
+.td-choices,.td-own{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.td-choices button{min-height:42px}
+.td-own input{flex:1 1 220px;min-height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);font:400 16px var(--body)}
+.td-trouble{margin-bottom:22px!important;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--bad) 13%,transparent)}
+.td-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:36px 48px;align-items:start;grid-template-areas:"need bench" "done bench" "done money" "low low"}
+.td-need{grid-area:need}.td-bench{grid-area:bench}.td-done{grid-area:done}.td-money{grid-area:money}.td-low{grid-area:low}
+.td-grid>*{min-width:0}
+.td-ch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.td-empty,.td-foot{color:var(--muted);font-size:14.5px;line-height:1.5}.td-empty{margin-top:8px!important;max-width:56ch}.td-foot{margin-top:10px!important;font-size:13.5px}
+.td-warn{color:var(--bad)}
+.td-face{flex:none;display:block;width:42px;height:42px;border-radius:9px;overflow:hidden;background:color-mix(in srgb,var(--who,#8293a5) 26%,var(--bg-2));image-rendering:pixelated}
+.td-face .lv-px{display:block;width:100%;height:100%}
+.td :is(.td-ws,.td-bs,.td-fs){list-style:none;margin:10px 0 0;padding:0}
+.td-w,.td-bs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.td-w b,.td-bs b,.td-fs b{font-size:15.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.td-w p,.td-bs p,.td-fs small{font-size:14px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.td-need.has h3{color:var(--accent)}
+.td-btns{display:flex;gap:8px;flex-wrap:wrap}.td-btns button{min-height:40px}
+.td-bs li{align-items:start}.td-bs .td-face{box-shadow:0 0 0 2px var(--ok)}
+.td-bs p:not(.td-step){color:var(--text)}
+.td-next{margin-top:12px!important;padding-top:12px;border-top:1px solid var(--line);font-size:14.5px;line-height:1.7}
+.td-auto{display:inline-flex;gap:8px;align-items:center;min-height:36px;font-size:14px;color:var(--muted);cursor:pointer}.td-auto input{width:18px;height:18px;accent-color:var(--accent)}
+.td-fs li{border-top:1px solid var(--line)}
+.td-fs li>button{appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;cursor:pointer}
+.td-fs li>button:hover b{text-decoration:underline}
+.td-fs span:not(.td-face){display:grid;gap:2px;min-width:0}
+.td em,.jb em{font-style:normal;font-size:13.5px;font-weight:600;color:var(--muted)}
+.td em.ok,.jb em.ok{color:var(--ok)}.td em.warn,.jb em.warn{color:var(--accent)}.td em.bad,.jb em.bad{color:var(--bad)}
+.td-money table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14.5px;font-variant-numeric:tabular-nums}
+.td-money :is(th,td){padding:8px 0;border-top:1px solid var(--line);text-align:left;font-weight:400}
+.td-money :is(th,td){vertical-align:baseline}.td-money td{text-align:right}.td-money td:last-child{color:var(--muted);padding-left:12px}
+.td-money th .linkish{color:var(--text)}
+.td-low{display:grid;gap:14px;padding-top:20px;border-top:1px solid var(--line)}
+.td-home{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.td-home select,.td-cloud select{min-height:36px;padding:0 8px;border-radius:8px;background:var(--panel);color:var(--text);border:1px solid var(--line-2);font:inherit}
+.td-cloud .td-ch h3{font-size:16px}
+.td-ev{list-style:none;margin:8px 0;padding:0}.td-ev li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:6px 0;font-size:14px}.td-ev time{color:var(--muted)}
+@media (max-width:899.98px){.td{gap:22px}.td-grid{grid-template-columns:minmax(0,1fr);gap:30px;grid-template-areas:"need" "bench" "done" "money" "low"}.td-ask{padding:16px}#tdGo{width:100%}
+  .td-w{grid-template-columns:auto minmax(0,1fr)}.td-w .td-btns{grid-column:1/-1}.td-w .td-btns button{flex:1;min-height:44px}
+  .td-fs li>button{grid-template-columns:auto minmax(0,1fr)}.td-fs em{grid-column:2}}
+@media (prefers-reduced-motion:reduce){.td-think::before{animation:none}}
 /* 89-mycelium.css */
 /* 89-mycelium.css: the Live view (89-mycelium.js). A screen share of the selected agent with a narrating cursor, the
    crew as an org tree, and the Mycelium feed of trails and handoffs. Uses the theme variables. */
@@ -1387,174 +1404,60 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .lv-bot.f2 i:first-child{width:62%!important;height:22%!important;border-radius:3px}.lv-bot.f2 i:nth-child(2){display:none}
 .lv-bot.f3::before{content:"";position:absolute;top:-22%;left:50%;width:2px;height:22%;background:var(--who,#7aa7ff);border-radius:2px}
 .lv-bot.f3::after{content:"";position:absolute;top:-34%;left:50%;width:6px;height:6px;margin-left:-2px;border-radius:50%;background:var(--who,#7aa7ff)}
-/* v54.2: the RPG look. Game windows with a gold trim, pixel portraits with levels, a text box that types out what the
-   selected agent is doing, an inventory, and a parchment quest log. Pixel fonts come from the page's own font link
-   (Pixelify Sans, VT323); without them it falls back to monospace. */
-#live{--px:"Pixelify Sans",ui-monospace,Menlo,monospace;--vt:"VT323",ui-monospace,Menlo,monospace;--rw:#1d1633;--rw2:#2a2050;--trim:#e9d8a6;--ink:#0b0814;--gold:#f5c542;--rt:#f3ecd8;--rm:#a99ec4}
-.lv{padding:18px;border-radius:4px;color:var(--rt);
-  background:radial-gradient(1200px 500px at 20% -10%,#3a2a6a55,transparent 60%),radial-gradient(900px 400px at 110% 10%,#1f5b5233,transparent 60%),
-  repeating-linear-gradient(0deg,#ffffff05 0 2px,transparent 2px 32px),repeating-linear-gradient(90deg,#ffffff05 0 2px,transparent 2px 32px),#110c1f;
-  box-shadow:inset 0 0 0 3px #2a2046}
-.lv-date{font:600 13px var(--px);letter-spacing:.14em;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
-#live .lv-head h2{font:700 30px/1.1 var(--px);letter-spacing:.02em;color:var(--rt);text-shadow:3px 3px 0 var(--ink)}
-.lv-sum{font:20px/1.1 var(--vt);color:var(--rm)}
-.lv-empty{color:var(--rm)}
-/* a game window */
-.lv-card,.lv-org,.lv-myc{background:linear-gradient(180deg,var(--rw2),var(--rw));border:3px solid var(--trim);border-radius:6px;
-  box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px #4a3a80,0 8px 0 3px #00000055}
-.lv-kick{font:700 13px/1 var(--px);letter-spacing:.1em;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
-.lv-ch b{font:600 15px/1.3 var(--px);color:var(--rt)}
-.lv-step{font:19px/1 var(--vt);color:var(--rm)}
-.lv-full,.lv-qa,.lv-details{font:600 12.5px/1 var(--px);border-radius:3px;border:2px solid var(--trim);background:var(--ink);color:var(--rt);padding:6px 10px;box-shadow:0 3px 0 #000}
-.lv-full:hover,.lv-details:hover{background:#2c2350;color:#fff}
-.lv-full:active,.lv-qa:active{transform:translateY(2px);box-shadow:0 1px 0 #000}
-.lv-qa{color:#7dffb3;border-color:#3ecf8e}.lv-qa.off{color:var(--rm);border-color:#5a4d86;background:var(--ink)}
-.lv-scr{border-radius:3px;border:2px solid #4a3a80;box-shadow:inset 0 0 0 2px var(--ink)}
-.lv-bar{background:#151027;border-bottom:2px solid #3a2e66}
-.lv-livepill{font:600 11.5px/1 var(--px);border-radius:3px;background:#2a2346;color:var(--rm);padding:4px 8px}
-.lv-livepill.on{color:#ff6b6b;background:#3a1626}
-.lv-addr{font:18px/1 var(--vt);border-radius:3px;background:#0a0716;color:#d7cff0}
-.lv-appn{font:17px/1 var(--vt);color:var(--rm)}
-/* the cursor is the agent's name tag */
-.lv-cursor svg{fill:var(--gold);stroke:var(--ink);stroke-width:1.6}
-.lv-cursor span{font:700 12px/1 var(--px);letter-spacing:.04em;border-radius:3px;background:var(--who,#7aa7ff);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 #00000088;padding:5px 8px}
-#live .lv-view{height:min(42vh,360px);min-height:240px}
-.lv-br,.lv-node{align-content:start}
-/* the text box */
-.lv-dlg{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;margin-top:12px;padding:12px 16px 14px 12px;
-  background:linear-gradient(180deg,#221a3f,#150f2a);border:3px solid var(--trim);border-radius:6px;box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px #4a3a80}
+/* v61: Live wears the app's own style. The crew keep their pixel portraits, and the selected one speaks in the strip
+   under its screen. (v54.2's game-window skin is gone.) */
+.lv-dlg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin-top:12px;padding:12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
 .lv-dlg[hidden]{display:none}
-.lv-dpor{width:72px;height:72px;display:block;background:color-mix(in srgb,var(--who,#7aa7ff) 30%,#0b0814);border:3px solid var(--ink);box-shadow:0 0 0 2px var(--trim);image-rendering:pixelated}
-.lv-dpor .lv-px{width:100%;height:100%;display:block}
-.lv-dlg.on .lv-dpor .lv-px{animation:lvBob .9s steps(2) infinite}
-.lv-dbody{min-width:0;position:relative}
-.lv-np{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
-.lv-np b{font:700 16px/1 var(--px);color:var(--who,#7aa7ff);text-shadow:2px 2px 0 var(--ink)}
-.lv-np span{font:18px/1 var(--vt);color:var(--rm)}
-.lv-np small{font:17px/1 var(--vt);color:var(--gold)}
-.lv-xp{width:90px;height:8px;display:inline-block;background:var(--ink);border:2px solid #5a4d86;padding:0;position:relative}
-.lv-xp i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#ffe27a,#d9a21b);min-width:2px}
-.lv-line{margin:0;font:24px/1.15 var(--vt);color:var(--rt);min-height:1.15em;padding-right:18px;word-break:break-word}
-.lv-more{position:absolute;right:0;bottom:0;font-style:normal;font-size:12px;color:var(--gold);animation:lvBlink 1s steps(1) infinite}
-@keyframes lvBlink{50%{opacity:0}}
-@keyframes lvBob{50%{transform:translateY(-4%)}}
-/* portraits in the crew tree */
-.lv-bot{position:relative;border-radius:3px;background:color-mix(in srgb,var(--who,#7aa7ff) 28%,#0b0814);border:2px solid var(--ink);box-shadow:0 0 0 2px #5a4d86;padding:0;gap:0;image-rendering:pixelated}
-.lv-bot .lv-px{width:100%;height:100%;display:block}
-.lv-node.big .lv-bot{width:60px;height:60px}.lv-node.mid .lv-bot{width:44px;height:44px}.lv-node.small .lv-bot{width:30px;height:30px}
-.lv-lvl{position:absolute;right:-7px;bottom:-7px;min-width:15px;height:15px;padding:0 2px;box-sizing:border-box;font:700 10px/11px var(--px);font-style:normal;text-align:center;color:var(--ink);background:var(--gold);border:2px solid var(--ink)}
-.lv-node.small .lv-lvl{right:-6px;bottom:-6px;min-width:13px;height:13px;font-size:9px;line-height:9px}
-.lv-nm{margin-top:7px;font:600 11.5px/1 var(--px);color:var(--rt);text-shadow:1px 1px 0 var(--ink);max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lv-node.idle .lv-bot{opacity:.6;filter:saturate(.6)}
-.lv-node.queued .lv-bot{box-shadow:0 0 0 2px #5aa8ff}
-.lv-node.waiting .lv-bot{box-shadow:0 0 0 2px var(--gold)}
-.lv-node.working .lv-bot{animation:none;box-shadow:0 0 0 2px var(--who,#7aa7ff),0 0 12px 2px color-mix(in srgb,var(--who,#7aa7ff) 55%,transparent)}
-.lv-node.working .lv-px{animation:lvBob .9s steps(2) infinite}
-.lv-node.sel .lv-bot{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
-.lv-root::after,.lv-br::before{border-left:2px solid #5a4d86}.lv-br::after{border-top:2px solid #5a4d86}
-.lv-dots3 i{border-radius:0;background:var(--gold)}
-.lv-tip,.lv-bub{border-radius:3px;border:2px solid var(--trim);background:var(--rw);color:var(--rt);box-shadow:0 0 0 2px var(--ink);font:19px/1.05 var(--vt)}
-.lv-tip b,.lv-bub b{font:600 11.5px/1.2 var(--px);color:var(--gold)}
-.lv-tip small{font:18px/1 var(--vt);color:var(--rm)}
-.lv-bub::after,.lv-tip::after{border-top-color:var(--trim)}
-.lv-node.small .lv-bub::after,.lv-node.small .lv-tip::after{border-top-color:transparent;border-bottom-color:var(--trim)}
-/* the quest log, on parchment */
-.lv-mh h3{font:700 18px var(--px);color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
-.lv-mh span{font:18px/1 var(--vt);color:var(--rm)}
-.lv-feed::before{background:repeating-linear-gradient(180deg,var(--trim) 0 6px,transparent 6px 10px);width:2px}
-.lv-feed li{border-radius:3px;background:linear-gradient(180deg,#f3e6c4,#e6d3a6);border:2px solid #7a5a2e;box-shadow:0 0 0 2px var(--ink),inset 0 0 18px #b08a4a44;color:#3b2a16}
-.lv-feed li::before{background:var(--trim)}
-.lv-feed li div{font:600 13.5px/1.2 var(--px);color:#2d1f0e}
-.lv-feed li div b{color:#5a2e0e}
-.lv-feed p{font:20px/1.05 var(--vt);color:#3b2a16}
-.lv-feed small{font:17px/1 var(--vt);color:#6f5733}
-.lv-pill{font:700 10.5px/1 var(--px);border-radius:3px;color:#1f5d36;background:#bfe7c3;border:2px solid #2d6b3f}
-.lv-feed .sp.open .lv-pill{color:#16407a;background:#c6dbf7;border-color:#2f5ea8}
-.lv-feed .sp.taken .lv-pill{color:#5a1f7a;background:#e3cdf3;border-color:#7a3fa8}
-.lv-feed .sp.owner .lv-pill{color:#7a3d00;background:#ffd99a;border-color:#b86a00}
-.lv-feed .tr.error .lv-pill,.lv-feed .qa.failed .lv-pill{color:#7a1010;background:#f7c4c4;border-color:#a82f2f}
-.lv-feed .tr.done .lv-pill{color:#5a4100;background:#ffe27a;border-color:#a87d00}
-/* the inventory */
-.lv-fl li{border-radius:3px;background:#140f26;border:2px solid #4a4a5a;grid-template-columns:auto minmax(0,1fr) auto}
-.lv-fl li::before{content:"";grid-row:1 / span 2;align-self:center;width:18px;height:22px;margin-right:4px;background:
-  linear-gradient(#0b0814,#0b0814) 4px 6px/10px 2px no-repeat,linear-gradient(#0b0814,#0b0814) 4px 11px/10px 2px no-repeat,linear-gradient(#0b0814,#0b0814) 4px 16px/7px 2px no-repeat,#e9d8a6;
-  box-shadow:0 0 0 2px #0b0814}
-.lv-fl li.job::before{width:14px;height:14px;margin:0 6px 0 2px;background:var(--gold);transform:rotate(45deg);box-shadow:0 0 0 2px #0b0814,inset -3px -3px 0 #b8860b}
-.lv-fl small,.lv-fl .lv-fn{grid-column:2}
-.lv-fl em{grid-column:3;font:600 11px/1 var(--px);border-radius:3px;border:2px solid currentColor;background:none}
-.lv-fn{font:600 13.5px var(--px);color:var(--rt)}
-.lv-fl small{font:17px/1 var(--vt);color:var(--rm)}
-.lv-fl .s-checked{border-color:#d9a21b;box-shadow:0 0 10px #f5c54233}.lv-fl .s-checked em{color:var(--gold)}
-.lv-fl .s-ready{border-color:#3ecf8e}.lv-fl .s-ready em{color:#7dffb3}
-.lv-fl .s-working,.lv-fl .s-checking{border-color:#5aa8ff;box-shadow:0 0 10px #5aa8ff33}.lv-fl .s-working em,.lv-fl .s-checking em{color:#8cc4ff;background:none}
-.lv-fl .s-needs-work{border-color:#ff6b6b}.lv-fl .s-needs-work em{color:#ff9b9b}
-.lv-fl .s-fixing em,.lv-fl .s-queued em{color:var(--rm)}
-/* toasts: quest complete and level up */
-.lv-toast{font:700 14px/1.2 var(--px);letter-spacing:.04em;border-radius:3px;border:3px solid var(--trim);background:var(--rw);color:var(--rt);box-shadow:0 0 0 3px var(--ink),0 6px 0 3px #00000066}
-.lv-toast.ok{background:#173a28;border-color:#7dffb3;color:#eafff2}
-.lv-toast.up{background:#3a2a06;border-color:var(--gold);color:#fff3c4;animation:lvUp .5s steps(3)}
-.lv-toast b{color:var(--gold)}
-@keyframes lvUp{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
-.lv-pip{border-radius:0;width:8px;height:8px;transform:rotate(45deg);background:#5a4d86}
-.lv-pip.on{width:8px;background:var(--gold);box-shadow:0 0 0 2px var(--ink)}
-.lv-pause{color:var(--gold)}
-.lv-sheet-in{border:3px solid var(--trim);border-bottom:0;border-radius:6px 6px 0 0;background:var(--rw)}
-.lv-think p{font:23px/1.15 var(--vt);color:var(--rt)}
-@media (max-width:899.98px){
-  .lv{padding:12px}
-  #live .lv-head h2{font-size:23px}
-  .lv-dpor{width:54px;height:54px}
-  .lv-line{font-size:21px}
-  .lv-node.mid .lv-bot{width:30px;height:30px}.lv-node.big .lv-bot{width:48px;height:48px}.lv-node.small .lv-bot{width:22px;height:22px}
-  .lv-node.small .lv-lvl{min-width:11px;height:11px;font-size:8px;line-height:7px;right:-5px;bottom:-5px}
-  .lv-branches{--gap:6px}.lv-sub{gap:7px}
-  .lv-org{overflow-x:auto}
-  .lv-nm{display:none}
-}
-@media (prefers-reduced-motion:reduce){.lv-node.working .lv-px,.lv-dlg.on .lv-dpor .lv-px,.lv-more,.lv-toast.up{animation:none}}
+.lv-dpor{width:56px;height:56px;display:block;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--who,#7aa7ff) 26%,var(--bg-2));image-rendering:pixelated}
+.lv-dpor .lv-px,.lv-bot .lv-px{width:100%;height:100%;display:block}
+.lv-dbody{min-width:0}
+.lv-np{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.lv-np b{font:600 15px/1.2 var(--display);color:var(--text)}
+.lv-xp,.lv-more,.lv-lvl{display:none}
+.lv-line{margin:2px 0 0;font-size:14.5px;line-height:1.45;min-height:1.45em;word-break:break-word}
+.lv-bot{position:relative;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--who,#7aa7ff) 24%,var(--bg-2));border:0;box-shadow:0 0 0 1px var(--line-2);padding:0;image-rendering:pixelated}
+.lv-node.big .lv-bot{width:56px;height:56px}.lv-node.mid .lv-bot{width:44px;height:44px}.lv-node.small .lv-bot{width:32px;height:32px;border-radius:8px}
+.lv-node.idle .lv-bot{opacity:.62}
+.lv-node.queued .lv-bot{box-shadow:0 0 0 2px var(--info,#6aa8ff)}
+.lv-node.waiting .lv-bot,.lv-node.sel .lv-bot{box-shadow:0 0 0 2px var(--accent)}
+.lv-node.working .lv-bot{animation:none;box-shadow:0 0 0 2px var(--ok)}
+.lv-nm{margin-top:6px;font-size:12px;line-height:1.1;color:var(--text);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-org{overflow-x:auto}
+.lv-org .lv-tree{min-width:min-content}
+.lv-kick{font-size:13px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.lv-kick{font-family:var(--body)}.lv-addr{font:13px var(--body)}
+.lv-tip,.lv-bub{background:var(--raise);color:var(--text);border:1px solid var(--line-2);font:13px/1.4 var(--body)}.lv-tip b,.lv-bub b{color:var(--muted);font-family:var(--body)}
+.lv-bub::after,.lv-tip::after{border-top-color:var(--raise)}
+@media (min-width:900px){.lv-grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-areas:"stage myc" "org org"}}
 /* 90-boss.css */
-/* 90-boss.css: the Foreman's panel at the top of the Live tab (v55), in the Live tab's RPG window style */
-.lv-boss{margin:0 0 16px;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0,"calt" 0,"dlig" 0}
-.lv-boss:empty{display:none}
-.fm-in{background:linear-gradient(180deg,#3a1418,#1d1633);border:3px solid var(--trim,#e9d8a6);border-radius:6px;padding:14px 16px;box-shadow:inset 0 0 0 2px var(--ink,#0b0814),0 6px 0 rgba(0,0,0,.25)}
+/* 90-boss.css: the Foreman's panel at the top of Live, in the app's own style (v55, restyled in v61) */
+.lv-boss{margin:0 0 16px}.lv-boss:empty{display:none}
+.fm-in{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 .fm-who{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.fm-por{width:64px;height:64px;flex:none;background:#14101f;border:3px solid var(--gold,#f5c542);box-shadow:0 0 0 2px var(--ink,#0b0814);display:grid;place-items:center}
+.fm-por{width:56px;height:56px;flex:none;border-radius:10px;overflow:hidden;background:var(--raise);display:grid;place-items:center}
 .fm-por .lv-px{width:56px;height:56px;image-rendering:pixelated}
 .fm-who>div:nth-child(2){flex:1;min-width:200px}
-.fm-kick{margin:0;font:700 12px/1 var(--px,inherit);letter-spacing:.12em;color:#ff8a7a;text-shadow:2px 2px 0 var(--ink,#0b0814)}
-.fm-who h3{margin:4px 0 2px;font:700 22px/1.1 var(--px,inherit);color:var(--gold,#f5c542);text-shadow:2px 2px 0 var(--ink,#0b0814)}
-.fm-line{margin:0;font:20px/1.15 var(--vt,monospace);color:var(--rt,#f3ecd8)}
-.fm-stat{margin:4px 0 0;font:18px/1 var(--vt,monospace);color:var(--rm,#a99ec4)}
-.fm-stat b{color:var(--gold,#f5c542);font-weight:400}
-.fm-ctl{display:flex;flex-direction:column;gap:6px}
-.fm-ctl [aria-pressed="false"]{opacity:.7}
-.fm-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:12px}
-.fm-cols h4{margin:0 0 6px;font:700 13px var(--px,inherit);letter-spacing:.08em;color:var(--gold,#f5c542);text-transform:uppercase}
-.fm-board,.fm-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.fm-board li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 8px;background:rgba(0,0,0,.25);border:2px solid rgba(233,216,166,.18);border-radius:3px;font:18px/1 var(--vt,monospace);color:var(--rt,#f3ecd8)}
-.fm-board b{font:600 13px var(--px,inherit);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fm-board span{color:var(--rm,#a99ec4)}
-.fm-board em{font:700 10.5px/1 var(--px,inherit);font-style:normal;padding:3px 6px;border-radius:3px;border:2px solid #2d6b3f;background:#bfe7c3;color:#1f5d36}
-.fm-board .fm-warned em{border-color:#8a6a12;background:#f7e3a1;color:#5e4708}
-.fm-board .fm-benched em{border-color:#8a4b12;background:#f6c89a;color:#5e2d08}
-.fm-board .fm-fired em{border-color:#7a1f1a;background:#f3a6a0;color:#5c120d}
+.fm-kick{margin:0;font-size:13px;color:var(--muted)}
+.fm-who h3{margin:0;font:600 18px/1.25 var(--display)}
+.fm-line{margin:2px 0 0;font-size:14.5px}
+.fm-stat,.fm-idle{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.fm-stat b{color:var(--text);font-weight:600}
+.fm-ctl{display:flex;flex-direction:column;gap:6px}.fm-ctl [aria-pressed="false"]{opacity:.75}
+.fm-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;margin-top:16px}
+.fm-cols h4{margin:0 0 6px;font:600 14px var(--display);text-transform:none;letter-spacing:0}
+.fm-board,.fm-log{list-style:none;margin:0;padding:0;display:grid}
+.fm-board li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.fm-board b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-board span{color:var(--muted)}
+.fm-board em{font-style:normal;font-weight:600;color:var(--ok)}
+.fm-board :is(.fm-warned,.fm-benched) em{color:var(--accent)}.fm-board .fm-fired em{color:var(--bad)}
 .fm-board .fm-fired b{text-decoration:line-through;opacity:.75}
-.fm-log li{position:relative;padding:6px 64px 6px 8px;background:rgba(0,0,0,.25);border-left:4px solid var(--rm,#a99ec4);border-radius:3px;color:var(--rt,#f3ecd8)}
-.fm-log li div{font:13px/1.25 var(--px,inherit)}
-.fm-log small{display:block;margin-top:2px;font:16px/1.1 var(--vt,monospace);color:var(--rm,#a99ec4)}
-.fm-log .fm-e-warn{border-left-color:#f5c542}
-.fm-log .fm-e-bench{border-left-color:#f0a14a}
-.fm-log .fm-e-fire{border-left-color:#ff6b5e}
-.fm-log .fm-e-hire,.fm-log .fm-e-clear{border-left-color:#3ecf8e}
-.fm-log .fm-e-close{border-left-color:#5aa8ff}
-.fm-log .undone{opacity:.55}
-.fm-undo{position:absolute;right:6px;top:50%;transform:translateY(-50%);font:700 11px/1 var(--px,inherit);padding:5px 8px;border-radius:3px;border:2px solid var(--trim,#e9d8a6);background:#2a2050;color:var(--trim,#e9d8a6);cursor:pointer}
-.fm-undo:hover{background:#3a2d70}
-.fm-undo:focus-visible{outline:2px solid var(--gold,#f5c542);outline-offset:2px}
+.fm-log li{position:relative;padding:8px 72px 8px 0;border-top:1px solid var(--line);font-size:14px}
+.fm-log small{display:block;margin-top:2px;font-size:13px;color:var(--muted)}
+.fm-log .undone{opacity:.6}
+.fm-undo{position:absolute;right:0;top:50%;transform:translateY(-50%);min-height:32px;font:500 13px/1 var(--body);padding:0 10px;border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--text);cursor:pointer}
+.fm-undo:hover{background:var(--raise)}.fm-undo:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:760px){.fm-cols{grid-template-columns:minmax(0,1fr)}.fm-ctl{flex-direction:row;flex-wrap:wrap}}
-
-.fm-idle{margin:6px 0 0;font-size:12px;opacity:.7}
-.lv-boss .fm-in *{font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0,"calt" 0}
 /* 93-cloud.css */
 /* 93-cloud.css: the Cloud shift card on Today (v60) */
 .td-cloud .td-cs{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
@@ -1563,6 +1466,27 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 .td-cloud .td-cruns{margin-top:8px}
 .td-cloud .td-cruns li{grid-template-columns:72px minmax(0,1fr)}
 .td-cloud .td-foot select{font:inherit;padding:1px 4px;border-radius:6px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--text,#e8ecf1) 22%,transparent)}
+/* 97-jobs.css */
+/* 97-jobs.css: the Jobs list (97-jobs.js) */
+#jobs[hidden]{display:none}
+.jb{display:grid;gap:16px;max-width:900px;margin:0 auto;padding-top:6px}
+.jb-f{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.jb-f button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:none;color:var(--muted);font:500 14.5px var(--body);cursor:pointer;white-space:nowrap}
+.jb-f button:hover{color:var(--text)}.jb-f button[aria-pressed="true"]{color:var(--text);background:var(--raise)}
+.jb-l{list-style:none;margin:0;padding:0}.jb-l>li{border-top:1px solid var(--line)}
+.jb-top{appearance:none;border:0;background:none;color:inherit;font:inherit;width:100%;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 16px;padding:13px 0;cursor:pointer}
+.jb-top b{font-size:15.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.jb-top small{grid-row:2;font-size:14px;color:var(--muted)}
+.jb-top em{grid-row:1/span 2;align-self:center;max-width:24ch;text-align:right}
+.jb :is(button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.jb .linkish{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer}
+.jb-in{padding:2px 0 20px;font-size:15px;line-height:1.55}
+.jb-in h4{margin:14px 0 4px;font:600 14.5px var(--display);color:var(--muted)}.jb-in :is(p,ul,ol){margin:0}.jb-in :is(ul,ol){padding-left:20px}
+.jb-ck{list-style:none;padding:0!important}.jb-ck li{padding-left:26px;position:relative}
+.jb-ck li::before{content:"";position:absolute;left:2px;top:.32em;width:12px;height:12px;border-radius:4px;border:1.5px solid var(--line-2)}
+.jb-ck li.yes::before{content:"✓";border:0;top:0;color:var(--ok);font-weight:700}.jb-ck li.no::before{content:"✕";border:0;top:0;color:var(--bad);font-weight:700}
+.jb-rep{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;padding:12px 14px;border-radius:10px;background:var(--bg-2);border:1px solid var(--line)}
+.jb-btns{display:flex;gap:8px;margin-top:14px}.jb-btns:empty{display:none}.jb-btns button{min-height:40px}
+@media (max-width:599.98px){.jb-top{grid-template-columns:minmax(0,1fr)}.jb-top em{grid-row:auto;max-width:none;text-align:left}}
 </style>
 
 <div class="shell">
@@ -1578,7 +1502,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
 </header>
 <aside class="deck" aria-label="Sections">
   <nav role="tablist" id="nav">
-    <button role="tab" data-tab="today" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75"/></svg><span class="lbl">Today</span> <span id="todayBadge" class="badge q" hidden></span></button>
+    <button role="tab" data-tab="today" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.75 9v11.25h12.5V9M10 20.25V14.5h4v5.75"/></svg><span class="lbl">Home</span> <span id="todayBadge" class="badge q" hidden></span></button>
     <button role="tab" data-tab="live" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v11h-17zM8 20h8M12 16v4M6.5 13l2.5-3 2 2 3-4"/><circle cx="18" cy="8" r="1.6"/></svg><span class="lbl">Live</span></button>
     <button role="tab" data-tab="city" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13.5 10h2.5M13.5 14h2.5M7 12h1M7 16h1"/></svg><span class="lbl">City</span></button>
     <button role="tab" data-tab="discover" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span class="lbl">Discoveries</span></button>
@@ -1592,6 +1516,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
     <button role="tab" data-tab="economy" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M9 20V5M14 20v-8M19 20V8M3 20.5h18"/></svg><span class="lbl">Economy</span></button>
     <button role="tab" data-tab="board" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5"/></svg><span class="lbl">Board</span></button>
     <button role="tab" data-tab="approvals" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.6-3.3 8-8 9-4.7-1-8-4.4-8-9V6zM8.8 12.2l2.2 2.2 4.2-4.4"/></svg><span class="lbl">Approvals</span> <span id="apBadge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="jobs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11M4 6.5h1.5M4 12h1.5M4 17.5h1.5"/></svg><span class="lbl">Jobs</span></button>
     <button role="tab" data-tab="files" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 19.5h16"/></svg><span class="lbl">Downloads</span> <span id="fileBadge" class="badge" hidden></span></button>
     <button role="tab" data-tab="golive" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5c2.5-1.2 4.6-1.4 5.5-1 .4.9.2 3-1 5.5-1.3 2.6-3.7 5-6.8 6.6l-3.3-3.3C10 9.2 11.4 5.8 14 4.5zM8.4 12.3 5 11.6 7.6 9h3M11.7 15.6l.7 3.4 2.6-2.6v-3M7.5 16.5l-3 3M15.5 9.2h.01"/></svg><span class="lbl">Go live</span></button>
   </nav>
@@ -1604,6 +1529,7 @@ body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid,
   <section id="live" hidden></section>
   <section id="city"></section>
   <section id="inbox" hidden></section>
+  <section id="jobs" hidden></section>
   <section id="station" hidden></section>
   <section id="money" hidden></section>
   <section id="board" hidden></section>
@@ -6832,12 +6758,13 @@ BD.tick = function tick(HQ, t, dt) {
    links and the page's own tab switches keep working. Layout: 60-ui-menu.css. Metro look: 61-ui-skin.css. */
 const CX = window.CX = window.CX || {};
 
+// A third item "more" puts a section behind the group's More button: still one tap away, but out of the daily row.
 const GROUPS = [
-  { id: "today", label: "Today", tabs: [["today", "Today"], ["live", "Live"]] },
-  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
-  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
-  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
-  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
+  { id: "today", label: "Home", tabs: [["today", "Home"]] },
+  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["live", "Live"], ["command", "Command center", "more"], ["armory", "Tools", "more"]] },
+  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["jobs", "Jobs"], ["inbox", "Inbox"], ["files", "Downloads"], ["board", "Board", "more"]] },
+  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy", "more"], ["golive", "Go live", "more"]] },
+  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries", "more"], ["frontier", "Frontier", "more"]] },
 ];
 // the page's own badge for each section (only these sections carry one). Today's badge counts everything waiting on the
 // owner, so the Work group leaves out the Downloads count (a file count is not a job for the owner).
@@ -6904,7 +6831,7 @@ const icon = id => `<svg class="cx-ic" viewBox="0 0 24 24" aria-hidden="true" fo
 
 function arrowKeys(list) {   // roving focus inside a tablist: left/right arrows, Home, End; Enter or Space opens
   list.addEventListener("keydown", e => {
-    const tabs = [...list.querySelectorAll('[role="tab"]')], i = tabs.indexOf(e.target.closest('[role="tab"]'));
+    const tabs = [...list.querySelectorAll('[role="tab"]')].filter(t => t.offsetParent), i = tabs.indexOf(e.target.closest('[role="tab"]'));
     if (i < 0) return;
     const j = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length
       : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -6937,11 +6864,17 @@ function build(header, top) {
   for (const g of GROUPS) {
     if (g.tabs.length < 2) continue;
     const list = el("div", { class: "cx-subs", role: "tablist", "aria-label": `${g.label} sections`, "data-cx-group": g.id, hidden: true });
-    for (const [tab, label] of g.tabs) {
+    for (const [tab, label, more] of g.tabs) {
       const b = el("button", { type: "button", role: "tab", class: "cx-s", "data-cx-tab": tab, "aria-selected": "false", "aria-controls": tab, tabindex: "-1" },
         `<span class="cx-s-in"><span class="cx-lbl">${label}</span><span class="cx-badge" hidden></span></span>`);
       b.addEventListener("click", () => openTab(tab, true));
+      if (more) b.dataset.cxMore = "";
       list.appendChild(b); M.subBtns[tab] = b;
+    }
+    if (g.tabs.some(t => t[2])) {
+      const m = el("button", { type: "button", class: "cx-more", "aria-expanded": "false" }, "More");
+      m.addEventListener("click", () => { const on = !list.classList.contains("cx-all"); list.classList.toggle("cx-all", on); m.setAttribute("aria-expanded", String(on)); m.textContent = on ? "Less" : "More"; });
+      list.appendChild(m);
     }
     arrowKeys(list);
     subbar.appendChild(list); M.subLists[g.id] = list;
@@ -11043,12 +10976,10 @@ CX.desktop = {
 } catch (e) { console.warn("CX module 86-desktop.js failed to load", e); } })();
 /* 87-today.js */
 ;(function () { try {
-// 87-today.js: the Today screen (v53), the app's home. One page that answers "what needs me, what came in, what did
-// the crew do, and are the tools working", the way the leading AI-employee apps open (Lindy, Sintra, n8n agents,
-// the SkillTree "company map" layouts): Waits for you, Last 24 hours, Agent log, Connected.
-// Reads the page's own state (S, AUTO, CONN, openQuestions). It writes nothing itself: Approve and Deny are the page's
-// own buttons (data-ap / data-d, handled by the page's click handler), and every "Open" button goes to the section
-// that owns the item. The 3D city moved under World; the owner can make it the start screen again here.
+// 87-today.js: Home (v53, rebuilt in v61). Top to bottom: one sentence on how things stand, the box where the owner says
+// what they want (CX.brief turns it into a job), what needs their yes, who is working on what, what is finished, and
+// this month's money. It writes nothing itself: Approve and Deny are the page's own buttons (data-ap / data-d), and the
+// box hands the text to CX.brief. The box is drawn once and only the rest refreshes, so typing is never interrupted.
 const CX = window.CX = window.CX || {};
 const T = CX.today = CX.today || {};
 const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -11111,11 +11042,31 @@ T.log = function log(S, now, n = 8) {
     .sort((a, b) => (b.finishedAt || b.createdAt || 0) - (a.finishedAt || a.createdAt || 0)).slice(0, n);
 };
 
+/* ---------- who is working, on what, and which step they are on ---------- */
+T.bench = function bench(S, now, steps) {
+  const list = ((S && S.tasks) || []).filter(t => t && t.status === "running").sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+  return list.map(t => { const own = (steps || {})[t.agentId] || t.trail || [];
+    return { id: t.id, agentId: t.agentId, agent: t.agent || "", job: T.title(t), step: clip(own[own.length - 1] || "Reading the job", 110), mins: Math.max(0, Math.round((now - (t.startedAt || now)) / 60e3)) }; });
+};
+T.line = S => ((S && S.tasks) || []).filter(t => t && t.status === "queued").sort((a, b) => (b.boost ? 1 : 0) - (a.boost ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
+
+// A job's name in a few words: the brief's goal, the owner's own words, or the first line of the job.
+T.title = function title(t) {
+  const first = String((t && (t.brief && t.brief.goal || t.ask)) || (t && t.prompt) || "").split("\n").map(x => x.trim()).find(x => x && !/^\[/.test(x)) || "Job";
+  return clip(first.replace(/^(CONTENT|TASK|GOAL):\s*/i, "").replace(/^QUALITY CHECKS?, round (\d+)\/\d+, for (.+?)['’]s work\.?.*/i, "Test $2’s work, round $1"), 110);
+};
+// What the check found, in words the owner can act on. null = this job had no "done when" list.
+T.checked = function checked(t) {
+  const c = t && t.check; if (!c) return null;
+  return c.state === "ok" ? { cls: "ok", text: "Checked, all there" } : c.state === "short" ? { cls: "bad", text: `Missing ${(c.missing || []).length || 1} thing${(c.missing || []).length > 1 ? "s" : ""}` }
+    : c.state === "fixing" ? { cls: "warn", text: "Sent back to fix" } : c.state === "team" ? { cls: "", text: "With the team" } : { cls: "", text: "Not checked" };
+};
+
 /* ---------- one sentence for the top of the page ---------- */
 T.summary = function summary(nWait, d) {
-  const need = nWait ? `${nWait} thing${nWait === 1 ? "" : "s"} need${nWait === 1 ? "s" : ""} you.` : "Nothing needs you right now.";
-  const jobs = `${d.done} job${d.done === 1 ? "" : "s"} finished`;
-  return `${need} ${money(d.moneyIn)} came in and ${jobs} in the last 24 hours.`;
+  const need = nWait ? `${nWait} thing${nWait === 1 ? " needs" : "s need"} you` : "Nothing needs you";
+  const work = d.running ? `${d.running} ${d.running === 1 ? "agent is" : "agents are"} working` : d.done ? `${d.done} job${d.done === 1 ? "" : "s"} finished since yesterday` : "the crew is free";
+  return `${need}. ${work[0].toUpperCase()}${work.slice(1)}.`;
 };
 
 /* ---------- start screen: Today (default) or the city ---------- */
@@ -11141,13 +11092,44 @@ function connRows() {
   return { rows, note: rows.length ? "" : "No tools are added to this page yet.", web };
 }
 
+const portrait = (id, name) => {   // the crew's own pixel faces, the same ones as in Live
+  try { const a = S.agents.find(x => x.id === id) || S.agents.find(x => x.name === name); if (!a) return `<span class="td-face"></span>`;
+    const dept = deptOf(a), M = CX.myc, col = DEPTS[dept][1];
+    return `<span class="td-face" style="--who:${H(col)}">${M.sprite(M.classOf({ apex: a.tier === "apex", support: a.support, listing: a.listing, dept }), col, a.name)}</span>`;
+  } catch { return `<span class="td-face"></span>`; }
+};
 function waitItem(w, S) {
   const dis = canWrite(S) ? "" : "disabled";
   const btns = w.type === "approval" && w.quick
     ? `<button class="act tiny" data-ap="${H(w.id)}" data-d="approved" ${dis}>Approve</button><button class="ghost tiny" data-ap="${H(w.id)}" data-d="denied" ${dis}>Deny</button>`
-    : `<button class="ghost tiny" data-goto="${H(w.go)}">${w.type === "question" ? "Answer" : w.type === "approval" ? "Review" : "Open"}</button>`;
-  return `<li class="td-w td-${H(w.type)}"><div class="td-wtop"><span class="td-tag">${H(w.label)}</span><small>${H(w.who)}${w.who ? " · " : ""}${H(ago(w.at, Date.now()))}</small></div>
-    <b>${H(clip(w.text, 160))}</b>${w.detail ? `<p>${H(clip(w.detail, 220))}</p>` : ""}<div class="td-btns">${btns}</div></li>`;
+    : `<button class="act tiny" data-goto="${H(w.go)}">${w.type === "question" ? "Answer" : w.type === "approval" ? "Review" : "Open"}</button>`;
+  return `<li class="td-w">${portrait("", w.who)}<div><b>${H(clip(w.text, 160))}</b><p>${H(w.label)}${w.who ? ` from ${H(w.who)}` : ""}, ${H(ago(w.at, Date.now()))}${w.detail ? `. ${H(clip(w.detail, 200))}` : ""}</p></div><div class="td-btns">${btns}</div></li>`;
+}
+
+/* ---------- the box where the owner says what they want ---------- */
+const STARTS = [["product", "Make something to sell"], ["content", "Plan a week of posts"], ["line-art", "Sell an art print"]];
+function askShell() {
+  return `<form class="td-ask" id="tdAsk" aria-label="Give the crew a job"><label for="tdText">Tell the crew what you want done</label>
+    <textarea id="tdText" rows="3" maxlength="4000" placeholder="Write a one-page price sheet for gutter cleaning that I can hand to customers"></textarea>
+    <div class="td-askrow"><span class="td-starts">${STARTS.map(([id, l]) => `<button type="button" class="ghost tiny" data-tdplay="${id}">${l}</button>`).join("")}<button type="button" class="linkish" data-tdplay="">All playbooks</button></span>
+      <button class="act" id="tdGo">Give it to the crew</button></div><div id="tdSay" aria-live="polite"></div></form>`;
+}
+T.say = function say(b) {   // what the box answers: thinking, one question, sent, or what went wrong
+  if (!b) return "";
+  if (b.phase === "thinking") return `<p class="td-think">Reading your request and picking who should do it…</p>`;
+  if (b.phase === "ask" && b.question) return `<div class="td-q"><b>${H(b.question.text)}</b><div class="td-choices">${b.question.choices.map(c => `<button type="button" class="ghost" data-tdans="${H(c)}">${H(c)}</button>`).join("")}</div>
+    <div class="td-own"><input id="tdOwn" aria-label="Your answer" placeholder="Or type your answer"><button type="button" class="act tiny" data-tdown>Answer</button><button type="button" class="linkish" data-tdskip>Start without answering</button></div></div>`;
+  if (b.error) return `<p class="td-warn">${H(b.error)}</p>`;
+  if (b.sent) return `<p class="td-sent"><b>${H(b.sent.agent)} has it.</b> ${H(b.sent.goal)}</p>`;
+  return "";
+};
+let saidKey = "";
+function paintAsk() {
+  const B = CX.brief, b = B && B.state, box = document.getElementById("tdSay"); if (!box || !b) return;
+  const go = document.getElementById("tdGo"), key = T.say(b), text = document.getElementById("tdText");
+  if (key !== saidKey) { saidKey = key; box.innerHTML = key; if (b.sent && b.phase === "idle" && !b.error && text) text.value = ""; }
+  if (go) go.disabled = b.phase !== "idle" || S.canWrite === false;
+  if (text) text.readOnly = b.phase !== "idle";
 }
 
 T.render = function render(force) {
@@ -11157,54 +11139,70 @@ T.render = function render(force) {
   const badge = document.getElementById("todayBadge");
   if (badge) { const t = waits.length ? String(waits.length) : ""; if (badge.textContent !== t) badge.textContent = t; if (badge.hidden !== !t) badge.hidden = !t; }
   if (root.hidden) return;
-  if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your station…</p></div>`; return; }
-  const d = T.day(st, now), log = T.log(st, now), conn = connRows();
+  if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your crew…</p></div>`; return; }
+  if (!document.getElementById("tdMain")) {   // the box is drawn once, so a refresh never touches what the owner is typing
+    root.innerHTML = `<div class="td"><h2 class="td-sum" id="tdSum"></h2>${askShell()}<div id="tdMain"></div></div>`; lastHtml = saidKey = ""; built = true;
+  }
+  const d = T.day(st, now), conn = connRows(), bench = T.bench(st, now, st.logs), line = T.line(st), log = T.log(st, now, 40).filter(t => !t.fixOf && !/^(curiosity|wander|expedition)/.test(t.source || "")).slice(0, 6);
+  const sum = document.getElementById("tdSum"), head = T.summary(waits.length, d); if (sum.dataset.s !== head) { sum.dataset.s = head; sum.innerHTML = head.split(/(?<=\.) /).map(x => `<span>${H(x)}</span>`).join(" "); }
+  paintAsk();
   let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
-  const date = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  const autoLine = auto ? (auto.on ? `Autopilot on, ${auto.left} runs left` : "Autopilot off") : "";
-  const crewLine = [autoLine, d.running ? `${d.running} running` : "", d.queued ? `${d.queued} queued` : ""].filter(Boolean).join(" · ");
-  const tiles = [["Money in", money(d.moneyIn), d.salesIn ? `${d.salesIn} sale${d.salesIn === 1 ? "" : "s"}` : "No sales", d.moneyIn > 0 ? "ok" : ""],
-    ["Jobs finished", d.done, "", d.done ? "ok" : ""], ["Files delivered", d.files, "", ""], ["Jobs failed", d.failed, d.failed ? "See Command center" : "", d.failed ? "bad" : ""]];
-  const html = `<div class="td">
-  <div class="td-head"><div><p class="td-date">${H(date)}</p><h2>Today</h2><p class="td-sum">${H(T.summary(waits.length, d))}</p></div>
-    <label class="td-home">Start on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Today</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
-  ${lines.length ? `<section class="td-lines" aria-label="Money lines">${lines.map(l => `<div class="td-line td-l-${H(l.id)}"><div class="td-lh"><b>${H(l.name)}</b><small>${H(l.where)}</small></div>
-    <div class="td-lnum"><b>${H(money(l.monthIn))}</b><span>this month${l.sales ? ` · ${l.sales} sale${l.sales === 1 ? "" : "s"}` : ""}</span></div>
-    <p>${l.jobs} job${l.jobs === 1 ? "" : "s"} done this week${l.running ? ` · ${l.running} in progress` : ""}${l.waiting ? ` · <b>${l.waiting} waiting for you</b>` : ""}</p>
-    <button class="ghost tiny" data-tdplay="${H(l.playbook)}">Start a playbook</button></div>`).join("")}</section>` : ""}
+  let paused = ""; try { paused = RUN.paused || ""; } catch {}
+  const live = canWrite(st) ? "" : "disabled", broken = conn.rows.filter(r => r.cls === "bad");
+  const trouble = [broken.length ? `${broken.map(r => r.name).join(" and ")} need${broken.length === 1 ? "s" : ""} you to sign in again.` : "", conn.web ? `Web search is paused: ${clip(conn.web, 140)}` : ""].filter(Boolean);
+  const html = `${trouble.length ? `<p class="td-trouble">${H(trouble.join(" "))} <button class="linkish" data-goto="armory">Check the tools</button></p>` : ""}
   <div class="td-grid">
-    <section class="td-card td-wait" aria-labelledby="tdWaitH"><div class="td-ch"><h3 id="tdWaitH">Waits for you</h3><span>${waits.length ? `${waits.length} waiting` : "All clear"}</span></div>
-      ${waits.length ? `<ul class="td-ws">${waits.slice(0, 12).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 12 ? `<p class="td-more">${waits.length - 12} more in <button class="linkish" data-goto="approvals">Approvals</button> and <button class="linkish" data-goto="inbox">Inbox</button></p>` : ""}`
-        : `<p class="td-empty">Nothing needs you. The crew asks here before anything touches money, accounts or the public.</p>`}</section>
-    <div class="td-side">
-      <section class="td-card" aria-labelledby="tdDayH"><div class="td-ch"><h3 id="tdDayH">Last 24 hours</h3><button class="linkish" data-goto="money">Money</button></div>
-        <div class="td-tiles">${tiles.map(([l, v, s, c]) => `<div class="td-tile ${c}"><b>${H(v)}</b><span>${H(l)}</span>${s ? `<small>${H(s)}</small>` : ""}</div>`).join("")}</div>
-        <p class="td-foot">${d.salesAll ? `This month ${H(money(d.monthIn))} · all time ${H(money(d.allIn))} from ${d.salesAll} sale${d.salesAll === 1 ? "" : "s"}` : "No sales logged yet. Log one in Money when it comes in."}</p></section>
-      <section class="td-card" aria-labelledby="tdConnH"><div class="td-ch"><h3 id="tdConnH">Connected</h3><button class="linkish" data-goto="armory">Armory</button></div>
-        ${conn.rows.length ? `<ul class="td-conn">${conn.rows.map(r => `<li><span>${H(r.name)}</span><em class="${r.cls}">${H(r.text)}</em></li>`).join("")}</ul>` : ""}
-        ${conn.note ? `<p class="td-empty">${H(conn.note)}</p>` : ""}${conn.web ? `<p class="td-warn">Web search paused: ${H(clip(conn.web, 140))}</p>` : ""}
-        <p class="td-foot">The crew works while this page or the desktop app is open${window.CX?.cloud ? ", and on the cloud shift while it's closed" : ""}.</p></section>
-      ${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
-    </div>
-    <section class="td-card td-log" aria-labelledby="tdLogH"><div class="td-ch"><h3 id="tdLogH">Agent log</h3><span>${H(crewLine)}</span><button class="linkish" data-goto="command">Full log</button></div>
-      ${log.length ? `<ol class="td-ev">${log.map(t => `<li class="${t.status === "error" ? "bad" : ""}"><time>${H(new Date(t.finishedAt || t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</time><b>${H(t.agent || "?")}</b><span>${H(clip(t.status === "error" ? "Failed: " + (t.result || t.error || t.prompt) : (t.result || t.prompt), 150))}</span></li>`).join("")}</ol>`
-        : `<p class="td-empty">No finished jobs in the last 24 hours. Give the crew an order in Crew, or turn on Autopilot.</p>`}</section>
-  </div></div>`;
+    <section class="td-need${waits.length ? " has" : ""}" aria-labelledby="tdWaitH"><h3 id="tdWaitH">Needs your yes</h3>
+      ${waits.length ? `<ul class="td-ws">${waits.slice(0, 5).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 5 ? `<button class="linkish" data-goto="approvals">See all ${waits.length}</button>` : ""}`
+        : `<p class="td-empty">Nothing right now. The crew asks here before it spends, posts, publishes or contacts anyone.</p>`}</section>
+    <section class="td-bench" aria-labelledby="tdBenchH"><div class="td-ch"><h3 id="tdBenchH">On the bench</h3>
+        ${auto ? `<label class="td-auto"><input type="checkbox" id="tdAuto" ${auto.on ? "checked" : ""} ${live}> Keep working on its own</label>` : ""}</div>
+      ${paused ? `<p class="td-warn">${H(paused)} <button class="act tiny" id="resumeRun">Resume</button></p>` : ""}
+      ${bench.length ? `<ul class="td-bs">${bench.map(b => `<li>${portrait(b.agentId, b.agent)}<div><b>${H(b.agent)}</b><p>${H(b.job)}</p><p class="td-step">${H(b.step)}${b.mins ? `, ${b.mins} min in` : ""}</p></div></li>`).join("")}</ul>`
+        : `<p class="td-empty">${line.length ? "Nobody is working yet." : "Nobody is working. Type a job above to start."}</p>`}
+      ${line.length ? `<p class="td-next"><b>${line.length} waiting.</b> Next: ${H(T.title(line[0]))} ${!bench.length && !(auto && auto.on) && !paused ? `<button class="act tiny" id="tdStart" ${live}>Start the line</button>` : ""} <button class="linkish" data-goto="jobs">See the line</button></p>` : ""}
+      ${auto && auto.on ? `<p class="td-foot">${auto.left} runs left before it stops and asks you.</p>` : ""}</section>
+    <section class="td-done" aria-labelledby="tdDoneH"><div class="td-ch"><h3 id="tdDoneH">Finished</h3><button class="linkish" data-goto="jobs">All jobs</button></div>
+      ${log.length ? `<ul class="td-fs">${log.map(t => { const c = T.checked(t); return `<li class="${t.status === "error" ? "bad" : ""}"><button data-tdjob="${H(t.id)}">${portrait(t.agentId, t.agent)}<span><b>${H(T.title(t))}</b><small>${t.status === "error" ? `${H(t.agent || "")} couldn't finish it` : H(t.agent || "")}, ${H(ago(t.finishedAt || t.createdAt, now))}${(t.files || []).length ? `, ${H(t.files.slice(0, 2).join(", "))}` : ""}</small></span>${c ? `<em class="${c.cls}">${H(c.text)}</em>` : ""}</button></li>`; }).join("")}</ul>`
+        : `<p class="td-empty">Nothing in the last 24 hours.</p>`}</section>
+    ${lines.length ? `<section class="td-money" aria-labelledby="tdMoneyH"><div class="td-ch"><h3 id="tdMoneyH">${H(money(d.monthIn))} this month</h3><button class="linkish" data-goto="money">Open Money</button></div>
+      <table><tbody>${lines.map(l => `<tr><th scope="row"><button class="linkish" data-tdplay="${H(l.playbook)}" title="Start a playbook for this">${H(l.name)}</button></th><td>${H(money(l.monthIn))}</td><td>${l.jobs ? `${l.jobs} job${l.jobs === 1 ? "" : "s"} this week` : "no jobs this week"}</td></tr>`).join("")}</tbody></table></section>` : ""}
+    <div class="td-low">${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
+      <label class="td-home">Open the app on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Home</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
+  </div>`;
   if (!force && html === lastHtml) return;
-  // keep a focused control (the start-screen picker) from being yanked away mid-choice
-  if (!force && root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
-  lastHtml = html; root.innerHTML = html; built = true;
+  const main = document.getElementById("tdMain");
+  if (main.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // never pull a list away mid-choice
+  const focus = main.contains(document.activeElement) ? [...main.querySelectorAll("button,input")].indexOf(document.activeElement) : -1;
+  lastHtml = html; main.innerHTML = html;
+  if (focus >= 0) main.querySelectorAll("button,input")[focus]?.focus({ preventScroll: true });
 };
 
 T.init = function init() {
   if (T._inited) return; T._inited = true;
   const root = document.getElementById("today"), nav = document.getElementById("nav");
   if (!root || !nav) return;
-  root.addEventListener("change", e => { if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Today."); } catch {} } });
-  // Approve or Deny here: the page's own handler does the work; redraw soon after so the item leaves the list
+  const send = () => { const B = CX.brief, v = document.getElementById("tdText")?.value || ""; if (B && v.trim()) B.submit(v); };
+  const answer = a => { const B = CX.brief, b = B.state; if (b.question && a.trim()) { const q = b.question.text; b.phase = "idle"; B.submit(b.text, { q, a: a.trim() }); } };
+  root.addEventListener("submit", e => { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); });
+  root.addEventListener("keydown", e => {
+    if (e.target.id === "tdOwn" && e.key === "Enter") { e.preventDefault(); answer(e.target.value); }
+    if (e.target.id === "tdText" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); }
+  });
+  root.addEventListener("change", e => {
+    if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Home."); } catch {} }
+    if (e.target.id === "tdAuto") { try { AUTO.on = e.target.checked; AUTO.blockedAt = 0; if (AUTO.on && AUTO.left <= 0) AUTO.left = 25; saveAuto(); if (AUTO.on) flow(0);
+      toast(AUTO.on ? "The crew keeps working while this page is open." : "Running jobs finish, then the crew stops."); } catch {} T.render(true); }
+  });
   root.addEventListener("click", e => {
-    if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600);
-    const pb = e.target.closest("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay); } catch {} }
+    const on = s => e.target.closest(s);
+    if (on("[data-ap]") || on("#resumeRun")) setTimeout(() => T.render(true), 600);
+    if (on("#tdStart")) { try { flow(12); } catch {} setTimeout(() => T.render(true), 400); }
+    const c = on("[data-tdans]"); if (c) answer(c.dataset.tdans);
+    if (on("[data-tdown]")) answer(document.getElementById("tdOwn")?.value || "");
+    if (on("[data-tdskip]")) { const b = CX.brief.state; CX.brief.send(b.text, b.draft || CX.brief.plain(b.text)); }
+    const j = on("[data-tdjob]"); if (j) CX.jobs?.open?.(j.dataset.tdjob);
+    const pb = on("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay || undefined); } catch {} }
   });
   nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
   setInterval(() => T.render(), 3000);
@@ -11216,7 +11214,7 @@ T.init = function init() {
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => T.init(), { once: true }); else T.init();
 (CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
-  () => ({ kind: "Action", label: "Today: what needs you, what came in, what the crew did", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
+  () => ({ kind: "Action", label: "Home: what needs you, who is working, what is finished", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
 ]);
 } catch (e) { console.warn("CX module 87-today.js failed to load", e); } })();
 /* 88-lines.js */
@@ -11511,7 +11509,8 @@ M.finish = async function finish(agent, t, status, result, files) {
   if (status === "done" || (files || []).length) await db.collection("mycelium").add({ kind: "trail", agentId: agent.id, agent: agent.name, dept: (() => { try { return deptOf(agent); } catch { return ""; } })(),
     taskId: t.id, goal: clip(core(t.prompt), 240), did: clip(text.replace(/\[[^\]]{0,300}\]/g, ""), 320), files: (files || []).slice(0, 6), next: clip(next, 200), status, createdAt: nowMs() }).catch(() => {});
   let unfinished = false; try { unfinished = !!needsFollowUp(status, result, t.contN); } catch {}
-  try { await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
+  // a job with a brief is checked against it first (CX.brief), and only then goes to a tester, so two fixes never run at once
+  try { if (!t.brief) await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
   // a handoff this job took on is done, or open again if the job failed
   for (const m of (st.myc || [])) if (m && m.kind === "spore" && m.status === "taken" && m.taskId === t.id)
     await db.doc("mycelium/" + m.id).update(status === "done" ? { status: "done", doneAt: nowMs() } : { status: "open", takenBy: "", taskId: "", tries: (m.tries || 0) + 1 }).catch(() => {});
@@ -11704,6 +11703,7 @@ M.qaVerdict = async function qaVerdict(agent, t, pass, fixes, notes) {
   M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
   return `Sent ${q.maker} your fixes. Their fix gets checked again in round ${q.round + 1}/${M.QA_ROUNDS}.`;
 };
+M.testCode = (agent, t, files) => { const code = (files || []).filter(f => /\.(html?|js|mjs|py|gd|cs|lua|json|svg)$/i.test(f)); return code.length ? qaAfter(agent, t, "done", code, false) : null; };
 async function qaAfter(agent, t, status, files, unfinished) {   // the quality-check part of a finished job
   const { S: st, db } = G(); if (!st || !db) return;
   const qas = (st.myc || []).filter(m => m && m.kind === "qa");
@@ -11919,12 +11919,12 @@ function screen(c) {
 
 function card(c, now) {
   const sc = screen(c), v = c.v || {}, q = c.qa;
-  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Quest";
+  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Job";
   const round = q && c.qaKind ? `Round ${q.round || 1}/${M.QA_ROUNDS}` : "";
   const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Turn " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
   const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
   return `<div class="lv-card" style="--who:${H(c.colour)}">
-    <div class="lv-ch"><span class="lv-kick">◆ ${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
+    <div class="lv-ch"><span class="lv-kick">${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
       ${sc.code ? `<button class="lv-full" data-lvcode="${H(c.id)}">View code</button>` : ""}<button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${H(right)}</span></div>
     <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar">${pill}${sc.out ? `<span class="lv-addr lv-outside">🌐 Outside your station · ${H(host(c.v.target))}</span>` : `<span class="lv-addr">${H(clip(sc.addr, 90))}</span>`}
       ${!c.working && c.last ? `<button class="lv-details" data-goto="inbox">View details ›</button>` : `<span class="lv-appn">${H(APPN[sc.app] || "")}</span>`}</div>
@@ -11934,14 +11934,14 @@ function card(c, now) {
 function filesCard(st, now) {
   const b = M.board(st.tasks, st.files, (st.myc || []).filter(m => m && m.kind === "qa"), now);
   const label = { working: "Working", queued: "Queued", checking: "Being checked", fixing: "Fixing", "needs work": "Needs work", ready: "Ready", checked: "Checked ✓" };
-  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">◆ Inventory</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
+  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">Files</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
     <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}${x.job ? " job" : ""}"${i === 0 ? " data-focus" : ""}><span class="lv-fn${x.job ? " job" : ""}">${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
       : `<div class="lv-think"><p data-focus>Nothing in progress. Files the crew makes show up here, then go through quality checks.</p></div>`}</div></div></div>`;
 }
 
 function node(c, size, sel) {
   const st = c.working ? "working" : c.waiting ? "waiting" : c.queued ? "queued" : "idle";
-  const tip = `${c.name} · Lv ${c.lv ? c.lv.lvl : 1} ${c.cls || ""} · ${c.working ? "On a quest" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
+  const tip = `${c.name}, ${c.working ? "Working" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
   return `<button class="lv-node ${size} ${st}${sel ? " sel" : ""}" data-lvsel="${H(c.id)}" style="--who:${H(c.colour)}" title="${H(tip)}" aria-label="${H(tip)}">
     <span class="lv-bot">${M.sprite(c.cls, c.colour, c.name)}<em class="lv-lvl">${c.lv ? c.lv.lvl : 1}</em></span>${size !== "small" ? `<span class="lv-nm">${H(c.name)}</span>` : ""}${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
     ${""/* v54.2: the text box under the screen names the selected agent, so no tip here */}
@@ -11969,9 +11969,9 @@ function feedHtml(st, now) {
     ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
         <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
     : m.kind === "spore"
-    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> posted a quest for <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
+    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> passed a job to <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
         <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`
-    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "completed a quest" : "left a trail"}<span class="lv-pill">${H(m.status === "done" ? "+1 XP" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
+    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "finished a job" : "left work behind"}<span class="lv-pill">${H(m.status === "done" ? "Done" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
         <small>${m.files?.length ? H("Files: " + m.files.slice(0, 3).join(", ")) + " · " : ""}${H(ago(m.createdAt, now))}</small></li>`).join("")}</ol>`;
 }
 
@@ -12002,7 +12002,7 @@ M.render = function render(force) {
   const queued = (st.tasks || []).filter(x => x.status === "queued").length, open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open").length;
   const qaOn = (st.mycCfg || {}).qa !== false;
   if (!V.built || force) {
-    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
+    root.innerHTML = `<div class="lv"><div class="lv-head"><div><h2>What the crew is doing</h2><p class="lv-sum" id="lvSum"></p></div>
       <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
       <section class="lv-boss" id="lvBoss" aria-label="The Foreman"></section>
       <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
@@ -12011,17 +12011,17 @@ M.render = function render(force) {
         <div class="lv-dlg" id="lvDlg" hidden><span class="lv-dpor" id="lvDpor"></span><div class="lv-dbody"><div class="lv-np" id="lvNp"></div><p class="lv-line" id="lvLine" aria-live="polite"></p><i class="lv-more" aria-hidden="true">▼</i></div></div>
         <div class="lv-nav"><div id="lvDots" class="lv-pips"></div><button class="lv-pause" id="lvPause" aria-label="Pause"></button></div></section>
       <section class="lv-org" aria-label="The crew"><div id="lvTree"></div></section>
-      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Quest log</h3><span>Mycelium: how work flows between the crew</span></div><div id="lvFeed"></div></section></div>
+      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Passed along</h3><span>Finished work and handoffs between agents</span></div><div id="lvFeed"></div></section></div>
       <div class="lv-sheet" id="lvSheet" hidden></div></div>`;
     V.built = true; V.keys = {};
   }
   const set = (id, key, html) => { if (V.keys[id] === key) return false; V.keys[id] = key; const el = document.getElementById(id); if (el) el.innerHTML = html; return true; };
-  const sum = `${working.length} on a quest · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
+  const sum = `${working.length} working, ${queued} in line, ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? ". Something waits for you on Home" : ""}`;
   set("lvSum", sum, H(sum));
   const qb = document.getElementById("lvQa"); if (qb) { const t = qaOn ? "Quality checks: on" : "Quality checks: off"; if (qb.textContent !== t) qb.textContent = t; qb.setAttribute("aria-pressed", String(qaOn)); qb.classList.toggle("off", !qaOn); qb.disabled = st.canWrite === false; }
   const cardHtml = cur ? card(cur, now) : filesCard(st, now);
   const moved = set("lvCard", V.sel + "|" + cardHtml.length + "|" + cardHtml.slice(0, 400) + cardHtml.slice(-2000), cardHtml);
-  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new quest") : "";
+  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new job") : "";
   const say = cur ? cur.name : "";
   const sEl = document.getElementById("lvSay"); if (sEl && sEl.textContent !== say) sEl.textContent = say;
   dialogue(cur, line);
@@ -12039,10 +12039,9 @@ M.render = function render(force) {
   const lastQa = (st.myc || []).filter(m => m && m.kind === "qa" && now - (m.updatedAt || 0) < 6000).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   const flash = M.flash && now - M.flash.at < 6000 ? M.flash : lastQa ? { text: lastQa.status === "passed" ? "All checks passed" : "The tester finished this round", ok: lastQa.status === "passed" } : null;
   V.lv = V.lv || {};
-  for (const c of crew) { const was = V.lv[c.id]; V.lv[c.id] = c.lv.lvl; if (was && c.lv.lvl > was) M.flash = { text: `Level up! ${c.name} reached Lv ${c.lv.lvl}`, ok: true, at: now, up: true }; }
   const fin = crew.filter(c => M.done[c.id] && now - M.done[c.id].at < 4500).sort((a, b) => M.done[b.id].at - M.done[a.id].at)[0];
   const tEl = document.getElementById("lvToast");
-  if (tEl) { const txt = flash ? flash.text : fin ? `Quest complete: ${fin.name}` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
+  if (tEl) { const txt = flash ? flash.text : fin ? `${fin.name} finished` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
 };
 
 function dialogue(cur, line) {   // the RPG text box under the screen: portrait, name plate with level and XP, and the line typed out
@@ -12051,7 +12050,7 @@ function dialogue(cur, line) {   // the RPG text box under the screen: portrait,
   box.style.setProperty("--who", cur.colour);
   const pk = cur.id + cur.cls + cur.colour;
   if (V.dpor !== pk) { V.dpor = pk; const p = document.getElementById("lvDpor"); if (p) p.innerHTML = M.sprite(cur.cls, cur.colour, cur.name); }
-  const np = `<b>${H(cur.name)}</b><span>Lv ${cur.lv.lvl} ${H(cur.cls)}${cur.dname ? " · " + H(cur.dname) : ""}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
+  const np = `<b>${H(cur.name)}</b><span>${H(cur.dname || "")}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
   const n = document.getElementById("lvNp"); if (n && V.np !== np) { V.np = np; n.innerHTML = np; }
   box.classList.toggle("on", !!cur.working);
   const el = document.getElementById("lvLine"); if (!el || V.line === cur.id + "|" + line) return;
@@ -12426,7 +12425,7 @@ B.panel = function panel(st, now) {
   const chip = r => r.state === "fired" ? "Fired" : r.state === "benched" ? "Benched" : r.strikes ? `Strike ${r.strikes}` : r.shipped ? "Good" : r.ran ? "No output" : "Idle";
   const line = !cfg.on ? "I'm off. The crew runs without me." : out ? `${out} agent${out === 1 ? " is" : "s are"} out of the rota. Ship, or you're next.`
     : ran && !shipped ? `${ran} jobs, nothing shipped. That ends now.` : shipped ? `${shipped} shipped this shift. Keep it coming.` : "Waiting for the crew to ship something.";
-  return `<div class="fm-in"><div class="fm-who"><span class="fm-por">${por}</span><div><p class="fm-kick">◆ Ranks above Atlas</p><h3>The Foreman</h3><p class="fm-line">“${H(line)}”</p>
+  return `<div class="fm-in"><div class="fm-who"><span class="fm-por">${por}</span><div><p class="fm-kick">Ranks above Atlas</p><h3>The Foreman</h3><p class="fm-line">“${H(line)}”</p>
       <p class="fm-stat">Last 6 hours: <b>${shipped}</b> shipped of <b>${ran}</b> jobs</p></div>
       <div class="fm-ctl"><button class="lv-full" data-fm="on" ${can ? "" : "disabled"} aria-pressed="${cfg.on ? "true" : "false"}">${cfg.on ? "Foreman: on" : "Foreman: off"}</button>
         <button class="lv-full" data-fm="fire" ${can && cfg.on ? "" : "disabled"} aria-pressed="${cfg.fire ? "true" : "false"}">${cfg.fire ? "Firing: on" : "Firing: off (bench only)"}</button></div></div>
@@ -13120,7 +13119,7 @@ K.addStep = function addStep(trail, step) {
   return !s || list[list.length - 1] === s ? list : [...list, s].slice(-20);
 };
 K.resumeNote = function resumeNote(t) {
-  if (!t || !(t.resumeN || t.retries)) return "";
+  if (!t || !(t.resumeN || t.retries || (t.paused && (t.trail || []).length))) return "";
   const steps = (t.trail || []).map(s => `- ${s}`).join("\n");
   return `YOU ALREADY STARTED THIS JOB and were cut off. Don't start over.\n${steps ? `Steps you finished:\n${steps}\n` : ""}${t.partial ? `The end of what you had written:\n${t.partial}\n` : ""}Open any file you saved, check it, then do only what is left.\n\n`;
 };
@@ -13278,7 +13277,7 @@ B.send = async function send(text, b, answer) {   // queue the job and start it
   set({ phase: "idle", text: "", question: null, draft: null, error: "", sent: { agent: agent.name, goal: b.goal, id } });
   if (RUN.paused) return id;                          // it waits in line until the owner resumes
   if (S.running[agent.id]) { if (!RUN.active) flow(1); return id; }
-  runTask(id).then(r => { if (r === "requeued" && !RUN.paused) flow(1); }).catch(e => console.warn("brief run", e));
+  runTask(id).then(r => { if (RUN.paused) return; if (r === "requeued") flow(1); else if (S.tasks.some(t => t.status === "queued" && t.source === "agent:" + agent.name)) flow(8); }).catch(e => console.warn("brief run", e));
   return id;
 };
 // Called when a run ends. made = names of the files it saved; began = when the run started.
@@ -13291,8 +13290,9 @@ B.after = async function after(agent, t, report, made, began) {
   const files = [];
   for (const name of [...made].slice(0, 4)) { try { const f = await findFile(name), body = String((f && (f.content ?? (await fileBody(f))?.content ?? "")) || ""); files.push({ name, length: body.length, text: peek(body) }); } catch { files.push({ name, length: 0, text: "(this file could not be opened for the check)" }); } }
   let r = null; try { r = B.parseCheck(await quick(B.checkAsk(job, report, files), 90e3), job.brief.done.length); } catch (e) { console.warn("check", e); }
-  if (!r) { await save({ state: "unchecked" }); return "unchecked"; }
-  if (r.ok) { await save({ state: "ok", met: r.met }); return "ok"; }
+  const test = async () => { try { await CX.myc?.testCode?.(agent, job, [...made]); } catch (e) { console.warn("tester", e); } };   // code and pages also get tried out, once the brief is met
+  if (!r) { await save({ state: "unchecked" }); await test(); return "unchecked"; }
+  if (r.ok) { await save({ state: "ok", met: r.met }); await test(); return "ok"; }
   const missing = B.missing(job.brief, r);
   if (job.fixN || t !== job) { await save({ state: "short", met: r.met, missing }); return "short"; }   // one fix round, then the owner decides
   await save({ state: "fixing", met: r.met, missing });
@@ -13355,6 +13355,78 @@ N.tools = function tools(rows, t, dept) {
   return rows.filter(x => { const re = NEEDS[x.name]; return !re || re.test(p) || p.includes(x.name) || (dept === "construction" && re === TRADE); });
 };
 } catch (e) { console.warn("CX module 96-lean.js failed to load", e); } })();
+/* 97-jobs.js */
+;(function () { try {
+// 97-jobs.js: the Jobs list (v61), under Work. Every job in one place: working, waiting, finished, stopped. Open one to
+// see its brief, what the check found, its steps, its report and its files. "Try again" and "Take out of line" are the
+// only things it writes.
+const CX = window.CX = window.CX || {};
+const J = CX.jobs = CX.jobs || {};
+const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const FILTERS = [["all", "All"], ["running", "Working"], ["queued", "Waiting"], ["done", "Finished"], ["stopped", "Stopped"]];
+const V = { filter: "all", open: "", n: 40, html: "" };
+J.kind = t => ["running", "queued", "done"].includes(t.status) ? t.status : "stopped";
+J.list = function list(tasks, filter, n) {
+  const at = t => t.finishedAt || t.startedAt || t.createdAt || 0, rank = { running: 0, queued: 1, done: 2, stopped: 2 };
+  const all = (tasks || []).filter(t => t && (filter === "all" || J.kind(t) === filter));
+  return { total: all.length, rows: all.sort((a, b) => rank[J.kind(a)] - rank[J.kind(b)] || at(b) - at(a)).slice(0, n) };
+};
+J.state = t => t.status === "running" ? "Working" : t.status === "queued" ? (t.note ? `Waiting: ${t.note}` : "Waiting") : t.status === "done" ? "Finished" : t.status === "skipped" ? "Skipped" : t.status === "stopped" ? "Stopped by you" : "Couldn't finish";
+J.canRetry = t => !["running", "queued", "done"].includes(t.status);
+const G = () => { try { return { S, db }; } catch { return {}; } };
+function row(t) {
+  const T = CX.today, open = V.open === t.id, c = T.checked(t), b = t.brief || null, k = t.check || {};
+  const when = t.finishedAt || t.startedAt || t.createdAt, dis = S.canWrite === false ? "disabled" : "";
+  return `<li class="jb-${J.kind(t)}"><button class="jb-top" data-jbopen="${H(t.id)}" aria-expanded="${open}"><b>${H(T.title(t))}</b><small>${H(t.agent || "")}, ${H(new Date(when).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</small><em class="${c ? c.cls : t.status === "done" ? "" : J.kind(t) === "stopped" ? "bad" : "warn"}">${H(c && t.status === "done" ? c.text : J.state(t).slice(0, 90))}</em></button>
+    ${open ? `<div class="jb-in">
+      ${t.ask ? `<h4>You asked</h4><p>${H(t.ask)}</p>` : ""}
+      ${b && b.done.length ? `<h4>Done when</h4><ul class="jb-ck">${b.done.map((x, i) => `<li class="${k.met ? (k.met[i] ? "yes" : "no") : ""}">${H(x)}</li>`).join("")}</ul>` : ""}
+      ${(k.missing || []).length ? `<h4>Still missing</h4><ul>${k.missing.map(x => `<li>${H(x)}</li>`).join("")}</ul>` : ""}
+      ${(t.files || []).length ? `<h4>Files</h4><p>${t.files.map(H).join(", ")} <button class="linkish" data-goto="files">Open Downloads</button></p>` : ""}
+      ${(t.trail || []).length ? `<h4>Steps</h4><ol>${t.trail.map(x => `<li>${H(x)}</li>`).join("")}</ol>` : ""}
+      ${t.result ? `<h4>Report</h4><div class="jb-rep">${H(String(t.result).slice(0, 6000))}</div>` : ""}
+      ${!t.ask ? `<h4>The job</h4><div class="jb-rep">${H(String(t.prompt || "").slice(0, 3000))}</div>` : ""}
+      <div class="jb-btns">${J.canRetry(t) ? `<button class="act tiny" data-jbretry="${H(t.id)}" ${dis}>Try again</button>` : ""}${t.status === "queued" ? `<button class="ghost tiny" data-jbdrop="${H(t.id)}" ${dis}>Take out of line</button>` : ""}${t.status === "running" && S.running[t.agentId] ? `<button class="ghost tiny" data-stop="${H(t.agentId)}">Stop</button>` : ""}</div></div>` : ""}</li>`;
+}
+J.render = function render(force) {
+  const root = document.getElementById("jobs"), { S: st } = G(); if (!root || root.hidden || !st || !st.loaded) return;
+  const { total, rows } = J.list(st.tasks, V.filter, V.n);
+  if (V.open && !rows.some(t => t.id === V.open)) { const t = st.tasks.find(x => x.id === V.open); if (t) rows.unshift(t); }
+  const html = `<div class="jb"><div class="jb-f" role="group" aria-label="Show">${FILTERS.map(([id, l]) => `<button data-jbf="${id}" aria-pressed="${V.filter === id}">${l}</button>`).join("")}</div>
+    ${rows.length ? `<ul class="jb-l">${rows.map(row).join("")}</ul>` : `<p class="td-empty">${V.filter === "all" ? "No jobs yet. Give the crew one on Home." : "None right now."}</p>`}
+    ${total > V.n ? `<button class="ghost" data-jbmore>Show more (${total - V.n})</button>` : ""}</div>`;
+  if (!force && html === V.html) return;
+  const a = document.activeElement, key = root.contains(a) ? a.getAttribute("data-jbopen") : null, y = root.querySelector(".jb-rep")?.scrollTop || 0;
+  V.html = html; root.innerHTML = html;
+  if (y) { const r = root.querySelector(".jb-rep"); if (r) r.scrollTop = y; }
+  if (key) root.querySelector(`[data-jbopen="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+};
+J.open = function open(id) {
+  V.open = id; V.filter = "all"; document.querySelector('#nav button[data-tab="jobs"]')?.click(); J.render(true);
+  document.querySelector(`[data-jbopen="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
+};
+J.retry = async function retry(id) {
+  const t = S.tasks.find(x => x.id === id); if (!t || !J.canRetry(t) || S.canWrite === false) return false;
+  await db.doc("tasks/" + id).update({ status: "queued", createdAt: Date.now(), notBefore: 0, retries: 0, retried: false, resumeN: (t.trail || []).length ? 1 : 0, check: null, finishedAt: null, boost: true, note: "you asked to try again" });
+  return true;
+};
+J.init = function init() {
+  const root = document.getElementById("jobs"), nav = document.getElementById("nav"); if (J._inited || !root || !nav) return; J._inited = true;
+  root.addEventListener("click", async e => {
+    const on = s => e.target.closest(s); let b;
+    if ((b = on("[data-jbf]"))) { V.filter = b.dataset.jbf; V.n = 40; V.open = ""; return J.render(true); }
+    if ((b = on("[data-jbopen]"))) { V.open = V.open === b.dataset.jbopen ? "" : b.dataset.jbopen; return J.render(true); }
+    if (on("[data-jbmore]")) { V.n += 60; return J.render(true); }
+    try {
+      if ((b = on("[data-jbretry]"))) { b.disabled = true; if (await J.retry(b.dataset.jbretry)) { toast("Back in line."); if (!RUN.active && !RUN.paused) setTimeout(() => flow(1), 500); } }
+      if ((b = on("[data-jbdrop]"))) { b.disabled = true; const t = S.tasks.find(x => x.id === b.dataset.jbdrop); if (t && t.status === "queued") { await db.doc("tasks/" + t.id).update({ status: "stopped", finishedAt: Date.now(), result: "You took this out of line." }); toast("Taken out of line."); } }
+    } catch { toast("That didn't save. Try again."); b.disabled = false; }
+  });
+  nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="jobs"]')) setTimeout(() => J.render(true), 0); });
+  setInterval(() => J.render(), 3000);
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => J.init(), { once: true }); else J.init();
+} catch (e) { console.warn("CX module 97-jobs.js failed to load", e); } })();
 </script>
 <script>
 /* ---------- product config: the listings and skills every station knows ---------- */
@@ -14471,9 +14543,9 @@ const mkTheme = (bg, panel, text, muted, accent, accent2) => ({ "--bg": bg, "--b
   "--raise": `color-mix(in srgb, ${panel} 88%, #fff 8%)`, "--line": `color-mix(in srgb, ${panel} 84%, #fff 12%)`, "--line-2": `color-mix(in srgb, ${panel} 78%, #fff 18%)`,
   "--text": text, "--muted": muted, "--faint": `color-mix(in srgb, ${muted} 60%, ${bg})`, "--accent": accent, "--accent-2": accent2, "--accent-ink": `color-mix(in srgb, ${accent} 12%, #000)` });
 const VIBES = {
-  metro: { name: "Metro", sw: ["#f0a14a", "#8fb8d8", "#0b0d10"], v: { "--bg": "#0b0d10", "--bg-2": "#0f1216", "--panel": "#14181d", "--panel-2": "#181d23", "--raise": "#1f252d", "--line": "#252c35", "--line-2": "#303844", "--text": "#eef1f4", "--muted": "#97a1ad", "--faint": "#606a76", "--accent": "#f0a14a", "--accent-2": "#f6c07e", "--accent-ink": "#1d1205" } },
+  metro: { name: "Metro", sw: ["#f2a541", "#8fb8d8", "#17202b"], v: { "--bg": "#17202b", "--bg-2": "#1a2532", "--panel": "#1f2b39", "--panel-2": "#243243", "--raise": "#2c3b4e", "--line": "#33445a", "--line-2": "#425671", "--text": "#eef2f4", "--muted": "#a9b8c6", "--faint": "#8293a5", "--accent": "#f2a541", "--accent-2": "#f8c57f", "--accent-ink": "#231503" } },
   reactor:{ name: "Reactor", sw: ["#ff7a1a", "#4de8ff", "#04070c"], v: { "--bg": "#04070c", "--bg-2": "#070c13", "--panel": "#0a1019", "--panel-2": "#0e1622", "--raise": "#152131", "--line": "#1a2636", "--line-2": "#243346", "--text": "#e9eef5", "--muted": "#8a97aa", "--faint": "#566275", "--accent": "#ff7a1a", "--accent-2": "#ffa149", "--accent-ink": "#1a0b00" } },
-  ember:{ name: "Ember", sw: ["#ff7a1a", "#3ecf8e", "#6aa8ff"], v: {} },
+  ember:{ name: "Ember", sw: ["#ff7a1a", "#3ecf8e", "#6aa8ff"], v: { "--bg": "#0a0c10", "--bg-2": "#0e1117", "--panel": "#13171e", "--panel-2": "#191e27", "--raise": "#1f2530", "--line": "#232a35", "--line-2": "#2e3644", "--text": "#eceef2", "--muted": "#8f98a6", "--faint": "#5d6675", "--accent": "#ff7a1a", "--accent-2": "#ffa149", "--accent-ink": "#1a0b00" } },
   tactical: { name: "Tactical", sw: ["#f2a900", "#56604a", "#151a13"], v: mkTheme("#0b0d0a", "#151a13", "#e9ecdf", "#9aa38c", "#f2a900", "#ffd25e") },
   nightops: { name: "Night Ops", sw: ["#7cfc4a", "#1d3a24", "#050806"], v: mkTheme("#050806", "#0c140f", "#e3f5e6", "#8aa594", "#7cfc4a", "#b6ff8a") },
   arctic: { name: "Arctic", sw: ["#8fd8ff", "#c9efff", "#121b24"], v: mkTheme("#0a0f14", "#121b24", "#eef6fb", "#93a7b6", "#8fd8ff", "#c9efff") },
@@ -14491,7 +14563,7 @@ const VIBES = {
 const PANELS = { slate: "Slate", bezel: "Station glass", solid: "Solid", glass: "Glass", metal: "Gunmetal", holo: "Hologram" };
 const CORNERS = { rounded: "Rounded", soft: "Soft", sharp: "Sharp", chamfer: "Cut corners" };
 const FONTS = {
-  metro: { name: "Metro", d: '"Sora", "Inter", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
+  metro: { name: "Metro", d: '"Barlow Semi Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif', b: '"Barlow", ui-sans-serif, system-ui, sans-serif', g: "" },
   station:{ name: "Station", d: '"Pixelify Sans", "VT323", ui-sans-serif, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
   modern:{ name: "Modern", d: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif', b: '"Inter", ui-sans-serif, system-ui, sans-serif', g: "" },
   tactical: { name: "Tactical", d: '"Teko", "Rajdhani", ui-sans-serif, sans-serif', b: '"Rajdhani", ui-sans-serif, sans-serif', g: "family=Teko:wght@500;600&family=Rajdhani:wght@500;600;700" },
@@ -17775,10 +17847,10 @@ ${t.prompt}`;
     S.live[agent.id] = `Connection dropped. Trying again in ${mins} minute${mins === 1 ? "" : "s"}.`; render(); return "requeued";
   }
   if (status === "paused") {   // nothing is lost: the job goes back in line and waits for the owner to resume
-    await db.doc("tasks/" + t.id).update({ status: "queued", note: "paused by usage limit" }).catch(() => {});
+    await db.doc("tasks/" + t.id).update({ status: "queued", note: "paused by usage limit", paused: true }).catch(() => {});
     S.live[agent.id] = "Paused: " + result.slice(-160); render(); return "requeued";
   }
-  await db.doc("tasks/" + t.id).update({ status, result: result.slice(0, 50000), finishedAt: now() });
+  await db.doc("tasks/" + t.id).update({ status, result: result.slice(0, 50000), finishedAt: now(), files: [...made].slice(0, 8) });
   try { await window.CX?.myc?.finish?.(agent, t, status, result, [...made]); } catch {}   // leave a trail; settle a handoff this job took
   await post(agent.name, `Task ${status}.\n${result.slice(0, 3000)}`, "results");
   const unfinished = needsFollowUp(status, result, t.contN);

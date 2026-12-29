@@ -53,6 +53,12 @@ def test_resume_note_lists_what_was_done_and_is_empty_on_a_first_run():
     assert "saved a.md" in note and "Half the guide" in note and "Don't start over" in note
 
 
+def test_a_job_paused_by_the_usage_limit_also_continues():
+    assert "saved a.md" in run("K.resumeNote({ paused: true, trail: ['saved a.md'] })")
+    assert run("K.resumeNote({ paused: true, trail: [] })") == ""
+    assert 'note: "paused by usage limit", paused: true' in PAGE
+
+
 def test_trail_drops_repeats_and_keeps_the_newest():
     out = run("K.addStep(Array.from({ length: 30 }, (_, i) => 's' + i), 's30')")
     assert len(out) == 20 and out[-1] == "s30"

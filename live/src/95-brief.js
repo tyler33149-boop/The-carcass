@@ -116,7 +116,7 @@ B.send = async function send(text, b, answer) {   // queue the job and start it
   set({ phase: "idle", text: "", question: null, draft: null, error: "", sent: { agent: agent.name, goal: b.goal, id } });
   if (RUN.paused) return id;                          // it waits in line until the owner resumes
   if (S.running[agent.id]) { if (!RUN.active) flow(1); return id; }
-  runTask(id).then(r => { if (r === "requeued" && !RUN.paused) flow(1); }).catch(e => console.warn("brief run", e));
+  runTask(id).then(r => { if (RUN.paused) return; if (r === "requeued") flow(1); else if (S.tasks.some(t => t.status === "queued" && t.source === "agent:" + agent.name)) flow(8); }).catch(e => console.warn("brief run", e));
   return id;
 };
 // Called when a run ends. made = names of the files it saved; began = when the run started.
@@ -129,8 +129,9 @@ B.after = async function after(agent, t, report, made, began) {
   const files = [];
   for (const name of [...made].slice(0, 4)) { try { const f = await findFile(name), body = String((f && (f.content ?? (await fileBody(f))?.content ?? "")) || ""); files.push({ name, length: body.length, text: peek(body) }); } catch { files.push({ name, length: 0, text: "(this file could not be opened for the check)" }); } }
   let r = null; try { r = B.parseCheck(await quick(B.checkAsk(job, report, files), 90e3), job.brief.done.length); } catch (e) { console.warn("check", e); }
-  if (!r) { await save({ state: "unchecked" }); return "unchecked"; }
-  if (r.ok) { await save({ state: "ok", met: r.met }); return "ok"; }
+  const test = async () => { try { await CX.myc?.testCode?.(agent, job, [...made]); } catch (e) { console.warn("tester", e); } };   // code and pages also get tried out, once the brief is met
+  if (!r) { await save({ state: "unchecked" }); await test(); return "unchecked"; }
+  if (r.ok) { await save({ state: "ok", met: r.met }); await test(); return "ok"; }
   const missing = B.missing(job.brief, r);
   if (job.fixN || t !== job) { await save({ state: "short", met: r.met, missing }); return "short"; }   // one fix round, then the owner decides
   await save({ state: "fixing", met: r.met, missing });

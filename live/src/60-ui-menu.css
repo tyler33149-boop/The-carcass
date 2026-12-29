@@ -134,3 +134,9 @@ body.display .cx-groups, body.display .cx-subbar, body.display .cx-dock { displa
 /* the header stats give the World button room: none up to 1239 px, one up to 1439 px (Today shows them all) */
 @media (min-width: 900px) and (max-width: 1239.98px) { :root:not(.cx-menu-off) .stats { display: none; } }
 @media (min-width: 1240px) and (max-width: 1439.98px) { :root:not(.cx-menu-off) .stats > span:nth-child(n+2) { display: none; } }
+
+/* v61: the rarely used sections wait behind More; the one that is open always shows */
+:root:not(.cx-menu-off) .cx-subs:not(.cx-all) .cx-s[data-cx-more]:not([aria-selected="true"]) { display: none; }
+.cx-more { appearance: none; border: 0; background: none; min-height: 36px; padding: 0 12px; font: 500 13.5px/1 var(--body); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.cx-more:hover { color: var(--text); }
+.cx-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }

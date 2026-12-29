@@ -215,7 +215,9 @@ def test_rpg_classes_levels_and_pixel_portraits():
     assert 20 < out["rects"] < 120   # runs of one colour are merged into one rect
 
 
-def test_page_has_the_rpg_live_view():
+def test_live_keeps_the_portraits_and_speaks_plainly():
     page = PAGE.read_text()
-    for bit in ['id="lvDlg"', "Quest log", "◆ Inventory", "Level up!", "M.sprite(c.cls"]:
+    for bit in ['id="lvDlg"', "Passed along", "What the crew is doing", "M.sprite(c.cls"]:
         assert bit in page, bit
+    for gone in ("Quest log", "Guild hall", "Level up!", "on a quest"):
+        assert gone not in page, gone

@@ -1,4 +1,4 @@
-/* 61-ui-skin.css: the Metro look. Graphite surfaces, an amber accent, Sora headings, Inter text: a calm, crisp
+/* 61-ui-skin.css: the Metro look. Slate surfaces, an amber accent, Barlow headings and text: a calm, crisp
    operations product. Everything is scoped to the metro preset, so the older looks keep their own style in Customize:
    surfaces, controls and chrome follow body.panel-slate, type follows body.font-metro, and the v29 Station effects
    (starfield, glows, scanlines, the pulsing door button, the boot wipe) switch off under the metro theme
@@ -223,3 +223,8 @@ body.panel-slate .mon-head { background: var(--panel); border-bottom: 1px solid 
 body.panel-slate :is(.drawer-body, .table-wrap, .kb-list, .sug-list, .wall-grid, .live, .file-pre, .lab-log, .mon-text, .pr-wrap) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent; }
 /* v35: 16px text in fields on touch screens, so iPhones don't zoom the whole page (and the 3D city) when you tap a box */
 @media (pointer: coarse) { textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select { font-size: 16px; } }
+
+/* ---------- v61: labels in sentence case, everywhere in this look ---------- */
+body.font-metro main * { text-transform: none !important; letter-spacing: normal !important; }
+body.font-metro main h3.sub { font-size: 15px; color: var(--text); }
+body.font-metro main :is(.rep-label, .ops-label, .kpis span, .chain-stats span, .pf-stats span, .tl-day, .sugg-label) { font-size: 13px; font-weight: 500; }

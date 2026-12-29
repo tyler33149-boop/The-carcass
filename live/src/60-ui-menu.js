@@ -6,12 +6,13 @@
    links and the page's own tab switches keep working. Layout: 60-ui-menu.css. Metro look: 61-ui-skin.css. */
 const CX = window.CX = window.CX || {};
 
+// A third item "more" puts a section behind the group's More button: still one tap away, but out of the daily row.
 const GROUPS = [
-  { id: "today", label: "Today", tabs: [["today", "Today"], ["live", "Live"]] },
-  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["command", "Command center"], ["armory", "Armory"]] },
-  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["inbox", "Inbox"], ["board", "Board"], ["files", "Downloads"]] },
-  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy"], ["golive", "Go live"]] },
-  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries"], ["frontier", "Frontier"]] },
+  { id: "today", label: "Home", tabs: [["today", "Home"]] },
+  { id: "crew", label: "Crew", tabs: [["station", "Agents"], ["live", "Live"], ["command", "Command center", "more"], ["armory", "Tools", "more"]] },
+  { id: "work", label: "Work", tabs: [["approvals", "Approvals"], ["jobs", "Jobs"], ["inbox", "Inbox"], ["files", "Downloads"], ["board", "Board", "more"]] },
+  { id: "money", label: "Money", tabs: [["money", "Money"], ["insights", "Insights"], ["economy", "Economy", "more"], ["golive", "Go live", "more"]] },
+  { id: "world", label: "World", world: true, tabs: [["city", "City"], ["discover", "Discoveries", "more"], ["frontier", "Frontier", "more"]] },
 ];
 // the page's own badge for each section (only these sections carry one). Today's badge counts everything waiting on the
 // owner, so the Work group leaves out the Downloads count (a file count is not a job for the owner).
@@ -78,7 +79,7 @@ const icon = id => `<svg class="cx-ic" viewBox="0 0 24 24" aria-hidden="true" fo
 
 function arrowKeys(list) {   // roving focus inside a tablist: left/right arrows, Home, End; Enter or Space opens
   list.addEventListener("keydown", e => {
-    const tabs = [...list.querySelectorAll('[role="tab"]')], i = tabs.indexOf(e.target.closest('[role="tab"]'));
+    const tabs = [...list.querySelectorAll('[role="tab"]')].filter(t => t.offsetParent), i = tabs.indexOf(e.target.closest('[role="tab"]'));
     if (i < 0) return;
     const j = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length
       : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -111,11 +112,17 @@ function build(header, top) {
   for (const g of GROUPS) {
     if (g.tabs.length < 2) continue;
     const list = el("div", { class: "cx-subs", role: "tablist", "aria-label": `${g.label} sections`, "data-cx-group": g.id, hidden: true });
-    for (const [tab, label] of g.tabs) {
+    for (const [tab, label, more] of g.tabs) {
       const b = el("button", { type: "button", role: "tab", class: "cx-s", "data-cx-tab": tab, "aria-selected": "false", "aria-controls": tab, tabindex: "-1" },
         `<span class="cx-s-in"><span class="cx-lbl">${label}</span><span class="cx-badge" hidden></span></span>`);
       b.addEventListener("click", () => openTab(tab, true));
+      if (more) b.dataset.cxMore = "";
       list.appendChild(b); M.subBtns[tab] = b;
+    }
+    if (g.tabs.some(t => t[2])) {
+      const m = el("button", { type: "button", class: "cx-more", "aria-expanded": "false" }, "More");
+      m.addEventListener("click", () => { const on = !list.classList.contains("cx-all"); list.classList.toggle("cx-all", on); m.setAttribute("aria-expanded", String(on)); m.textContent = on ? "Less" : "More"; });
+      list.appendChild(m);
     }
     arrowKeys(list);
     subbar.appendChild(list); M.subLists[g.id] = list;

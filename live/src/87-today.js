@@ -1,9 +1,7 @@
-// 87-today.js: the Today screen (v53), the app's home. One page that answers "what needs me, what came in, what did
-// the crew do, and are the tools working", the way the leading AI-employee apps open (Lindy, Sintra, n8n agents,
-// the SkillTree "company map" layouts): Waits for you, Last 24 hours, Agent log, Connected.
-// Reads the page's own state (S, AUTO, CONN, openQuestions). It writes nothing itself: Approve and Deny are the page's
-// own buttons (data-ap / data-d, handled by the page's click handler), and every "Open" button goes to the section
-// that owns the item. The 3D city moved under World; the owner can make it the start screen again here.
+// 87-today.js: Home (v53, rebuilt in v61). Top to bottom: one sentence on how things stand, the box where the owner says
+// what they want (CX.brief turns it into a job), what needs their yes, who is working on what, what is finished, and
+// this month's money. It writes nothing itself: Approve and Deny are the page's own buttons (data-ap / data-d), and the
+// box hands the text to CX.brief. The box is drawn once and only the rest refreshes, so typing is never interrupted.
 const CX = window.CX = window.CX || {};
 const T = CX.today = CX.today || {};
 const H = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -66,11 +64,31 @@ T.log = function log(S, now, n = 8) {
     .sort((a, b) => (b.finishedAt || b.createdAt || 0) - (a.finishedAt || a.createdAt || 0)).slice(0, n);
 };
 
+/* ---------- who is working, on what, and which step they are on ---------- */
+T.bench = function bench(S, now, steps) {
+  const list = ((S && S.tasks) || []).filter(t => t && t.status === "running").sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+  return list.map(t => { const own = (steps || {})[t.agentId] || t.trail || [];
+    return { id: t.id, agentId: t.agentId, agent: t.agent || "", job: T.title(t), step: clip(own[own.length - 1] || "Reading the job", 110), mins: Math.max(0, Math.round((now - (t.startedAt || now)) / 60e3)) }; });
+};
+T.line = S => ((S && S.tasks) || []).filter(t => t && t.status === "queued").sort((a, b) => (b.boost ? 1 : 0) - (a.boost ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
+
+// A job's name in a few words: the brief's goal, the owner's own words, or the first line of the job.
+T.title = function title(t) {
+  const first = String((t && (t.brief && t.brief.goal || t.ask)) || (t && t.prompt) || "").split("\n").map(x => x.trim()).find(x => x && !/^\[/.test(x)) || "Job";
+  return clip(first.replace(/^(CONTENT|TASK|GOAL):\s*/i, "").replace(/^QUALITY CHECKS?, round (\d+)\/\d+, for (.+?)['’]s work\.?.*/i, "Test $2’s work, round $1"), 110);
+};
+// What the check found, in words the owner can act on. null = this job had no "done when" list.
+T.checked = function checked(t) {
+  const c = t && t.check; if (!c) return null;
+  return c.state === "ok" ? { cls: "ok", text: "Checked, all there" } : c.state === "short" ? { cls: "bad", text: `Missing ${(c.missing || []).length || 1} thing${(c.missing || []).length > 1 ? "s" : ""}` }
+    : c.state === "fixing" ? { cls: "warn", text: "Sent back to fix" } : c.state === "team" ? { cls: "", text: "With the team" } : { cls: "", text: "Not checked" };
+};
+
 /* ---------- one sentence for the top of the page ---------- */
 T.summary = function summary(nWait, d) {
-  const need = nWait ? `${nWait} thing${nWait === 1 ? "" : "s"} need${nWait === 1 ? "s" : ""} you.` : "Nothing needs you right now.";
-  const jobs = `${d.done} job${d.done === 1 ? "" : "s"} finished`;
-  return `${need} ${money(d.moneyIn)} came in and ${jobs} in the last 24 hours.`;
+  const need = nWait ? `${nWait} thing${nWait === 1 ? " needs" : "s need"} you` : "Nothing needs you";
+  const work = d.running ? `${d.running} ${d.running === 1 ? "agent is" : "agents are"} working` : d.done ? `${d.done} job${d.done === 1 ? "" : "s"} finished since yesterday` : "the crew is free";
+  return `${need}. ${work[0].toUpperCase()}${work.slice(1)}.`;
 };
 
 /* ---------- start screen: Today (default) or the city ---------- */
@@ -96,13 +114,44 @@ function connRows() {
   return { rows, note: rows.length ? "" : "No tools are added to this page yet.", web };
 }
 
+const portrait = (id, name) => {   // the crew's own pixel faces, the same ones as in Live
+  try { const a = S.agents.find(x => x.id === id) || S.agents.find(x => x.name === name); if (!a) return `<span class="td-face"></span>`;
+    const dept = deptOf(a), M = CX.myc, col = DEPTS[dept][1];
+    return `<span class="td-face" style="--who:${H(col)}">${M.sprite(M.classOf({ apex: a.tier === "apex", support: a.support, listing: a.listing, dept }), col, a.name)}</span>`;
+  } catch { return `<span class="td-face"></span>`; }
+};
 function waitItem(w, S) {
   const dis = canWrite(S) ? "" : "disabled";
   const btns = w.type === "approval" && w.quick
     ? `<button class="act tiny" data-ap="${H(w.id)}" data-d="approved" ${dis}>Approve</button><button class="ghost tiny" data-ap="${H(w.id)}" data-d="denied" ${dis}>Deny</button>`
-    : `<button class="ghost tiny" data-goto="${H(w.go)}">${w.type === "question" ? "Answer" : w.type === "approval" ? "Review" : "Open"}</button>`;
-  return `<li class="td-w td-${H(w.type)}"><div class="td-wtop"><span class="td-tag">${H(w.label)}</span><small>${H(w.who)}${w.who ? " · " : ""}${H(ago(w.at, Date.now()))}</small></div>
-    <b>${H(clip(w.text, 160))}</b>${w.detail ? `<p>${H(clip(w.detail, 220))}</p>` : ""}<div class="td-btns">${btns}</div></li>`;
+    : `<button class="act tiny" data-goto="${H(w.go)}">${w.type === "question" ? "Answer" : w.type === "approval" ? "Review" : "Open"}</button>`;
+  return `<li class="td-w">${portrait("", w.who)}<div><b>${H(clip(w.text, 160))}</b><p>${H(w.label)}${w.who ? ` from ${H(w.who)}` : ""}, ${H(ago(w.at, Date.now()))}${w.detail ? `. ${H(clip(w.detail, 200))}` : ""}</p></div><div class="td-btns">${btns}</div></li>`;
+}
+
+/* ---------- the box where the owner says what they want ---------- */
+const STARTS = [["product", "Make something to sell"], ["content", "Plan a week of posts"], ["line-art", "Sell an art print"]];
+function askShell() {
+  return `<form class="td-ask" id="tdAsk" aria-label="Give the crew a job"><label for="tdText">Tell the crew what you want done</label>
+    <textarea id="tdText" rows="3" maxlength="4000" placeholder="Write a one-page price sheet for gutter cleaning that I can hand to customers"></textarea>
+    <div class="td-askrow"><span class="td-starts">${STARTS.map(([id, l]) => `<button type="button" class="ghost tiny" data-tdplay="${id}">${l}</button>`).join("")}<button type="button" class="linkish" data-tdplay="">All playbooks</button></span>
+      <button class="act" id="tdGo">Give it to the crew</button></div><div id="tdSay" aria-live="polite"></div></form>`;
+}
+T.say = function say(b) {   // what the box answers: thinking, one question, sent, or what went wrong
+  if (!b) return "";
+  if (b.phase === "thinking") return `<p class="td-think">Reading your request and picking who should do it…</p>`;
+  if (b.phase === "ask" && b.question) return `<div class="td-q"><b>${H(b.question.text)}</b><div class="td-choices">${b.question.choices.map(c => `<button type="button" class="ghost" data-tdans="${H(c)}">${H(c)}</button>`).join("")}</div>
+    <div class="td-own"><input id="tdOwn" aria-label="Your answer" placeholder="Or type your answer"><button type="button" class="act tiny" data-tdown>Answer</button><button type="button" class="linkish" data-tdskip>Start without answering</button></div></div>`;
+  if (b.error) return `<p class="td-warn">${H(b.error)}</p>`;
+  if (b.sent) return `<p class="td-sent"><b>${H(b.sent.agent)} has it.</b> ${H(b.sent.goal)}</p>`;
+  return "";
+};
+let saidKey = "";
+function paintAsk() {
+  const B = CX.brief, b = B && B.state, box = document.getElementById("tdSay"); if (!box || !b) return;
+  const go = document.getElementById("tdGo"), key = T.say(b), text = document.getElementById("tdText");
+  if (key !== saidKey) { saidKey = key; box.innerHTML = key; if (b.sent && b.phase === "idle" && !b.error && text) text.value = ""; }
+  if (go) go.disabled = b.phase !== "idle" || S.canWrite === false;
+  if (text) text.readOnly = b.phase !== "idle";
 }
 
 T.render = function render(force) {
@@ -112,54 +161,70 @@ T.render = function render(force) {
   const badge = document.getElementById("todayBadge");
   if (badge) { const t = waits.length ? String(waits.length) : ""; if (badge.textContent !== t) badge.textContent = t; if (badge.hidden !== !t) badge.hidden = !t; }
   if (root.hidden) return;
-  if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your station…</p></div>`; return; }
-  const d = T.day(st, now), log = T.log(st, now), conn = connRows();
+  if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your crew…</p></div>`; return; }
+  if (!document.getElementById("tdMain")) {   // the box is drawn once, so a refresh never touches what the owner is typing
+    root.innerHTML = `<div class="td"><h2 class="td-sum" id="tdSum"></h2>${askShell()}<div id="tdMain"></div></div>`; lastHtml = saidKey = ""; built = true;
+  }
+  const d = T.day(st, now), conn = connRows(), bench = T.bench(st, now, st.logs), line = T.line(st), log = T.log(st, now, 40).filter(t => !t.fixOf && !/^(curiosity|wander|expedition)/.test(t.source || "")).slice(0, 6);
+  const sum = document.getElementById("tdSum"), head = T.summary(waits.length, d); if (sum.dataset.s !== head) { sum.dataset.s = head; sum.innerHTML = head.split(/(?<=\.) /).map(x => `<span>${H(x)}</span>`).join(" "); }
+  paintAsk();
   let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
-  const date = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  const autoLine = auto ? (auto.on ? `Autopilot on, ${auto.left} runs left` : "Autopilot off") : "";
-  const crewLine = [autoLine, d.running ? `${d.running} running` : "", d.queued ? `${d.queued} queued` : ""].filter(Boolean).join(" · ");
-  const tiles = [["Money in", money(d.moneyIn), d.salesIn ? `${d.salesIn} sale${d.salesIn === 1 ? "" : "s"}` : "No sales", d.moneyIn > 0 ? "ok" : ""],
-    ["Jobs finished", d.done, "", d.done ? "ok" : ""], ["Files delivered", d.files, "", ""], ["Jobs failed", d.failed, d.failed ? "See Command center" : "", d.failed ? "bad" : ""]];
-  const html = `<div class="td">
-  <div class="td-head"><div><p class="td-date">${H(date)}</p><h2>Today</h2><p class="td-sum">${H(T.summary(waits.length, d))}</p></div>
-    <label class="td-home">Start on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Today</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
-  ${lines.length ? `<section class="td-lines" aria-label="Money lines">${lines.map(l => `<div class="td-line td-l-${H(l.id)}"><div class="td-lh"><b>${H(l.name)}</b><small>${H(l.where)}</small></div>
-    <div class="td-lnum"><b>${H(money(l.monthIn))}</b><span>this month${l.sales ? ` · ${l.sales} sale${l.sales === 1 ? "" : "s"}` : ""}</span></div>
-    <p>${l.jobs} job${l.jobs === 1 ? "" : "s"} done this week${l.running ? ` · ${l.running} in progress` : ""}${l.waiting ? ` · <b>${l.waiting} waiting for you</b>` : ""}</p>
-    <button class="ghost tiny" data-tdplay="${H(l.playbook)}">Start a playbook</button></div>`).join("")}</section>` : ""}
+  let paused = ""; try { paused = RUN.paused || ""; } catch {}
+  const live = canWrite(st) ? "" : "disabled", broken = conn.rows.filter(r => r.cls === "bad");
+  const trouble = [broken.length ? `${broken.map(r => r.name).join(" and ")} need${broken.length === 1 ? "s" : ""} you to sign in again.` : "", conn.web ? `Web search is paused: ${clip(conn.web, 140)}` : ""].filter(Boolean);
+  const html = `${trouble.length ? `<p class="td-trouble">${H(trouble.join(" "))} <button class="linkish" data-goto="armory">Check the tools</button></p>` : ""}
   <div class="td-grid">
-    <section class="td-card td-wait" aria-labelledby="tdWaitH"><div class="td-ch"><h3 id="tdWaitH">Waits for you</h3><span>${waits.length ? `${waits.length} waiting` : "All clear"}</span></div>
-      ${waits.length ? `<ul class="td-ws">${waits.slice(0, 12).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 12 ? `<p class="td-more">${waits.length - 12} more in <button class="linkish" data-goto="approvals">Approvals</button> and <button class="linkish" data-goto="inbox">Inbox</button></p>` : ""}`
-        : `<p class="td-empty">Nothing needs you. The crew asks here before anything touches money, accounts or the public.</p>`}</section>
-    <div class="td-side">
-      <section class="td-card" aria-labelledby="tdDayH"><div class="td-ch"><h3 id="tdDayH">Last 24 hours</h3><button class="linkish" data-goto="money">Money</button></div>
-        <div class="td-tiles">${tiles.map(([l, v, s, c]) => `<div class="td-tile ${c}"><b>${H(v)}</b><span>${H(l)}</span>${s ? `<small>${H(s)}</small>` : ""}</div>`).join("")}</div>
-        <p class="td-foot">${d.salesAll ? `This month ${H(money(d.monthIn))} · all time ${H(money(d.allIn))} from ${d.salesAll} sale${d.salesAll === 1 ? "" : "s"}` : "No sales logged yet. Log one in Money when it comes in."}</p></section>
-      <section class="td-card" aria-labelledby="tdConnH"><div class="td-ch"><h3 id="tdConnH">Connected</h3><button class="linkish" data-goto="armory">Armory</button></div>
-        ${conn.rows.length ? `<ul class="td-conn">${conn.rows.map(r => `<li><span>${H(r.name)}</span><em class="${r.cls}">${H(r.text)}</em></li>`).join("")}</ul>` : ""}
-        ${conn.note ? `<p class="td-empty">${H(conn.note)}</p>` : ""}${conn.web ? `<p class="td-warn">Web search paused: ${H(clip(conn.web, 140))}</p>` : ""}
-        <p class="td-foot">The crew works while this page or the desktop app is open${window.CX?.cloud ? ", and on the cloud shift while it's closed" : ""}.</p></section>
-      ${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
-    </div>
-    <section class="td-card td-log" aria-labelledby="tdLogH"><div class="td-ch"><h3 id="tdLogH">Agent log</h3><span>${H(crewLine)}</span><button class="linkish" data-goto="command">Full log</button></div>
-      ${log.length ? `<ol class="td-ev">${log.map(t => `<li class="${t.status === "error" ? "bad" : ""}"><time>${H(new Date(t.finishedAt || t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</time><b>${H(t.agent || "?")}</b><span>${H(clip(t.status === "error" ? "Failed: " + (t.result || t.error || t.prompt) : (t.result || t.prompt), 150))}</span></li>`).join("")}</ol>`
-        : `<p class="td-empty">No finished jobs in the last 24 hours. Give the crew an order in Crew, or turn on Autopilot.</p>`}</section>
-  </div></div>`;
+    <section class="td-need${waits.length ? " has" : ""}" aria-labelledby="tdWaitH"><h3 id="tdWaitH">Needs your yes</h3>
+      ${waits.length ? `<ul class="td-ws">${waits.slice(0, 5).map(w => waitItem(w, st)).join("")}</ul>${waits.length > 5 ? `<button class="linkish" data-goto="approvals">See all ${waits.length}</button>` : ""}`
+        : `<p class="td-empty">Nothing right now. The crew asks here before it spends, posts, publishes or contacts anyone.</p>`}</section>
+    <section class="td-bench" aria-labelledby="tdBenchH"><div class="td-ch"><h3 id="tdBenchH">On the bench</h3>
+        ${auto ? `<label class="td-auto"><input type="checkbox" id="tdAuto" ${auto.on ? "checked" : ""} ${live}> Keep working on its own</label>` : ""}</div>
+      ${paused ? `<p class="td-warn">${H(paused)} <button class="act tiny" id="resumeRun">Resume</button></p>` : ""}
+      ${bench.length ? `<ul class="td-bs">${bench.map(b => `<li>${portrait(b.agentId, b.agent)}<div><b>${H(b.agent)}</b><p>${H(b.job)}</p><p class="td-step">${H(b.step)}${b.mins ? `, ${b.mins} min in` : ""}</p></div></li>`).join("")}</ul>`
+        : `<p class="td-empty">${line.length ? "Nobody is working yet." : "Nobody is working. Type a job above to start."}</p>`}
+      ${line.length ? `<p class="td-next"><b>${line.length} waiting.</b> Next: ${H(T.title(line[0]))} ${!bench.length && !(auto && auto.on) && !paused ? `<button class="act tiny" id="tdStart" ${live}>Start the line</button>` : ""} <button class="linkish" data-goto="jobs">See the line</button></p>` : ""}
+      ${auto && auto.on ? `<p class="td-foot">${auto.left} runs left before it stops and asks you.</p>` : ""}</section>
+    <section class="td-done" aria-labelledby="tdDoneH"><div class="td-ch"><h3 id="tdDoneH">Finished</h3><button class="linkish" data-goto="jobs">All jobs</button></div>
+      ${log.length ? `<ul class="td-fs">${log.map(t => { const c = T.checked(t); return `<li class="${t.status === "error" ? "bad" : ""}"><button data-tdjob="${H(t.id)}">${portrait(t.agentId, t.agent)}<span><b>${H(T.title(t))}</b><small>${t.status === "error" ? `${H(t.agent || "")} couldn't finish it` : H(t.agent || "")}, ${H(ago(t.finishedAt || t.createdAt, now))}${(t.files || []).length ? `, ${H(t.files.slice(0, 2).join(", "))}` : ""}</small></span>${c ? `<em class="${c.cls}">${H(c.text)}</em>` : ""}</button></li>`; }).join("")}</ul>`
+        : `<p class="td-empty">Nothing in the last 24 hours.</p>`}</section>
+    ${lines.length ? `<section class="td-money" aria-labelledby="tdMoneyH"><div class="td-ch"><h3 id="tdMoneyH">${H(money(d.monthIn))} this month</h3><button class="linkish" data-goto="money">Open Money</button></div>
+      <table><tbody>${lines.map(l => `<tr><th scope="row"><button class="linkish" data-tdplay="${H(l.playbook)}" title="Start a playbook for this">${H(l.name)}</button></th><td>${H(money(l.monthIn))}</td><td>${l.jobs ? `${l.jobs} job${l.jobs === 1 ? "" : "s"} this week` : "no jobs this week"}</td></tr>`).join("")}</tbody></table></section>` : ""}
+    <div class="td-low">${(() => { try { return window.CX?.cloud?.card?.(window.CX.cloud.cfg(), now, canWrite(st)) || ""; } catch { return ""; } })()}
+      <label class="td-home">Open the app on <select id="tdHome" aria-label="Start screen"><option value="today"${T.home() === "today" ? " selected" : ""}>Home</option><option value="city"${T.home() === "city" ? " selected" : ""}>City</option></select></label></div>
+  </div>`;
   if (!force && html === lastHtml) return;
-  // keep a focused control (the start-screen picker) from being yanked away mid-choice
-  if (!force && root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
-  lastHtml = html; root.innerHTML = html; built = true;
+  const main = document.getElementById("tdMain");
+  if (main.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // never pull a list away mid-choice
+  const focus = main.contains(document.activeElement) ? [...main.querySelectorAll("button,input")].indexOf(document.activeElement) : -1;
+  lastHtml = html; main.innerHTML = html;
+  if (focus >= 0) main.querySelectorAll("button,input")[focus]?.focus({ preventScroll: true });
 };
 
 T.init = function init() {
   if (T._inited) return; T._inited = true;
   const root = document.getElementById("today"), nav = document.getElementById("nav");
   if (!root || !nav) return;
-  root.addEventListener("change", e => { if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Today."); } catch {} } });
-  // Approve or Deny here: the page's own handler does the work; redraw soon after so the item leaves the list
+  const send = () => { const B = CX.brief, v = document.getElementById("tdText")?.value || ""; if (B && v.trim()) B.submit(v); };
+  const answer = a => { const B = CX.brief, b = B.state; if (b.question && a.trim()) { const q = b.question.text; b.phase = "idle"; B.submit(b.text, { q, a: a.trim() }); } };
+  root.addEventListener("submit", e => { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); });
+  root.addEventListener("keydown", e => {
+    if (e.target.id === "tdOwn" && e.key === "Enter") { e.preventDefault(); answer(e.target.value); }
+    if (e.target.id === "tdText" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (CX.brief?.state.phase === "idle") send(); }
+  });
+  root.addEventListener("change", e => {
+    if (e.target.id === "tdHome") { T.setHome(e.target.value); try { toast(e.target.value === "city" ? "The app will open on the City." : "The app will open on Home."); } catch {} }
+    if (e.target.id === "tdAuto") { try { AUTO.on = e.target.checked; AUTO.blockedAt = 0; if (AUTO.on && AUTO.left <= 0) AUTO.left = 25; saveAuto(); if (AUTO.on) flow(0);
+      toast(AUTO.on ? "The crew keeps working while this page is open." : "Running jobs finish, then the crew stops."); } catch {} T.render(true); }
+  });
   root.addEventListener("click", e => {
-    if (e.target.closest("[data-ap]")) setTimeout(() => T.render(true), 600);
-    const pb = e.target.closest("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay); } catch {} }
+    const on = s => e.target.closest(s);
+    if (on("[data-ap]") || on("#resumeRun")) setTimeout(() => T.render(true), 600);
+    if (on("#tdStart")) { try { flow(12); } catch {} setTimeout(() => T.render(true), 400); }
+    const c = on("[data-tdans]"); if (c) answer(c.dataset.tdans);
+    if (on("[data-tdown]")) answer(document.getElementById("tdOwn")?.value || "");
+    if (on("[data-tdskip]")) { const b = CX.brief.state; CX.brief.send(b.text, b.draft || CX.brief.plain(b.text)); }
+    const j = on("[data-tdjob]"); if (j) CX.jobs?.open?.(j.dataset.tdjob);
+    const pb = on("[data-tdplay]"); if (pb) { try { window.CX.features.openRecipes(pb.dataset.tdplay || undefined); } catch {} }
   });
   nav.addEventListener("click", e => { if (e.target.closest('button[data-tab="today"]')) setTimeout(() => T.render(true), 0); });
   setInterval(() => T.render(), 3000);
@@ -171,5 +236,5 @@ T.init = function init() {
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => T.init(), { once: true }); else T.init();
 (CX.features = CX.features || {}).extraActions = (CX.features.extraActions || []).concat([
-  () => ({ kind: "Action", label: "Today: what needs you, what came in, what the crew did", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
+  () => ({ kind: "Action", label: "Home: what needs you, who is working, what is finished", run: () => document.querySelector('#nav button[data-tab="today"]')?.click() }),
 ]);

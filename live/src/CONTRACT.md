@@ -122,18 +122,38 @@ about r 250. Camera: fov 42-55, far plane 900, starts at (0, 120, 170) looking a
 - The page keeps its original tab buttons (`#nav button[data-tab]`, inside `aside.deck`) and its tab logic. The new
   menu drives them by calling `.click()` on those buttons, and mirrors their `aria-selected` and their badges
   (#inBadge, #moneyBadge, #apBadge, #fileBadge).
-- Groups (v53): Today [today] · Crew [station "Agents", command "Command center", armory "Armory"] · Work [approvals
-  "Approvals", inbox "Inbox", board "Board", files "Downloads"] · Money [money "Money", insights "Insights", economy
-  "Economy", golive "Go live"] · World [city "City", discover "Discoveries", frontier "Frontier"]. World is set apart
-  (`.cx-world`). The Today badge is #todayBadge, kept by 87-today.js.
+- Groups (v61; "more" = behind the group's More button): Home [today] · Crew [station "Agents", live "Live"; more: command
+  "Command center", armory "Tools"] · Work [approvals "Approvals", jobs "Jobs", inbox "Inbox", files "Downloads"; more: board
+  "Board"] · Money [money "Money", insights "Insights"; more: economy "Economy", golive "Go live"] · World [city "City"; more:
+  discover "Discoveries", frontier "Frontier"]. World is set apart (`.cx-world`). The Home badge is #todayBadge, kept by
+  87-today.js. `tools/qa/shoot.js` has the same map: change both.
 
-## CX.today: the home screen (87-today.js, 87-today.css)
-Waits for you (pending approvals, owner questions, trade orders, newest first; one-tap Approve/Deny for the kinds in
-`CX.today.QUICK`, using the page's own `data-ap`/`data-d` buttons; the rest open their section), Last 24 hours (real
-dollars, jobs finished and failed, files delivered), Connected (the page's `CONN.status`), Agent log (finished jobs).
-Pure helpers: `CX.today.waits(S, questions, now)`, `.day(S, now)`, `.log(S, now, n)`, `.summary(n, day)`. The app
-opens on Today unless the owner picked City (`localStorage` "carcass.home"), the page is in display mode, or the URL has
-`?world=`. It never writes to the database itself.
+## CX.today: Home (87-today.js, 87-today.css)
+One sentence on how things stand, the box where the owner says what they want, Needs your yes (approvals, questions, trade
+orders; one-tap Approve/Deny for the kinds in `CX.today.QUICK` through the page's own `data-ap`/`data-d` buttons), On the bench
+(running jobs with their latest step, and the line), Finished, this month's money, the cloud card. Tool trouble shows only when
+there is some. Pure helpers: `.waits(S, questions, now)`, `.day(S, now)`, `.log(S, now, n)`, `.bench(S, now, steps)`,
+`.title(task)`, `.checked(task)`, `.summary(n, day)`, `.say(briefState)`. The box is drawn once; only `#tdMain` refreshes, so
+typing is never interrupted. The app opens on Home unless the owner picked City (`localStorage` "carcass.home"), the page is in
+display mode, or the URL has `?world=`. It never writes to the database itself.
+
+## CX.steady: runs that survive (94-steady.js)
+Task fields: `beatAt`, `trail` (last 20 steps), `partial` (end of the text), `resumeN`, `retries`. `runTask` calls `begin`,
+`step`, `text`, `beat`, `end`; the prompt gets `resumeNote(task)`; `t.prompt` itself never changes. `staleWhy(task, hours)`
+decides when a waiting job is too old. `sweep()` runs at start and every minute and never takes a job a cloud shift holds.
+
+## CX.brief: the owner's request (95-brief.js)
+`submit(text, answer?)` -> brief -> job; `state` = { phase: idle | thinking | ask, question, sent, error }. Task fields: `ask` (the
+owner's words), `brief` { goal, steps, done }, `check` { state: ok | short | fixing | team | unchecked, met, missing }, `fixOf`,
+`fixN`. `after()` runs when a job ends: one check, at most one fix round. It never touches approvals.
+
+## CX.lean: focused instructions (96-lean.js)
+`focused(task)` is false for free time and city jobs, which keep the full RULES. `rules(ctx)`, `skills(rows, prompt, canOpen)`,
+`tools(rows, task, dept)`. The approval, honesty and secrets rules are sent whatever tools a run has (tests pin this).
+
+## CX.jobs: the Jobs list (97-jobs.js, 97-jobs.css)
+`open(id)` jumps to a job. Writes only "Try again" (`retry`) and "Take out of line".
+
 - `CX.menu.init()` runs itself on DOMContentLoaded (or at once if the DOM is ready).
 - The default look is the desk preset "metro": `body.panel-slate.font-metro` and `:root[data-desk-vibe="metro"]`
   (graphite #0b0d10, amber #f0a14a, Sora headings, Inter body). Under metro the skin switches off the v29 Station

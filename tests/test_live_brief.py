@@ -95,6 +95,12 @@ def test_work_handed_to_the_team_is_checked_when_the_team_finishes():
     assert out == ["team", "ok", ["tasks/j", "tasks/j"]]
 
 
+def test_a_tester_starts_only_after_the_brief_is_met():
+    body = JOB + "window.CX.myc = { testCode: (a, j, f) => { calls.push(['test', f]); } }; reply = ['{\"checks\":[{\"met\":true},{\"met\":%s}]}']; await B.after(a, t, 'r', ['page.html'], 0); return calls.filter(c => c[0] === 'test');"
+    assert run(body % "true") == [["test", ["page.html"]]]
+    assert run(body % "false") == []
+
+
 def test_jobs_without_a_brief_cost_no_extra_call():
     assert run("return [await B.after(S.agents[1], { id: 'x', source: 'recipe' }, 'r', [], 0), calls.length];") == [None, 0]
 

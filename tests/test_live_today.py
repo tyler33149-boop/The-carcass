@@ -1,4 +1,4 @@
-"""The Today screen and the four-group menu (live/src/87-today.js, 60-ui-menu.js, inlined into live/carcass-live.html)."""
+"""Home and the menu (live/src/87-today.js, 60-ui-menu.js, inlined into live/carcass-live.html)."""
 import json
 import pathlib
 import re
@@ -69,10 +69,27 @@ def test_log_is_finished_jobs_newest_first_and_capped():
 
 @needs_node
 def test_summary_sentence():
-    out = run("""[CX.today.summary(0, { moneyIn: 0, done: 0 }), CX.today.summary(1, { moneyIn: 12, done: 1 }), CX.today.summary(3, { moneyIn: 0, done: 7 })]""")
-    assert out == ["Nothing needs you right now. $0 came in and 0 jobs finished in the last 24 hours.",
-                   "1 thing needs you. $12 came in and 1 job finished in the last 24 hours.",
-                   "3 things need you. $0 came in and 7 jobs finished in the last 24 hours."]
+    out = run("""[CX.today.summary(0, { running: 0, done: 0 }), CX.today.summary(1, { running: 1, done: 4 }), CX.today.summary(3, { running: 0, done: 7 })]""")
+    assert out == ["Nothing needs you. The crew is free.", "1 thing needs you. 1 agent is working.", "3 things need you. 7 jobs finished since yesterday."]
+
+
+@needs_node
+def test_bench_shows_who_is_working_and_their_latest_step():
+    out = run("""CX.today.bench({ tasks: [{ id: "a", status: "running", agentId: "n", agent: "Nova", startedAt: NOW - 5 * 60e3, prompt: "Write it", trail: ["old"] },
+        { id: "b", status: "running", agentId: "m", agent: "Muse", startedAt: NOW - 9 * 60e3, brief: { goal: "A logo" } }, { id: "c", status: "queued" }] }, NOW, { n: ["read x", "saved y.md"] })""")
+    assert [(b["agent"], b["job"], b["step"], b["mins"]) for b in out] == [("Muse", "A logo", "Reading the job", 9), ("Nova", "Write it", "saved y.md", 5)]
+
+
+@needs_node
+def test_check_badges_never_call_an_unchecked_job_checked():
+    out = run("""[undefined, { state: "ok" }, { state: "short", missing: ["a", "b"] }, { state: "unchecked" }, { state: "fixing" }].map(check => CX.today.checked({ check }))""")
+    assert out[0] is None and out[1]["cls"] == "ok" and out[2]["text"] == "Missing 2 things" and out[3]["text"] == "Not checked" and out[4]["cls"] == "warn"
+
+
+@needs_node
+def test_what_the_box_says_is_escaped():
+    out = run("""[CX.today.say({ phase: "ask", question: { text: "<img src=x>", choices: ['"><b>'] } }), CX.today.say({ phase: "idle", error: "<i>" }), CX.today.say({ phase: "idle" })]""")
+    assert "<img" not in out[0] and "<b>\"" not in out[0] and "<i>" not in out[1] and out[2] == ""
 
 
 @needs_node

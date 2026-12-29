@@ -33,7 +33,7 @@ K.addStep = function addStep(trail, step) {
   return !s || list[list.length - 1] === s ? list : [...list, s].slice(-20);
 };
 K.resumeNote = function resumeNote(t) {
-  if (!t || !(t.resumeN || t.retries)) return "";
+  if (!t || !(t.resumeN || t.retries || (t.paused && (t.trail || []).length))) return "";
   const steps = (t.trail || []).map(s => `- ${s}`).join("\n");
   return `YOU ALREADY STARTED THIS JOB and were cut off. Don't start over.\n${steps ? `Steps you finished:\n${steps}\n` : ""}${t.partial ? `The end of what you had written:\n${t.partial}\n` : ""}Open any file you saved, check it, then do only what is left.\n\n`;
 };
