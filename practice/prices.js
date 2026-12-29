@@ -5,7 +5,9 @@
   "use strict";
   const DAY = 864e5, FIRST = Date.UTC(2018, 0, 1), PAGE = 500, MOST = 14;
   const COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"];
-  const symbol = (coin) => String(coin).toUpperCase() + "USD";
+  // A market's id: the twelve coins go by their short name (BTC), every other market by Vembit's own symbol (XAUUSD, NAS100, EURUSD).
+  const symbol = (coin) => { const c = String(coin).toUpperCase(); return COINS.includes(c) ? c + "USD" : c; };
+  const idOf = (sym) => { const s = String(sym || "").toUpperCase(), c = s.replace(/USD$/, ""); return COINS.includes(c) ? c : s; };
 
   // One call at a time across the whole page.
   let line = Promise.resolve();
@@ -53,7 +55,7 @@
   async function live(call, coins) {
     const p = await one(() => call("get_ticker", { symbols: coins.map(symbol).join(",") }));
     const out = {};
-    for (const x of (p && p.tickers) || []) { const c = String(x.symbol || "").replace(/USD$/, ""); if (Number.isFinite(+x.price) && +x.price > 0) out[c] = { price: +x.price, at: +x.at || Date.now() }; }
+    for (const x of (p && p.tickers) || []) { const c = idOf(x.symbol); if (Number.isFinite(+x.price) && +x.price > 0) out[c] = { price: +x.price, at: +x.at || Date.now() }; }
     return out;
   }
 
@@ -74,6 +76,14 @@
     }
     return bars;
   }
-  const Prices = { intraday, all, recent, COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
+  // Every market Vembit trades, with its name, kind, whether it's open and its most leverage. One call, kept for ten minutes.
+  let mk = null;
+  async function markets(call) {
+    if (mk && Date.now() - mk.at < 6e5) return mk.list;
+    const p = await one(() => call("list_markets", {}));
+    const list = ((p && p.markets) || []).filter((m) => m && m.symbol).map((m) => ({ id: idOf(m.symbol), symbol: String(m.symbol), name: String(m.name || m.symbol).slice(0, 40), cls: String(m.class || ""), open: m.open !== false, maxLev: Math.max(1, Math.min(1000, +m.maxLeverage || 1)), minMargin: +m.minMargin || 1 }));
+    mk = { at: Date.now(), list }; return list;
+  }
+  const Prices = { markets, idOf, intraday, all, recent, COINS, symbol, daily, live, merge, pack, unpack, DAY, FIRST };
   if (typeof module === "object" && module.exports) module.exports = Prices; else root.Prices = Prices;
 })(typeof self !== "undefined" ? self : this);

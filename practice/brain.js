@@ -36,7 +36,9 @@
     { id: "meme", name: "MEMES", coins: ["DOGE"] },
     { id: "mov", name: "MOVERS", coins: [] },
   ];
-  const votes = {}, log = [], moverBars = {}, kindOf = {};
+  const votes = {}, log = [], moverBars = {}, kindOf = {}, symOf = {};
+  // The id the Trade tab knows a market by: a coin's short name, or Vembit's symbol for anything else (XAU on the wheel is XAUUSD there).
+  const tradeId = (c) => (P.COINS.includes(c) ? c : P.idOf(symOf[c] || c));
   const W = window.Crawl, CW = W.fresh(), said = {};
   let crawlTimer = 0, eyes = [], moverAt = {};
   const barsOf = (c) => (X() && X().bars(c)) || moverBars[c] || null;
@@ -77,7 +79,7 @@
   function pickShow(c, side) {
     const bars = barsOf(c); if (!bars) return;
     shown = { c, side, bars: bars.slice(-90), trades: C.run(bars, C.tidy({ bot: "flip", coin: c }), { from: bars[Math.max(0, bars.length - 90)].t }).trades.slice(-12) };
-    $("brPick").hidden = false; $("brPickGo").hidden = !P.COINS.includes(c); $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF ${total()} VOTES`;
+    $("brPick").hidden = false; $("brPickGo").hidden = false; $("brPickT").textContent = `${c} · ${side > 0 ? "UP" : "DOWN"} · ${Math.abs(locked.n)} OF ${total()} VOTES`;
     candles();
     $("brWhy").innerHTML = VOTERS.map((b) => { const v = votes[c][b], m = cfg.mute.includes(b); return `<div class="brwhy${m ? " muted" : ""}"><b class="${v > 0 ? "good" : v < 0 ? "bad" : ""}">${v > 0 ? "▲" : v < 0 ? "▼" : "·"} ${esc(botName(b))}${m ? " (not voting)" : ""}</b><span>${esc(why(c, bars, b))}</span></div>`; }).join("");
   }
@@ -253,7 +255,7 @@
     const rows = Object.keys(votes).map((c) => ({ c, v: votes[c], n: net(votes[c], c) })).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
     $("brList").innerHTML = rows.map((r) => `<div class="brrow"><b>${esc(r.c)}</b><span class="${r.n > 0 ? "good" : r.n < 0 ? "bad" : ""}">${r.n > 0 ? "UP" : r.n < 0 ? "DOWN" : "SPLIT"} ${r.n > 0 ? "+" : ""}${r.n}</span>
       <span class="brdots">${VOTERS.map((b) => `<i title="${esc(botName(b))}" class="${r.v[b] > 0 ? "up" : r.v[b] < 0 ? "dn" : ""}"></i>`).join("")}</span>
-      <span class="bracts">${P.COINS.includes(r.c) ? `<button type="button" data-trade="${r.c}">Trade</button><button type="button" data-test="${r.c}">Test</button>` : `<span class="note">${esc(W.KINDS[kindOf[r.c]] || "Mover")} · watching</span>`}</span></div>`).join("");
+      <span class="bracts"><button type="button" data-trade="${esc(tradeId(r.c))}">Trade</button>${P.COINS.includes(r.c) ? `<button type="button" data-test="${r.c}">Test</button>` : `<span class="note">${esc(W.KINDS[kindOf[r.c]] || "Mover")}</span>`}</span></div>`).join("");
   }
 
   function drawScore() {
@@ -267,7 +269,8 @@
   // money, unless real money is switched on there (it's off each time the page opens). Never a second trade on the same coin.
   async function followLock(c, side) {
     if (!cfg.follow) return; const x = X(), call = x && x.call(); if (!call || !window.CrashTrade) return;
-    try { const l = await P.live(call, [c]); const p = l[c] && l[c].price; if (!p) return; const r = window.CrashTrade.follow(c, side, `The brain locked on ${c}: ${Math.abs(net(votes[c], c))} of ${active().length} bots agreed.`, p); say(r); }
+    const id = tradeId(c);
+    try { const l = await P.live(call, [id]); const p = l[id] && l[id].price; if (!p) return; const r = window.CrashTrade.follow(id, side, `The brain locked on ${c}: ${Math.abs(net(votes[c], c))} of ${active().length} bots agreed.`, p); say(r); }
     catch (e) { say(`${c}  NO LIVE PRICE, SO NO TRADE`); }
   }
   function drawMine() {
@@ -369,7 +372,7 @@ Question: ${q}`;
       ${VOTERS.map((b) => `<div class="brline${pickLine && pickLine.b === b ? " hot" : ""}${isCut(c, b) ? " cut" : ""}"><div class="brlhead"><b class="${v[b] > 0 ? "good" : v[b] < 0 ? "bad" : ""}">${v[b] > 0 ? "▲" : v[b] < 0 ? "▼" : "·"} ${esc(botName(b))}</b><span class="note">${cfg.mute.includes(b) ? "off" : wOf(b) + "x"}</span>
         <label class="tog"><input type="checkbox" data-link="${esc(c)}:${b}" ${isCut(c, b) ? "" : "checked"}> Line on</label></div>
         <span class="note">${bars ? esc(why(c, bars, b)) : ""}</span><button type="button" class="lnk" data-sbot="${b}">Open ${esc(botName(b))}</button></div>`).join("")}
-      <div class="acts">${P.COINS.includes(c) ? `<button type="button" data-trade="${esc(c)}">Trade ${esc(c)}</button><button type="button" data-test="${esc(c)}">Test ${esc(c)}</button>` : ""}<button type="button" data-inside="${esc(c)}">See it in Inside</button></div>`;
+      <div class="acts"><button type="button" data-trade="${esc(tradeId(c))}">Trade ${esc(c)}</button>${P.COINS.includes(c) ? `<button type="button" data-test="${esc(c)}">Test ${esc(c)}</button>` : ""}<button type="button" data-inside="${esc(c)}">See it in Inside</button></div>`;
   }
   function sheetClick(e) {
     const t = e.target;
@@ -398,7 +401,7 @@ Question: ${q}`;
       try {
         const now = Date.now(); W.add(CW, await P.all(call), now);
         eyes = W.movers(CW, now);
-        for (const m of eyes) kindOf[m.name] = m.kind;
+        for (const m of eyes) { kindOf[m.name] = m.kind; symOf[m.name] = m.symbol; }
         for (const a of W.alerts(eyes.slice(0, 40), said, now)) say(`CRAWLER  ${a.name}  ${a.why}`);
         drawCrawl();
         await agents(call, now);
@@ -505,7 +508,7 @@ Question: ${q}`;
     $("brFollow").addEventListener("change", (e) => { cfg.follow = e.target.checked; keepCfg(); say(cfg.follow ? "FOLLOWING LOCKS INTO THE TRADE TAB" : "STOPPED FOLLOWING LOCKS"); });
     $("brNeed").addEventListener("click", (e) => { const b = e.target.closest("[data-need]"); if (!b) return; cfg.need = +b.dataset.need; keepCfg(); drawCfg(); });
     $("brSpeed").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (!b) return; speed = +b.dataset.s; for (const x of $("brSpeed").children) x.setAttribute("aria-pressed", x === b); });
-    $("brPickGo").addEventListener("click", () => { if (shown) { window.CrashTrade?.pick?.(shown.c); location.hash = "#trade"; } });
+    $("brPickGo").addEventListener("click", () => { if (shown) { window.CrashTrade?.pick?.(tradeId(shown.c)); location.hash = "#trade"; } });
     $("brList").addEventListener("click", (e) => {
       const t = e.target.closest("[data-trade]"), s = e.target.closest("[data-test]"), x = X();
       if (t) { window.CrashTrade?.pick?.(t.dataset.trade); location.hash = "#trade"; }

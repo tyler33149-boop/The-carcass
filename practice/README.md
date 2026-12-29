@@ -126,3 +126,11 @@ picks from 1x to 1000x, take profit and stop loss, and a summary (position size,
 to). Positions and History sit under it. Pretend and real trades both use the ticket's leverage, up to 1000x (the owner chose this on Dec 29). Real orders
 are still at most $100 each, stop for the day at the loss limit, and always carry a stop, set inside the liquidation price. The bots'
 own real trades keep the mode's leverage. Pretend costs are now 0.02% each way, about the spread Vembit charged.
+
+## Every Vembit market on the Trade tab
+
+The Trade tab trades any market Vembit lists, not only the twelve coins: Gold and Silver have their own buttons, and More markets lists
+the rest (currencies, indices, energy, stocks where Vembit has them) from Vembit's market list, with each one's most leverage and whether
+it's open. A coin keeps its short name (BTC); any other market goes by Vembit's symbol (XAUUSD). The ticket cuts leverage to the market's
+own most, a closed market can't be traded, and suggestions come from its last 300 daily candles. Real orders keep every limit: the full
+slide, at most $100 a trade, the daily loss limit. The Brain's movers can be traded from the wheel too.

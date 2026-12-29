@@ -46,7 +46,7 @@
     const lev = Math.max(1, Math.min(LEV_MAX, Math.round(+o.lev || 1)));
     // The stop always sits inside the liquidation price (0.1% away at 1000x), so it's the stop that closes the trade, not liquidation.
     const stopPct = Math.min(o.stop != null ? o.stop / 100 : SAFETY, 0.9 / lev), sl = sig(o.price * (1 - o.side * stopPct)), tp = o.take != null ? sig(o.price * (1 + o.side * o.take / 100)) : null;
-    const input = { symbol: o.coin + "USD", side, leverage: lev, margin: cents(r.per), sl, tp, clientOrderId: oid };
+    const input = { symbol: o.symbol || o.coin + "USD", side, leverage: lev, margin: cents(r.per), sl, tp, clientOrderId: oid };
     r.busy = true;
     try {
       const a = await call("open_position", input), p = a && a.position;

@@ -19,6 +19,7 @@ module.exports = function world(cfg) {
     if (tool === "list_bots") return { payload: { bots: [{ id: "b1", name: "Test <i>bot</i>", slug: "BTCUSD", timeframe: "1h", status: "paper", risk: { leverage: 3, slPct: 5 }, live: { mode: "paper", trades: 3, wins: 1, losses: 2, realised: -4, unrealised: 1, equity: 997 } }] } };
     if (tool === "list_positions") return { payload: { positions: window.__real || [] } };
     if (tool === "close_position") { window.__real = (window.__real || []).filter((p) => p.id !== input.id); return { payload: { closed: { pnl: 0.5, fee: 0.01, closeFee: 0.01, exit: 1 } } }; }
+    if (tool === "list_markets") return { payload: { markets: ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"].map((c) => ({ symbol: c + "USD", name: c, class: "crypto", open: true, maxLeverage: 1000, minMargin: 2 })).concat([{ symbol: "XAUUSD", name: "Gold", class: "metals", open: true, maxLeverage: 500, minMargin: 2 }, { symbol: "XAGUSD", name: "Silver", class: "metals", open: true, maxLeverage: 500, minMargin: 2 }, { symbol: "NAS100", name: "Nasdaq 100", class: "indices", open: false, maxLeverage: 200, minMargin: 2 }, { symbol: "EURUSD", name: "EUR/USD", class: "forex", open: true, maxLeverage: 1000, minMargin: 2 }]) } };
     if (tool !== "get_candles") throw new Error("not declared");
     const c = input.symbol.replace("USD", ""); coins[c] = coins[c] || make(c === "BTC" ? 15000 : 50);
     return { payload: { candles: coins[c].filter((b) => input.end == null || b.t < input.end).slice(-(input.limit || 100)) } };

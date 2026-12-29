@@ -232,6 +232,7 @@ body.pulse .brrow{font-family:inherit}
 .tkgo.long{background:var(--gain);color:#04140d}.tkgo.short{background:var(--red);color:#1d0408}
 .tkpos{margin-top:16px}.tktabs{display:flex;gap:6px;margin-bottom:10px}.tktabs button{min-height:38px;border-radius:999px}
 .tktabs button[aria-selected=true]{background:#eef0ff;color:#07070d}
+  .trmkt{margin-top:8px}
 </style>
 </head>
 <body class="pulse">
@@ -362,6 +363,7 @@ body.pulse .brrow{font-family:inherit}
     <div class="tkmkt">
     <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note" id="trWhich">Pretend money unless you turn real money on below.</div></div>
     <div class="coins" id="trCoins" role="group" aria-label="Coin to trade"></div>
+    <select id="trMkt" class="trmkt" aria-label="More markets"><option value="">More markets</option></select>
     <canvas id="trChart" tabindex="0" aria-label="Live chart. Hold the top half to go long and the bottom half to go short; let go to close. Or hold the up or down arrow key."></canvas>
     <p class="note"><span id="trSay">Prices come about once a second, as fast as Vembit answers through Claude.</span> <a id="trWin" href="#" hidden>Your price window</a></p>
     </div>
@@ -373,6 +375,7 @@ body.pulse .brrow{font-family:inherit}
       <label class="row" for="trAmtIn">Or type your own ($)<input type="number" id="trAmtIn" min="1" max="1000" step="1" inputmode="decimal" placeholder="e.g. 40"></label>
       <div class="tkhead"><span>Leverage</span><b class="big" id="tkLevV">2x</b></div>
       <input type="range" id="tkLev" min="0" max="100" step="1" aria-label="Leverage">
+      <p class="note" id="tkCap"></p>
       <div class="seg wrap tklevq" id="tkLevQ" role="group" aria-label="Quick leverage"><button type="button" data-l="1">1x</button><button type="button" data-l="2">2x</button><button type="button" data-l="5">5x</button><button type="button" data-l="10">10x</button><button type="button" data-l="25">25x</button><button type="button" data-l="50">50x</button><button type="button" data-l="100">100x</button><button type="button" data-l="250">250x</button><button type="button" data-l="500">500x</button><button type="button" data-l="1000">1000x</button></div>
       <div class="tktpsl"><label class="row" for="tkTp">Take profit (%)<input type="number" id="tkTp" min="0" max="500" step="0.1" inputmode="decimal" placeholder="off"></label><label class="row" for="tkSl">Stop loss (%)<input type="number" id="tkSl" min="0" max="50" step="0.1" inputmode="decimal" placeholder="off"></label></div>
       <div class="tkline"><span>Presets</span><div class="seg" id="trMode" role="group" aria-label="How big"><button type="button" data-m="steady">Steady</button><button type="button" data-m="big">Big bets</button></div></div>

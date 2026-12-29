@@ -22,7 +22,7 @@
   function tidy(a) {
     const f = fresh();
     if (!a || typeof a !== "object") return f;
-    const ok = (p) => p && ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "LTC", "AVAX", "BNB", "SUI", "NEAR"].includes(p.coin) && (p.side === 1 || p.side === -1) && [p.entry, p.put, p.size].every((x) => Number.isFinite(+x) && +x > 0);
+    const ok = (p) => p && /^[A-Z0-9]{2,12}$/.test(String(p.coin)) && (p.side === 1 || p.side === -1) && [p.entry, p.put, p.size].every((x) => Number.isFinite(+x) && +x > 0);
     return {
       v: 1, cash: Number.isFinite(+a.cash) ? +a.cash : START, mode: MODES[a.mode] ? a.mode : "steady", auto: !!a.auto, n: +a.n || 0, amt: Number.isFinite(+a.amt) ? Math.min(AMT_MAX, Math.max(0, Math.round(+a.amt))) : 0,
       lev: Number.isFinite(+a.lev) && +a.lev >= 1 ? Math.min(LEV_MAX, Math.round(+a.lev)) : MODES[a.mode] ? MODES[a.mode].lev : 2,
