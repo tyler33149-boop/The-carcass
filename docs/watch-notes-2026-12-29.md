@@ -86,3 +86,11 @@ What didn't:
 - **A lot of talk for little product.** 18 of the 23 finished jobs were answers between agents, checks and check fixes. The document checks went two rounds while the game waited.
 
 Not tested yet: nobody has started a request on Home, so the new questions haven't been used with the real AI. The mission is still the stock one.
+
+## Check 4, 22:16 UTC
+
+- The page woke for a few seconds at 22:04, in the same tab as before, then went quiet again.
+- `bounce-bank.html` still isn't saved. Cobalt's connection had dropped while the page was asleep, after about 12 minutes on the job. The job is back in line, on try 2 of 4, and it has to write the game again because nothing was saved along the way.
+- Sable's art plan started at 22:04:30 and has shown no progress since.
+- A sleeping page is as bad as a closed one for long jobs. The game build has now been lost three times: two cuts and one dropped connection. This is the strongest case so far for running on the server, and for saving a first playable version early.
+- No request has been started on Home, and there are no approvals waiting.
