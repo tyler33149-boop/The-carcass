@@ -38,11 +38,11 @@
       else if (acct.auto && sug) { const r = K.auto(acct, sug, price(coin), now); if (r.did) { acct = r.a; save(); note = r.did.pnl !== undefined ? `The bots closed ${r.did.coin}: ${usd(r.did.pnl)}.` : `The bots went ${r.did.side > 0 ? "long" : "short"} on ${r.did.coin} at ${px(r.did.entry)}.`; } }
       if (held && !held.real && !acct.open.some((p) => p.id === held.id)) held = null;
       if (held && held.real && held.id && !live.some((p) => p.id === held.id)) held = null;
-      draw();
+      say(); draw();
     } catch (e) { say("Vembit didn't answer just now; trying again."); }
     timer = setTimeout(poll, held || acct.open.length || live.length ? 1000 : 1500);
   }
-  const say = (t) => { $("trSay").textContent = t; };
+  const LIVE = $("trSay").textContent, say = (t) => { $("trSay").textContent = t || LIVE; }; // say(): back to the line about live prices
   const told = (d) => { note = `${d.coin} ${d.side > 0 ? "long" : "short"} closed${d.why === "stop" ? " at its stop" : d.why === "target" ? " at its target" : d.why === "wiped" ? ": wiped out" : ""}: ${usd(d.pnl)}.`; };
 
   // ---- opening and closing
@@ -182,7 +182,7 @@
       + line("Spread and fees", `about ${usd(z.fee)}`) + line("At the stop", z.stop > 0 ? (z.stop >= z.room ? "wiped out first: " : "") + "−" + usd(Math.min(z.put, z.atStop)) : "no stop: wiped at liquidation", "bad")
       + line("At the target", z.take > 0 ? "+" + usd(z.controls * z.take / 100) : "no target", "good")
       + (real.on ? line("Real orders", `$${Math.min(z.put, R.CAP)} at ${m.lev}x (${m.name}), your stop and target`, "rlon") : "");
-    const g = $("tkGo"); g.textContent = `${real.on ? "Real " : ""}${tkSide > 0 ? "long" : "short"} ${coin} at ${z.lev > m.lev && real.on ? m.lev : z.lev}x`; g.className = "tkgo " + (tkSide > 0 ? "long" : "short");
+    const g = $("tkGo"); g.textContent = `${real.on ? (tkSide > 0 ? "Real long" : "Real short") : tkSide > 0 ? "Long" : "Short"} ${coin} at ${z.lev > m.lev && real.on ? m.lev : z.lev}x`; g.className = "tkgo " + (tkSide > 0 ? "long" : "short");
   }
   function setTicket(o) { acct = K.tidy(Object.assign({}, acct, o)); save(); draw(); }
 

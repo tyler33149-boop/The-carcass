@@ -6,12 +6,11 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 
 | Tab | What |
 |---|---|
-| Brain | The home screen. Reads each coin's daily prices one at a time, has six bots vote on it, and draws the votes flowing into a wheel of bots and out to groups of coins. The wheel sweeps from coin to coin and locks on when four bots or more agree, then shows that coin's last 90 days with Trend flip's buys and sells, and a log. Below it: a scoreboard that checks every lock a day later (before costs), controls for which bots vote and how many must agree, why each bot voted with its numbers, a switch to open a trade on each lock through the Trade tab, Your bot (a rule you set: price against an average, RSI, breakouts or momentum, with a quick check on Bitcoin's history, which then votes beside the six), and Ask Claude, which sends your question with the brain's current votes, reasons and scoreboard to Claude (on the owner's own plan). Two looks: space (default) and workshop. |
+| Brain | The home screen. Reads each coin's daily prices one at a time, has six bots vote on it, and draws the votes flowing into a wheel of bots and out to groups of coins. The wheel sweeps from coin to coin and locks on when four bots or more agree, then shows that coin's last 90 days with Trend flip's buys and sells, and a log. Below it: a scoreboard that checks every lock a day later (before costs), controls for which bots vote and how many must agree, why each bot voted with its numbers, a switch to open a trade on each lock through the Trade tab, Your bot (a rule you set: price against an average, RSI, breakouts or momentum, with a quick check on Bitcoin's history, which then votes beside the six), and Ask Claude, which sends your question with the brain's current votes, reasons and scoreboard to Claude (on the owner's own plan). Three looks: pulse (the default), space and workshop. |
 | Test | Pick a bot and a coin, see every year since 2018 and every crash, and a rating out of five. The newest year stays sealed. |
 | Practice | The bot on the prices since the day you started it, with a pretend $1,000. Worked out again on every look, so nothing runs in the background. |
 | Trade | A live chart you trade yourself: hold the top half to go long, the bottom half to go short, let go to close. A slide (up to buy, down to sell) opens a trade with a stop and target. Steady or Big bets sizes. The bots' suggestions, and the bots trading by themselves while the tab is open. All on a pretend $1,000. |
 | Vembit | The owner's real Vembit account, read only: money, open positions with live profit and loss, closed trades and every Vembit bot with its results. Account and positions every 30 seconds while open, trades and bots every 2 minutes. |
-| (removed) | The Haul tab was taken out; Haul is its own app, inside the page where it can be, else a link. |
 
 | File | What |
 |---|---|
@@ -24,7 +23,7 @@ Prices come from the owner's own Vembit connector (`get_candles`, `get_ticker`);
 | `vembit.js` | The Vembit tab. |
 | `prices.js` | Daily prices from 2018, paged in one call at a time and kept between visits; live prices. |
 | `app.js`, `index.html` | The page. |
-| `links.js` | Where Haul is. Empty here because this repo is public; only the live private copy has it filled in. |
+| `links.js` | Addresses of the owner's other pages. Empty here because this repo is public; only the live private copy has any. |
 
 Tests: `node --test practice/test/*.test.cjs`. The page tests need Playwright and its browser, and are skipped without them.
 
@@ -41,6 +40,11 @@ the latest price the chart has, which can be up to a second old.
 - After a stop, a bot waits for its rule to change its mind before going the same way again.
 - Grid and Buys more as it falls act inside a day: each day is walked from the open to the nearer of the high and low, then the
   other, then the close. On daily prices these two come out a little worse than on hourly ones, so their steps start at 8% and 5%.
+- Two things are kinder than an exchange: a short at 1x pays nothing for the coin it borrows, and a position lasts until its whole
+  stake is gone, where an exchange closes it a little sooner. With a stop at 8% the two together moved no result by more than about
+  a tenth. At 5x or 10x with no stop the second one can change the answer many times over, so don't trust those runs.
+- Checked on 29 December 2026 against a second engine written separately: 1,200 runs on real daily prices (twelve coins, five bots,
+  1x to 10x, with and without a stop). With those two choices set the same, every run at 1x, 2x and 3x ended with the same money.
 - The newest 365 days are the sealed year. The report never looks at them. You open them once per coin; that first look decides
   the fifth mark for those settings. Any other settings on that coin can earn it only with 90 days of practice in profit.
 

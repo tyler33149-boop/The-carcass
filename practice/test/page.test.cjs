@@ -118,12 +118,47 @@ test.describe("Crash Test on a phone", { concurrency: 3 }, () => {
     await p.done();
   });
 
-  test("without the connector it says why, and the Haul tab says it isn't linked in this copy", on, async () => {
+  test("without the connector it says why", on, async () => {
     const p = await open({ noMcp: true, hash: "test" });
     await p.page.waitForFunction(() => /Vembit connector/.test(document.getElementById("out").innerText));
-    await p.page.locator("#t-haul").click();
-    await p.page.waitForFunction(() => /isn't linked/.test(document.getElementById("haulSay").innerText));
     assert.deepEqual(await p.page.evaluate(() => window.__errors), []);
+    await p.done();
+  });
+
+  test("in every look the tab bar sits at the bottom of the screen, clear of the title and the Look button", on, async () => {
+    const p = await open({ hash: "test" }), seen = [];
+    for (let i = 0; i < 3; i++) {
+      const at = await p.page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect(), nav = box(document.querySelector("nav.tabs")), look = document.getElementById("lookBtn"), l = box(look);
+        return { look: look.textContent, navTop: nav.top, navBottom: nav.bottom, high: innerHeight, title: box(document.querySelector("h1")).bottom, tap: document.elementFromPoint(l.x + l.width / 2, l.y + l.height / 2).id };
+      });
+      seen.push(at.look);
+      assert.ok(at.navTop > at.high * 0.8 && at.navBottom <= at.high + 1, `${at.look}: the bar is at ${Math.round(at.navTop)} of ${at.high}`);
+      assert.ok(at.title < at.navTop); assert.equal(at.tap, "lookBtn", `${at.look}: a tap on the Look button reaches it`);
+      await p.page.locator("#lookBtn").click();
+    }
+    assert.equal(new Set(seen).size, 3);
+    await p.done();
+  });
+
+  test("Trade opened first: its line about the connector goes once prices arrive, and the order button reads as a sentence", on, async () => {
+    const p = await open({ hash: "trade" });
+    await p.page.waitForFunction(() => /\d/.test(document.getElementById("trPrice").textContent));
+    await p.page.waitForFunction(() => !/needs your Vembit connector|trying again/.test(document.getElementById("trSay").textContent), null, { timeout: 4000 });
+    assert.match(await p.page.locator("#trSay").innerText(), /once a second/);
+    assert.match(await p.page.locator("#tkGo").innerText(), /^Long BTC at 2x$/);
+    await p.page.locator('#tkSide [data-side="-1"]').click(); assert.match(await p.page.locator("#tkGo").innerText(), /^Short BTC at 2x$/);
+    await p.done();
+  });
+
+  test("no button's words are cut off on the Brain", on, async () => {
+    const p = await open();
+    const cut = await p.page.evaluate(() => [...document.querySelectorAll("#view-brain button, nav.tabs a")].filter((b) => b.offsetParent && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()));
+    assert.deepEqual(cut, []);
+    // Scrolled down, the Brain's own tabs stay in reach instead of sliding under the header.
+    await p.page.waitForFunction(() => /12 OF 12 READ/.test(document.getElementById("brCount").textContent), null, { timeout: 60000 });
+    await p.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.page.waitForTimeout(100);
+    assert.equal(await p.page.evaluate(() => { const b = document.querySelector('#brTabs [data-pane="live"]').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && e.dataset.pane; }), "live");
     await p.done();
   });
 });

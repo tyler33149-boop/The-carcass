@@ -123,7 +123,7 @@ body.space #trChart{border-radius:4px;background:#05060a}
 .lookbtn{margin-left:auto;min-height:36px;padding:0 10px;font-size:12px;flex:none;position:relative;z-index:2}
 #brCanvas{display:block;width:100%;height:min(72vh,560px);min-height:440px;border:1px solid var(--line);border-radius:4px;background:#020305;touch-action:pan-y}
 .brbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--mute);margin-bottom:8px;text-transform:uppercase}
-.brbar b{color:var(--volt)}
+.brbar b{color:var(--volt)} #brSpeed button{flex:1 0 auto;padding:0 10px}
 .brlog{background:var(--volt);color:#000;font-family:var(--mono);font-size:12px;font-weight:600;padding:6px 10px;border-radius:2px;margin-top:8px;min-height:84px;overflow:hidden}
 .brlog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brlog::before{content:"BRAIN LOG";display:block;font-weight:800;letter-spacing:.08em;margin-bottom:2px}
@@ -206,6 +206,8 @@ body.pulse .score{color:#c4b5fd;text-shadow:0 0 24px rgba(139,92,246,.5)}
 body.pulse #trChart,body.pulse #brCanvas,body.pulse #brCandles{border-radius:20px;background:rgba(5,5,10,.7);border-color:var(--line)}
 body.pulse .brlog{background:rgba(34,211,238,.1);color:#bdf4ff;border:1px solid rgba(34,211,238,.3);border-radius:14px}
 body.pulse .brtabs{background:rgba(7,7,13,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+/* On a phone the header scrolls away, so there's more room and the Brain's own tabs can take the top. */
+@media(max-width:859px){body.pulse .top{position:relative}}@media(min-width:860px){body.pulse .brtabs{top:62px}}
 body.pulse .brtabs button[aria-selected="true"]{background:#eef0ff;color:#07070d}
 body.pulse .grab{background:linear-gradient(135deg,#8b5cf6,#22d3ee);color:#fff;border-radius:14px}
 body.pulse .grabwrap{border-color:var(--line);border-radius:18px;background:none;height:110px}
@@ -241,8 +243,9 @@ body.pulse .brrow{font-family:inherit}
   </svg>
   <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" fill="none"><circle cx="24" cy="24" r="21" stroke="#d19a5b" stroke-width="1.5"/><rect x="9" y="9" width="30" height="30" stroke="#d19a5b" stroke-width="1"/><path d="M27 6l-8 18h7l-6 18 14-24h-8l7-12z" fill="#6fe3ff" style="filter:drop-shadow(0 0 4px #6fe3ff)"/></svg>
   <div class="brand"><h1>Crash Test</h1><p>Every bot meets the wall before your money does.</p></div><button type="button" class="lookbtn" id="lookBtn">Look: pulse</button>
-  <nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#vembit" id="t-vembit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Vembit</a></nav>
 </div></header>
+<!-- The tab bar stays outside the header: a blurred header would hold it, and it would land on the title instead of at the bottom of the screen. -->
+<nav class="tabs" aria-label="Views"><a href="#brain" id="t-brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.5"/><path d="M2 5c5 0 6 7 10 7M2 12h10M2 19c5 0 6-7 10-7M12 12c4 0 5-5 10-6M12 12c4 0 5 5 10 6"/></svg>Brain</a><a href="#test" id="t-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><rect x="5.6" y="5.6" width="12.8" height="12.8"/><path d="M12 3v18M3 12h18"/></svg>Test</a><a href="#practice" id="t-practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M19 5l-2.8 2.8M7.8 16.2 5 19"/></svg>Practice</a><a href="#trade" id="t-trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M13 2l-2 5h3l-2 5" /></svg>Trade</a><a href="#vembit" id="t-vembit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Vembit</a></nav>
 <main>
   <div id="view-brain" hidden>
     <div class="brbar"><span><b>BRAIN</b> · 12 COINS · 6 BOTS</span><span id="brCount">0 OF 12 READ</span><b id="brBal">$1,000.00 PRETEND</b><span class="seg" id="brSpeed" role="group" aria-label="Speed"><button type="button" data-s="0">Pause</button><button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2">2x</button><button type="button" data-s="4">4x</button></span></div>
@@ -346,7 +349,7 @@ body.pulse .brrow{font-family:inherit}
     <div class="trtop"><div><span class="big" id="trPrice">…</span> <span id="trMove"></span></div><div class="note" id="trWhich">Pretend money unless you turn real money on below.</div></div>
     <div class="coins" id="trCoins" role="group" aria-label="Coin to trade"></div>
     <canvas id="trChart" tabindex="0" aria-label="Live chart. Hold the top half to go long and the bottom half to go short; let go to close. Or hold the up or down arrow key."></canvas>
-    <p class="note" id="trSay">Prices come about once a second, as fast as Vembit answers through Claude. <a id="trWin" href="#" hidden>Your price window</a></p>
+    <p class="note"><span id="trSay">Prices come about once a second, as fast as Vembit answers through Claude.</span> <a id="trWin" href="#" hidden>Your price window</a></p>
     </div>
     <div class="ticket" id="ticket">
       <div class="tkside" id="tkSide" role="group" aria-label="Long or short"><button type="button" class="tklong" data-side="1" aria-pressed="true">Long</button><button type="button" class="tkshort" data-side="-1" aria-pressed="false">Short</button></div>
