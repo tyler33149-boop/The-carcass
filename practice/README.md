@@ -123,5 +123,6 @@ it's wiped out next to the same rules at 10x to 1000x, and offers a chart stop t
 Pulse is the new default look (glass panels, violet and cyan); Space and the workshop are a tap away on the Look button. The Trade tab
 is laid out like an exchange: the market and live chart, then an order ticket with Long and Short, margin, a leverage slider and quick
 picks from 1x to 1000x, take profit and stop loss, and a summary (position size, liquidation price, spread, what the stop and target come
-to). Positions and History sit under it. Pretend trades use the ticket's leverage; real orders keep the mode's 2x or 5x, at most $100
-each, with the ticket's stop and target (and always a stop). Pretend costs are now 0.02% each way, about the spread Vembit charged.
+to). Positions and History sit under it. Pretend and real trades both use the ticket's leverage, up to 1000x (the owner chose this on Dec 29). Real orders
+are still at most $100 each, stop for the day at the loss limit, and always carry a stop, set inside the liquidation price. The bots'
+own real trades keep the mode's leverage. Pretend costs are now 0.02% each way, about the spread Vembit charged.

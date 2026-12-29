@@ -65,3 +65,12 @@ test("stored settings are kept inside their limits", () => {
   const r = R.tidy({ on: 1, per: 9999, limit: -5, busy: true });
   assert.deepEqual([r.on, r.per, r.limit, r.busy], [true, 100, 1, false]);
 });
+
+test("a real order carries the leverage picked, never past Vembit's 1000x", async () => {
+  const sent = []; const call = async (tool, input) => { sent.push([tool, input]); return { position: { id: "p1", entry: 100, margin: input.margin } }; };
+  const R = require("../real.js"), now = Date.UTC(2026, 11, 29);
+  await R.open(call, Object.assign(R.fresh(), { on: true, per: 50 }), { coin: "BTC", side: 1, lev: 1000, price: 100, stop: null, take: null, now });
+  await R.open(call, Object.assign(R.fresh(), { on: true, per: 50 }), { coin: "BTC", side: -1, lev: 5000, price: 100, stop: 1, take: null, now });
+  assert.equal(sent[0][1].leverage, 1000); assert.equal(sent[1][1].leverage, 1000); assert.equal(sent[0][1].margin, 50);
+  assert.ok(Math.abs(sent[0][1].sl / 100 - 1) < 0.001 && Math.abs(sent[1][1].sl / 100 - 1) < 0.001, "the stop sits inside liquidation");
+});

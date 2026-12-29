@@ -52,7 +52,7 @@
     if (!call || !p) { note = "No live price yet."; draw(); return null; }
     note = `Sending a real ${side > 0 ? "long" : "short"} on ${coin}…`; draw();
     const ticketStop = how === "bot" ? m.stop : acct.sl > 0 ? acct.sl : null, ticketTake = how === "bot" ? m.take : acct.tp > 0 ? acct.tp : null;
-    const a = await R.open(call, real, { coin, side, lev: m.lev, price: p, stop: how === "hold" ? null : ticketStop, take: how === "hold" ? null : ticketTake, now: Date.now() });
+    const a = await R.open(call, real, { coin, side, lev: how === "bot" ? m.lev : acct.lev, price: p, stop: how === "hold" ? null : ticketStop, take: how === "hold" ? null : ticketTake, now: Date.now() });
     if (a.err) { note = a.err; draw(); return null; }
     const pos = { id: "r" + Date.now().toString(36), coin, side, entry: a.entry, margin: a.margin, lev: a.lev, pid: a.pid, how, sl: a.sl, tp: a.tp, at: Date.now(), why: String(why || "").slice(0, 160) };
     live = live.concat([pos]); save(); buzz(); note = `Real ${side > 0 ? "long" : "short"} ${coin} at ${px(a.entry)}: $${a.margin} at ${a.lev}x, stop ${px(a.sl)}.`; draw(); poll(); return pos;
@@ -144,7 +144,7 @@
     else $("trSug").innerHTML = `<p><b>${sug.side ? (sug.side > 0 ? "Up" : "Down") + (sug.strong ? ", all three bots agree" : ", two of three bots agree") : "No suggestion"}.</b> ${esc(sug.say)}</p>` +
       (sug.side ? `<button type="button" id="trTake" class="go">Take it: ${sug.side > 0 ? "long" : "short"} ${coin}</button>` : "");
     const t = $("trTake"); if (t) t.onclick = () => go(sug.side, "slide", sug.say);
-    $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money (the amount you picked, at most $${R.CAP}) at the mode's leverage, always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
+    $("rlState").textContent = real.on ? `Real money is ON: each trade is $${real.per} of your Vembit money (the amount you picked, at most $${R.CAP}) at the leverage you picked (the bots' own trades use the mode's), always with a stop. Today's real losses: $${real.lost.toFixed(2)} of your $${real.limit} limit.` : "Real money is off. Everything on this tab is pretend.";
     $("rlState").className = real.on ? "rlon" : "note"; $("rlOff").hidden = !real.on; $("rlRail").hidden = real.on; for (const [id, v] of [["rlLimit", real.limit]]) if (document.activeElement !== $(id)) $(id).value = v;
     $("view-trade").classList.toggle("realmode", real.on);
     $("rlOpen").innerHTML = live.map((o) => { const v = price(o.coin) ? K.pnlOf(realAsPos(o), price(o.coin)) : 0; return `<div class="run real"><header><b>Real ${o.side > 0 ? "long" : "short"} ${o.coin} at ${px(o.entry)}</b><span class="${v < 0 ? "bad" : ""}"><b>about ${v >= 0 ? "+" : ""}${usd(v)}</b></span></header><p class="note">$${o.margin} at ${o.lev}x, stop ${px(o.sl)}${o.tp ? `, target ${px(o.tp)}` : ""}. ${o.how === "bot" ? "The bots' trade." : o.how === "hold" ? "Held." : o.how === "ticket" ? "Order." : "Slid."}</p><button type="button" data-rclose="${esc(o.id)}"${o.closing ? " disabled" : ""}>${o.closing ? "Closing…" : "Close for real"}</button></div>`; }).join("");
@@ -166,7 +166,7 @@
     $("trAmtV").textContent = usd(real.on ? Math.min(z.put, R.CAP) : z.put);
     const how = acct.amt ? "" : `${m.name} puts ${m.stake}% of the pretend account in. `;
     const realLine = real.on ? (acct.amt > R.CAP ? ` Real trades stop at $${R.CAP}, the most one real trade can use.` : ` Real trades use $${real.per}.`) : "";
-    $("trAmtSay").textContent = `${how}Leverage up to 1000x applies to pretend trades.${realLine}`;
+    $("trAmtSay").textContent = `${how}Leverage up to 1000x, pretend or real.${realLine}`;
   }
   // The order ticket: long or short, margin, leverage, take profit and stop loss, and what they add up to.
   function drawTicket(p) {
@@ -181,8 +181,8 @@
     $("tkSum").innerHTML = line("Position size", usd(z.controls)) + line("Liquidation", liq ? `${px(liq)} (${z.room < 1 ? z.room.toFixed(2) : z.room.toFixed(1)}% away)` : "…", z.room <= 0.5 ? "bad" : "")
       + line("Spread and fees", `about ${usd(z.fee)}`) + line("At the stop", z.stop > 0 ? (z.stop >= z.room ? "wiped out first: " : "") + "−" + usd(Math.min(z.put, z.atStop)) : "no stop: wiped at liquidation", "bad")
       + line("At the target", z.take > 0 ? "+" + usd(z.controls * z.take / 100) : "no target", "good")
-      + (real.on ? line("Real orders", `$${Math.min(z.put, R.CAP)} at ${m.lev}x (${m.name}), your stop and target`, "rlon") : "");
-    const g = $("tkGo"); g.textContent = `${real.on ? (tkSide > 0 ? "Real long" : "Real short") : tkSide > 0 ? "Long" : "Short"} ${coin} at ${z.lev > m.lev && real.on ? m.lev : z.lev}x`; g.className = "tkgo " + (tkSide > 0 ? "long" : "short");
+      + (real.on ? line("Real orders", `$${Math.min(z.put, R.CAP)} at ${Math.min(z.lev, R.LEV_MAX)}x, your stop and target (the bots use ${m.lev}x)`, "rlon") : "");
+    const g = $("tkGo"); g.textContent = `${real.on ? (tkSide > 0 ? "Real long" : "Real short") : tkSide > 0 ? "Long" : "Short"} ${coin} at ${z.lev}x`; g.className = "tkgo " + (tkSide > 0 ? "long" : "short");
   }
   function setTicket(o) { acct = K.tidy(Object.assign({}, acct, o)); save(); draw(); }
 

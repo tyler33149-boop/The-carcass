@@ -8,7 +8,7 @@
    `call(tool, input)` is handed in, so all of it can be tested without a cent moving. */
 (function (root) {
   "use strict";
-  const CAP = 100, DAY = 864e5, SAFETY = 0.05; // the most a trade may use; a held trade's stop sits 5% away in case the page closes
+  const CAP = 100, LEV_MAX = 1000, DAY = 864e5, SAFETY = 0.05; // the most a trade may use; a held trade's stop sits 5% away in case the page closes
   const fresh = () => ({ on: false, per: 5, limit: 25, day: 0, lost: 0, busy: false });
   function tidy(x) {
     const f = fresh(); if (!x || typeof x !== "object") return f;
@@ -43,8 +43,10 @@
   async function open(call, r, o) {
     const why = check(r, o.now); if (why) return { err: why };
     const oid = "crash-" + o.now.toString(36) + "-" + Math.random().toString(36).slice(2, 8), side = o.side > 0 ? "long" : "short";
-    const stopPct = o.stop != null ? o.stop / 100 : SAFETY, sl = sig(o.price * (1 - o.side * stopPct)), tp = o.take != null ? sig(o.price * (1 + o.side * o.take / 100)) : null;
-    const input = { symbol: o.coin + "USD", side, leverage: Math.max(1, Math.round(o.lev)), margin: cents(r.per), sl, tp, clientOrderId: oid };
+    const lev = Math.max(1, Math.min(LEV_MAX, Math.round(+o.lev || 1)));
+    // The stop always sits inside the liquidation price (0.1% away at 1000x), so it's the stop that closes the trade, not liquidation.
+    const stopPct = Math.min(o.stop != null ? o.stop / 100 : SAFETY, 0.9 / lev), sl = sig(o.price * (1 - o.side * stopPct)), tp = o.take != null ? sig(o.price * (1 + o.side * o.take / 100)) : null;
+    const input = { symbol: o.coin + "USD", side, leverage: lev, margin: cents(r.per), sl, tp, clientOrderId: oid };
     r.busy = true;
     try {
       const a = await call("open_position", input), p = a && a.position;
@@ -81,6 +83,6 @@
     if (r.lost >= r.limit) r.on = false;
   }
 
-  const Real = { CAP, SAFETY, fresh, tidy, kind, check, open, close, note };
+  const Real = { CAP, LEV_MAX, SAFETY, fresh, tidy, kind, check, open, close, note };
   if (typeof module === "object" && module.exports) module.exports = Real; else root.Real = Real;
 })(typeof self !== "undefined" ? self : this);
