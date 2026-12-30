@@ -44,10 +44,10 @@ CX.plugs.mt5 = function mt5(mcp) {
   // Can it place here? Works it out from a fresh answer and keeps the reason in plain words.
   const judge = p => {
     const a = K.obj(p?.account) || {}, t = K.obj(p?.terminal) || {}, demo = /^(demo|contest)$/i.test(String(a.type || ""));
-    const why = !demo ? "real" : a.read_only === true ? "readonly" : t.mcp_trade_allowed !== true || !me.takesOrders ? "off" : "";
+    const why = !demo ? "real" : a.read_only === true ? "readonly" : !granted ? "notyet" : t.mcp_trade_allowed !== true || !me.takesOrders ? "off" : "";
     me.why = why; me.looks = !!why; return why;
   };
-  const NO = { real: "This isn't a practice account, so nothing was sent. Placing here works on practice accounts only for now.", readonly: "This sign-in can only look, so nothing was sent.", off: "Placing isn't switched on in MetaTrader, so nothing was sent." };
+  const NO = { notyet: "This page isn't allowed to use MetaTrader's order buttons yet, so nothing was sent.", real: "This isn't a practice account, so nothing was sent. Placing here works on practice accounts only for now.", readonly: "This sign-in can only look, so nothing was sent.", off: "Placing isn't switched on in MetaTrader, so nothing was sent." };
   const guard = async () => { let p; try { p = await once("get_trading_account_info"); } catch (e) { throw { say: `Your account couldn't be read, so nothing was sent. ${e.say || ""}`.trim(), ran: "no" }; } const why = judge(p); if (why) throw { say: NO[why], ran: "no" }; };
   const write = async (tool, input) => {
     await guard(); for (const k of Object.keys(held)) delete held[k];
@@ -59,10 +59,12 @@ CX.plugs.mt5 = function mt5(mcp) {
   };
   const ticket = id => { const v = Number(id); if (!Number.isSafeInteger(v) || v <= 0) throw { say: "This page can't name that trade safely. Use MetaTrader itself.", ran: "no" }; return v; };
   const row = async (id, list, what) => { let p; try { p = rows(await once("get_trading_open_positions"), list); } catch (e) { throw { say: e.say, ran: "no" }; } const x = p.find(x => String(x.position_id != null && list === "positions" ? x.position_id : x.order_id ?? x.ticket ?? "") === id); if (!x) throw { say: `That ${what} isn't there any more.`, ran: "no" }; return x; };
-  let boxes = false; const findBoxes = async () => { try { const p = (await mcp.describeTool(SERVER, TRADE[0]))?.inputSchema?.properties; boxes = !!p && ["symbol", "type", "volume", "sl", "tp", "comment"].every(k => k in p); } catch { boxes = false; } me.takesOrders = boxes; };
+  // Which order buttons is this page allowed to use? A page whose list leaves them out (granted false) can only look.
+  let boxes = false, granted = true; const findBoxes = async () => { granted = true; try { if (mcp.listTools) granted = JSON.stringify(await mcp.listTools()).includes(TRADE[0]); } catch { granted = false; }
+    try { const p = (await mcp.describeTool(SERVER, TRADE[0]))?.inputSchema?.properties; boxes = !!p && ["symbol", "type", "volume", "sl", "tp", "comment"].every(k => k in p); } catch (e) { boxes = false; if (e?.code === "not_in_manifest") granted = false; } me.takesOrders = boxes; };
   const me = {
     id: "mt5", name: "MetaTrader 5", server: SERVER, lots: true, looks: true, why: "off", takesOrders: false, copy: LOOK, copyPractice: PRACTISE,
-    how: { intro: "Carcass can look at your MetaTrader 5 account through the MetaTrader program on your own computer. It can place trades on a practice account, never on a real one for now. Your password and key never leave that computer.",
+    how: { intro: "Carcass can look at your MetaTrader 5 account through the MetaTrader program on your own computer. For now, trades from here are for practice accounts only. Your password and key never leave that computer.",
       steps: ["In MetaTrader 5, sign in to a demo account to begin with.", "Open Tools, Options, AI Assistant, and set Trading to Disabled.", "Open Tools, Options, MCP. Tick Enable internal server and make an API key. Then close MetaTrader and open it again.", "Install Node from nodejs.org if this computer doesn't have it. The small bridge between the two programs needs it.", "In the Claude desktop app, open Settings, Developer, Edit Config, and add the lines below with your own key in them. Don't paste the key here or in a chat.", "Restart the Claude desktop app and open this page in it."],
       after: "This only works in the Claude desktop app on the computer MetaTrader runs on, not in a web browser or on a phone. The lines below also keep MetaTrader's order buttons locked away from Claude." },
     async status() { const [p] = await Promise.all([money(), findBoxes()]); if (p.terminal?.server_connected === false) throw { say: "MetaTrader is open, but it isn't signed in to your broker.", ran: "no" }; judge(p); return { connected: true, canTrade: !me.looks, currency: K.str(p.account?.currency, 6) }; },

@@ -13,7 +13,7 @@ const two = 72e5, isoAt = ms => new Date(ms).toISOString().slice(0, 19);
 function mt5(o = {}) {
   const s = { calls: [], server: Date.now() + two, open: [{ position_id: '77', symbol: 'EURUSDp', type: 'buy', open_volume: 0.1, open_price: 1.1, current_price: 1.101, sl: 1.095, tp: 0, profit: 10, open_time: isoAt(Date.now() + two - 36e5) }], ...o };
   const props = { get_chart_history: ['symbol', 'period', 'datetime_from', 'datetime_to', 'limit'], get_trading_history_positions: ['symbol', 'datetime_from', 'datetime_to', 'limit'] };
-  s.mcp = { async describeTool(sv, t) { if (/^trade_/.test(t) && s.armed && !s.noTools) return { inputSchema: { properties: Object.fromEntries(['symbol', 'type', 'volume', 'sl', 'tp', 'comment'].map(k => [k, {}])) } }; if (/^trade_/.test(t)) throw Object.assign(new Error('x'), { code: 'not_in_manifest' }); return { inputSchema: { type: 'object', properties: Object.fromEntries((s.props || props[t] || []).map(k => [k, {}])) } }; },
+  s.mcp = { ...(s.lists ? { async listTools() { return [{ server: 'host:metatrader5', tools: s.lists.map(name => ({ name })) }]; } } : {}), async describeTool(sv, t) { if (/^trade_/.test(t) && s.armed && !s.noTools) return { inputSchema: { properties: Object.fromEntries(['symbol', 'type', 'volume', 'sl', 'tp', 'comment'].map(k => [k, {}])) } }; if (/^trade_/.test(t)) throw Object.assign(new Error('x'), { code: 'not_in_manifest' }); return { inputSchema: { type: 'object', properties: Object.fromEntries((s.props || props[t] || []).map(k => [k, {}])) } }; },
     async callTool(sv, t, i) { s.calls.push([sv, t, i]); if (s.off) throw Object.assign(new Error('no'), { code: 'server_not_connected' });
       const R = p => ({ payload: JSON.stringify({ ok: true, ...p }) });
       if (t === 'get_trading_account_info') return R({ account: { balance: 5000, equity: 5010, margin: 110, profit: 10, currency: s.currency || 'USD', type: s.type ?? 'demo', read_only: !!s.readonly, broker: 'B', login: '123456' }, terminal: { build: 6410, server_connected: s.signed !== false, mcp_trade_allowed: 'allowed' in s ? s.allowed : !!s.armed } });
@@ -103,7 +103,7 @@ def test_a_practice_order_is_sent_once_with_metatraders_own_box_names():
     assert box == {"symbol": "EURUSDp", "type": "buy", "volume": 0.1, "sl": 1.0962, "tp": 1.112}
 
 
-@pytest.mark.parametrize("how", ["type: 'real'", "type: ''", "readonly: true", "allowed: false", "allowed: null", "noTools: true"])
+@pytest.mark.parametrize("how", ["type: 'real'", "type: ''", "readonly: true", "allowed: false", "allowed: null", "noTools: true", "lists: ['get_trading_account_info']"])
 def test_nothing_is_ever_sent_unless_it_is_plainly_a_practice_account_with_trading_on(how):
     o = ready("{ armed: true, open: [], " + how + " }")
     assert o["r"]["state"] == "blocked" and o["sent"] == [] and o["saved"] == []
@@ -188,3 +188,8 @@ def test_the_trading_screen_keeps_every_part_it_is_called_by():
 def test_every_reading_still_works_after_connecting(how):
     o = go(f"const p = mt5({how}).plug, out = {{}}; await p.status(); for (const k of ['account', 'positions', 'orders', 'closed', 'markets']) out[k] = !!(await p[k]()); out.q = !!(await p.quote('EURUSDp')); out.c = (await p.candles('EURUSDp', '1h', 20)).length; return out;")
     assert o == {"account": True, "positions": True, "orders": True, "closed": True, "markets": True, "q": True, "c": 20}
+
+
+def test_a_page_without_the_order_buttons_says_so_and_unlocks_when_it_gets_them():
+    o = go("const why = async x => { const p = mt5({ armed: true, ...x }).plug; await p.status(); return [p.why, p.looks]; }; return [await why({ lists: ['get_trading_account_info'] }), await why({ lists: ['trade_send_market_order'] }), await why({ noTools: true })];")
+    assert o == [["notyet", True], ["", False], ["notyet", True]]   # the pretend terminal says not_in_manifest
