@@ -167,3 +167,21 @@ def test_every_button_has_something_behind_it():
     names = set(re.findall(r'data-do="(\w+)"', PAGE))
     missing = [n for n in names if not re.search(rf"(?:^|[\s{{,(]){n}: ", code)]
     assert not missing
+
+
+def test_a_big_job_goes_on_while_it_keeps_saving_and_stops_when_it_does_not():
+    o = go("let n = 0; return work(JOB, [...Array.from({ length: 6 }, () => async t => { await make(t); n++; return { text: 'piece ' + n, truncated: true }; }), () => 'Finished it off, ready to play.', () => okCheck]);")
+    assert o["r"]["status"] == "done", o
+    o = go("let asks = []; const cut = () => ({ text: '', truncated: true }); const w = await work(JOB, [cut, cut, cut, cut, cut]); return { w, left: 1 };")
+    assert o["w"]["r"]["status"] == "stuck"
+
+
+def test_builder_is_told_a_step_is_short_and_to_save_small():
+    s = (SRC / "30-team.js").read_text(encoding="utf-8")
+    assert "cut off after about five minutes" in s and "too much for one step" in s
+
+
+def test_a_restarted_job_with_nothing_saved_starts_small():
+    o = go("return work({ ...JOB, startedAt: 5 }, [make, () => okCheck]);")
+    assert "nothing was saved. It was too much for one step" in o["prompts"][0]
+    assert "too much for one step" not in go("return work(JOB, [make, () => okCheck]);")["prompts"][0]
