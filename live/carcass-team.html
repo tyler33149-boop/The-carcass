@@ -56,17 +56,35 @@ dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding
 #knows{list-style:none;padding:0}#knows li{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);min-height:44px}#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:20;max-width:calc(100vw - 32px)}
 @media(max-width:900px){#v-home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:calc(100dvh - 122px)}#bench{order:-1;padding:14px 18px;max-height:42dvh;display:none}.busy #bench{display:block}#bench h2,#bench h4,#bench .next,#bench .foot,#bench .live{display:none}#bench .cur{margin:0}#bench h3{font-size:19px}.track{margin:10px 0}.split,.trade{grid-template-columns:minmax(0,1fr)}
 #top{height:60px;padding:0 18px}nav{position:fixed;inset:auto 0 0;z-index:10;background:var(--bg);border-top:1px solid var(--line);height:62px;gap:0}nav a{flex:1;justify-content:center;height:61px;padding:0;border-bottom:0;border-top:3px solid transparent}#top>b{flex:1}main>section{padding:20px 18px 90px}#v-home{padding:0}#feed{padding:18px}#talk{padding:10px 18px 12px}.heard li{grid-template-columns:minmax(0,1fr);gap:2px}.hello{padding-top:3vh}.big dd{font-size:36px}dl{gap:10px 28px}#cash{grid-template-columns:1fr 1fr}#cash label:nth-child(3){grid-column:1/3}#cash button{grid-column:1/3}}
+/* 12-floor.css */
+#plats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}#plats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}#looks{background:var(--soft);border-radius:12px;padding:20px}.lines{background:var(--soft);border-radius:8px;padding:14px;overflow:auto;font-size:13px;max-height:320px}
+.see{display:flex;align-items:center;min-height:44px;color:var(--deep-ink);text-underline-offset:3px}
+#floorHead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;margin-bottom:20px}#floorHead p{font-size:19px;color:var(--muted);margin:0;grid-row:2}#floorHead .go{grid-row:1/3;grid-column:2}
+#shop{--wall:#1d4c54;--steel:#7fa3a6;--shell:#e9f1ee;--glow:#ffd9a3;color:var(--deep-ink)}
+.roof{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:54px}.roof i{background:linear-gradient(90deg,#8fb9bd 0 26%,var(--deep) 26%);clip-path:polygon(0 0,100% 74%,100% 100%,0 100%)}
+.bays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--deep);margin-top:-1px}
+#shop .bay{display:flex;flex-direction:column;justify-content:start;background:none;border:0;border-right:3px solid #0c2a2f;border-radius:0;padding:0 0 14px;text-align:left;color:var(--deep-ink);font-weight:400}#shop .bay:last-child{border-right:0}.bay svg{display:block;width:100%;height:auto;background:var(--wall)}.bay b,.bay>span{display:block;padding:0 12px}.bay b{font:700 22px/1.2 var(--display);padding-top:10px}.bay>span{margin-top:8px;font-size:14px;line-height:1.35;min-height:2.7em;color:var(--deep-muted);overflow-wrap:anywhere}.bay[aria-pressed=true] b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:3px;text-underline-offset:5px}.bay.work>span,.bay.ask>span,.bay.stuck>span{color:var(--deep-ink);font-weight:500}
+.lamp{fill:#0c2a2f}.beam{fill:var(--glow);opacity:0}.ground{fill:#0c2a2f}.wood{fill:#9a6a3c}.paper{fill:#f4f0e2}.dark{fill:#0f343a}.iron{fill:none;stroke:var(--steel);stroke-width:6;stroke-linecap:round}.iron.thin{stroke-width:4}.ink{fill:none;stroke:#1c4f58;stroke-width:2.5}.books path{fill:none;stroke:#c98d4f;stroke-width:6}.books .alt{stroke:#7fb4b8}.tool{fill:none;stroke:var(--steel);stroke-width:6;stroke-linecap:round}.piece{fill:#d9a666}.screens rect{fill:#0a2428;stroke:var(--steel);stroke-width:3}.plot{fill:none;stroke:#4f7478;stroke-width:3;stroke-linejoin:round}.dial{fill:#f4f0e2;stroke:var(--steel);stroke-width:5}.needle{stroke:#0c2a2f;stroke-width:4;stroke-linecap:round;transform-origin:163px 86px}
+.shell{fill:var(--coat,var(--shell));stroke:#0c2a2f;stroke-width:3}.b1{--coat:#f0c75e}.b2{--coat:#8ec5d2}.b3{--coat:#f39a4a}.b4{--coat:#9ccf9f}.b5{--coat:#e9f1ee}.limb{fill:none;stroke:#0c2a2f;stroke-width:9;stroke-linecap:round}.limb.thin{stroke-width:5}.limb.wide{stroke-width:13}.limbfill{fill:#0c2a2f}.trim{fill:none;stroke:#0c2a2f;stroke-width:3;stroke-linecap:round;opacity:.55}.face{fill:#0c2a2f}.eyes circle{fill:#5d8488}.tip{fill:#5d8488;stroke:#0c2a2f;stroke-width:3}.hat{fill:#ffd84d;stroke:#0c2a2f;stroke-width:3}.shade{fill:#1b7f4d;stroke:#0c2a2f;stroke-width:3}.pen,.handle{stroke:#6b4524;stroke-width:6;stroke-linecap:round}.hammer{fill:#c9d6d6;stroke:#0c2a2f;stroke-width:3}.book{fill:#c0563b;stroke:#0c2a2f;stroke-width:3}.glass{fill:#d6f0f466;stroke:#0c2a2f;stroke-width:5}
+.sign circle{fill:var(--accent)}.sign text{font:700 22px var(--display);text-anchor:middle;fill:#241200}.sign.bad circle{fill:#ff8f85}
+.bay.idle .bot,.bay.idle .set{opacity:.72}.bay.work .beam,.bay.ask .beam{opacity:.2}.bay.work .eyes circle,.bay.ask .eyes circle{fill:#ffe9c4}.bay.work .tip{fill:var(--accent)}.bay.work .plot{stroke:#6fe0b0}.bay.ask .arm{transform:rotate(-50deg)}.arm{transform-box:fill-box;transform-origin:0 50%}
+.belt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.6fr) minmax(0,1fr);gap:20px;background:#0c2a2f;border-radius:0 0 12px 12px;padding:18px 20px 20px;align-items:start}.belt h2{font-size:20px}.belt ul{list-style:none;padding:0;margin:8px 0 0}.belt li{font-size:14px;line-height:1.35;overflow-wrap:anywhere}.belt .wait li:not(.none,.more){background:#d9a666;color:#241200;border-radius:3px;padding:7px 10px;margin-bottom:4px;font-weight:500}.belt .none,.belt .more{color:var(--deep-muted)}.belt .shelf li{border-bottom:3px solid #9a6a3c}.belt .shelf li:is(.none,.more){border:0;padding-top:6px}.belt .shelf button{background:none;border:0;border-radius:0;color:var(--deep-ink);width:100%;text-align:left;padding:6px 2px;font-size:14px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.run{position:relative;height:104px}.tread{position:absolute;inset:70px 0 auto;height:22px;border-radius:11px;border:4px solid var(--steel);background:repeating-linear-gradient(90deg,#29545b 0 14px,#143c43 14px 28px)}.crate{--w:min(150px,42%);position:absolute;bottom:34px;width:var(--w);left:calc((100% - var(--w))*var(--at,0));background:#d9a666;color:#241200;border:3px solid #9a6a3c;border-radius:3px;padding:6px 8px;font-size:13px;line-height:1.25;font-weight:600;overflow-wrap:anywhere;transition:left 1.4s ease-in-out}
+#bay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px 40px;margin-top:24px}
+@media(prefers-reduced-motion:no-preference){.run.on .tread{animation:belt 1s linear infinite}@keyframes belt{to{background-position:28px 0}}.bay.work .a1{animation:draw 1.3s ease-in-out infinite alternate}.bay.work .a2{animation:draw 1.8s ease-in-out infinite alternate}.bay.work .a3{animation:hit .55s cubic-bezier(.6,0,.9,.5) infinite alternate}.bay.work .a4{animation:draw .7s ease-in-out infinite alternate}.bay.work .a5{animation:look 1.6s ease-in-out infinite alternate}.bay.work .needle{animation:dial 1.6s ease-in-out infinite alternate}@keyframes draw{from{transform:rotate(-7deg)}to{transform:rotate(9deg)}}@keyframes hit{from{transform:rotate(-26deg)}to{transform:rotate(22deg)}}@keyframes look{from{transform:translate(-4px,2px)}to{transform:translate(12px,18px)}}@keyframes dial{from{transform:rotate(-70deg)}to{transform:rotate(30deg)}}}@media(prefers-reduced-motion:reduce){.crate{transition:none}}
+@media(max-width:900px){.see{display:none}#floorHead{grid-template-columns:minmax(0,1fr)}#floorHead .go{grid-row:auto;grid-column:1;margin-top:10px;justify-self:start}.roof{grid-template-columns:repeat(3,minmax(0,1fr));height:36px}.roof i:nth-child(n+4){display:none}.bays{grid-template-columns:repeat(6,minmax(0,1fr))}#shop .bay{grid-column:span 2;border-bottom:3px solid #0c2a2f}#shop .bay:nth-child(n+4){grid-column:span 3}.bay:nth-child(n+4) svg{height:150px}.bay b{font-size:19px}.bay b,.bay>span{padding-left:8px;padding-right:6px}.belt{grid-template-columns:repeat(2,minmax(0,1fr))}.run{grid-column:1/3;order:-1}#bay{grid-template-columns:minmax(0,1fr)}nav a{font-size:15px}}
 </style></head><body>
 <p id="boot">Loading your work</p>
 <div id="app" hidden>
-<header id="top"><b>Carcass</b><nav aria-label="Screens"><a href="#home">Home</a><a href="#work">Work</a><a href="#trading">Trading</a><a href="#money">Money</a></nav><button data-do="about">Your team</button></header>
+<header id="top"><b>Carcass</b><nav aria-label="Screens"><a href="#home">Home</a><a href="#floor">Floor</a><a href="#work">Work</a><a href="#trading">Trading</a><a href="#money">Money</a></nav><button data-do="about">Your team</button></header>
 <main>
 <section id="v-home"><div id="talkbox"><div id="feed" aria-live="polite"></div>
 <form id="talk"><div id="mode" hidden><span id="modeText"></span><button type="button" class="x" data-do="unreply">Cancel</button></div><div><textarea id="words" rows="1" aria-label="Tell Atlas what you need" placeholder="Tell Atlas what you need"></textarea><button class="go" id="send">Send</button></div></form></div><aside id="bench" aria-label="What is being made"></aside></section>
+<section id="v-floor" hidden><div id="floorHead"></div><div id="shop"></div><div id="bay" aria-live="polite"></div></section>
 <section id="v-work" hidden><div class="split"><div><h2>Jobs</h2><div id="jobs"></div></div><div><h2>Files</h2><label>Find a file<input id="find" type="search"></label><div id="files"></div></div></div></section>
-<section id="v-trading" hidden><div id="join"></div><div id="desk" hidden><div id="acct"></div><div id="unsure"></div><div id="ready"></div>
+<section id="v-trading" hidden><div id="plats" role="group" aria-label="Trading platform"></div><div id="join"></div><div id="desk" hidden><div id="acct"></div><div id="unsure"></div><div id="ready"></div>
 <div class="trade"><div><div id="pickbox"><label>Market<input id="market" type="search" autocomplete="off" placeholder="Search, for example gold or Bitcoin"></label><div id="found" hidden></div></div><div id="head"></div><div id="chart"></div><div class="tfs" role="group" aria-label="Chart length"><button data-do="tf" data-id="15m" aria-pressed="false">1 day</button><button data-do="tf" data-id="1h" aria-pressed="true">5 days</button><button data-do="tf" data-id="4h" aria-pressed="false">3 weeks</button><button data-do="tf" data-id="1d" aria-pressed="false">4 months</button></div><details><summary>These prices as a table</summary><div id="bars"></div></details></div>
-<div id="slip"><fieldset class="sides"><legend class="small">I think the price will</legend><label><input type="radio" name="side" id="side-buy" checked>Go up: buy</label><label><input type="radio" name="side" id="side-sell">Go down: sell</label></fieldset>
+<div id="looks" hidden></div><div id="slip"><fieldset class="sides"><legend class="small">I think the price will</legend><label><input type="radio" name="side" id="side-buy" checked>Go up: buy</label><label><input type="radio" name="side" id="side-sell">Go down: sell</label></fieldset>
 <div class="two"><label>You put up, $<input id="t-margin" inputmode="decimal" autocomplete="off"></label><label>Times borrowed<input id="t-lev" inputmode="numeric" autocomplete="off" value="5"></label><label>Stop price<input id="t-stop" inputmode="decimal" autocomplete="off"></label><label>Target price<input id="t-target" inputmode="decimal" autocomplete="off"></label></div>
 <div id="sum" aria-live="polite"></div><button id="fit" data-do="fit" hidden>Size it to my limit</button><button class="go" id="go" data-do="review" disabled>Look over this buy</button></div></div>
 <div class="split"><div><h2>Open trades</h2><ul class="rows" id="open"></ul><div id="waiting"></div></div><div><h2>Past trades</h2><ul class="rows" id="past"></ul></div></div></div></section>
@@ -359,7 +377,7 @@ const CRAFT = {
 - Put the answer first, then the facts that support it, each with its link and the date you read it. Say plainly what you couldn't confirm.`,
   trader: `YOU ARE TRADER. You read markets and the owner's account and explain them in plain words.
 - Look at the real numbers with your tools every time. Never guess a price or a balance.
-- You can prepare a trade with prepare_trade. That fills in a ticket. The owner looks it over and decides. You cannot place, change or close anything, and never say you did.
+- If you have prepare_trade, it fills in a ticket. If you don't, this platform can only be looked at: explain what you see, and say the trade has to be placed in the platform itself. The owner looks it over and decides. You cannot place, change or close anything, and never say you did.
 - Prepare one only if the owner asked for a trade or for ideas. Every ticket has a stop. Give the reason and, just as clearly, the case against it.
 - Never promise or suggest a likely profit. Say it when the honest answer is to do nothing. Most people who trade with borrowed money lose.
 - No file is needed unless the owner asked for one.`,
@@ -571,6 +589,8 @@ W.reviewText = jobs => { const w = jobs.filter(j => j.day), d = w.filter(j => j.
 //   position {id, symbol, side, margin, leverage, entry, price, liq, stop, target, pnl}     side: "buy" | "sell"
 //   order    {id, symbol, side, type, price, margin, leverage, status}
 //   closed   {id, symbol, side, margin, leverage, entry, exit, pnl, openedAt, closedAt, reason}
+// A platform that counts in lots gives {lots, perPoint} in place of margin and leverage; perPoint is what one whole step in
+// price is worth in the account's own money. A plug that can only look says looks: true, and nothing can be placed there.
 // A plug's writing calls (open, close, protect, cancel) throw {ran: "no"} when the order certainly didn't happen and
 // {ran: "unknown"} when it might have. An order is sent once. After any answer but a clear no, the account is read.
 const CX = window.CX = window.CX || {};
@@ -659,6 +679,7 @@ let busy = false;
 // Place one trade. seen = the price on screen when the customer tapped. save(patch) records each step before it is taken.
 // Resolves {state, ...}: blocked | moved | placed | closed | refused | unsure. Only "placed" and "closed" mean it happened.
 TR.place = async function place({ plug, ticket, seen, limits, save, wait }) {
+  if (plug.looks) return { state: "blocked", problems: ["Carcass can only look at this account."] };
   if (busy) return { state: "blocked", problems: ["Another order is being placed. Wait for it to finish."] };
   busy = true;
   try {
@@ -686,10 +707,12 @@ TR.again = async function again({ plug, saved, save, wait }) {
   const state = r.found === "open" ? "placed" : "closed"; await save({ status: state, posId: r.row.id, entry: r.row.entry || null, doneAt: Date.now() }); return { state, row: r.row };
 };
 // What an open position stands to lose at its stop, in words
-TR.risk = x => {
-  const size = (x.margin || 0) * (x.leverage || 0); if (!size || !x.entry) return "";
+TR.risk = (x, money = K.usd) => {
+  if (x.stopUnknown) return "Your platform didn't say whether this has a stop. Look there.";
+  const lots = x.lots != null, size = (x.margin || 0) * (x.leverage || 0); if (!lots && (!size || !x.entry)) return "";
   if (!(x.stop > 0)) return "No stop. This can lose more than you put up.";
-  const v = TR.move(x.symbol, x.side, size, x.entry, x.stop); return v >= 0 ? `The stop at ${K.price(x.stop)} keeps about ${K.usd(v)}.` : `At the stop, ${K.price(x.stop)}, you lose about ${K.usd(-v)}.`;
+  if (lots && !(x.perPoint > 0 && x.entry)) return `The stop is at ${K.price(x.stop)}.`;
+  const v = lots ? (x.side === "sell" ? -1 : 1) * (x.stop - x.entry) * x.perPoint : TR.move(x.symbol, x.side, size, x.entry, x.stop); return v >= 0 ? `The stop at ${K.price(x.stop)} keeps about ${money(v)}.` : `At the stop, ${K.price(x.stop)}, you lose about ${money(-v)}.`;
 };
 // The market in numbers, for Trader. No opinion in it.
 TR.read = function read(candles) {
@@ -733,6 +756,7 @@ CX.plugs.vembit = function vembit(mcp) {
   let list = null, listAt = 0;
   return {
     id: "vembit", name: "Vembit", server: SERVER,
+    how: { intro: "Carcass works through your own Vembit account. It never sees your password and it can't take money out.", steps: ["Open an account at Vembit if you don't have one. It has to be your own: Vembit doesn't allow shared accounts.", "In claude.ai, open Settings, then Connectors, and connect Vembit.", "Come back here and press the button."] },
     async status() { const p = await read("check_connection"); return { connected: !!p?.connected, canTrade: /trad/i.test(String(p?.access || "")), halted: !!(p?.tradingHalted || p?.apiTradingHalted), ending: K.str(p?.connectionSuffix, 8), currency: K.str(p?.currency, 6) || "USD" }; },
     async account() {
       const [a, s] = await Promise.all([read("get_account"), read("check_connection")]), o = K.obj(a?.account) || a || {};
@@ -770,25 +794,168 @@ CX.traderTools = (plug, box, job, onTicket) => ({ tools: first => {
     { name: "read_market", description: "The live price and recent movement of one market, in numbers.", inputSchema: P({ symbol: S("exact symbol from find_market"), interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] } }), execute: a => ask(async () => { const [q, c] = await Promise.all([plug.quote(str(a.symbol, 24)), plug.candles(str(a.symbol, 24), a.interval || "1h", 200)]); return { now: q, candles: TR.read(c) }; }) },
     { name: "my_account", description: "The owner's balance, open trades, waiting orders and own limits.", inputSchema: P({}), execute: () => ask(async () => { const [account, open, waiting, limits] = await Promise.all([plug.account(), plug.positions(), plug.orders().catch(() => "couldn't be read"), box.limits()]); return { account, open, waiting, ownLimits: limits }; }) },
     { name: "my_past_trades", description: "The owner's last closed trades.", inputSchema: P({ how_many: N("up to 100") }, []), execute: a => ask(() => plug.closed(Math.min(100, Math.max(1, Number(a.how_many) || 30)))) },
-    { name: "prepare_trade", description: "Fill in a ticket for the owner to look over. This does not place anything. It is checked against their account and limits first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: ["buy", "sell"] }, margin: N("dollars they put up"), leverage: N("whole number"), stop: N("price where it closes if wrong"), target: N("price where it closes if right"), why: S("the reason, in plain words"), against: S("the case against it, in plain words") }, ["symbol", "side", "margin", "leverage", "stop", "why", "against"]),
+    ...(plug?.looks ? [] : [{ name: "prepare_trade", description: "Fill in a ticket for the owner to look over. This does not place anything. It is checked against their account and limits first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: ["buy", "sell"] }, margin: N("dollars they put up"), leverage: N("whole number"), stop: N("price where it closes if wrong"), target: N("price where it closes if right"), why: S("the reason, in plain words"), against: S("the case against it, in plain words") }, ["symbol", "side", "margin", "leverage", "stop", "why", "against"]),
       execute: a => ask(async () => { first(); if (text(a.against).length < 15) throw new Error("Give the case against it too.");
         const t = TR.ticket(a), [markets, q, account, positions, closed, limits] = await Promise.all([plug.markets(), plug.quote(t.symbol), plug.account(), plug.positions(), plug.closed(100), box.limits()]);
         const c = TR.check(t, { market: markets.find(m => m.symbol === t.symbol), price: q.price, account, positions, limits, lostToday: TR.lostToday(closed, positions) });
         if (!c.ok) return { prepared: false, problems: c.problems };
-        const id = await box.addTicket({ ...t, why: text(a.why, 900), against: text(a.against, 900), at: q.price, jobId: job.id, by: "Trader" }); onTicket(id);
-        return { prepared: true, note: "The ticket is waiting for the owner. Nothing has been placed.", inWords: TR.words(c), warnings: c.warnings }; }) },
+        const id = await box.addTicket({ ...t, why: text(a.why, 900), against: text(a.against, 900), at: q.price, jobId: job.id, by: "Trader", plat: plug.id }); onTicket(id);
+        return { prepared: true, note: "The ticket is waiting for the owner. Nothing has been placed.", inWords: TR.words(c), warnings: c.warnings }; }) }]),
   ];
 } });
 } catch (e) { console.warn("CX module 42-trade-tools.js failed to load", e); } })();
+/* 43-plug-mt5.js */
+;(function () { try {
+// 43-plug-mt5.js: the MetaTrader 5 plug. It only looks. MetaTrader's own connection runs on the customer's computer, so the
+// page reaches it as host:metatrader5, and only inside the Claude desktop app on that computer.
+// Placing is left out on purpose: MetaTrader counts in lots, and how its order buttons want lots and stops has not been
+// seen on a real terminal yet. check() writes down what this terminal calls its reading boxes and answers, never a value,
+// so a version that names things differently can be fixed.
+// Field names below come from an open-source reader tested on a live terminal. Where a name isn't certain, more than one is
+// tried, and what can't be found is left empty, never guessed.
+const CX = window.CX = window.CX || {};
+const K = CX.core, n = K.num, SERVER = "host:metatrader5";
+const pick = (o, ...ks) => { for (const k of ks) { const v = n(o?.[k]); if (v != null) return v; } return null; };
+const side = s => /^(sell|short)/i.test(String(s)) ? "sell" : "buy", iso = ms => new Date(ms).toISOString().slice(0, 19);
+const stamp = v => { const s = String(v || "").trim().replace(/^(\d{4})\.(\d\d)\.(\d\d)/, "$1-$2-$3").replace(" ", "T"); return s ? Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z") || 0 : 0; };
+const AWAY = new Set(["server_not_connected", "server_not_found", "selection_required", "no_mcp", "not_granted", "consent_required", "capability_disabled", "capability_removed", "not_in_manifest", "self_only"]);
+const say = (c, m) => AWAY.has(c) ? "MetaTrader isn't reachable from here." : c === "approval_required" || c === "cancelled" ? "You didn't allow it, so nothing was read." : /401|unauthori/i.test(m) ? "MetaTrader didn't accept the key. Make a new one, put it in the settings file and restart both programs." : K.str(m, 240) || "MetaTrader didn't answer. Is it open?";
+const PERIOD = { "15m": ["M15", 9e5], "1h": ["H1", 36e5], "4h": ["H4", 144e5], "1d": ["D1", 864e5] };
+const CONFIG = JSON.stringify({ mcpServers: { metatrader5: { command: "npx", args: ["-y", "mcp-remote@0.18.3", "http://127.0.0.1:22346/mcp", "--header", "Authorization:${MT5_KEY}", ...["trade_*", "chart_*", "*shell*", "write*", "edit*", "delete*", "create*", "replace*", "send_*", "tester_*"].flatMap(x => ["--ignore-tool", x])], env: { MT5_KEY: "Bearer PUT-YOUR-KEY-HERE" } } } }, null, 2);
+
+CX.plugs = CX.plugs || {};
+CX.plugs.mt5 = function mt5(mcp) {
+  const once = async (tool, input) => {
+    let r; try { if (!mcp) throw { code: "no_mcp" }; r = await mcp.callTool(SERVER, tool, input || {}, { cache: false }); } catch (e) { throw { code: e?.code || "", say: say(e?.code, e?.message), off: AWAY.has(e?.code), retry: !!e?.retryable, ran: "no" }; }
+    let p = r?.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch { /* plain words */ } }
+    if (r?.isError || !K.obj(p) || p.ok === false || p.error) { const m = K.str(p?.error?.message || p?.error || p?.message || p, 240); throw { code: "tool_error", say: say("", m), said: m, ran: "no" }; }
+    return p;
+  };
+  // MetaTrader ignores a box it doesn't know and sends back everything it has, so the names are checked before asking.
+  const shapes = {}, fits = async (tool, keys) => { let p = shapes[tool]; if (p === undefined) { try { p = (await mcp.describeTool(SERVER, tool))?.inputSchema?.properties || null; } catch { p = null; } shapes[tool] = p; } if (p && Object.keys(p).length && keys.some(k => !(k in p))) throw { code: "shape", say: "Your MetaTrader version asks for this in a way the page doesn't know yet. Press Check MetaTrader below.", ran: "no" }; };
+  const read = async (tool, input) => { if (input && mcp?.describeTool) await fits(tool, Object.keys(input)); try { return await once(tool, input); } catch (e) { if (!e.retry) throw e; await K.sleep(1200); return once(tool, input); } };
+  const rows = (p, k) => { if (!Array.isArray(p?.[k])) throw { code: "shape", say: "MetaTrader answered in a way this page doesn't know.", ran: "no" }; return p[k]; };
+  // one answer is shared by the calls made in the same breath
+  const held = {}, soon = (k, fn, ms = 2500) => { const h = held[k]; if (h && Date.now() - h.at < ms) return h.p; const p = fn(); held[k] = { at: Date.now(), p }; p.catch(() => { if (held[k]?.p === p) delete held[k]; }); return p; };
+  const money = () => soon("account", () => read("get_trading_account_info")), watch = () => soon("watch", async () => rows(await read("get_marketwatch_symbols"), "symbols")), live = () => soon("live", () => read("get_trading_open_positions"));
+  // MetaTrader stamps everything in the broker's own time. The gap to world time is used only when it looks like a real one.
+  const clock = () => soon("clock", async () => { const t = await read("get_time_information").catch(() => ({})), now = stamp(t.utc_time) || Date.now(), srv = stamp(t.trade_server_last_known_time), gap = Math.round((srv - now) / 18e5) * 18e5, sure = !!srv && Math.abs(gap) <= 5 * 36e5 && Math.abs(srv - now - gap) < 12e4; return { now, gap: sure ? gap : 0, sure }; }, 6e4);
+  const range = async (tool, back, extra, key) => { const c = await clock(), ask = to => read(tool, { ...extra, datetime_from: iso(to - back), datetime_to: iso(to) }); let p; try { p = await ask(c.now + c.gap); } catch (e) { if (!(c.gap > 0) || !/datetime|range/i.test(e.said || "")) throw e; p = await ask(c.now); } return { list: rows(p, key), at: v => { const t = stamp(v); return t ? t - c.gap : 0; } }; };
+  // what one whole step in price is worth in the account's own money, for this many lots
+  const worth = (m, lots) => { const v = n(m?.tick_value), s = n(m?.tick_size); return v > 0 && s > 0 && lots > 0 ? v / s * lots : null; };
+  return {
+    id: "mt5", name: "MetaTrader 5", server: SERVER, looks: true, copy: CONFIG,
+    how: { intro: "Carcass can look at your MetaTrader 5 account through the MetaTrader program on your own computer. It can't place trades there yet. Your password and key never leave that computer.",
+      steps: ["In MetaTrader 5, sign in to a demo account to begin with.", "Open Tools, Options, AI Assistant, and set Trading to Disabled.", "Open Tools, Options, MCP. Tick Enable internal server and make an API key. Then close MetaTrader and open it again.", "Install Node from nodejs.org if this computer doesn't have it. The small bridge between the two programs needs it.", "In the Claude desktop app, open Settings, Developer, Edit Config, and add the lines below with your own key in them. Don't paste the key here or in a chat.", "Restart the Claude desktop app and open this page in it."],
+      after: "This only works in the Claude desktop app on the computer MetaTrader runs on, not in a web browser or on a phone. The lines below also keep MetaTrader's order buttons locked away from Claude." },
+    async status() { const p = await money(); if (p.terminal?.server_connected === false) throw { say: "MetaTrader is open, but it isn't signed in to your broker.", ran: "no" }; return { connected: true, canTrade: false, currency: K.str(p.account?.currency, 6) }; },
+    async account() {
+      const p = await money(), a = K.obj(p.account); if (!a) throw { code: "shape", say: "MetaTrader answered in a way this page doesn't know.", ran: "no" };
+      const equity = n(a.equity), used = n(a.margin), type = String(a.type || "").toLowerCase();
+      return { equity, cash: n(a.balance), free: pick(a, "margin_free", "free_margin", "margin_available") ?? (equity != null && used != null ? equity - used : null), pnl: n(a.profit), currency: K.str(a.currency, 6), halted: false, demo: /demo|contest/.test(type) };
+    },
+    async markets() { return (await watch()).map(m => ({ symbol: K.str(m.symbol, 32), name: K.str(m.description, 60) || K.str(m.symbol, 32), kind: K.str(m.currency_profit, 6), open: !/disabled|close only/i.test(`${m.trade_mode_name ?? ""} ${m.trade_mode ?? ""}`) && n(m.trade_mode) !== 0, maxLeverage: null, minMargin: null, maxMargin: null })).filter(m => m.symbol); },
+    async quote(symbol) { const m = (await watch()).find(x => x.symbol === symbol), v = n(m?.bid) || n(m?.last); if (!(v > 0)) throw { code: "no_price", say: `MetaTrader has no price for ${symbol}. Add it to Market Watch.`, ran: "no" }; return { price: v, ask: n(m.ask), change: null, high: null, low: null, at: 0 }; },
+    async candles(symbol, interval, limit = 120) { const [period, ms] = PERIOD[interval] || PERIOD["1h"], r = await range("get_chart_history", limit * ms * 2.5, { symbol, period, limit: Math.ceil(limit * 3) }, "history"); return r.list.map(x => ({ t: r.at(x.time), o: n(x.open), h: n(x.high), l: n(x.low), c: n(x.close) })).filter(x => x.t && x.c > 0).sort((a, b) => a.t - b.t).slice(-limit); },
+    async positions() {
+      const [p, w, c] = await Promise.all([live(), watch().catch(() => []), clock()]);
+      return rows(p, "positions").map(x => {
+        const lots = pick(x, "open_volume", "volume", "volume_current"), entry = pick(x, "open_price", "price_open"), price = pick(x, "current_price", "price_current"), profit = n(x.profit), t = stamp(x.open_time), sd = side(x.type);
+        let per = worth(w.find(m => m.symbol === x.symbol), lots); const should = per && entry && price ? (sd === "sell" ? -1 : 1) * (price - entry) * per : null;
+        if (should != null && profit != null && Math.abs(should - profit) > Math.max(1, Math.abs(profit) * 0.25)) per = null;   // the sum doesn't match MetaTrader's own, so don't show ours
+        const pos = v => v > 0 ? v : null;
+        return { id: String(x.position_id ?? x.ticket ?? ""), symbol: K.str(x.symbol, 32), side: sd, lots, margin: null, leverage: null, entry, price, liq: null, stop: pos(pick(x, "sl", "stop_loss")), target: pos(pick(x, "tp", "take_profit")), stopUnknown: !["sl", "stop_loss"].some(k => k in x), perPoint: per, pnl: profit, openedAt: t ? t - c.gap : 0 };
+      });
+    },
+    async orders() { return rows(await live(), "orders").map(x => ({ id: String(x.order_id ?? x.ticket ?? ""), symbol: K.str(x.symbol, 32), side: side(x.type), type: K.str(x.type, 24), price: pick(x, "price_open", "open_price"), lots: pick(x, "volume_current", "volume_initial"), margin: null, leverage: null, status: K.str(x.state, 20) })); },
+    async closed(limit = 100) {
+      const get = days => range("get_trading_history_positions", days * 864e5, { limit: 1000 }, "positions"); let r = await get(30); if (r.list.length >= 1000) r = await get(2); if (r.list.length >= 1000) throw { say: "Too many past trades to read at once.", ran: "no" };
+      return r.list.map(x => ({ id: String(x.position_id ?? ""), symbol: K.str(x.symbol, 32), side: side(x.type), lots: pick(x, "close_volume", "open_volume"), margin: null, leverage: null, entry: n(x.open_price), exit: n(x.close_price), pnl: n(x.profit) == null ? null : n(x.profit) + (pick(x, "swap", "swaps") || 0) + (pick(x, "commission", "commissions") || 0), openedAt: r.at(x.open_time), closedAt: r.at(x.close_time), reason: K.str(x.close_reason, 30) })).filter(x => x.closedAt).sort((a, b) => b.closedAt - a.closedAt).slice(0, limit);
+    },
+    // Names only: which buttons this MetaTrader has, what each asks for and what it calls its answers. No values are kept.
+    async check() {
+      const out = { inputs: {}, answers: {} }, names = (v, d = 0) => Array.isArray(v) ? [v.length ? names(v[0], d + 1) : "empty"] : K.obj(v) && d < 5 ? Object.fromEntries(Object.keys(v).slice(0, 80).map(k => [k, names(v[k], d + 1)])) : v === null ? "null" : typeof v;
+      for (const t of [...CX.plugs.mt5.tools]) { try { out.inputs[t] = (await mcp.describeTool(SERVER, t))?.inputSchema || null; } catch (e) { out.inputs[t] = "not shown: " + K.str(e?.code, 40); } }
+      for (const [k, f] of [["account", money], ["markets", watch], ["open", live], ["time", () => read("get_time_information")]]) { try { out.answers[k] = names(await f()); } catch (e) { out.answers[k] = "no answer: " + K.str(e?.code, 40); } }
+      return out;
+    },
+  };
+};
+CX.plugs.mt5.tools = ["get_trading_account_info", "get_trading_open_positions", "get_trading_history_positions", "get_marketwatch_symbols", "get_chart_history", "get_time_information"];
+} catch (e) { console.warn("CX module 43-plug-mt5.js failed to load", e); } })();
+/* 50-floor.js */
+;(function () { try {
+// 50-floor.js: the shop floor. Five robots at their own stations, with a belt from the waiting crates to the finished shelf.
+// It shows what is true and nothing else: a robot moves only while it is really working, a crate is one real job, and an
+// empty floor stands still. The same facts are always there in words.
+const CX = window.CX = window.CX || {};
+const K = CX.core, T = CX.team, { H, clip, ago } = K, L = CX.floor = { pick: "" };
+L.ORDER = ["atlas", "researcher", "builder", "trader", "checker"];
+const PLACE = { atlas: "Planning desk", researcher: "Fact library", builder: "Workbench", trader: "Market screens", checker: "Test rig" };
+
+// Everything the floor needs, from the same jobs the rest of the page uses.
+L.state = function state({ jobs = [], busy = "", team = {}, now = Date.now() }) {
+  const all = T.sort(jobs), cur = all.find(j => ["working", "checking"].includes(j.status) && now - (j.beatAt || 0) < T.STALE) || null, at = cur ? (cur.status === "checking" ? "checker" : T.CREW[cur.who] ? cur.who : "builder") : busy ? "atlas" : "";
+  const line = all.filter(j => j.status === "waiting" || T.dropped([j], now).length), ready = line.filter(j => (j.due || 0) <= now), later = line.filter(j => (j.due || 0) > now), done = all.filter(j => j.status === "done").sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)), bots = {};
+  for (const id of L.ORDER) {
+    const own = all.filter(j => id === "checker" ? j.check : j.who === id), ask = id === "checker" ? null : own.find(j => j.status === "asking"), stuck = id === "checker" ? null : own.find(j => j.status === "stuck"), b = bots[id] = { id, name: T.CREW[id].name, does: T.CREW[id].does, place: PLACE[id], mood: "idle", says: "Free", job: null, made: own.filter(j => j.status === "done") };
+    if (id === "atlas" && busy) { b.mood = "work"; b.says = busy; }
+    else if (cur && at === id) { b.mood = "work"; b.says = cur.note || (id === "checker" ? "Checking the work" : "Working on it"); b.job = cur; }
+    else if (ask) { b.mood = "ask"; b.says = "Needs an answer from you"; b.job = ask; }
+    else if (stuck) { b.mood = "stuck"; b.says = "Got stuck"; b.job = stuck; }
+    else if (cur && id === "checker" && cur.who !== "trader") b.says = "Waiting for the next piece";
+  }
+  const n = ready.length, wait = Object.values(bots).find(b => b.mood === "ask"), jam = Object.values(bots).find(b => b.mood === "stuck");
+  const words = busy ? `${busy}.` : cur ? `${bots[at].name} is ${at === "checker" ? "checking" : "working on"} ${cur.title}.` : wait ? `${wait.name} is waiting for your answer about ${wait.job.title}.` : n ? `${n === 1 ? "One job is" : `${n} jobs are`} ready. ${team.paused ? team.why || "You paused the team." : "The floor starts when you do."}` : jam ? `${jam.name} got stuck on ${jam.job.title}.` : later.length ? `Nothing to make right now. The next job opens ${new Date(later[0].due).toLocaleDateString([], { weekday: "long" })}.` : done.length ? "All done. Nothing is being made right now." : "Nobody has a job yet. Tell Atlas what you need.";
+  return { bots, at: at || "", cur, ready, later, done, words, moving: !!cur };
+};
+
+/* ---------- the drawing: 220 by 230 for each bay, floor line at 212 ---------- */
+const eyes = (x, y, g, r = 4) => `<g class="eyes"><circle cx="${x - g}" cy="${y}" r="${r}"/><circle cx="${x + g}" cy="${y}" r="${r}"/></g>`;
+const ART = {
+  // a tall thin one with a headset, at a tilted drawing board
+  atlas: `<g class="set"><path class="wood" d="M128 118l66-22 8 62-66 22z"/><path class="paper" d="M137 121l50-16 5 44-50 16z"/><g class="ink"><path d="M144 126l34-11M146 134l28-9M147 142l32-10"/></g><path class="iron" d="M150 176l-8 36M190 162l10 50M142 200h55"/></g>
+    <g class="bot b1"><path class="limb" d="M66 178v32M84 178v32"/><rect class="shell" x="54" y="106" width="42" height="76" rx="12"/><path class="trim" d="M62 122h26M62 131h18"/><rect class="shell" x="50" y="58" width="50" height="40" rx="14"/><rect class="face" x="57" y="67" width="36" height="20" rx="8"/>${eyes(75, 77, 8)}<path class="limb thin" d="M75 58V42"/><circle class="tip" cx="75" cy="39" r="5"/><path class="limb thin" d="M49 74q-9 4-5 16t14 10"/><g class="arm a1"><path class="limb" d="M92 120q18 14 40 12"/><path class="pen" d="M130 132l14-7"/></g></g>`,
+  // a round one with one big lens, in front of the shelves
+  researcher: `<g class="set"><path class="wood" d="M118 54h84v158h-84z"/><path class="dark" d="M125 62h70v40h-70zM125 110h70v40h-70zM125 158h70v46h-70z"/><g class="books"><path d="M130 102V72M138 102V68M146 102V74M160 102V70M168 102V66M182 102V73"/><path class="alt" d="M130 150v-28M144 150v-32M152 150v-26M166 150v-31M180 150v-34M188 150v-28"/><path d="M132 204v-34M146 204v-30M158 204v-36M172 204v-32M186 204v-28"/></g></g>
+    <g class="bot b2"><circle class="limbfill" cx="58" cy="205" r="8"/><circle class="limbfill" cx="84" cy="205" r="8"/><path class="shell" d="M36 160q0-44 35-44t35 44v18q0 20-35 20t-35-20z"/><path class="trim" d="M54 172h34"/><circle class="shell" cx="71" cy="90" r="30"/><circle class="face" cx="71" cy="90" r="18"/><g class="eyes"><circle cx="71" cy="90" r="9"/></g><g class="arm a2"><path class="limb" d="M100 148q16-4 26-20"/><path class="book" d="M118 112l20 4-4 22-20-4z"/></g></g>`,
+  // a wide one in a hard hat, at the bench with a hammer
+  builder: `<g class="set"><path class="wood" d="M112 158h96v12h-96z"/><path class="iron" d="M122 170v42M198 170v42M122 196h76"/><path class="tool" d="M130 60v26M150 58v22M170 60v28M190 58v20"/><path class="iron thin" d="M118 56h84"/><path class="piece" d="M150 134h36v24h-36z"/><path class="ink" d="M150 146h36M168 134v24"/></g>
+    <g class="bot b3"><path class="limb wide" d="M52 188v22M88 188v22"/><rect class="shell" x="32" y="114" width="76" height="78" rx="16"/><path class="trim" d="M48 134h44M48 146h44"/><rect class="shell" x="44" y="66" width="52" height="42" rx="8"/><rect class="face" x="51" y="78" width="38" height="20" rx="6"/>${eyes(70, 88, 9)}<path class="hat" d="M38 68q0-24 32-24t32 24zM34 66h72v6H34z"/><g class="arm a3"><path class="limb wide" d="M104 134q18 2 26-14"/><path class="handle" d="M128 124l20-20"/><path class="hammer" d="M138 94l20 20-9 9-20-20z"/></g></g>`,
+  // a low one in an eyeshade, facing three screens
+  trader: `<g class="set"><path class="iron" d="M160 144v68M140 212h40"/><g class="screens"><rect x="112" y="52" width="92" height="58" rx="5"/><rect x="112" y="116" width="44" height="32" rx="4"/><rect x="160" y="116" width="44" height="32" rx="4"/></g><path class="plot" d="M120 94l14-10 12 6 14-22 14 12 22-16"/><path class="plot two" d="M118 138l10-8 10 4 12-10M166 126h32M166 133h22M166 140h28"/></g>
+    <g class="bot b4"><path class="limbfill" d="M40 198h60v14H40z"/><rect class="shell" x="38" y="138" width="64" height="62" rx="20"/><path class="trim" d="M56 160h28M56 170h16"/><rect class="shell" x="42" y="86" width="56" height="44" rx="20"/><rect class="face" x="50" y="100" width="40" height="18" rx="9"/>${eyes(70, 109, 10)}<path class="shade" d="M36 98q34-22 68 0l-4 5q-30-14-60 0z"/><g class="arm a4"><path class="limb" d="M98 162q14 6 26-6"/><circle class="limbfill" cx="126" cy="154" r="5"/></g></g>`,
+  // a narrow one with a magnifying glass, at a rig with a dial and a lamp
+  checker: `<g class="set"><path class="iron" d="M124 212v-34h78v34M134 178v-60h58v60"/><path class="dark" d="M134 118h58v60h-58z"/><circle class="dial" cx="163" cy="86" r="24"/><path class="needle" d="M163 86l13-13"/><path class="piece" d="M148 146h30v24h-30z"/><path class="ink" d="M148 158h30"/></g>
+    <g class="bot b5"><path class="limb" d="M62 182l-6 28M82 182l6 28"/><path class="shell" d="M52 112h40l6 72H46z"/><path class="trim" d="M60 128l7 7 14-15"/><path class="shell" d="M48 66h48l-6 38H54z"/><path class="face" d="M56 74h32l-3 20H59z"/>${eyes(72, 84, 7)}<g class="arm a5"><path class="limb" d="M94 128q18 14 34 12"/><circle class="glass" cx="142" cy="134" r="13"/></g></g>`,
+};
+const SIGN = { ask: `<g class="sign"><circle cx="110" cy="30" r="17"/><text x="110" y="37">?</text></g>`, stuck: `<g class="sign bad"><circle cx="110" cy="30" r="17"/><text x="110" y="37">!</text></g>` };
+const bay = (b, on) => `<button class="bay ${b.id} ${b.mood}" data-do="bay" data-id="${b.id}" aria-pressed="${on}"><svg viewBox="0 0 220 226" aria-hidden="true"><path class="beam" d="M86 0h48l66 212H20z"/><path class="lamp" d="M92 0h36l8 12H84z"/><path class="ground" d="M-200 212h620v14h-620z"/>${ART[b.id]}${SIGN[b.mood] || ""}</svg><b>${b.name}</b><span>${H(clip(b.says, 64))}</span></button>`;
+
+L.draw = function draw(A) {
+  const $ = A.$, put = A.put, s = L.state({ jobs: A.jobs, busy: A.busy, team: A.team }), pick = s.bots[L.pick] ? L.pick : s.at || Object.values(s.bots).find(b => b.mood !== "idle")?.id || "atlas", b = s.bots[pick], go = !s.cur && !A.busy && s.ready.length;
+  put($("#floorHead"), `<h1>The shop floor</h1><p role="status">${H(s.words)}</p>${go ? `<button class="go" data-do="go">${A.team.paused ? "Carry on" : "Start"}</button>` : ""}`);
+  // the bays are drawn once and only their words and moods change, so a movement isn't cut short by every small update
+  const shop = $("#shop"); if (!shop.firstChild) shop.innerHTML = `<div class="roof" aria-hidden="true">${"<i></i>".repeat(5)}</div><div class="bays"></div><div class="belt"><div class="wait"></div><div class="run"><i class="tread" aria-hidden="true"></i><div class="crate" hidden></div></div><div class="shelf"></div></div>`;
+  const bays = shop.querySelector(".bays"); if (!bays.firstChild) bays.innerHTML = L.ORDER.map(id => bay(s.bots[id], id === pick)).join("");
+  for (const [i, id] of L.ORDER.entries()) { const el = bays.children[i], x = s.bots[id]; if (!el.classList.contains(x.mood)) { const t = document.createElement("div"); t.innerHTML = bay(x, id === pick); el.replaceChildren(...t.firstChild.childNodes); el.className = `bay ${id} ${x.mood}`; } el.setAttribute("aria-pressed", id === pick); const w = el.querySelector("span"), says = clip(x.says, 64); if (w.textContent !== says) w.textContent = says; }
+  const more = (n, word) => n > 0 ? `<li class="more">${n} more ${word}</li>` : "";
+  put(shop.querySelector(".wait"), `<h2>Waiting</h2><ul>${[...s.ready, ...s.later].slice(0, 3).map(j => `<li>${j.day ? `Day ${j.day}: ` : ""}${H(clip(j.title, 44))}</li>`).join("") || `<li class="none">Nothing waiting</li>`}${more(s.ready.length + s.later.length - 3, "waiting")}</ul>`);
+  put(shop.querySelector(".shelf"), `<h2>Finished</h2><ul>${s.done.slice(0, 3).map(j => `<li><button data-do="${j.files?.[0] ? "file" : j.ticket ? "ticket" : "work"}" data-id="${H(j.files?.[0] || j.ticket || "")}">${H(clip(j.title, 44))}</button></li>`).join("") || `<li class="none">Nothing yet</li>`}${more(s.done.length - 3, "finished")}</ul>`);
+  const crate = shop.querySelector(".crate"), run = shop.querySelector(".run"); run.classList.toggle("on", s.moving); crate.hidden = !s.cur; if (s.cur) { crate.textContent = clip(s.cur.title, 34); crate.style.setProperty("--at", L.ORDER.indexOf(s.at) / (L.ORDER.length - 1)); }
+  put($("#bay"), `<div><h2>${b.name}</h2><p>${H(b.does)}. ${b.made.length ? `${b.made.length} ${b.id === "checker" ? (b.made.length === 1 ? "job checked" : "jobs checked") : b.made.length === 1 ? "job finished" : "jobs finished"}.` : ""}</p></div><div>${b.job ? `<h3>${H(b.job.title)}</h3><p>${H(b.mood === "ask" ? b.job.question : b.mood === "stuck" ? b.job.problem : b.says)}</p>${b.mood === "work" && b.job.understood ? `<p class="small">Understood as: ${H(b.job.understood)}</p>` : ""}<div class="row">${b.mood === "ask" ? `<button class="go" data-do="answer" data-id="${H(b.job.id)}">Answer</button>` : b.mood === "stuck" ? `<button class="go" data-do="again" data-id="${H(b.job.id)}">Try again</button><button data-do="drop" data-id="${H(b.job.id)}">Leave it</button>` : `<button data-do="stop" data-id="${H(b.job.id)}">Stop this job</button>`}</div>` : `<p>${b.mood === "work" ? H(b.says) : `${b.name} has nothing to do right now.`}</p>`}</div>`);
+};
+} catch (e) { console.warn("CX module 50-floor.js failed to load", e); } })();
 /* 60-app.js */
 ;(function () { try {
-// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js).
+// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js),
+// and so does the shop floor (50-floor.js).
 // Everything that came from a person, a file, Claude or a connector goes through H() before it becomes markup.
 const CX = window.CX = window.CX || {};
 const K = CX.core, T = CX.team, W = CX.week, F = CX.files, { H, clip, usd, ago } = K;
 const $ = s => document.querySelector(s), put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const A = CX.app = { jobs: [], talk: [], team: {}, sales: [], costs: [], old: [], got: new Set(), view: "home", live: "", busy: "", err: null, reply: null, open: new Set(), tab: K.id(), looping: false, week: null, H, $, put };
-const VIEWS = ["home", "work", "trading", "money"], TEAM = "settings/team";
+const VIEWS = ["home", "floor", "work", "trading", "money"], TEAM = "settings/team";
 A.toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(A.tt); A.tt = setTimeout(() => el.hidden = true, 5200); };
 A.fail = e => { console.warn(e); A.toast(T.why(e) === "The connection dropped." ? K.str(e?.message, 160) || "That didn't save. Try again." : T.why(e)); };
 A.saveTeam = patch => A.db.doc(TEAM).set({ ...A.team, ...patch, updatedAt: Date.now() });
@@ -879,7 +1046,7 @@ function drawHome() {
 }
 function drawBench() {
   const now = Date.now(), jobs = T.sort(A.jobs), cur = jobs.find(j => (j.status === "working" || j.status === "checking") && now - (j.beatAt || 0) < T.STALE), line = jobs.filter(j => j.status === "waiting" || T.dropped([j], now).length), ready = line.filter(j => (j.due || 0) <= now), later = line.filter(j => (j.due || 0) > now), fin = jobs.filter(j => j.status === "done").sort((a, b) => b.finishedAt - a.finishedAt);
-  put($("#bench"), `<h2>On the bench</h2>${cur ? `<div class="cur"><h3>${H(cur.title)}</h3>${track(cur)}<p><b>${T.CREW[cur.status === "checking" ? "checker" : cur.who].name}:</b> ${H(cur.note || "Working on it")}</p>${cur.understood ? `<p class="small">Understood as: ${H(cur.understood)}</p>` : ""}<p id="live" class="live"></p><button data-do="stop" data-id="${H(cur.id)}">Stop this job</button></div>`
+  put($("#bench"), `<h2>On the bench</h2><a class="see" href="#floor">Watch the floor</a>${cur ? `<div class="cur"><h3>${H(cur.title)}</h3>${track(cur)}<p><b>${T.CREW[cur.status === "checking" ? "checker" : cur.who].name}:</b> ${H(cur.note || "Working on it")}</p>${cur.understood ? `<p class="small">Understood as: ${H(cur.understood)}</p>` : ""}<p id="live" class="live"></p><button data-do="stop" data-id="${H(cur.id)}">Stop this job</button></div>`
     : A.team.paused && ready.length ? `<div class="cur"><h3>The team is waiting</h3><p>${H(A.team.why || "You paused it.")}</p><button class="go" data-do="go">Carry on</button></div>`
     : ready.length ? `<div class="cur"><h3>${ready[0].day ? `Day ${ready[0].day}: ${H(ready[0].title)}` : H(ready[0].title)}</h3><p>${ready.length === 1 ? "Ready to start." : `${ready.length} jobs are ready to start.`}</p><button class="go" data-do="go">Start</button></div>`
     : `<p class="idle">Nothing being made right now.${later.length ? ` Day ${later[0].day} opens ${new Date(later[0].due).toLocaleDateString([], { weekday: "long" })}.` : " Tell Atlas what you need."}</p>`}
@@ -903,7 +1070,7 @@ function drawMoney() {
   put($("#months"), months.length > 1 ? `<h3>By month</h3>${months.map(m => { const a = sum(x => mon(x.createdAt) === m, true), b = sum(x => mon(x.createdAt) === m, false); return `<div class="mon"><b>${new Date(m + "-02T12:00").toLocaleDateString([], { month: "short", year: "numeric" })}</b><div><i style="width:${a / top * 100}%"></i><span>in ${usd(a)}</span></div><div><i class="out" style="width:${b / top * 100}%"></i><span>out ${usd(b)}</span></div></div>`; }).join("")}` : "");
   put($("#ledger"), all.length ? `<ul class="files">${all.slice(0, 200).map(x => `<li><b>${x.in ? "In" : "Out"} ${usd(x.amount)}</b><span>${H(x.note || x.line || "")}, ${new Date(x.createdAt).toLocaleDateString()}</span><button data-do="unmoney" data-c="${x.c}" data-id="${H(x.id)}">Remove</button></li>`).join("")}</ul>` : `<p class="idle">Nothing written down yet. Add the first sale or cost above.</p>`);
 }
-A.draw = () => { if (!A.ready) return; ({ home: drawHome, work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
+A.draw = () => { if (!A.ready) return; ({ home: drawHome, floor: () => CX.floor?.draw(A), work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
 A.show = v => { A.view = VIEWS.includes(v) ? v : "home"; for (const x of VIEWS) { $("#v-" + x).hidden = x !== A.view; const a = $(`nav a[href="#${x}"]`); x === A.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); } A.draw(); if (A.view === "trading") CX.tradeUI?.enter(); };
 
 /* ---------- opening a file ---------- */
@@ -950,7 +1117,7 @@ const DO = {
   week: () => { A.week = { talk: [] }; A.weekStep(); }, week2: async () => { await A.saveTeam({ reviewed: true }); DO.week(); }, revno: () => A.saveTeam({ reviewed: true }), weekno: () => { A.week = null; A.err = null; A.keepWeek(); A.draw(); },
   weekchange: () => { A.week.change = true; $("#words").placeholder = "What should change?"; $("#words").focus(); },
   weekyes: async () => { const w = A.week; if (!w?.plan || w.sent) return; w.sent = true; for (const j of W.jobs(w.plan, w.talk)) await A.db.collection("jobs").add({ ...j, status: "waiting", createdAt: j.order, files: [] }); A.week = null; A.keepWeek(); await A.saveTeam({ reviewed: false }); A.go(); },
-  forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after this job."); },
+  bay: id => { CX.floor.pick = id; A.draw(); }, forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after this job."); },
   unmoney: (id, el) => A.db.doc(`${el.dataset.c}/${id}`).delete(), close: (_, el) => el.closest("dialog").close(),
 };
 A.do = DO;
@@ -986,12 +1153,21 @@ A.start = async function start() {
 // 62-trade-ui.js: the Trading screen. It is the only file that calls the plug's writing functions, and each one starts from
 // a real click by a person (isTrusted) on a button that says what it does. Nothing else in the page may call them.
 const CX = window.CX = window.CX || {};
-const K = CX.core, TR = CX.trade, T = CX.team, { H, usd, price, ago, num } = K, U = CX.tradeUI = {};
-let A, plug, $, put, uid = "", timer, S = { state: "", say: "", acct: null, pos: [], ord: [], closed: null, markets: [], sym: "", quote: null, candles: [], tf: "1h", tickets: [], limits: { ...TR.LIMITS }, from: null, at: 0, busy: "" };
+const K = CX.core, TR = CX.trade, T = CX.team, { H, price, ago, num } = K, U = CX.tradeUI = {};
+let A, plug, $, put, uid = "", timer, S = { state: "", say: "", acct: null, pos: [], ord: [], closed: null, markets: [], sym: "", quote: null, candles: [], tf: "1h", all: [], tickets: [], limits: { ...TR.LIMITS }, from: null, at: 0, busy: "" };
 U.S = S; U.plug = () => plug; U.on = () => S.state === "on" || S.state === "read";
 const root = () => uid ? "data/users/" + uid : "mytrading", doc = id => A.db.doc(`${root()}/${id}`);
-U.box = { limits: async () => S.limits, async addTicket(t) { const id = "t-" + K.id(); await doc(id).set({ ...t, kind: "ticket", status: "prepared", createdAt: Date.now() }); return id; } };
-const PLUGS = [["vembit", "Vembit"]];
+U.box = { limits: async () => S.limits, async addTicket(t) { const id = "t-" + K.id(); await doc(id).set({ plat: plug.id, ...t, kind: "ticket", status: "prepared", createdAt: Date.now() }); return id; } };
+const PLUGS = [["vembit", "Vembit"], ["mt5", "MetaTrader 5"]];
+const usd = v => { const c = S.acct?.currency; return !c || /^USD/.test(c) ? K.usd(v) : v == null ? "–" : `${K.usd(v).replace("$", "")} ${c}`; };   // the account's own money
+const mine = () => S.tickets = S.all.filter(t => (t.plat || "vembit") === plug.id), stake = x => x.lots != null ? `${x.lots} ${x.lots === 1 ? "lot" : "lots"}` : `${usd(x.margin)} put up, ${x.leverage} times borrowed`;
+// Move to another platform. Nothing read from one is ever shown under the other.
+U.use = function use(id, keep) {
+  if (!CX.plugs[id] || plug?.id === id) return; if (S.busy) return A.toast("Wait for this order to finish first.");
+  plug = CX.plugs[id](A.mcp); Object.assign(S, { state: "", say: "", chartSay: "", acct: null, pos: [], ord: [], closed: null, markets: [], sym: "", quote: null, candles: [], from: null, at: 0 }); mine();
+  for (const i of ["t-margin", "t-stop", "t-target", "market"]) $("#" + i).value = ""; $("#found").hidden = true;
+  if (!keep) doc("platform").set({ kind: "platform", plat: id }).catch(A.fail); if (A.view === "trading") { U.draw(); U.refresh(); }
+};
 
 /* ---------- reading ---------- */
 const val = id => $("#" + id).value, form = () => ({ symbol: S.sym, side: $("#side-sell").checked ? "sell" : "buy", margin: val("t-margin"), leverage: val("t-lev"), stop: val("t-stop"), target: val("t-target") });
@@ -999,21 +1175,21 @@ const market = () => S.markets.find(m => m.symbol === S.sym), nameOf = s => S.ma
 const open = () => S.tickets.filter(t => ["placing", "unsure"].includes(t.status) && Date.now() - (t.sentAt || 0) > (S.busy ? 9e9 : 0));
 const checked = () => TR.check(form(), { market: market(), price: S.quote?.price, account: S.acct, positions: S.pos, limits: S.limits, lostToday: TR.lostToday(S.closed, S.pos) });
 U.refresh = async function refresh() {
-  if (S.reading) return; S.reading = true;
+  const p0 = plug; if (S.reading === p0) return; S.reading = p0;
   try {
-    if (!U.on()) { const s = await plug.status(); if (!s.connected) throw { off: true, say: "Vembit isn't connected yet." }; S.state = s.canTrade ? "on" : "read"; S.ending = s.ending; }
-    const [a, p, o, c] = await Promise.all([plug.account(), plug.positions(), plug.orders().catch(() => S.ord), plug.closed(100).catch(() => null)]);
-    S.acct = a; S.pos = p; S.ord = o; S.closed = c; S.at = Date.now(); S.say = ""; if (!S.markets.length) S.markets = await plug.markets();
+    if (!U.on()) { const s = await p0.status(); if (plug !== p0) return; if (!s.connected) throw { off: true, say: `${p0.name} isn't connected yet.` }; S.state = s.canTrade ? "on" : "read"; S.ending = s.ending; }
+    const [a, p, o, c] = await Promise.all([p0.account(), p0.positions(), p0.orders().catch(() => S.ord), p0.closed(100).catch(() => null)]); if (plug !== p0) return;
+    S.acct = a; S.pos = p; S.ord = o; S.closed = c; S.at = Date.now(); S.say = ""; if (!S.markets.length) { const m = await p0.markets(); if (plug !== p0) return; S.markets = m; }
     if (!S.sym && S.markets.length) await U.pick((S.markets.find(m => m.open && m.symbol === "BTCUSD") || S.markets.find(m => m.open) || S.markets[0]).symbol, true);
-  } catch (e) { S.say = e?.say || "Vembit didn't answer."; if (e?.off) S.state = "off"; else if (!S.state) S.state = "error"; }
-  S.reading = false; if (A.view === "trading") U.draw();
+  } catch (e) { if (plug !== p0) return; S.say = e?.say || `${p0.name} didn't answer.`; if (e?.off) S.state = "off"; else if (!S.state) S.state = "error"; }
+  finally { if (S.reading === p0) S.reading = null; } if (A.view === "trading") U.draw();
 };
 U.pick = async function pick(sym, keep) {
   if (sym !== S.sym && !keep) for (const i of ["t-stop", "t-target"]) $("#" + i).value = "";
-  S.sym = sym; S.quote = null; S.candles = []; $("#market").value = nameOf(sym); $("#found").hidden = true; U.draw(); const s = sym;
-  await Promise.all([U.tick(), plug.candles(sym, S.tf, 120).then(c => { if (S.sym === s) S.candles = c; }).catch(e => { S.chartSay = e?.say; })]); U.draw();
+  S.sym = sym; S.quote = null; S.candles = []; $("#market").value = nameOf(sym); $("#found").hidden = true; U.draw(); const s = sym, p0 = plug, here = () => S.sym === s && plug === p0;
+  await Promise.all([U.tick(), plug.candles(sym, S.tf, 120).then(c => { if (here()) { S.candles = c; S.chartSay = c.length < 2 ? "No price history for this one." : ""; } }).catch(e => { if (here()) S.chartSay = e?.say; })]); U.draw();
 };
-U.tick = async () => { const s = S.sym; if (!s) return; try { const q = await plug.quote(s); if (S.sym === s) S.quote = { ...q, seen: Date.now() }; } catch { if (S.sym === s && S.quote && Date.now() - S.quote.seen > 60e3) S.quote = null; } };
+U.tick = async () => { const s = S.sym, p0 = plug; if (!s) return; try { const q = await p0.quote(s); if (S.sym === s && plug === p0) S.quote = { ...q, seen: Date.now() }; } catch { if (S.sym === s && plug === p0 && S.quote && Date.now() - S.quote.seen > 60e3) S.quote = null; } };
 U.enter = () => { U.refresh(); clearInterval(timer); let n = 0; timer = setInterval(async () => { if (A.view !== "trading") { clearInterval(timer); return; } if (document.hidden || !U.on() || S.busy) return; await U.tick(); if (++n % 3 === 0) await U.refresh(); else U.draw(); }, 12e3); };
 
 /* ---------- the chart: one line, with the trade's own prices on it ---------- */
@@ -1036,25 +1212,28 @@ const sideWord = s => s === "sell" ? "Sell" : "Buy", pl = v => v == null ? "" : 
 U.words = c => `${TR.words(c).map(x => `<p>${H(x)}</p>`).join("")}${c.warnings.map(x => `<p class="warn">${H(x)}</p>`).join("")}`;
 U.draw = function draw() {
   if (!A) return; const on = U.on(); $("#desk").hidden = !on; $("#join").hidden = on;
-  if (!on) return put($("#join"), S.state === "off" ? `<h2>Connect your trading account</h2><p>Carcass works through your own Vembit account. It never sees your password and it can't take money out.</p><ol><li>Open an account at Vembit if you don't have one. It has to be your own: Vembit doesn't allow shared accounts.</li><li>In claude.ai, open Settings, then Connectors, and connect Vembit.</li><li>Come back here and press the button.</li></ol><p class="small">${H(S.say)}</p><button class="go" data-do="tradeTry">I've connected it</button>` : S.state === "error" ? `<h2>Vembit didn't answer</h2><p>${H(S.say)}</p><button class="go" data-do="tradeTry">Try again</button>` : `<p class="idle" role="status">Reading your Vembit account</p>`);
+  put($("#plats"), PLUGS.map(([id, name]) => `<button data-do="plat" data-id="${id}" aria-pressed="${id === plug.id}">${name}</button>`).join(""));
+  const h = plug.how; if (!on) return put($("#join"), S.state === "off" ? `<h2>Connect ${H(plug.name)}</h2><p>${H(h.intro)}</p><ol>${h.steps.map(x => `<li>${H(x)}</li>`).join("")}</ol>${h.after ? `<p>${H(h.after)}</p>` : ""}${plug.copy ? `<details><summary>The lines to add</summary><p class="small">If the file already has an mcpServers part, add metatrader5 inside it and keep what's there.</p><pre class="lines">${H(plug.copy)}</pre><button data-do="tradeCopy">Copy the lines</button></details>` : ""}<p class="small">${H(S.say)}</p><button class="go" data-do="tradeTry">I've connected it</button>` : S.state === "error" ? `<h2>${H(plug.name)} didn't answer</h2><p>${H(S.say)}</p><button class="go" data-do="tradeTry">Try again</button>` : `<p class="idle" role="status">Reading your ${H(plug.name)} account</p>`);
+  $("#slip").hidden = !!plug.looks; $("#looks").hidden = !plug.looks; put($("#looks"), plug.looks ? `<h2>Looking only, for now</h2><p>You can watch your balance, prices and trades here, and Trader can explain them. To place or change a trade, use ${H(plug.name)} itself.</p><p>If something here is empty or looks wrong, press this. It writes down what your version of ${H(plug.name)} calls things, so the page can be fixed. No balances, trades or keys are kept.</p><button data-do="tradeCheck">Check ${H(plug.name.split(" ")[0])}</button><p class="small">${S.checkedAt ? `Last checked ${ago(S.checkedAt)}.` : "Not checked yet."}</p>` : "");
   const a = S.acct, m = market(), q = S.quote, lost = TR.lostToday(S.closed, S.pos);
-  put($("#acct"), `<dl><div class="big"><dt>Your account</dt><dd>${usd(a?.equity)}</dd></div><div><dt>Free to trade</dt><dd>${usd(a?.free)}</dd></div><div><dt>Open trades</dt><dd>${S.pos.length ? pl(a?.pnl ?? S.pos.reduce((n, x) => n + (x.pnl || 0), 0)) || "–" : "None"}</dd></div><div><dt>Lost today</dt><dd>${lost == null ? "–" : usd(lost)}</dd></div></dl><p class="small">${S.say ? `<b>${H(S.say)}</b> These numbers are from ${ago(S.at)}. ` : ""}Real money, in your own Vembit account. <button class="link" data-do="limits">Your limits: ${S.limits.lossPct}% a trade, ${S.limits.dayLossPct}% a day, ${S.limits.maxLeverage} times borrowed</button></p>${a && a.equity === 0 ? `<p class="note">There's no money in this account yet. Add some at Vembit before you can trade.</p>` : ""}${S.state === "read" ? `<p class="note">This connection can only look. To place trades, reconnect Vembit and allow trading.</p>` : ""}`);
+  put($("#acct"), `<dl><div class="big"><dt>Your account</dt><dd>${usd(a?.equity)}</dd></div><div><dt>Free to trade</dt><dd>${usd(a?.free)}</dd></div><div><dt>Open trades</dt><dd>${S.pos.length ? pl(a?.pnl ?? S.pos.reduce((n, x) => n + (x.pnl || 0), 0)) || "–" : "None"}</dd></div><div><dt>Lost today</dt><dd>${lost == null ? "–" : usd(lost)}</dd></div></dl><p class="small">${S.say ? `<b>${H(S.say)}</b> These numbers are from ${ago(S.at)}. ` : ""}${a?.demo ? "Practice money, in your" : "Real money, in your own"} ${H(plug.name)} account. ${plug.looks ? "" : `<button class="link" data-do="limits">Your limits: ${S.limits.lossPct}% a trade, ${S.limits.dayLossPct}% a day, ${S.limits.maxLeverage} times borrowed</button>`}</p>${a && a.equity === 0 ? `<p class="note">There's no money in this account yet. Add some at ${H(plug.name)} before you can trade.</p>` : ""}${S.state === "read" && !plug.looks ? `<p class="note">This connection can only look. To place trades, reconnect ${H(plug.name)} and allow trading.</p>` : ""}`);
   put($("#unsure"), open().map(t => `<div class="note bad" role="alert"><p><b>Your ${sideWord(t.side).toLowerCase()} of ${H(nameOf(t.symbol))} may or may not have gone through.</b> ${usd(t.margin)}, ${ago(t.sentAt)}. Don't place it again until you know.</p><div class="row"><button class="go" data-do="tradeAgain" data-id="${H(t.id)}">Check my account</button><button data-do="tradeGone" data-id="${H(t.id)}">I looked, it isn't there</button></div></div>`).join(""));
   put($("#ready"), S.tickets.filter(t => t.status === "prepared" && t.by && Date.now() - t.createdAt < 864e5).sort((x, y) => y.createdAt - x.createdAt).slice(0, 3).map(t => `<div class="note"><p><b>Trader prepared a trade: ${sideWord(t.side)} ${H(nameOf(t.symbol))}</b>, ${ago(t.createdAt)}</p><p>For it: ${H(t.why)}</p><p>Against it: ${H(t.against)}</p><div class="row"><button class="go" data-do="tradeLoad" data-id="${H(t.id)}">Put it on the ticket</button><button data-do="tradeNo" data-id="${H(t.id)}">No thanks</button></div></div>`).join(""));
   put($("#head"), m ? `<h2>${H(m.name)}</h2><p><b>${price(q?.price)}</b>${q?.change != null ? ` <span>${q.change >= 0 ? "up" : "down"} ${Math.abs(q.change).toFixed(2)}% today</span>` : ""}${m.open ? "" : " <span>closed right now</span>"}</p>` : "<h2>Pick a market</h2>"); $("#go").textContent = `Look over this ${$("#side-sell").checked ? "sell" : "buy"}`;
   U.chart(); U.ticket();
-  put($("#open"), S.pos.length ? S.pos.map(x => `<li><div><b>${sideWord(x.side)} ${H(nameOf(x.symbol))}</b> ${pl(x.pnl)}</div><span>${usd(x.margin)} put up, ${x.leverage} times borrowed. In at ${price(x.entry)}${x.price ? `, now ${price(x.price)}` : ""}${x.target ? `, target ${price(x.target)}` : ""}.</span><span class="${x.stop ? "" : "warn"}">${H(TR.risk(x))}</span><div class="row"><button data-do="protect" data-id="${H(x.id)}">Change stop or target</button><button data-do="closeAsk" data-id="${H(x.id)}">Close</button></div></li>`).join("") : `<li class="idle">No open trades.</li>`);
-  put($("#waiting"), S.ord.length ? `<h3>Waiting orders</h3><ul class="rows">${S.ord.map(o => `<li><div><b>${sideWord(o.side)} ${H(nameOf(o.symbol))}</b> at ${price(o.price)}</div><span>${usd(o.margin)} put up, ${o.leverage} times borrowed</span><div class="row"><button data-do="cancelAsk" data-id="${H(o.id)}">Cancel</button></div></li>`).join("")}</ul>` : "");
-  put($("#past"), S.closed?.length ? S.closed.slice(0, 12).map(x => `<li><div><b>${sideWord(x.side)} ${H(nameOf(x.symbol))}</b> ${pl(x.pnl)}</div><span>${usd(x.margin)} put up, ${x.leverage} times borrowed, ${price(x.entry)} to ${price(x.exit)}, ${ago(x.closedAt)}</span></li>`).join("") : `<li class="idle">${S.closed ? "No closed trades yet." : "Past trades can't be read right now."}</li>`);
+  put($("#open"), S.pos.length ? S.pos.map(x => `<li><div><b>${sideWord(x.side)} ${H(nameOf(x.symbol))}</b> ${pl(x.pnl)}</div><span>${stake(x)}. In at ${price(x.entry)}${x.price ? `, now ${price(x.price)}` : ""}${x.target ? `, target ${price(x.target)}` : ""}.</span><span class="${x.stop ? "" : "warn"}">${H(TR.risk(x, usd))}</span>${S.state === "on" ? `<div class="row"><button data-do="protect" data-id="${H(x.id)}">Change stop or target</button><button data-do="closeAsk" data-id="${H(x.id)}">Close</button></div>` : ""}</li>`).join("") : `<li class="idle">No open trades.</li>`);
+  put($("#waiting"), S.ord.length ? `<h3>Waiting orders</h3><ul class="rows">${S.ord.map(o => `<li><div><b>${sideWord(o.side)} ${H(nameOf(o.symbol))}</b> at ${price(o.price)}</div><span>${stake(o)}</span>${S.state === "on" ? `<div class="row"><button data-do="cancelAsk" data-id="${H(o.id)}">Cancel</button></div>` : ""}</li>`).join("")}</ul>` : "");
+  put($("#past"), S.closed?.length ? S.closed.slice(0, 12).map(x => `<li><div><b>${sideWord(x.side)} ${H(nameOf(x.symbol))}</b> ${pl(x.pnl)}</div><span>${stake(x)}, ${price(x.entry)} to ${price(x.exit)}, ${ago(x.closedAt)}</span></li>`).join("") : `<li class="idle">${S.closed ? "No closed trades yet." : "Past trades can't be read right now."}</li>`);
 };
 U.ticket = () => { const c = checked(), any = val("t-margin") || val("t-stop"); put($("#sum"), !any ? `<p class="idle">Fill this in to see what you could lose before you decide.</p>` : `${U.words(c)}${c.problems.map(p => `<p class="no">${H(p)}</p>`).join("")}`); $("#go").disabled = !!S.busy || !c.ok || S.state !== "on" || open().some(t => t.symbol === S.sym); $("#fit").hidden = !(c.most > 0 && c.loss > c.most); };
 
 /* ---------- tapping: each of these needs a real press by a person ---------- */
 const ask = (html, yes, act) => { put($("#sureBody"), html); const b = $("#sureYes"); b.textContent = yes; b.hidden = !act; b.disabled = false; U.act = act; $("#sureNo").textContent = act ? "Not now" : "Close"; if (!$("#sure").open) $("#sure").showModal(); };
-U.press = async e => { if (!e.isTrusted || !U.act || S.busy) return; const act = U.act; U.act = null; $("#sureYes").disabled = true; S.busy = "1"; try { await act(); } catch (x) { ask(`<h2>That didn't go through</h2><p>${H(x?.say || x?.message || "Vembit didn't answer.")}</p>`, "", null); } S.busy = ""; await U.refresh(); U.draw(); };
-const RESULT = { placed: r => `<h2>Your trade is open</h2><p>${sideWord(r.row.side)} ${H(nameOf(r.row.symbol))} at ${price(r.row.entry)}.</p><p>${H(TR.risk(r.row))}</p>`, closed: r => `<h2>It opened and closed already</h2><p>${pl(r.row.pnl)}</p>`, refused: r => `<h2>Vembit said no</h2><p>${H(r.say)}</p><p>Nothing was placed.</p>`, blocked: r => `<h2>Not placed</h2>${r.problems.map(p => `<p>${H(p)}</p>`).join("")}`,
-  unsure: r => `<h2>Don't tap again yet</h2><p>Vembit didn't confirm it, and ${r.read ? "it isn't showing in your account so far" : "your account can't be read right now"}. It may still have gone through. Use Check my account, or look in Vembit itself, before you try again.</p>${r.say ? `<p class="small">Vembit's answer: ${H(r.say)}</p>` : ""}` };
+U.press = async e => { if (!e.isTrusted || !U.act || S.busy) return; const act = U.act; U.act = null; $("#sureYes").disabled = true; S.busy = "1"; try { await act(); } catch (x) { ask(`<h2>That didn't go through</h2><p>${H(x?.say || x?.message || `${plug.name} didn't answer.`)}</p>`, "", null); } S.busy = ""; await U.refresh(); U.draw(); };
+const RESULT = { placed: r => `<h2>Your trade is open</h2><p>${sideWord(r.row.side)} ${H(nameOf(r.row.symbol))} at ${price(r.row.entry)}.</p><p>${H(TR.risk(r.row))}</p>`, closed: r => `<h2>It opened and closed already</h2><p>${pl(r.row.pnl)}</p>`, refused: r => `<h2>${H(plug.name)} said no</h2><p>${H(r.say)}</p><p>Nothing was placed.</p>`, blocked: r => `<h2>Not placed</h2>${r.problems.map(p => `<p>${H(p)}</p>`).join("")}`,
+  unsure: r => `<h2>Don't tap again yet</h2><p>${H(plug.name)} didn't confirm it, and ${r.read ? "it isn't showing in your account so far" : "your account can't be read right now"}. It may still have gone through. Use Check my account, or look in ${H(plug.name)} itself, before you try again.</p>${r.say ? `<p class="small">${H(plug.name)}'s answer: ${H(r.say)}</p>` : ""}` };
 U.review = function review(fresh) {
+  if (plug.looks) return;
   const c = checked(); if (!c.ok) return ask(`<h2>Not yet</h2>${c.problems.map(p => `<p class="no">${H(p)}</p>`).join("")}`, "", null);
   const t = c.t, seen = c.price; ask(`${fresh ? `<p class="warn">The price moved. This is the new one.</p>` : ""}<h2>${sideWord(t.side)} ${H(c.market.name)} at about ${price(seen)}</h2>${U.words(c)}<p class="small">This uses real money. The decision is yours: Carcass and its agents don't know what the price will do.</p>`, `Place this ${t.side}`, async () => {
     ask(`<h2>Placing it</h2><p role="status">Sending it once, then checking your account. Don't close this page.</p>`, "", null);
@@ -1066,9 +1245,11 @@ U.review = function review(fresh) {
   });
 };
 // Closing or changing: sent once, then the account is read to see what is true.
-const once = async (send, seen, good) => { let err; try { await send(); } catch (e) { err = e; } if (err?.ran === "no") throw err; for (let i = 0; i < 3; i++) { await K.sleep(U.wait ?? 1200); try { if (await seen()) return ask(`<h2>${good}</h2>`, "", null); } catch { /* look again */ } } ask(`<h2>Not confirmed yet</h2><p>Vembit hasn't shown the change. Check your open trades below, or Vembit itself, before you do it again.</p>`, "", null); };
+const once = async (send, seen, good) => { let err; try { await send(); } catch (e) { err = e; } if (err?.ran === "no") throw err; for (let i = 0; i < 3; i++) { await K.sleep(U.wait ?? 1200); try { if (await seen()) return ask(`<h2>${good}</h2>`, "", null); } catch { /* look again */ } } ask(`<h2>Not confirmed yet</h2><p>${H(plug.name)} hasn't shown the change. Check your open trades below, or ${H(plug.name)} itself, before you do it again.</p>`, "", null); };
 const posBy = id => S.pos.find(x => x.id === id), same = (a, b) => (!a && !b) || (a && b && Math.abs(a - b) <= Math.abs(b) * 1e-4);
 const BTN = {
+  plat: id => U.use(id), tradeCopy: async () => { try { await navigator.clipboard.writeText(plug.copy); A.toast("Copied. Put your own key in before you save the file."); } catch { A.toast("Copying didn't work here. Select the lines and copy them."); } },
+  tradeCheck: async () => { const p = plug; A.toast("Checking. This takes a few seconds."); const r = await p.check(); await doc("check-" + p.id).set({ kind: "check", at: Date.now(), report: JSON.stringify(r).slice(0, 200000) }); A.toast("Checked and written down. Nothing about your money was kept."); },
   tradeTry: () => { S.state = ""; S.say = ""; U.draw(); return U.refresh(); }, pick: s => U.pick(s), tf: async (v, el) => { S.tf = v; for (const b of el.parentElement.children) b.setAttribute("aria-pressed", b === el); await U.pick(S.sym, true); },
   review: () => U.review(), fit: () => { const c = checked(); if (c.loss > 0 && c.most > 0) { $("#t-margin").value = Math.max(0, Math.floor(c.t.margin * Math.min(1, c.most / c.loss, (S.acct?.free || 0) / c.t.margin) * 99) / 100); U.draw(); } },
   tradeLoad: id => U.load(id), tradeNo: id => doc(id).update({ status: "declined" }), tradeGone: id => doc(id).update({ status: "gone" }),
@@ -1078,16 +1259,16 @@ const BTN = {
   protect: id => { const x = posBy(id); if (!x) return; ask(`<h2>${sideWord(x.side)} ${H(nameOf(x.symbol))}</h2><p>Now ${price(x.price || x.entry)}. Leave a box as it is to keep it.</p><div class="two"><label>Stop<input id="p-stop" inputmode="decimal" value="${x.stop || ""}"></label><label>Target<input id="p-target" inputmode="decimal" value="${x.target || ""}"></label></div>`, "Change it", async () => {
     const st = num(val("p-stop")), tg = num(val("p-target")), now = (await plug.quote(x.symbol)).price, up = x.side === "buy"; if (!(st > 0)) throw { say: "Keep a stop on every trade." }; if (up ? st >= now : st <= now) throw { say: `The stop has to be ${up ? "below" : "above"} the price now, ${price(now)}.` }; if (tg && (up ? tg <= now : tg >= now)) throw { say: `The target has to be ${up ? "above" : "below"} the price now, ${price(now)}.` };
     await once(() => plug.protect(id, st, tg), async () => { const p = (await plug.positions()).find(p => p.id === id); return p && same(p.stop, st) && (!tg || same(p.target, tg)); }, "Changed"); }); },
-  limits: () => { const L = S.limits; ask(`<h2>Your limits</h2><p>Carcass won't let a trade through that breaks these. Trades you place in Vembit itself aren't stopped by them.</p><label>The most to lose on one trade, % of your account<input id="l-loss" inputmode="decimal" value="${L.lossPct}"></label><label>The most to lose in a day, % of your account<input id="l-day" inputmode="decimal" value="${L.dayLossPct}"></label><label>The most to borrow, times what you put up<input id="l-lev" inputmode="decimal" value="${L.maxLeverage}"></label>`, "Save my limits", async () => {
+  limits: () => { const L = S.limits; ask(`<h2>Your limits</h2><p>Carcass won't let a trade through that breaks these. Trades you place in ${H(plug.name)} itself aren't stopped by them.</p><label>The most to lose on one trade, % of your account<input id="l-loss" inputmode="decimal" value="${L.lossPct}"></label><label>The most to lose in a day, % of your account<input id="l-day" inputmode="decimal" value="${L.dayLossPct}"></label><label>The most to borrow, times what you put up<input id="l-lev" inputmode="decimal" value="${L.maxLeverage}"></label>`, "Save my limits", async () => {
     const v = { lossPct: num(val("l-loss")), dayLossPct: num(val("l-day")), maxLeverage: num(val("l-lev")) }; if (Object.values(v).some(x => !(x > 0)) || v.lossPct > 100 || v.dayLossPct > 100) throw { say: "Each limit needs a number above 0, and percentages stop at 100." }; await doc("limits").set({ kind: "limits", ...v }); S.limits = TR.limits(v); $("#sure").close(); }); },
 };
-U.load = id => { const t = S.tickets.find(x => x.id === id); if (!t || t.status !== "prepared") return A.toast("That ticket has already been dealt with."); $("#side-sell").checked = t.side === "sell"; $("#side-buy").checked = t.side !== "sell"; for (const [i, k] of [["t-margin", "margin"], ["t-lev", "leverage"], ["t-stop", "stop"], ["t-target", "target"]]) $("#" + i).value = t[k] ?? ""; S.from = id; U.pick(t.symbol, true); $("#slip").scrollIntoView({ block: "center" }); };
+U.load = id => { const t = S.all.find(x => x.id === id); if (t) { U.use(t.plat || "vembit"); if ((t.plat || "vembit") !== plug.id) return; } if (!t || t.status !== "prepared") return A.toast("That ticket has already been dealt with."); $("#side-sell").checked = t.side === "sell"; $("#side-buy").checked = t.side !== "sell"; for (const [i, k] of [["t-margin", "margin"], ["t-lev", "leverage"], ["t-stop", "stop"], ["t-target", "target"]]) $("#" + i).value = t[k] ?? ""; S.from = id; U.pick(t.symbol, true); $("#slip").scrollIntoView({ block: "center" }); };
 U.start = async function start(app) {
-  A = app; $ = A.$; put = A.put; plug = CX.plugs[PLUGS[0][0]](A.mcp); Object.assign(A.do, BTN);
+  A = app; $ = A.$; put = A.put; plug = CX.plugs[PLUGS[0][0]](A.mcp); Object.assign(A.do, BTN); let first = false;
   try { uid = A.user?.id ? String(await A.user.id() || "").replace(/[^\w-]/g, "") : ""; } catch { uid = ""; }
-  A.db.collection(root()).onSnapshot(s => { const all = s.docs.map(d => ({ id: d.id, ...d.data() })); S.tickets = all.filter(x => x.kind === "ticket"); S.limits = TR.limits(all.find(x => x.id === "limits")); if (A.view === "trading") U.draw(); }, e => console.warn("tickets", e));
+  A.db.collection(root()).onSnapshot(s => { const all = s.docs.map(d => ({ id: d.id, ...d.data() })); S.all = all.filter(x => x.kind === "ticket"); mine(); S.checkedAt = all.find(x => x.id === "check-mt5")?.at || 0; if (!first) { first = true; const w = all.find(x => x.id === "platform")?.plat; if (w) U.use(w, true); } S.limits = TR.limits(all.find(x => x.id === "limits")); if (A.view === "trading") U.draw(); }, e => console.warn("tickets", e));
   $("#sureYes").addEventListener("click", U.press); for (const i of ["t-margin", "t-lev", "t-stop", "t-target", "side-buy", "side-sell"]) $("#" + i).addEventListener("input", () => { S.from = null; U.draw(); });
-  const find = () => { const q = $("#market").value.toLowerCase().trim(), m = S.markets.filter(x => !q || `${x.symbol} ${x.name} ${x.kind}`.toLowerCase().includes(q)).slice(0, 40), el = $("#found"); el.hidden = false; put(el, m.map(x => `<button data-do="pick" data-id="${H(x.symbol)}">${H(x.name)} <span>${H(x.symbol)}${x.open ? "" : ", closed"}</span></button>`).join("") || `<p class="idle">Vembit doesn't offer that.</p>`); };
+  const find = () => { const q = $("#market").value.toLowerCase().trim(), m = S.markets.filter(x => !q || `${x.symbol} ${x.name} ${x.kind}`.toLowerCase().includes(q)).slice(0, 40), el = $("#found"); el.hidden = false; put(el, m.map(x => `<button data-do="pick" data-id="${H(x.symbol)}">${H(x.name)} <span>${H(x.symbol)}${x.open ? "" : ", closed"}</span></button>`).join("") || `<p class="idle">${H(plug.name)} doesn't offer that.</p>`); };
   $("#market").addEventListener("focus", e => { e.target.select(); $("#market").value = ""; find(); }); $("#market").addEventListener("input", find);
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#pickbox") && !$("#found").hidden) { $("#found").hidden = true; $("#market").value = nameOf(S.sym); } });
   const ch = $("#chart"); ch.addEventListener("pointermove", e => U.hover?.(e.clientX - ch.getBoundingClientRect().left)); ch.addEventListener("pointerleave", () => { const g = $("#cross"); if (g) { g.setAttribute("hidden", ""); $("#tip").hidden = true; } });

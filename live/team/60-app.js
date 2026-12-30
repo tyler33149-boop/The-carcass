@@ -1,10 +1,11 @@
-// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js).
+// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js),
+// and so does the shop floor (50-floor.js).
 // Everything that came from a person, a file, Claude or a connector goes through H() before it becomes markup.
 const CX = window.CX = window.CX || {};
 const K = CX.core, T = CX.team, W = CX.week, F = CX.files, { H, clip, usd, ago } = K;
 const $ = s => document.querySelector(s), put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const A = CX.app = { jobs: [], talk: [], team: {}, sales: [], costs: [], old: [], got: new Set(), view: "home", live: "", busy: "", err: null, reply: null, open: new Set(), tab: K.id(), looping: false, week: null, H, $, put };
-const VIEWS = ["home", "work", "trading", "money"], TEAM = "settings/team";
+const VIEWS = ["home", "floor", "work", "trading", "money"], TEAM = "settings/team";
 A.toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(A.tt); A.tt = setTimeout(() => el.hidden = true, 5200); };
 A.fail = e => { console.warn(e); A.toast(T.why(e) === "The connection dropped." ? K.str(e?.message, 160) || "That didn't save. Try again." : T.why(e)); };
 A.saveTeam = patch => A.db.doc(TEAM).set({ ...A.team, ...patch, updatedAt: Date.now() });
@@ -95,7 +96,7 @@ function drawHome() {
 }
 function drawBench() {
   const now = Date.now(), jobs = T.sort(A.jobs), cur = jobs.find(j => (j.status === "working" || j.status === "checking") && now - (j.beatAt || 0) < T.STALE), line = jobs.filter(j => j.status === "waiting" || T.dropped([j], now).length), ready = line.filter(j => (j.due || 0) <= now), later = line.filter(j => (j.due || 0) > now), fin = jobs.filter(j => j.status === "done").sort((a, b) => b.finishedAt - a.finishedAt);
-  put($("#bench"), `<h2>On the bench</h2>${cur ? `<div class="cur"><h3>${H(cur.title)}</h3>${track(cur)}<p><b>${T.CREW[cur.status === "checking" ? "checker" : cur.who].name}:</b> ${H(cur.note || "Working on it")}</p>${cur.understood ? `<p class="small">Understood as: ${H(cur.understood)}</p>` : ""}<p id="live" class="live"></p><button data-do="stop" data-id="${H(cur.id)}">Stop this job</button></div>`
+  put($("#bench"), `<h2>On the bench</h2><a class="see" href="#floor">Watch the floor</a>${cur ? `<div class="cur"><h3>${H(cur.title)}</h3>${track(cur)}<p><b>${T.CREW[cur.status === "checking" ? "checker" : cur.who].name}:</b> ${H(cur.note || "Working on it")}</p>${cur.understood ? `<p class="small">Understood as: ${H(cur.understood)}</p>` : ""}<p id="live" class="live"></p><button data-do="stop" data-id="${H(cur.id)}">Stop this job</button></div>`
     : A.team.paused && ready.length ? `<div class="cur"><h3>The team is waiting</h3><p>${H(A.team.why || "You paused it.")}</p><button class="go" data-do="go">Carry on</button></div>`
     : ready.length ? `<div class="cur"><h3>${ready[0].day ? `Day ${ready[0].day}: ${H(ready[0].title)}` : H(ready[0].title)}</h3><p>${ready.length === 1 ? "Ready to start." : `${ready.length} jobs are ready to start.`}</p><button class="go" data-do="go">Start</button></div>`
     : `<p class="idle">Nothing being made right now.${later.length ? ` Day ${later[0].day} opens ${new Date(later[0].due).toLocaleDateString([], { weekday: "long" })}.` : " Tell Atlas what you need."}</p>`}
@@ -119,7 +120,7 @@ function drawMoney() {
   put($("#months"), months.length > 1 ? `<h3>By month</h3>${months.map(m => { const a = sum(x => mon(x.createdAt) === m, true), b = sum(x => mon(x.createdAt) === m, false); return `<div class="mon"><b>${new Date(m + "-02T12:00").toLocaleDateString([], { month: "short", year: "numeric" })}</b><div><i style="width:${a / top * 100}%"></i><span>in ${usd(a)}</span></div><div><i class="out" style="width:${b / top * 100}%"></i><span>out ${usd(b)}</span></div></div>`; }).join("")}` : "");
   put($("#ledger"), all.length ? `<ul class="files">${all.slice(0, 200).map(x => `<li><b>${x.in ? "In" : "Out"} ${usd(x.amount)}</b><span>${H(x.note || x.line || "")}, ${new Date(x.createdAt).toLocaleDateString()}</span><button data-do="unmoney" data-c="${x.c}" data-id="${H(x.id)}">Remove</button></li>`).join("")}</ul>` : `<p class="idle">Nothing written down yet. Add the first sale or cost above.</p>`);
 }
-A.draw = () => { if (!A.ready) return; ({ home: drawHome, work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
+A.draw = () => { if (!A.ready) return; ({ home: drawHome, floor: () => CX.floor?.draw(A), work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
 A.show = v => { A.view = VIEWS.includes(v) ? v : "home"; for (const x of VIEWS) { $("#v-" + x).hidden = x !== A.view; const a = $(`nav a[href="#${x}"]`); x === A.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); } A.draw(); if (A.view === "trading") CX.tradeUI?.enter(); };
 
 /* ---------- opening a file ---------- */
@@ -166,7 +167,7 @@ const DO = {
   week: () => { A.week = { talk: [] }; A.weekStep(); }, week2: async () => { await A.saveTeam({ reviewed: true }); DO.week(); }, revno: () => A.saveTeam({ reviewed: true }), weekno: () => { A.week = null; A.err = null; A.keepWeek(); A.draw(); },
   weekchange: () => { A.week.change = true; $("#words").placeholder = "What should change?"; $("#words").focus(); },
   weekyes: async () => { const w = A.week; if (!w?.plan || w.sent) return; w.sent = true; for (const j of W.jobs(w.plan, w.talk)) await A.db.collection("jobs").add({ ...j, status: "waiting", createdAt: j.order, files: [] }); A.week = null; A.keepWeek(); await A.saveTeam({ reviewed: false }); A.go(); },
-  forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after this job."); },
+  bay: id => { CX.floor.pick = id; A.draw(); }, forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after this job."); },
   unmoney: (id, el) => A.db.doc(`${el.dataset.c}/${id}`).delete(), close: (_, el) => el.closest("dialog").close(),
 };
 A.do = DO;

@@ -5,6 +5,8 @@
 //   position {id, symbol, side, margin, leverage, entry, price, liq, stop, target, pnl}     side: "buy" | "sell"
 //   order    {id, symbol, side, type, price, margin, leverage, status}
 //   closed   {id, symbol, side, margin, leverage, entry, exit, pnl, openedAt, closedAt, reason}
+// A platform that counts in lots gives {lots, perPoint} in place of margin and leverage; perPoint is what one whole step in
+// price is worth in the account's own money. A plug that can only look says looks: true, and nothing can be placed there.
 // A plug's writing calls (open, close, protect, cancel) throw {ran: "no"} when the order certainly didn't happen and
 // {ran: "unknown"} when it might have. An order is sent once. After any answer but a clear no, the account is read.
 const CX = window.CX = window.CX || {};
@@ -93,6 +95,7 @@ let busy = false;
 // Place one trade. seen = the price on screen when the customer tapped. save(patch) records each step before it is taken.
 // Resolves {state, ...}: blocked | moved | placed | closed | refused | unsure. Only "placed" and "closed" mean it happened.
 TR.place = async function place({ plug, ticket, seen, limits, save, wait }) {
+  if (plug.looks) return { state: "blocked", problems: ["Carcass can only look at this account."] };
   if (busy) return { state: "blocked", problems: ["Another order is being placed. Wait for it to finish."] };
   busy = true;
   try {
@@ -120,10 +123,12 @@ TR.again = async function again({ plug, saved, save, wait }) {
   const state = r.found === "open" ? "placed" : "closed"; await save({ status: state, posId: r.row.id, entry: r.row.entry || null, doneAt: Date.now() }); return { state, row: r.row };
 };
 // What an open position stands to lose at its stop, in words
-TR.risk = x => {
-  const size = (x.margin || 0) * (x.leverage || 0); if (!size || !x.entry) return "";
+TR.risk = (x, money = K.usd) => {
+  if (x.stopUnknown) return "Your platform didn't say whether this has a stop. Look there.";
+  const lots = x.lots != null, size = (x.margin || 0) * (x.leverage || 0); if (!lots && (!size || !x.entry)) return "";
   if (!(x.stop > 0)) return "No stop. This can lose more than you put up.";
-  const v = TR.move(x.symbol, x.side, size, x.entry, x.stop); return v >= 0 ? `The stop at ${K.price(x.stop)} keeps about ${K.usd(v)}.` : `At the stop, ${K.price(x.stop)}, you lose about ${K.usd(-v)}.`;
+  if (lots && !(x.perPoint > 0 && x.entry)) return `The stop is at ${K.price(x.stop)}.`;
+  const v = lots ? (x.side === "sell" ? -1 : 1) * (x.stop - x.entry) * x.perPoint : TR.move(x.symbol, x.side, size, x.entry, x.stop); return v >= 0 ? `The stop at ${K.price(x.stop)} keeps about ${money(v)}.` : `At the stop, ${K.price(x.stop)}, you lose about ${money(-v)}.`;
 };
 // The market in numbers, for Trader. No opinion in it.
 TR.read = function read(candles) {

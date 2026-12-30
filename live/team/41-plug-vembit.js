@@ -31,6 +31,7 @@ CX.plugs.vembit = function vembit(mcp) {
   let list = null, listAt = 0;
   return {
     id: "vembit", name: "Vembit", server: SERVER,
+    how: { intro: "Carcass works through your own Vembit account. It never sees your password and it can't take money out.", steps: ["Open an account at Vembit if you don't have one. It has to be your own: Vembit doesn't allow shared accounts.", "In claude.ai, open Settings, then Connectors, and connect Vembit.", "Come back here and press the button."] },
     async status() { const p = await read("check_connection"); return { connected: !!p?.connected, canTrade: /trad/i.test(String(p?.access || "")), halted: !!(p?.tradingHalted || p?.apiTradingHalted), ending: K.str(p?.connectionSuffix, 8), currency: K.str(p?.currency, 6) || "USD" }; },
     async account() {
       const [a, s] = await Promise.all([read("get_account"), read("check_connection")]), o = K.obj(a?.account) || a || {};
