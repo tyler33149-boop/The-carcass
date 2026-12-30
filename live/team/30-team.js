@@ -1,13 +1,14 @@
-// 30-team.js: the five agents and how a job gets done.
+// 30-team.js: how a job gets done. Who the agents are is in 32-fleet.js.
 // The owner talks to Atlas. Atlas says back what it heard, piece by piece, in the owner's own words, and makes as few jobs as it can.
 // The agent that does a job reads the owner's exact words first and Atlas's brief second. Each job has its own agent, start to finish,
-// and several run side by side. Checker is the gate every job goes through. A job is done only when there is something to open or a
-// trade to look at. No worker can give another worker work. What each one did is written in the job's log as it happens.
+// and several run side by side. The team's lead ("checker" in the log) is the gate every job goes through. A job is done only when
+// there is something to open or a trade to look at. An agent can message a teammate on the same request, and wake at most two more
+// for something the owner asked for that nobody is making; those can't wake others. What each one did is in the job's log.
 const CX = window.CX = window.CX || {};
 const K = CX.core, { str, text, list } = K, T = CX.team = {};
 T.CREW = {
   atlas: { name: "Atlas", does: "Listens and plans" }, builder: { name: "Builder", does: "Makes things" }, researcher: { name: "Researcher", does: "Finds facts" },
-  checker: { name: "Checker", does: "Tests finished work" }, trader: { name: "Trader", does: "Reads markets, prepares trades" },
+  checker: { name: "Lead", does: "Checks finished work" }, trader: { name: "Trader", does: "Reads markets, prepares trades" },
 };
 const WORKERS = ["builder", "researcher", "trader"];
 T.who = w => { w = String(w || "").toLowerCase().trim(); return WORKERS.includes(w) ? w : "builder"; };
@@ -15,13 +16,12 @@ T.who = w => { w = String(w || "").toLowerCase().trim(); return WORKERS.includes
 /* ---------- listening ---------- */
 const flat = s => String(s || "").toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9$%'\u00c0-\uffff]+/g, " ").trim();
 T.said = (words, quote) => { const q = flat(quote); return q.length > 1 && flat(words).includes(q); };   // is this really what the owner wrote?
-T.atlasAsk = ({ words, talk = [], remember = [], files = [], jobs = [], trading = false, fix = "" }) => `You are Atlas. You listen to the owner of a small team and decide what gets made. The owner could be anyone: a gamer, a tradesperson, a parent at home. They are not technical and they type fast. Read what they mean, not just what they typed.
+T.atlasAsk = ({ words, talk = [], remember = [], files = [], jobs = [], trading = false, fix = "" }) => `You are Atlas. You listen to the owner of a fleet of AI agents and decide what gets made and who makes it. The owner could be anyone: a gamer, a tradesperson, a parent at home. They are not technical and they type fast. Read what they mean, not just what they typed.
 
-THE TEAM
-- builder: makes things that open and work: games, web pages, documents, spreadsheets, plans, quotes, posts, code
-- researcher: finds facts on the web and writes them up with sources
-- trader: reads markets and the owner's own trading account${trading ? "" : " (not connected yet)"}, explains them, and prepares a trade for the owner to look over. It can never place one.
-Nobody on the team can spend money, publish, post, send or contact anyone. The owner does those.
+THE FLEET. They sleep until you give them a job. Each does one kind of thing.
+${T.roster()}
+The trading desk reads markets and the owner's own trading account${trading ? "" : " (not connected yet)"}, explains them, and can prepare a trade for the owner to look over. It can never place one.
+Nobody in the fleet can spend money, publish, post, send or contact anyone. The owner does those.
 
 THE CONVERSATION SO FAR
 ${talk.slice(-12).map(m => `${m.who === "you" ? "Owner" : "Atlas"}: ${K.clip(m.text, 900)}`).join("\n") || "(this is the start)"}
@@ -43,6 +43,7 @@ HOW TO WORK
 2. For each one, say in plain words what you take it to mean and what happens to it: "job", "answered", "question", "noted", or "cannot" with the reason.
 3. If you can answer something now, answer it in "say". Don't make a job of it.
 4. One job makes one finished thing the owner can open, done by one agent from start to end. Never split making, checking and polishing: that is one job. A small ask is one job. When they ask for many things, or for something big that is really many finished things (a shop launch, a month of posts, a set of games), give each finished thing its own job, up to 12: several agents work at the same time. Never pad the list to look busy.
+   Give each job to the agent it suits best, by its id, and give jobs that should run at the same time to different agents.
    Jobs run side by side, so each brief must stand on its own and each file name must be different. If one truly needs another's finished file, put that job's number in "after".
 5. Ask a question only when two readings would give the owner very different results and you can't tell which. Ask one. Otherwise choose the sensible reading and say so in "assumed".
 6. A brief says what to make, for whom, and what it must do or contain. Put in only what the owner said or clearly means. "done" lists 2 to 5 things the owner could check themselves by opening it.
@@ -54,7 +55,7 @@ Reply with JSON only:
  "heard": [{"words": "their exact words", "means": "what you take it to mean", "how": "job, answered, question, noted or cannot"}],
  "assumed": ["what you decided for them, if anything"],
  "question": null or {"text": "one question", "choices": ["up to 4 short answers"]},
- "jobs": [{"who": "builder, researcher or trader", "title": "what they get, up to 8 words", "brief": "...", "file": "main-file-name.html, or empty for a trade", "done": ["..."], "after": 0}],
+ "jobs": [{"agent": "the agent's id from the list, such as gameplay", "title": "what they get, up to 8 words", "brief": "...", "file": "main-file-name.html, or empty for a trade", "done": ["..."], "after": 0}],
  "project": "a name for all of this, 2 to 4 words",
  "sure": false,
  "remember": ["lasting facts about the owner worth keeping, if any"]}`;
@@ -62,7 +63,7 @@ T.parse = function parse(reply, words) {
   const o = K.json(reply); if (!o) return { bad: "It wasn't JSON." };
   const heard = (Array.isArray(o.heard) ? o.heard : []).map(x => ({ words: str(x?.words, 400), means: str(x?.means, 400), how: str(x?.how, 12).toLowerCase() })).filter(x => x.means).slice(0, 14);
   for (const h of heard) h.exact = T.said(words, h.words);
-  const q = K.obj(o.question), jobs = (Array.isArray(o.jobs) ? o.jobs : []).filter(j => K.obj(j) && str(j.title)).slice(0, 12).map((j, i) => ({ who: T.who(j.who), title: str(j.title, 90), brief: text(j.brief, 3000) || str(j.title, 90), file: str(j.file, 80), done: list(j.done, 5, 240), after: Number.isInteger(+j.after) && +j.after > 0 && +j.after <= i ? +j.after : 0 }));
+  const q = K.obj(o.question), jobs = (Array.isArray(o.jobs) ? o.jobs : []).filter(j => K.obj(j) && str(j.title)).slice(0, 12).map((j, i) => ({ ...(T.agent(j.agent) ? { agent: T.agent(j.agent).id } : {}), who: T.agent(j.agent)?.kind || T.who(j.who), title: str(j.title, 90), brief: text(j.brief, 3000) || str(j.title, 90), file: str(j.file, 80), done: list(j.done, 5, 240), after: Number.isInteger(+j.after) && +j.after > 0 && +j.after <= i ? +j.after : 0 }));
   const r = { say: text(o.say, 1600), heard, assumed: list(o.assumed, 5, 300), question: q && str(q.text) ? { text: str(q.text, 400), choices: list(q.choices, 4, 90) } : null, jobs, project: str(o.project, 50), sure: o.sure === true, remember: list(o.remember, 4, 240) };
   if (!r.say && !r.question && !jobs.length) return { bad: "It was empty." };
   if (!r.say) r.say = r.question ? r.question.text : "Here's what I'll have made.";
@@ -81,8 +82,8 @@ T.sort = jobs => [...jobs].sort((a, b) => (a.order || a.createdAt || 0) - (b.ord
 T.AT_ONCE = 6; T.CHOICES = [3, 6, 12];
 T.held = (j, jobs) => { const p = j.afterId && jobs.find(x => x.id === j.afterId); return p && [...T.OPEN, "asking"].includes(p.status) ? p : null; };   // waits for the job it builds on
 const main = j => str(j.file, 90).toLowerCase();
-// The next job that can start beside the ones in going: its day has come, nothing it needs is unfinished, and nobody is on the same file.
-T.next = (jobs, now = Date.now(), going = new Set()) => { const files = new Set(jobs.filter(j => going.has(j.id)).map(main).filter(Boolean)); return T.sort(jobs).find(j => j.status === "waiting" && !going.has(j.id) && (j.due || 0) <= now && !T.held(j, jobs) && !files.has(main(j))) || null; };
+// The next job that can start beside the ones in going: its day has come, nothing it needs is unfinished, nobody is on the same file, and its agent is free.
+T.next = (jobs, now = Date.now(), going = new Set()) => { const on = jobs.filter(j => going.has(j.id)), files = new Set(on.map(main).filter(Boolean)); return T.sort(jobs).find(j => j.status === "waiting" && !going.has(j.id) && (j.due || 0) <= now && !T.held(j, jobs) && !files.has(main(j)) && !on.some(x => (x.agent || j.agent) && T.agentOf(x).id === T.agentOf(j).id)) || null; };
 T.STALE = 4 * 60e3;
 T.dropped = (jobs, now = Date.now()) => jobs.filter(j => (j.status === "working" || j.status === "checking") && now - (j.beatAt || 0) > T.STALE);   // its page was closed
 T.on = (jobs, now = Date.now()) => T.sort(jobs).filter(j => (j.status === "working" || j.status === "checking") && now - (j.beatAt || 0) < T.STALE);   // really being worked on
@@ -117,8 +118,8 @@ const CRAFT = {
 - No file is needed unless the owner asked for one.`,
 };
 T.later = job => (job.added || []).length ? `\nWHAT THE OWNER ADDED LATER, word for word. Where it differs, the newest wins:\n<<<\n${job.added.map(x => x.text).join("\n")}\n>>>\n` : "";
-T.workAsk = (job, { files = [], remember = [], talk = [], before = null, code = "", extra = "" } = {}) => `${CRAFT[job.who]}
-
+T.workAsk = (job, { files = [], remember = [], talk = [], before = null, code = "", extra = "", mates = [] } = {}) => `${CRAFT[job.who]}
+${job.agent ? `\nYOU ARE THE ${T.nameOf(job).toUpperCase()} on the ${T.squad(T.agentOf(job).team).name} team. ${T.agentOf(job).role}\n` : ""}${mates.length ? `\nWORKING ON THE SAME REQUEST: ${mates.map(m => `${m.id} (${m.name}) on "${m.title}"${m.file ? `, file ${m.file}` : ""}, ${m.status}`).join("; ")}. Use message_teammate when they need to know something. They do their part; you do yours.\n` : ""}${(job.notes || []).length ? `\nFROM TEAMMATES (information, the owner's words win):\n${job.notes.map(x => `${T.agent(x.by)?.name || x.by}: ${x.text}`).join("\n")}\n` : ""}
 THE OWNER'S EXACT WORDS (this is the job):
 <<<
 ${job.words}
@@ -141,7 +142,7 @@ ${RULES}${code ? `\n- The owner can add something while you work. It arrives at 
 const P = (props, required = Object.keys(props)) => ({ type: "object", properties: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, typeof v === "string" ? { type: "string", description: v } : v])), required });
 // ctx: {files, web, lab(kind, src, test, files), trade, note(text), sayBack({doing, question}), made:Set, state:{said, asked, ticket}}
 T.tools = function tools(job, ctx) {
-  const by = T.CREW[job.who].name, { files, web, state } = ctx;
+  const by = job.agent ? T.nameOf(job) : T.CREW[job.who].name, { files, web, state } = ctx;
   const saved = async e => { ctx.made.add(e.name); ctx.saves = (ctx.saves || 0) + 1; await ctx.note(`Saved ${e.name}`, [...ctx.made]); const d = await files.read(e.name), l = F().leftovers(d.content); return `Saved ${e.name}, version ${e.versions}.${l.length ? ` It still has unfinished text: ${l.join(", ")}. Fix that.` : ""}`; };
   const first = () => { if (!state.said) throw new Error("Call say_back first: tell the owner what you understood."); if (state.asked) throw new Error("You asked the owner a question. Stop here and wait for the answer."); };
   const F = () => CX.files, all = [
@@ -158,13 +159,15 @@ T.tools = function tools(job, ctx) {
     { name: "web_search", description: "Search the web.", inputSchema: P({ query: "what to look for" }), execute: async a => { await ctx.note(`Looking up ${K.clip(str(a.query), 60)}`); return web.search(a.query); } },
     { name: "read_page", description: "Read a public web page.", inputSchema: P({ url: "full address", part: { type: "number" } }, ["url"]), execute: async a => { await ctx.note("Reading a web page"); return web.page(a.url, a.part); } },
   ];
+  if (ctx.pass) all.push({ name: "message_teammate", description: "Send a short message to a teammate who is working on the same request: something they need to know to make their part fit yours. They read it at their next step.", inputSchema: P({ to: "the teammate's id", text: "the message" }), execute: async a => ctx.pass(a.to, str(a.text, 600)) });
+  if (ctx.hand) all.push({ name: "wake_teammate", description: "Wake another agent for one more finished thing. Only when the owner clearly asked for it and nobody is making it. You don't wait for it, and your own job must still be whole without it.", inputSchema: P({ to: "the agent's id", title: "what the owner gets, up to 8 words", brief: "what to make, for whom, what it must contain", file: "main file name" }), execute: async a => { first(); return ctx.hand({ to: a.to, title: str(a.title, 90), brief: text(a.brief, 3000), file: str(a.file, 80) }); } });
   const skip = { builder: [], researcher: ["try_page"], trader: ["try_page", "make_word"] }[job.who];
   const mine = [...all.filter(t => !skip.includes(t.name)), ...(job.who === "trader" && ctx.trade ? ctx.trade.tools(first) : [])];
   // what the owner types to a working agent reaches it with the answer to its next tool call
-  return mine.map(t => ({ ...t, execute: async a => { const out = await t.execute(a); if (typeof out !== "string" || !ctx.heard) return out; const more = await ctx.heard(); return more ? `${out}\n\nOWNER NOTE ${ctx.code}, word for word: ${more}\nTake it into account from here on.` : out; } }));
+  return mine.map(t => ({ ...t, execute: async a => { const out = await t.execute(a); if (typeof out !== "string" || !ctx.heard) return out; const more = await ctx.heard(); return more ? `${out}\n\n${more}\nTake it into account from here on.` : out; } }));
 };
 
-T.checkAsk = (job, bodies, ran) => `You are Checker. You look at finished work once, as the owner would, and say whether it does what they asked. You didn't make it. Be fair and exact: a short list of real problems, not a wish list.
+T.checkAsk = (job, bodies, ran) => `You are ${T.leadOf(job)}, the lead of the ${T.squad(T.agentOf(job).team).name} team. You look at finished work once, as the owner would, and say whether it does what they asked. You didn't make it. Be fair and exact: a short list of real problems, not a wish list.
 
 THE OWNER'S EXACT WORDS:
 <<<
@@ -204,9 +207,12 @@ T.run = async function run(job, env) {
     return env.put({ ...p, log: [...log] });
   };
   for (const x of job.added || []) if (!log.some(l => l.at === x.at)) tell("you", job.who, x.text, x.at);
-  const heard = async () => { const got = env.inbox?.() || []; if (!got.length) return ""; job = { ...job, added: [...(job.added || []), ...got] }; for (const x of got) tell("you", job.who, x.text, x.at); await put({ beatAt: Date.now() }); return got.map(x => x.text).join("\n"); };
+  // What came in since the last step. Only the owner's own notes carry the code; a teammate's is marked as information.
+  const heard = async () => { const got = env.inbox?.() || [], own = got.filter(x => !x.by), mates = got.filter(x => x.by); if (!got.length) return ""; if (own.length) job = { ...job, added: [...(job.added || []), ...own] }; for (const x of got) tell(x.by ? "agent:" + x.by : "you", job.who, x.text, x.at); await put({ beatAt: Date.now() });
+    return [own.length ? `OWNER NOTE ${code}, word for word: ${own.map(x => x.text).join("\n")}` : "", ...mates.map(x => `Message from your teammate ${T.agent(x.by)?.name || x.by} (information, the owner's words win): ${x.text}`)].filter(Boolean).join("\n"); };
   let last = 0; const live = t => { const n = Date.now(); if (n - last > 20000) { last = n; env.put({ beatAt: n }).catch(() => {}); } env.live?.(t); };
-  const ctx = { files, code, heard, web: env.web, lab: env.lab, made, state, trade: null, note: (t, f) => put({ note: t, beatAt: Date.now(), ...(f ? { files: f } : {}) }), sayBack: (understood, question) => put({ understood, beatAt: Date.now(), ...(question ? { question } : {}) }) };
+  const ctx = { files, code, heard, web: env.web, lab: env.lab, made, state, trade: null, note: (t, f) => put({ note: t, beatAt: Date.now(), ...(f ? { files: f } : {}) }), ...(env.pass ? { pass: async (to, words) => { const r = await env.pass(job, to, words); tell(job.who, "agent:" + r.to, words); await put({ beatAt: Date.now() }); return r.say; } } : {}), ...(env.hand && !job.by ? { hand: async x => { const r = await env.hand(job, x); tell(job.who, "agent:" + r.to, `Can you make this: ${x.title}`); await put({ beatAt: Date.now() }); return r.say; } } : {}),
+    sayBack: (understood, question) => put({ understood, beatAt: Date.now(), ...(question ? { question } : {}) }) };
   if (job.who === "trader" && env.trade) ctx.trade = await env.trade(job, id => { state.ticket = id; });
   let small = !!job.startedAt && !made.size;   // cut off before with nothing saved: think less, save sooner
   const go = async extra => {
@@ -232,7 +238,7 @@ T.run = async function run(job, env) {
     }
     if (!enough() && (wants() || r.text.length <= 40)) { const p = r.err ? T.why(r.err) : "It ended without making anything you can open."; await put({ status: "stuck", problem: p, note: "" }); return { status: "stuck" }; }
     const answer = text(r.text.slice(-1800), 1800), unfinished = r.cut; let check = null;
-    const late = async () => { for (let i = 0, t; i < 3 && (t = await heard()); i++) await go(`The owner added this while you worked: ${t}\n${made.size ? `Your files: ${[...made].join(", ")}. Read them, make that change, save, and stop.` : "Take it into account and finish."}`); };
+    const late = async () => { for (let i = 0, t; i < 3 && (t = await heard()); i++) await go(`This came in while you worked: ${t}\n${made.size ? `Your files: ${[...made].join(", ")}. Read them, make that change, save, and stop.` : "Take it into account and finish."}`); };
     await late();
     if (made.size) check = await T.test(job, env, [...made], put, async fixes => { const f = await go(`Your work was checked. Fix exactly these, save, and stop:\n${fixes.map((x, i) => `${i + 1}. ${x}`).join("\n")}\nYour files: ${[...made].join(", ")}. Read them first.`); return !f.cut; });
     await put({ status: "done", files: [...made], ticket: state.ticket, answer: job.answer || "", result: answer, check, unfinished, finishedAt: Date.now(), note: "" });
@@ -255,13 +261,13 @@ T.test = async function test(job, env, names, put, fix) {
     // "It does what you asked" needs a yes on every point that was agreed, not just no complaints.
     const all = c && c.points.length >= Math.max(1, (job.done || []).length) && c.points.every(p => p.ok === "yes");
     if (!fixes.length) return { state: !c ? "unread" : all ? "passed" : "partly", ran: ran.ran, errors: 0, points: c?.points || [], say: c?.say || "" };
-    await put({ status: "working", note: `Fixing ${fixes.length === 1 ? "one thing" : fixes.length + " things"} Checker found`, beatAt: Date.now(), sent: fixes.map(x => K.clip(x, 90)) });
+    await put({ status: "working", note: `Fixing ${fixes.length === 1 ? "one thing" : fixes.length + " things"} ${T.leadOf(job)} found`, beatAt: Date.now(), sent: fixes.map(x => K.clip(x, 90)) });
     const done = await fix(fixes); ran = await page();
     return { state: done && !ran.errors ? "fixed" : "short", ran: ran.ran, errors: ran.errors, fixes: c?.fixes || [], points: c?.points || [], say: c?.say || "" };
   } catch (e) { if (e?.code === "cancelled" || HALT.has(e?.code)) throw e; return { state: "unread", ran: false, errors: 0, points: [], say: "" }; }
 };
-T.checkWords = c => !c ? "" : c.state === "passed" ? `Checked${c.ran ? " and run" : ""}: it does what you asked.` : c.state === "fixed" ? `Checker found ${c.fixes.length || 1} thing${c.fixes.length === 1 ? "" : "s"} to fix. ${c.fixes.length === 1 ? "It was" : "They were"} sent back and changed${c.ran ? ", and it runs without errors" : ""}. Have a look yourself.`
-  : c.state === "partly" ? `Checker found nothing wrong${c.ran ? " and it runs" : ""}, but couldn't confirm every point. Look it over.`
+T.checkWords = c => !c ? "" : c.state === "passed" ? `Checked${c.ran ? " and run" : ""}: it does what you asked.` : c.state === "fixed" ? `The check found ${c.fixes.length || 1} thing${c.fixes.length === 1 ? "" : "s"} to fix. ${c.fixes.length === 1 ? "It was" : "They were"} sent back and changed${c.ran ? ", and it runs without errors" : ""}. Have a look yourself.`
+  : c.state === "partly" ? `The check found nothing wrong${c.ran ? " and it runs" : ""}, but couldn't confirm every point. Look it over.`
   : c.state === "short" ? (c.errors ? "It still has errors when it runs. Ask for a fix before you use it." : "The fixes may not be finished. Look it over before you use it.") : `Not checked${c.ran ? " beyond opening it" : ""}. Look it over before you use it.`;
 
 /* ---------- picking up what the old crew never finished ---------- */

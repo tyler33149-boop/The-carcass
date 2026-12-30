@@ -1,11 +1,11 @@
-// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js),
-// and so does the shop floor (50-floor.js).
+// 60-app.js: the page. Loads the data, runs the line, and draws Chat, Work and Money. Mission control, where the page opens, draws
+// itself (52-map.js), and so does Trading (62-trade-ui.js).
 // Everything that came from a person, a file, Claude or a connector goes through H() before it becomes markup.
 const CX = window.CX = window.CX || {};
 const K = CX.core, T = CX.team, W = CX.week, F = CX.files, { H, clip, usd, ago } = K;
 const $ = s => document.querySelector(s), put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
-const A = CX.app = { jobs: [], talk: [], team: {}, sales: [], costs: [], old: [], got: new Set(), view: "home", busy: "", err: null, reply: null, open: new Set(), tab: K.id(), looping: false, runs: new Map(), claims: new Map(), week: null, H, $, put };
-const VIEWS = ["home", "floor", "work", "trading", "money"], TEAM = "settings/team";
+const A = CX.app = { jobs: [], talk: [], team: {}, sales: [], costs: [], old: [], got: new Set(), view: "floor", busy: "", err: null, reply: null, open: new Set(), tab: K.id(), looping: false, runs: new Map(), claims: new Map(), week: null, H, $, put };
+const VIEWS = ["floor", "home", "work", "trading", "money"], TEAM = "settings/team";
 A.toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(A.tt); A.tt = setTimeout(() => el.hidden = true, 5200); };
 A.fail = e => { console.warn(e); A.toast(T.why(e) === "The connection dropped." ? K.str(e?.message, 160) || "That didn't save. Try again." : T.why(e)); };
 A.saveTeam = patch => A.db.doc(TEAM).set({ ...A.team, ...patch, updatedAt: Date.now() });
@@ -30,7 +30,24 @@ A.send = async function send(words, retry) {
   } catch (e) { A.err = { words, why: e?.code ? T.why(e) : e?.message || "The connection dropped." }; }
   A.busy = ""; A.draw();
 };
-A.make = async (jobs, m, from = "") => { const now = Date.now(), ids = []; for (const [i, { after, ...j }] of jobs.entries()) ids.push((await A.db.collection("jobs").add({ assumed: m.assumed || [], words: m.words || "", from: from || "t" + now, team: m.project || j.title, order: now + i, ...j, afterId: after ? ids[after - 1] || "" : "", status: "waiting", createdAt: now + i, files: [] })).id); };
+A.make = async (jobs, m, from = "") => { const now = Date.now(), ids = []; for (const [i, { after, ...j }] of T.spread(jobs).entries()) ids.push((await A.db.collection("jobs").add({ assumed: m.assumed || [], words: m.words || "", from: from || "t" + now, team: m.project || j.title, order: now + i, ...j, afterId: after ? ids[after - 1] || "" : "", status: "waiting", createdAt: now + i, files: [] })).id); };
+
+// A message straight to one agent wakes it, with your words as the job. Its last finished work comes along, so "make it blue" makes sense.
+A.wake = async (id, words) => { const a = T.agent(id), w = K.text(words, 6000); if (!a || !w) return; const last = T.sort(A.jobs).filter(j => j.status === "done" && T.agentOf(j).id === a.id).pop(), now = Date.now(); await A.db.collection("jobs").add({ agent: a.id, who: a.kind, title: clip(w.split("\n")[0], 60), brief: `The owner wrote to you directly. Do what they asked.${last ? ` It may be about what you made last: "${last.title}".` : ""}`, file: "", done: [], assumed: [], words: w, from: "t" + now, team: clip(w, 40), afterId: last?.id || "", order: now, status: "waiting", createdAt: now, files: [], direct: true }); A.go(); };
+// One agent to another, on the same request only.
+const same = j => A.jobs.filter(x => x.from && x.from === j.from && x.id !== j.id);
+A.pass = async (job, to, words) => {
+  const a = T.agent(to), t = K.text(words, 600), j = a && same(job).find(x => T.agentOf(x).id === a.id && T.OPEN.includes(x.status)); if (!t) throw new Error("The message is empty.");
+  if (!j) throw new Error(`${a ? a.name + " isn't working on this request" : "There is no agent called " + K.str(to, 40)}. On it now: ${same(job).filter(x => T.OPEN.includes(x.status)).map(x => T.agentOf(x).id).join(", ") || "nobody else"}.`);
+  const x = { at: Date.now(), by: T.agentOf(job).id, text: t }, run = A.runs.get(j.id); if (run) run.inbox.push(x); else await A.db.doc("jobs/" + j.id).update({ notes: [...(j.notes || []), x].slice(-10) }); return { to: a.id, say: `${a.name} ${run ? "reads it at the next step" : "reads it before starting"}.` };
+};
+A.MOST = 20;
+A.hand = async (job, x) => {
+  const a = T.agent(x.to), all = same(job); if (job.by) throw new Error("You were woken by a teammate, so you can't wake others."); if (!a) throw new Error(`There is no agent called ${K.str(x.to, 40)}. The fleet:\n${T.roster()}`); if (!x.title) throw new Error("Say what the owner gets.");
+  if (all.filter(j => j.by === T.agentOf(job).id).length >= 2) throw new Error("You've already woken two teammates. Do the rest yourself."); if (all.length + 1 >= A.MOST) throw new Error("This request already has enough agents on it."); if (a.id === T.agentOf(job).id || all.some(j => T.agentOf(j).id === a.id && T.OPEN.includes(j.status))) throw new Error(`${a.name} is already on this request. Send a message instead.`);
+  if (a.kind === "trader") throw new Error("Only the owner can wake the trading desk.");
+  const now = Date.now(); await A.db.collection("jobs").add({ agent: a.id, who: a.kind, title: x.title, brief: x.brief || x.title, file: x.file || "", done: [], assumed: [], words: job.words || "", from: job.from || "", team: job.team || "", by: T.agentOf(job).id, afterId: "", order: now, status: "waiting", createdAt: now, files: [] }); A.go(); return { to: a.id, say: `${a.name} is on it. Carry on with your own part.` };
+};
 
 /* ---------- the line: several jobs side by side, each with its own agent, started by a tap ---------- */
 const LEASE = "settings/teamRun";
@@ -51,7 +68,7 @@ A.go = async function go() {
       try {
         const r = await T.run(j, A.env(j, run));
         if (r.halt) { if (r.busy && Date.now() < rest) { /* the others were told the same thing at the same moment: once is enough */ } else if (r.busy && room > 1) { room = Math.max(1, Math.floor(Math.min(room, going.size) / 2)); rest = Date.now() + (A.restFor ?? 20e3); } else halt ||= r.halt; }   // Claude is busy: fewer at once, after a breather
-        else if (r.status === "done" && run.inbox.length) await A.db.doc("jobs/" + j.id).update({ status: "waiting" });   // the owner added something at the very last moment
+        else if (r.status === "done" && run.inbox.some(x => !x.by)) await A.db.doc("jobs/" + j.id).update({ status: "waiting" });   // the owner added something at the very last moment
       } catch (e) { err ||= e; } finally { A.runs.delete(j.id); for (const [k, v] of A.claims) if (v === j.id) A.claims.delete(k); going.delete(j.id); }
     };
     for (;;) {
@@ -74,15 +91,15 @@ A.env = (j, run) => ({ sample: A.sample, web: F.web(A.mcp), signal: run.ctl.sign
   live: t => { run.live = clip(t.slice(-400), 400); for (const el of document.querySelectorAll(`[data-live="${CSS.escape(j.id)}"]`)) el.textContent = run.live; },
   lab: (kind, src, test, seconds) => F.run({ kind, src, test, seconds: Math.min(20, Math.max(3, Number(seconds) || 5)) }),
   trade: (job, on) => CX.tradeUI ? CX.tradeUI.ready().then(p => CX.traderTools(p, CX.tradeUI.box, job, on)) : null,
-  put: p => A.db.doc("jobs/" + j.id).update(p),
-  info: () => ({ before: jobBy(j.afterId) || null, files: files(), remember: A.team.remember || [], talk: j.day ? [] : A.talk.filter(m => m.at <= j.createdAt).slice(-6) }) });
+  put: p => A.db.doc("jobs/" + j.id).update(p), pass: A.pass, hand: A.hand,
+  info: () => ({ mates: same(j).filter(x => T.OPEN.includes(x.status)).map(x => ({ id: T.agentOf(x).id, name: T.nameOf(x), title: x.title, file: x.file, status: x.status === "waiting" ? "not started" : "working" })), before: (b => b?.status === "done" ? b : null)(jobBy(j.afterId)), files: files(), remember: A.team.remember || [], talk: j.day ? [] : A.talk.filter(m => m.at <= j.createdAt).slice(-6) }) });
 
 /* ---------- drawing ---------- */
 const STEPS = ["Heard", "Making", "Checking", "Ready"];
 const track = j => { const n = Math.max(1, T.step(j)); return `<ol class="track" aria-label="${STEPS[Math.min(3, n - 1)]}">${STEPS.map((s, i) => `<li class="${i < n - (j.status === "done" ? 0 : 1) ? "past" : i === n - 1 ? "now" : ""}">${s}</li>`).join("")}</ol>`; };
 const fileBtns = names => (names || []).slice(0, 5).map(n => `<button class="file" data-do="file" data-id="${H(n)}">${/\.html?$/i.test(n) ? "Open" : "Read"} ${H(n)}</button>`).join("");
 const heard = m => (m.heard || []).length ? `<ul class="heard">${m.heard.map(h => `<li><q>${H(h.words)}</q><span>${H(h.means)}${h.how === "cannot" ? " <b>Can't do this one.</b>" : ""}</span></li>`).join("")}</ul>` : "";
-const jobLine = j => `<li><b>${H(j.title)}</b><span>${T.CREW[j.who]?.name || "Builder"}${(j.done || []).length ? `. Done when: ${j.done.map(H).join("; ")}` : ""}</span></li>`;
+const jobLine = j => `<li><b>${H(j.title)}</b><span>${T.nameOf(j)}${(j.done || []).length ? `. Done when: ${j.done.map(H).join("; ")}` : ""}</span></li>`;
 function msg(m, last) {
   if (m.who === "you") return `<div class="me"><p>${H(m.text)}</p></div>`;
   const offer = m.state === "offer", card = (m.jobs || []).length;
@@ -91,7 +108,7 @@ function msg(m, last) {
     ${offer && last ? `<div class="row"><button class="go" data-do="yes" data-id="${H(m.id)}">Yes, that's right</button><button data-do="change">Not quite</button></div>` : m.state === "started" ? `<p class="small">Started.</p>` : ""}</div>`;
 }
 function doneCard(j) {
-  const by = T.CREW[j.who]?.name || "Builder";
+  const by = T.nameOf(j);
   if (j.status === "asking") return `<div class="it"><p class="by">${by} needs an answer</p><p>${H(j.question)}</p><div class="row"><button class="go" data-do="answer" data-id="${H(j.id)}">Answer</button></div></div>`;
   if (j.status === "stuck") return `<div class="it bad"><p class="by">${by} got stuck on ${H(j.title)}</p><p>${H(j.problem)}</p><div class="row">${fileBtns(j.files)}<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button><button data-do="drop" data-id="${H(j.id)}">Leave it</button></div></div>`;
   return `<div class="it done"><p class="by">${by} finished</p><h3>${H(j.title)}</h3><p class="pre">${H(j.result || "")}</p>${j.unfinished ? `<p class="small">It was cut off near the end, so look it over.</p>` : ""}${j.check ? `<p class="small">${H(T.checkWords(j.check))}</p>` : ""}<div class="row">${fileBtns(j.files)}${j.ticket ? `<button class="go" data-do="ticket" data-id="${H(j.ticket)}">Look over the trade</button>` : ""}</div></div>`;
@@ -100,19 +117,19 @@ A.feed = () => [...A.talk.map(m => ({ at: m.at, m })), ...A.jobs.filter(j => ["d
 function drawHome() {
   const f = A.feed(), lastTalk = A.talk[A.talk.length - 1], left = !A.team.leftDone && T.leftover(A.old, files(), A.jobs), box = $("#feed"), low = box.scrollHeight - box.scrollTop - box.clientHeight < 140, was = box._h, wk = A.week;
   const hello = !f.length && !wk ? `<div class="hello"><h1>What do you need done?</h1><p>Say it any way you like. I'll tell you what I heard before anything gets made.</p><div class="row"><button class="go" data-do="week">Plan my first week</button><button data-do="focus">I know what I want</button></div></div>` : "";
-  const pick = left ? `<div class="it"><p class="by">Left unfinished by the old crew</p><h3>${H(left.name)}</h3><p>The game was designed but never built. Builder can make it now, from your words: <q>${H(clip(left.words, 240))}</q></p><div class="row"><button class="go" data-do="left">Build it</button><button data-do="leftno">No thanks</button></div></div>` : "";
+  const pick = left ? `<div class="it"><p class="by">Left unfinished by the old crew</p><h3>${H(left.name)}</h3><p>The game was designed but never built. The Gameplay Coder can make it now, from your words: <q>${H(clip(left.words, 240))}</q></p><div class="row"><button class="go" data-do="left">Build it</button><button data-do="leftno">No thanks</button></div></div>` : "";
   const week = !wk ? "" : wk.plan ? `<div class="it"><p class="by">Your first seven days</p><p>${H(wk.plan.heard)}</p><h3>${H(wk.plan.goal)}</h3><ol class="days">${wk.plan.days.map(d => `<li><b>${H(d.title)}</b><span>${H(d.done.join("; "))}${d.you ? `<br>You: ${H(d.you)}` : ""}</span></li>`).join("")}</ol>${wk.plan.assumed.length ? `<p class="small">I decided for you: ${wk.plan.assumed.map(H).join("; ")}</p>` : ""}<p class="small">Each day starts with one tap when you open this page.</p><div class="row"><button class="go" data-do="weekyes">Yes, start day 1</button><button data-do="weekchange">Change something</button><button data-do="weekno">Not now</button></div></div>`
     : `${wk.talk.map(x => `<div class="it"><p class="by">Atlas</p><p>${H(x.q)}</p></div><div class="me"><p>${H(x.a)}</p></div>`).join("")}${wk.q ? `<div class="it"><p class="by">Atlas</p><p class="ask">${H(wk.q.text)}</p><div class="row">${wk.q.choices.map(c => `<button data-do="choose" data-id="${H(c)}">${H(c)}</button>`).join("")}<button data-do="weekno">Stop this</button></div></div>` : ""}`;
   const rev = !wk && !A.team.reviewed && W.reviewText(A.jobs);
   put(box, hello + f.map(x => x.m ? msg(x.m, x.m === lastTalk) : doneCard(x.j)).join("") + pick + week + (rev ? `<div class="it"><p class="by">Atlas</p><p>${H(rev)}</p><div class="row"><button class="go" data-do="week2">Plan the next week</button><button data-do="revno">Not now</button></div></div>` : "")
     + (A.busy ? `<div class="it wait" role="status"><p>${H(A.busy)}<i></i><i></i><i></i></p></div>` : "") + (A.err ? `<div class="it bad" role="alert"><p>${H(A.err.why)}</p><div class="row"><button class="go" data-do="retry">Try again</button></div></div>` : ""));
   if (box._h !== was && (low || !was)) box.scrollTop = box.scrollHeight;
-  $("#mode").hidden = !A.reply; if (A.reply) $("#modeText").textContent = `Answering ${T.CREW[jobBy(A.reply)?.who]?.name || "the team"}`;
+  $("#mode").hidden = !A.reply; if (A.reply) $("#modeText").textContent = `Answering ${jobBy(A.reply) ? T.nameOf(jobBy(A.reply)) : "the team"}`;
   $("#send").disabled = !!A.busy; drawBench();
 }
 function drawBench() {
   const now = Date.now(), jobs = T.sort(A.jobs), on = T.on(jobs, now), cur = on[0], line = jobs.filter(j => j.status === "waiting" || T.dropped([j], now).length), ready = line.filter(j => (j.due || 0) <= now), later = line.filter(j => (j.due || 0) > now), fin = jobs.filter(j => j.status === "done").sort((a, b) => b.finishedAt - a.finishedAt);
-  put($("#bench"), `<h2>${on.length > 1 ? `${on.length} agents working` : "On the bench"}</h2><a class="see" href="#floor">Watch them work</a>${cur ? on.map((c, i) => `<div class="cur${i ? " also" : ""}"><h3>${H(c.title)}</h3>${track(c)}<p><b>${T.CREW[c.status === "checking" ? "checker" : c.who]?.name || "Builder"}:</b> ${H(c.note || "Working on it")}</p>${on.length < 3 ? `${c.understood ? `<p class="small">Understood as: ${H(c.understood)}</p>` : ""}<p class="live" data-live="${H(c.id)}">${H(A.runs.get(c.id)?.live || "")}</p>` : ""}<button data-do="stop" data-id="${H(c.id)}">Stop this job</button></div>`).join("")
+  put($("#bench"), `<h2>${on.length > 1 ? `${on.length} agents working` : "On the bench"}</h2><a class="see" href="#floor">Watch them in Mission Control</a>${cur ? on.map((c, i) => `<div class="cur${i ? " also" : ""}"><h3>${H(c.title)}</h3>${track(c)}<p><b>${H(c.status === "checking" ? T.leadOf(c) : T.nameOf(c))}:</b> ${H(c.note || "Working on it")}</p>${on.length < 3 ? `${c.understood ? `<p class="small">Understood as: ${H(c.understood)}</p>` : ""}<p class="live" data-live="${H(c.id)}">${H(A.runs.get(c.id)?.live || "")}</p>` : ""}<button data-do="stop" data-id="${H(c.id)}">Stop this job</button></div>`).join("")
     : A.team.paused && ready.length ? `<div class="cur"><h3>The team is waiting</h3><p>${H(A.team.why || "You paused it.")}</p><button class="go" data-do="go">Carry on</button></div>`
     : ready.length ? `<div class="cur"><h3>${ready[0].day ? `Day ${ready[0].day}: ${H(ready[0].title)}` : H(ready[0].title)}</h3><p>${ready.length === 1 ? "Ready to start." : `${ready.length} jobs are ready to start.`}</p><button class="go" data-do="go">Start</button></div>`
     : `<p class="idle">Nothing being made right now.${later.length ? ` Day ${later[0].day} opens ${new Date(later[0].due).toLocaleDateString([], { weekday: "long" })}.` : " Tell Atlas what you need."}</p>`}
@@ -124,9 +141,9 @@ function drawBench() {
 const STATE = { waiting: "Waiting", working: "Being made", checking: "Being checked", asking: "Needs your answer", stuck: "Stuck", stopped: "Stopped", done: "Done" };
 function drawWork() {
   const q = $("#find").value.toLowerCase(), jobs = [...A.jobs].sort((a, b) => (b.finishedAt || b.order || 0) - (a.finishedAt || a.order || 0)), fs = files().filter(f => !q || f.name.toLowerCase().includes(q));
-  put($("#jobs"), jobs.length ? jobs.slice(0, 60).map(j => `<details data-job="${H(j.id)}" ${A.open.has(j.id) ? "open" : ""}><summary><b>${j.day ? `Day ${j.day}: ` : ""}${H(j.title)}</b><span class="tag ${j.status}">${STATE[j.status] || H(j.status)}</span></summary><div class="in">
-    <h4>Your words</h4><p class="pre">${H(j.words)}</p>${j.understood ? `<h4>${T.CREW[j.who]?.name} understood</h4><p>${H(j.understood)}</p>` : ""}<h4>Agreed</h4><p>${H(j.brief)}</p><ul>${(j.done || []).map(d => { const p = (j.check?.points || []).find(x => T.said(x.point, d) || T.said(d, x.point)); return `<li>${H(d)}${p ? ` <span class="tag ${p.ok === "yes" ? "done" : p.ok === "no" && j.check.state !== "fixed" ? "stuck" : ""}">${p.ok === "yes" ? "Yes" : p.ok === "no" ? (j.check.state === "fixed" ? "Missing at first, changed since" : "No") : "Couldn't tell"}</span>` : ""}</li>`; }).join("")}</ul>
-    ${j.check ? `<p>${H(T.checkWords(j.check))}</p>` : ""}${j.problem && j.status === "stuck" ? `<p>${H(j.problem)}</p>` : ""}<div class="row">${fileBtns(j.files)}${["stuck", "stopped"].includes(j.status) ? `<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button>` : ""}${j.status === "done" ? `<button data-do="tweak" data-id="${H(j.id)}">Change something</button>` : ""}${j.status === "waiting" ? `<button data-do="drop" data-id="${H(j.id)}">Remove</button>` : ""}</div></div></details>`).join("") : `<p class="idle">No jobs yet. Tell Atlas what you need on Home.</p>`);
+  put($("#jobs"), jobs.length ? jobs.slice(0, 60).map(j => `<details data-job="${H(j.id)}" ${A.open.has(j.id) ? "open" : ""}><summary><b>${j.day ? `Day ${j.day}: ` : ""}${H(j.title)}</b><span class="tag ${j.status}">${T.dropped([j], Date.now()).length ? "Waiting to carry on" : STATE[j.status] || H(j.status)}</span></summary><div class="in">
+    <h4>Your words</h4><p class="pre">${H(j.words)}</p>${j.understood ? `<h4>${T.nameOf(j)} understood</h4><p>${H(j.understood)}</p>` : ""}<h4>Agreed</h4><p>${H(j.brief)}</p><ul>${(j.done || []).map(d => { const p = (j.check?.points || []).find(x => T.said(x.point, d) || T.said(d, x.point)); return `<li>${H(d)}${p ? ` <span class="tag ${p.ok === "yes" ? "done" : p.ok === "no" && j.check.state !== "fixed" ? "stuck" : ""}">${p.ok === "yes" ? "Yes" : p.ok === "no" ? (j.check.state === "fixed" ? "Missing at first, changed since" : "No") : "Couldn't tell"}</span>` : ""}</li>`; }).join("")}</ul>
+    ${j.check ? `<p>${H(T.checkWords(j.check))}</p>` : ""}${j.problem && j.status === "stuck" ? `<p>${H(j.problem)}</p>` : ""}<div class="row">${fileBtns(j.files)}${["stuck", "stopped"].includes(j.status) ? `<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button>` : ""}${j.status === "done" ? `<button data-do="tweak" data-id="${H(j.id)}">Change something</button>` : ""}${j.status === "waiting" ? `<button data-do="drop" data-id="${H(j.id)}">Remove</button>` : ""}</div></div></details>`).join("") : `<p class="idle">No jobs yet. Tell Atlas what you need.</p>`);
   put($("#files"), fs.length ? `<ul class="files">${fs.slice(0, 200).map(f => `<li><button class="link" data-do="file" data-id="${H(f.name)}">${H(f.name)}</button><span>${H(f.agent)}, ${ago(f.createdAt)}</span><button data-do="save" data-id="${H(f.name)}">Download</button></li>`).join("")}</ul>` : `<p class="idle">${q ? "No file by that name." : "Finished work shows up here."}</p>`);
 }
 function drawMoney() {
@@ -136,8 +153,8 @@ function drawMoney() {
   put($("#months"), months.length > 1 ? `<h3>By month</h3>${months.map(m => { const a = sum(x => mon(x.createdAt) === m, true), b = sum(x => mon(x.createdAt) === m, false); return `<div class="mon"><b>${new Date(m + "-02T12:00").toLocaleDateString([], { month: "short", year: "numeric" })}</b><div><i style="width:${a / top * 100}%"></i><span>in ${usd(a)}</span></div><div><i class="out" style="width:${b / top * 100}%"></i><span>out ${usd(b)}</span></div></div>`; }).join("")}` : "");
   put($("#ledger"), all.length ? `<ul class="files">${all.slice(0, 200).map(x => `<li><b>${x.in ? "In" : "Out"} ${usd(x.amount)}</b><span>${H(x.note || x.line || "")}, ${new Date(x.createdAt).toLocaleDateString()}</span><button data-do="unmoney" data-c="${x.c}" data-id="${H(x.id)}">Remove</button></li>`).join("")}</ul>` : `<p class="idle">Nothing written down yet. Add the first sale or cost above.</p>`);
 }
-A.draw = () => { if (!A.ready) return; ({ home: drawHome, floor: () => CX.map?.draw(A), work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); const many = $("#atOnce"); if (many && document.activeElement !== many) many.value = T.CHOICES.includes(A.team.atOnce) ? A.team.atOnce : T.AT_ONCE; put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
-A.show = v => { CX.map?.leave(); A.view = VIEWS.includes(v) ? v : "home"; for (const x of VIEWS) { $("#v-" + x).hidden = x !== A.view; const a = $(`nav a[href="#${x}"]`); x === A.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); } A.draw(); if (A.view === "trading") CX.tradeUI?.enter(); if (A.view === "floor") CX.map?.enter(); };
+A.draw = () => { if (!A.ready) return; ({ home: drawHome, floor: () => CX.map.draw(A), work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); const many = $("#atOnce"); if (many && document.activeElement !== many) many.value = T.CHOICES.includes(A.team.atOnce) ? A.team.atOnce : T.AT_ONCE; put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
+A.show = v => { CX.map?.leave(); document.body.classList.toggle("map", !VIEWS.includes(v) || v === "floor"); A.view = VIEWS.includes(v) ? v : "floor"; for (const x of VIEWS) { $("#v-" + x).hidden = x !== A.view; const a = $(`nav a[href="#${x}"]`); x === A.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); } A.draw(); if (A.view === "trading") CX.tradeUI?.enter(); if (A.view === "floor") CX.map?.enter(); };
 
 /* ---------- opening a file ---------- */
 const md = s => { let list = false; const inl = t => H(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
@@ -183,7 +200,7 @@ const DO = {
   week: () => { A.week = { talk: [] }; A.weekStep(); }, week2: async () => { await A.saveTeam({ reviewed: true }); DO.week(); }, revno: () => A.saveTeam({ reviewed: true }), weekno: () => { A.week = null; A.err = null; A.keepWeek(); A.draw(); },
   weekchange: () => { A.week.change = true; $("#words").placeholder = "What should change?"; $("#words").focus(); },
   weekyes: async () => { const w = A.week; if (!w?.plan || w.sent) return; w.sent = true; let afterId = ""; for (const j of W.jobs(w.plan, w.talk)) ({ id: afterId } = await A.db.collection("jobs").add({ ...j, afterId, status: "waiting", createdAt: j.order, files: [] })); A.week = null; A.keepWeek(); await A.saveTeam({ reviewed: false }); A.go(); },
-  bay: id => { CX.floor.pick = id; A.draw(); }, forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after the jobs it is on."); },
+  forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => { $("#fleet")?.close(); $("#about").showModal(); }, pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after the jobs it is on."); },
   unmoney: (id, el) => A.db.doc(`${el.dataset.c}/${id}`).delete(), close: (_, el) => el.closest("dialog").close(),
 };
 A.do = DO;
@@ -193,7 +210,7 @@ A.start = async function start() {
   document.addEventListener("click", e => { const el = e.target.closest("[data-do]"); if (!el || el.disabled) return; const f = DO[el.dataset.do] || CX.map?.DO[el.dataset.do]; if (f) Promise.resolve().then(() => f(el.dataset.id, el, e)).catch(A.fail); });
   document.addEventListener("toggle", e => { const d = e.target.closest?.("details[data-job]"); if (d) d.open ? A.open.add(d.dataset.job) : A.open.delete(d.dataset.job); }, true);
   $("#sheet").addEventListener("close", () => $("#sheetBody").replaceChildren());
-  $("#atOnce").addEventListener("change", e => A.saveTeam({ atOnce: +e.target.value }).then(() => A.toast("Saved. It counts from the next start.")).catch(A.fail)); try { A.floorView = localStorage.getItem("cx.floor") || "map"; } catch { A.floorView = "map"; }
+  $("#atOnce").addEventListener("change", e => A.saveTeam({ atOnce: +e.target.value }).then(() => A.toast("Saved. It counts from the next start.")).catch(A.fail));
   const box = $("#words"); box.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("#talk").requestSubmit(); } });
   $("#talk").addEventListener("submit", async e => { e.preventDefault(); const t = box.value.trim(); if (!t || A.busy) return; box.value = ""; box.placeholder = "Tell Atlas what you need";
     try { if (A.reply) { const id = A.reply; A.reply = null; await A.db.doc("jobs/" + id).update({ answer: t, status: "waiting", note: "" }); return A.go(); } if (A.week?.plan) { A.week.plan = null; return A.weekPlan(t); } if (A.week) return A.weekStep(t); await A.send(t); } catch (x) { box.value = t; A.fail(x); } });
