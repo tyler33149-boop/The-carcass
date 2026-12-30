@@ -57,7 +57,7 @@ A.go = async function go() {
 A.fresh = async () => (await A.db.collection("jobs").get()).docs.map(d => ({ id: d.id, ...d.data() }));
 A.env = j => ({ sample: A.sample, files: A.files, web: F.web(A.mcp), signal: A.ctl.signal, live: t => { A.live = t; const el = $("#live"); if (el) el.textContent = clip(t.slice(-220), 220); },
   lab: (kind, src, test, seconds) => F.run({ kind, src, test, seconds: Math.min(20, Math.max(3, Number(seconds) || 5)) }),
-  trade: (job, on) => CX.tradeUI ? CX.traderTools(CX.tradeUI.plug(), CX.tradeUI.box, job, on) : null,
+  trade: (job, on) => CX.tradeUI ? CX.tradeUI.ready().then(p => CX.traderTools(p, CX.tradeUI.box, job, on)) : null,
   put: p => A.db.doc("jobs/" + j.id).update(p),
   info: () => ({ files: files(), remember: A.team.remember || [], talk: j.day ? [] : A.talk.filter(m => m.at <= j.createdAt).slice(-6) }) });
 

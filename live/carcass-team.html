@@ -85,7 +85,7 @@ dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding
 <section id="v-trading" hidden><div id="plats" role="group" aria-label="Trading platform"></div><div id="join"></div><div id="desk" hidden><div id="acct"></div><div id="unsure"></div><div id="ready"></div>
 <div class="trade"><div><div id="pickbox"><label>Market<input id="market" type="search" autocomplete="off" placeholder="Search, for example gold or Bitcoin"></label><div id="found" hidden></div></div><div id="head"></div><div id="chart"></div><div class="tfs" role="group" aria-label="Chart length"><button data-do="tf" data-id="15m" aria-pressed="false">1 day</button><button data-do="tf" data-id="1h" aria-pressed="true">5 days</button><button data-do="tf" data-id="4h" aria-pressed="false">3 weeks</button><button data-do="tf" data-id="1d" aria-pressed="false">4 months</button></div><details><summary>These prices as a table</summary><div id="bars"></div></details></div>
 <div id="looks" hidden></div><div id="slip"><fieldset class="sides"><legend class="small">I think the price will</legend><label><input type="radio" name="side" id="side-buy" checked>Go up: buy</label><label><input type="radio" name="side" id="side-sell">Go down: sell</label></fieldset>
-<div class="two"><label>You put up, $<input id="t-margin" inputmode="decimal" autocomplete="off"></label><label>Times borrowed<input id="t-lev" inputmode="numeric" autocomplete="off" value="5"></label><label>Stop price<input id="t-stop" inputmode="decimal" autocomplete="off"></label><label>Target price<input id="t-target" inputmode="decimal" autocomplete="off"></label></div>
+<div class="two"><label><span id="sizeWord">You put up, $</span><input id="t-margin" inputmode="decimal" autocomplete="off"></label><label id="levBox">Times borrowed<input id="t-lev" inputmode="numeric" autocomplete="off" value="5"></label><label>Stop price<input id="t-stop" inputmode="decimal" autocomplete="off"></label><label>Target price<input id="t-target" inputmode="decimal" autocomplete="off"></label></div>
 <div id="sum" aria-live="polite"></div><button id="fit" data-do="fit" hidden>Size it to my limit</button><button class="go" id="go" data-do="review" disabled>Look over this buy</button></div></div>
 <div class="split"><div><h2>Open trades</h2><ul class="rows" id="open"></ul><div id="waiting"></div></div><div><h2>Past trades</h2><ul class="rows" id="past"></ul></div></div></div></section>
 <section id="v-money" hidden><div id="sums"></div><form id="cash"><label>Which way<select id="way"><option value="in">Came in</option><option value="out">Went out</option></select></label><label>Amount, $<input id="amount" inputmode="decimal" autocomplete="off"></label><label>What for<input id="what" autocomplete="off"></label><button class="go">Add it</button></form><div class="split"><div><h2>Everything written down</h2><div id="ledger"></div></div><div id="months"></div></div></section>
@@ -454,7 +454,7 @@ T.run = async function run(job, env) {
   const { sample, files, put } = env, made = new Set(job.files || []), state = { said: "", asked: "", ticket: job.ticket || "" };
   let last = 0; const live = t => { const n = Date.now(); if (n - last > 20000) { last = n; put({ beatAt: n }).catch(() => {}); } env.live?.(t); };
   const ctx = { files, web: env.web, lab: env.lab, made, state, trade: null, note: (t, f) => put({ note: t, beatAt: Date.now(), ...(f ? { files: f } : {}) }), sayBack: (understood, question) => put({ understood, beatAt: Date.now(), ...(question ? { question } : {}) }) };
-  if (job.who === "trader" && env.trade) ctx.trade = env.trade(job, id => { state.ticket = id; });
+  if (job.who === "trader" && env.trade) ctx.trade = await env.trade(job, id => { state.ticket = id; });
   const go = async extra => {
     const r = { text: "", cut: false };
     try { const a = await sample(T.workAsk(job, { ...env.info(), extra }), { tools: T.tools(job, ctx), signal: env.signal, modelTier: job.who === "builder" ? "complex" : "default", effort: job.who === "builder" ? "high" : "medium", cache: false, onText: ({ text: t }) => live(t) }); r.text = a.text || ""; r.cut = !!a.truncated; }
@@ -590,7 +590,8 @@ W.reviewText = jobs => { const w = jobs.filter(j => j.day), d = w.filter(j => j.
 //   order    {id, symbol, side, type, price, margin, leverage, status}
 //   closed   {id, symbol, side, margin, leverage, entry, exit, pnl, openedAt, closedAt, reason}
 // A platform that counts in lots gives {lots, perPoint} in place of margin and leverage; perPoint is what one whole step in
-// price is worth in the account's own money. A plug that can only look says looks: true, and nothing can be placed there.
+// price is worth in the account's own money. Its markets carry {perLot, minLots, maxLots, stepLots, gap}, and its tickets have
+// lots in place of margin and leverage. While a plug says looks: true, nothing can be placed there.
 // A plug's writing calls (open, close, protect, cancel) throw {ran: "no"} when the order certainly didn't happen and
 // {ran: "unknown"} when it might have. An order is sent once. After any answer but a clear no, the account is read.
 const CX = window.CX = window.CX || {};
@@ -599,62 +600,80 @@ TR.LIMITS = { lossPct: 2, maxLeverage: 20, dayLossPct: 5 };   // where a new cus
 TR.COST = 0.0004;   // about 0.04% of the size, in and out
 TR.limits = l => { const o = { ...TR.LIMITS }; for (const k of Object.keys(o)) { const n = K.num((l || {})[k]); if (n != null && n > 0) o[k] = n; } o.lossPct = Math.min(100, o.lossPct); o.dayLossPct = Math.min(100, o.dayLossPct); return o; };
 
+// Money in the account's own currency
+TR.money = cur => v => !cur || /^USD/.test(cur) ? K.usd(v) : v == null ? "–" : `${K.usd(v).replace("$", "")} ${cur}`;
+// The price this side really gets: a buy pays the asking price where the platform gives one
+TR.at = (q, side) => side !== "sell" && q?.ask > 0 ? q.ask : q?.price;
+TR.market = (list, symbol) => { const s = K.str(symbol, 32); return (list || []).find(m => m.symbol === s) || (list || []).find(m => m.symbol.toLowerCase() === s.toLowerCase()); };
+
 // Dollars won or lost when a position of this size goes from one price to another
 TR.move = (symbol, side, size, from, to) => {
   const d = (side === "sell" ? -1 : 1) * (to - from) * size;
   return /^USD[A-Z]{3}$/.test(symbol) ? d / to : d / from;   // priced in the other currency: worth less in dollars as it rises
 };
-TR.ticket = t => ({ symbol: K.str(t?.symbol, 24).toUpperCase(), side: t?.side === "sell" ? "sell" : "buy", margin: K.num(t?.margin), leverage: K.num(t?.leverage), stop: K.num(t?.stop), target: K.num(t?.target) });
+TR.ticket = t => ({ symbol: K.str(t?.symbol, 32), side: t?.side === "sell" ? "sell" : "buy", margin: K.num(t?.margin), leverage: K.num(t?.leverage), ...(t?.lots != null && t.lots !== "" ? { lots: K.num(t.lots) } : {}), stop: K.num(t?.stop), target: K.num(t?.target) });
 
 // Everything the customer should know before they tap, and every reason not to let them.
 TR.check = function check(raw, { market, price, account, positions, limits, lostToday }) {
-  const t = TR.ticket(raw), L = TR.limits(limits), problems = [], warnings = [], p = K.num(price), up = t.side === "buy";
+  const t = TR.ticket(raw), L = TR.limits(limits), problems = [], warnings = [], p = K.num(price), up = t.side === "buy", usd = TR.money(account?.currency), byLots = market?.perLot !== undefined;
   if (!market) return { ok: false, t, problems: [t.symbol ? `${t.symbol} isn't on your platform's list of markets.` : "Pick a market."], warnings };
   if (!market.open) problems.push(`${market.name} is closed right now.`);
   if (!(p > 0)) problems.push("There's no live price right now.");
-  if (!(t.margin > 0)) problems.push("Say how much you want to put up.");
+  if (byLots) {
+    if (!(market.perLot > 0)) problems.push("Your platform didn't say what a move in this market is worth, so the risk can't be worked out.");
+    if (!(t.lots > 0)) problems.push("Say how many lots.");
+    else { if (market.minLots && t.lots < market.minLots - 1e-9) problems.push(`The smallest size here is ${market.minLots} lots.`); if (market.maxLots && t.lots > market.maxLots + 1e-9) problems.push(`The largest size here is ${market.maxLots} lots.`);
+      if (market.stepLots) { const n = t.lots / market.stepLots; if (Math.abs(n - Math.round(n)) > 1e-6) problems.push(`Lots go in steps of ${market.stepLots} here.`); } }
+    if (market.gap > 0 && p > 0) for (const [w, v] of [["stop", t.stop], ["target", t.target]]) if (v > 0 && Math.abs(v - p) < market.gap) problems.push(`Your broker wants the ${w} at least ${K.price(market.gap)} away from the price.`);
+  } else if (!(t.margin > 0)) problems.push("Say how much you want to put up.");
   else { if (market.minMargin && t.margin < market.minMargin) problems.push(`The smallest amount here is ${K.usd(market.minMargin)}.`); if (market.maxMargin && t.margin > market.maxMargin) problems.push(`The largest amount here is ${K.usd(market.maxMargin)}.`); }
-  if (!(t.leverage >= 1) || !Number.isInteger(t.leverage)) problems.push("Borrowing must be a whole number, 1 or more.");
+  if (byLots) { /* the broker sets how much is borrowed */ }
+  else if (!(t.leverage >= 1) || !Number.isInteger(t.leverage)) problems.push("Borrowing must be a whole number, 1 or more.");
   else if (market.maxLeverage && t.leverage > market.maxLeverage) problems.push(`The most you can borrow here is ${market.maxLeverage} times.`);
   else if (t.leverage > L.maxLeverage) problems.push(`Your own limit is ${L.maxLeverage} times. Change it under Your limits if you mean it.`);
   if (!account) problems.push("Your account can't be read right now, so the trade can't be checked.");
   else { if (account.halted) problems.push("Your platform has stopped trading on this account.");
     if (account.free == null || account.equity == null) problems.push("Your platform didn't say how much is free to trade with.");
-    else if (t.margin > account.free) problems.push(`You have ${K.usd(account.free)} free to trade with.`); }
+    else if (t.margin > account.free || (byLots && !(account.free > 0))) problems.push(`You have ${usd(account.free)} free to trade with.`); }
   if (!(t.stop > 0)) problems.push("Set a stop: the price where the trade closes itself if you're wrong.");
   else if (p > 0 && (up ? t.stop >= p : t.stop <= p)) problems.push(`A stop on a ${up ? "buy" : "sell"} goes ${up ? "below" : "above"} the price now (${K.price(p)}).`);
   if (t.target != null && !(t.target > 0)) problems.push("The target must be a price.");
   else if (t.target != null && p > 0 && (up ? t.target <= p : t.target >= p)) problems.push(`A target on a ${up ? "buy" : "sell"} goes ${up ? "above" : "below"} the price now (${K.price(p)}).`);
   const out = { t, market, price: p, limits: L, problems, warnings };
-  if (p > 0 && t.margin > 0 && t.leverage >= 1) {
-    out.size = t.margin * t.leverage; out.cost = out.size * TR.COST; out.wipePct = 100 / t.leverage;
-    if (t.stop > 0) { out.stopPct = Math.abs(t.stop - p) / p * 100; out.loss = Math.max(0, -TR.move(t.symbol, t.side, out.size, p, t.stop)) + out.cost; }
-    if (t.target > 0) { out.targetPct = Math.abs(t.target - p) / p * 100; out.gain = TR.move(t.symbol, t.side, out.size, p, t.target) - out.cost; }
+  const sized = byLots ? market.perLot > 0 && t.lots > 0 : t.margin > 0 && t.leverage >= 1;
+  if (p > 0 && sized) {
+    const per = byLots ? market.perLot * t.lots : 0, gain = to => byLots ? (up ? 1 : -1) * (to - p) * per : TR.move(t.symbol, t.side, out.size, p, to);
+    out.size = byLots ? p * per : t.margin * t.leverage; out.cost = byLots ? 0 : out.size * TR.COST;
+    if (t.stop > 0) { out.stopPct = Math.abs(t.stop - p) / p * 100; out.loss = Math.max(0, -gain(t.stop)) + out.cost; }
+    if (t.target > 0) { out.targetPct = Math.abs(t.target - p) / p * 100; out.gain = gain(t.target) - out.cost; }
     const eq = account?.equity;
+    if (byLots && eq > 0) { out.times = out.size / eq; if (out.times > L.maxLeverage) problems.push(`This trade is worth ${out.times.toFixed(1)} times your whole account. Your own limit is ${L.maxLeverage} times. Use fewer lots, or change it under Your limits if you mean it.`); }
+    if (byLots && account?.free != null && out.loss > account.free) problems.push(`The stop would cost more than the ${usd(account.free)} you have free.`);
     if (out.loss != null && eq > 0) {
       out.lossPct = out.loss / eq * 100; out.most = eq * L.lossPct / 100;
-      if (out.loss > out.most) problems.push(`You'd lose about ${K.usd(out.loss)} at the stop. Your own limit is ${L.lossPct}% of your account, ${K.usd(out.most)}. Put up less, borrow less or move the stop closer.`);
+      if (out.loss > out.most) problems.push(`You'd lose about ${usd(out.loss)} at the stop. Your own limit is ${L.lossPct}% of your account, ${usd(out.most)}. ${byLots ? "Use fewer lots" : "Put up less, borrow less"} or move the stop closer.`);
       const day = eq * L.dayLossPct / 100;
       if (lostToday == null) problems.push("Today's losses can't be read right now, so your daily limit can't be checked.");
-      else if (lostToday >= day) problems.push(`You're down ${K.usd(lostToday)} today and your own daily limit is ${L.dayLossPct}% (${K.usd(day)}). Trading here opens again tomorrow.`);
-      else if (lostToday + out.loss > day) warnings.push(`If this one loses too, you reach your daily limit of ${K.usd(day)}.`);
+      else if (lostToday >= day) problems.push(`You're down ${usd(lostToday)} today and your own daily limit is ${L.dayLossPct}% (${usd(day)}). Trading here opens again tomorrow.`);
+      else if (lostToday + out.loss > day) warnings.push(`If this one loses too, you reach your daily limit of ${usd(day)}.`);
     }
-    if (out.loss != null && out.loss > t.margin * 0.9) warnings.push("The stop is further away than the money you put up. Your platform may refuse it, or close the trade before the stop.");
+    if (!byLots && out.loss != null && out.loss > t.margin * 0.9) warnings.push("The stop is further away than the money you put up. Your platform may refuse it, or close the trade before the stop.");
     if (out.stopPct != null && out.stopPct < TR.COST * 400) warnings.push("The stop is so close that ordinary wobble will probably hit it.");
     if (out.gain != null && out.gain <= 0) warnings.push("The target is so close that fees eat the win.");
-    else if (out.gain != null && out.loss != null && out.gain < out.loss) warnings.push(`You'd risk ${K.usd(out.loss)} to make ${K.usd(out.gain)}.`);
+    else if (out.gain != null && out.loss != null && out.gain < out.loss) warnings.push(`You'd risk ${usd(out.loss)} to make ${usd(out.gain)}.`);
   }
   const same = (positions || []).filter(x => x.symbol === t.symbol);
-  if (same.length) warnings.push(`You already have ${same.length === 1 ? "a trade" : same.length + " trades"} open in ${market.name}.`);
-  out.ok = !problems.length; return out;
+  if (same.length && byLots) problems.push(`You already have a trade open in ${market.name}. Here a second one can be merged into it or cancel it out, so close that one first.`);
+  else if (same.length) warnings.push(`You already have ${same.length === 1 ? "a trade" : same.length + " trades"} open in ${market.name}.`);
+  out.lots = byLots; out.money = usd; out.ok = !problems.length; return out;
 };
 // The ticket in sentences. Only numbers from check() go in.
 TR.words = function words(c) {
   if (!c.market || c.size == null) return [];
-  const n = c.market.name, up = c.t.side === "buy", out = [`You put up ${K.usd(c.t.margin)} and ${up ? "buy" : "sell"} ${K.usd(c.size)} worth of ${n}. You make money if it goes ${up ? "up" : "down"}.`];
-  if (c.loss != null) out.push(`If the price ${up ? "falls" : "rises"} ${c.stopPct.toFixed(2)}% to ${K.price(c.t.stop)}, the trade closes itself and you lose about ${K.usd(c.loss)}${c.lossPct != null ? `, ${c.lossPct.toFixed(1)}% of your account` : ""}.`);
-  if (c.gain != null) out.push(`If it ${up ? "rises" : "falls"} ${c.targetPct.toFixed(2)}% to ${K.price(c.t.target)}, it closes and you make about ${K.usd(Math.max(0, c.gain))}.`);
-  out.push(`Fees are about ${K.usd(c.cost)}, already counted. A fast market can jump past your stop. Then you lose more than this, and more than you put up.`);
+  const n = c.market.name, up = c.t.side === "buy", usd = c.money, out = [c.lots ? `You ${up ? "buy" : "sell"} ${c.t.lots} ${c.t.lots === 1 ? "lot" : "lots"} of ${n}, worth about ${usd(c.size)}${c.times ? `, ${c.times.toFixed(1)} times your account` : ""}. You make money if it goes ${up ? "up" : "down"}.` : `You put up ${usd(c.t.margin)} and ${up ? "buy" : "sell"} ${K.usd(c.size)} worth of ${n}. You make money if it goes ${up ? "up" : "down"}.`];
+  if (c.loss != null) out.push(`If the price ${up ? "falls" : "rises"} ${c.stopPct.toFixed(2)}% to ${K.price(c.t.stop)}, the trade closes itself and you lose about ${usd(c.loss)}${c.lossPct != null ? `, ${c.lossPct.toFixed(1)}% of your account` : ""}.`);
+  if (c.gain != null) out.push(`If it ${up ? "rises" : "falls"} ${c.targetPct.toFixed(2)}% to ${K.price(c.t.target)}, it closes and you make about ${usd(Math.max(0, c.gain))}.`);
+  out.push(`${c.lots ? "Your broker's commission and overnight charges aren't counted here." : `Fees are about ${usd(c.cost)}, already counted.`} A fast market can jump past your stop. Then you lose more than this${c.lots ? "" : ", and more than you put up"}.`);
   return out;
 };
 TR.lostToday = (closed, positions, now = Date.now()) => { if (!Array.isArray(closed)) return null; const from = K.dayStart(now), sum = closed.filter(x => x.closedAt >= from).reduce((n, x) => n + (x.pnl || 0), 0) + (positions || []).reduce((n, x) => n + Math.min(0, x.pnl || 0), 0); return Math.max(0, -sum); };
@@ -662,7 +681,7 @@ TR.lostToday = (closed, positions, now = Date.now()) => { if (!Array.isArray(clo
 TR.moved = (seen, price, stop) => Math.abs(price - seen) > Math.max(seen * 0.0002, Math.abs(seen - stop) * 0.1);
 
 const near = (a, b) => a != null && b != null && Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.02);
-TR.find = (t, rows, before, since) => (rows || []).find(x => !before.has(x.id) && x.symbol === t.symbol && x.side === t.side && (x.margin == null || near(x.margin, t.margin)) && (!x.openedAt || x.openedAt >= since - 60e3));
+TR.find = (t, rows, before, since) => (rows || []).find(x => !before.has(x.id) && x.symbol === t.symbol && x.side === t.side && (x.margin == null || near(x.margin, t.margin)) && (t.lots == null || x.lots == null || x.lots <= t.lots + 1e-9) && (!x.openedAt || x.openedAt >= since - 60e3));
 // Is the order in the account? Looks at open trades, then at ones that opened and already closed.
 TR.look = async function look(plug, t, before, since, tries = 3, wait = 1500) {
   let read = false;
@@ -686,7 +705,8 @@ TR.place = async function place({ plug, ticket, seen, limits, save, wait }) {
     const t = TR.ticket(ticket); let price, account, positions, closed, markets;
     try { [price, account, positions, closed, markets] = await Promise.all([plug.quote(t.symbol), plug.account(), plug.positions(), plug.closed(100), plug.markets()]); }
     catch (e) { return { state: "blocked", problems: [`Your account couldn't be read, so nothing was sent. ${e.say || ""}`.trim()] }; }
-    const c = TR.check(t, { market: markets.find(m => m.symbol === t.symbol), price: price.price, account, positions, limits, lostToday: TR.lostToday(closed, positions) });
+    if (plug.looks) return { state: "blocked", problems: ["Carcass can only look at this account."] };
+    const c = TR.check(t, { market: TR.market(markets, t.symbol), price: TR.at(price, t.side), account, positions, limits, lostToday: TR.lostToday(closed, positions) });
     if (!c.ok) return { state: "blocked", problems: c.problems, check: c };
     if (!(seen > 0) || TR.moved(seen, c.price, t.stop)) return { state: "moved", price: c.price, check: c };
     const before = new Set([...positions, ...closed].map(x => x.id)), since = Date.now(), key = ("cx-" + K.id() + K.id()).slice(0, 40);
@@ -765,7 +785,7 @@ CX.plugs.vembit = function vembit(mcp) {
     },
     async markets() { if (list && Date.now() - listAt < 300e3) return list; const p = must(await read("list_markets"), "markets"); listAt = Date.now();
       return list = p.map(m => ({ symbol: K.str(m.symbol || m.slug, 24), name: K.str(m.name, 60) || K.str(m.symbol, 24), kind: K.str(m.class, 20), open: m.open !== false, maxLeverage: n(m.maxLeverage), minMargin: n(m.minMargin), maxMargin: n(m.maxMargin) })).filter(m => m.symbol); },
-    async quote(symbol) { const p = must(await read("get_ticker", { symbols: symbol }), "tickers"), q = p.find(x => (x.symbol || x.slug) === symbol), v = n(q?.price); if (!(v > 0)) throw { code: "no_price", say: `Vembit has no price for ${symbol} right now.`, ran: "no" }; return { price: v, change: n(q.change24h), high: n(q.high24h), low: n(q.low24h), at: when(q.at) }; },
+    async quote(symbol) { symbol = String(symbol).toUpperCase(); const p = must(await read("get_ticker", { symbols: symbol }), "tickers"), q = p.find(x => (x.symbol || x.slug) === symbol), v = n(q?.price); if (!(v > 0)) throw { code: "no_price", say: `Vembit has no price for ${symbol} right now.`, ran: "no" }; return { price: v, change: n(q.change24h), high: n(q.high24h), low: n(q.low24h), at: when(q.at) }; },
     async candles(symbol, interval, limit) { const p = must(await read("get_candles", { symbol, interval, limit: Math.min(500, limit || 120) }), "candles"); return p.map(x => ({ t: when(x.t ?? x.time), o: n(x.o ?? x.open), h: n(x.h ?? x.high), l: n(x.l ?? x.low), c: n(x.c ?? x.close) })).filter(x => x.t && x.c > 0).sort((a, b) => a.t - b.t); },
     async positions() { return must(await read("list_positions"), "positions").map(x => ({ id: String(x.id), symbol: K.str(x.symbol || x.slug, 24), side: side(x.side), margin: n(x.margin), leverage: n(x.leverage), entry: pick(x, "entry", "entryPrice"), price: pick(x, "price", "mark", "markPrice", "currentPrice"), liq: pick(x, "liq", "liquidationPrice"), stop: pick(x, "sl", "stopLoss"), target: pick(x, "tp", "takeProfit"), pnl: pick(x, "pnl", "unrealizedPnl", "unrealisedPnl"), openedAt: when(x.openTime ?? x.openedAt) })); },
     async orders() { return must(await read("list_pending_orders", { limit: 20 }), "orders").map(x => ({ id: String(x.id), symbol: K.str(x.symbol || x.slug, 24), side: side(x.side), type: K.str(x.type, 12), price: n(x.triggerPrice), margin: n(x.margin), leverage: n(x.leverage), status: K.str(x.status, 20) })); },
@@ -794,10 +814,11 @@ CX.traderTools = (plug, box, job, onTicket) => ({ tools: first => {
     { name: "read_market", description: "The live price and recent movement of one market, in numbers.", inputSchema: P({ symbol: S("exact symbol from find_market"), interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] } }), execute: a => ask(async () => { const [q, c] = await Promise.all([plug.quote(str(a.symbol, 24)), plug.candles(str(a.symbol, 24), a.interval || "1h", 200)]); return { now: q, candles: TR.read(c) }; }) },
     { name: "my_account", description: "The owner's balance, open trades, waiting orders and own limits.", inputSchema: P({}), execute: () => ask(async () => { const [account, open, waiting, limits] = await Promise.all([plug.account(), plug.positions(), plug.orders().catch(() => "couldn't be read"), box.limits()]); return { account, open, waiting, ownLimits: limits }; }) },
     { name: "my_past_trades", description: "The owner's last closed trades.", inputSchema: P({ how_many: N("up to 100") }, []), execute: a => ask(() => plug.closed(Math.min(100, Math.max(1, Number(a.how_many) || 30)))) },
-    ...(plug?.looks ? [] : [{ name: "prepare_trade", description: "Fill in a ticket for the owner to look over. This does not place anything. It is checked against their account and limits first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: ["buy", "sell"] }, margin: N("dollars they put up"), leverage: N("whole number"), stop: N("price where it closes if wrong"), target: N("price where it closes if right"), why: S("the reason, in plain words"), against: S("the case against it, in plain words") }, ["symbol", "side", "margin", "leverage", "stop", "why", "against"]),
+    ...(plug?.looks ? [] : [{ name: "prepare_trade", description: "Fill in a ticket for the owner to look over. This does not place anything. It is checked against their account and limits first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: ["buy", "sell"] }, ...(plug?.lots ? { lots: N("size in lots") } : { margin: N("dollars they put up"), leverage: N("whole number") }), stop: N("price where it closes if wrong"), target: N("price where it closes if right"), why: S("the reason, in plain words"), against: S("the case against it, in plain words") }, ["symbol", "side", ...(plug?.lots ? ["lots"] : ["margin", "leverage"]), "stop", "why", "against"]),
       execute: a => ask(async () => { first(); if (text(a.against).length < 15) throw new Error("Give the case against it too.");
-        const t = TR.ticket(a), [markets, q, account, positions, closed, limits] = await Promise.all([plug.markets(), plug.quote(t.symbol), plug.account(), plug.positions(), plug.closed(100), box.limits()]);
-        const c = TR.check(t, { market: markets.find(m => m.symbol === t.symbol), price: q.price, account, positions, limits, lostToday: TR.lostToday(closed, positions) });
+        const t = TR.ticket(a), [markets, q0, account, positions, closed, limits] = await Promise.all([plug.markets(), plug.quote(t.symbol), plug.account(), plug.positions(), plug.closed(100), box.limits()]);
+        const market = TR.market(markets, t.symbol), q = { price: TR.at(q0, t.side) }; if (market) t.symbol = market.symbol;
+        const c = TR.check(t, { market, price: q.price, account, positions, limits, lostToday: TR.lostToday(closed, positions) });
         if (!c.ok) return { prepared: false, problems: c.problems };
         const id = await box.addTicket({ ...t, why: text(a.why, 900), against: text(a.against, 900), at: q.price, jobId: job.id, by: "Trader", plat: plug.id }); onTicket(id);
         return { prepared: true, note: "The ticket is waiting for the owner. Nothing has been placed.", inWords: TR.words(c), warnings: c.warnings }; }) }]),
@@ -806,10 +827,11 @@ CX.traderTools = (plug, box, job, onTicket) => ({ tools: first => {
 } catch (e) { console.warn("CX module 42-trade-tools.js failed to load", e); } })();
 /* 43-plug-mt5.js */
 ;(function () { try {
-// 43-plug-mt5.js: the MetaTrader 5 plug. It only looks. MetaTrader's own connection runs on the customer's computer, so the
+// 43-plug-mt5.js: the MetaTrader 5 plug. MetaTrader's own connection runs on the customer's computer, so the
 // page reaches it as host:metatrader5, and only inside the Claude desktop app on that computer.
-// Placing is left out on purpose: MetaTrader counts in lots, and how its order buttons want lots and stops has not been
-// seen on a real terminal yet. check() writes down what this terminal calls its reading boxes and answers, never a value,
+// It looks at any account. It places, changes and closes on practice accounts only, because it hasn't been proven on a real
+// terminal yet. Before every order the account is read again, and anything but a practice account stops it there.
+// The order boxes are the ones MetaTrader itself lists (build 6230). An order is sent once, always. check() writes down what this terminal calls its reading boxes and answers, never a value,
 // so a version that names things differently can be fixed.
 // Field names below come from an open-source reader tested on a live terminal. Where a name isn't certain, more than one is
 // tried, and what can't be found is left empty, never guessed.
@@ -821,7 +843,12 @@ const stamp = v => { const s = String(v || "").trim().replace(/^(\d{4})\.(\d\d)\
 const AWAY = new Set(["server_not_connected", "server_not_found", "selection_required", "no_mcp", "not_granted", "consent_required", "capability_disabled", "capability_removed", "not_in_manifest", "self_only"]);
 const say = (c, m) => AWAY.has(c) ? "MetaTrader isn't reachable from here." : c === "approval_required" || c === "cancelled" ? "You didn't allow it, so nothing was read." : /401|unauthori/i.test(m) ? "MetaTrader didn't accept the key. Make a new one, put it in the settings file and restart both programs." : K.str(m, 240) || "MetaTrader didn't answer. Is it open?";
 const PERIOD = { "15m": ["M15", 9e5], "1h": ["H1", 36e5], "4h": ["H4", 144e5], "1d": ["D1", 864e5] };
-const CONFIG = JSON.stringify({ mcpServers: { metatrader5: { command: "npx", args: ["-y", "mcp-remote@0.18.3", "http://127.0.0.1:22346/mcp", "--header", "Authorization:${MT5_KEY}", ...["trade_*", "chart_*", "*shell*", "write*", "edit*", "delete*", "create*", "replace*", "send_*", "tester_*"].flatMap(x => ["--ignore-tool", x])], env: { MT5_KEY: "Bearer PUT-YOUR-KEY-HERE" } } } }, null, 2);
+const TRADE = ["trade_send_market_order", "trade_close_single_position", "trade_modify_sl_tp", "trade_delete_order"], OTHER = ["chart_*", "*shell*", "write*", "edit*", "delete*", "create*", "replace*", "send_*", "tester_*"];
+// Only a plain no counts as "nothing happened". Everything else might have gone through, so the account is looked at.
+const SAID_NO = /not enough|insufficient|no money|invalid (?:stops|s\/l|volume|price|order|symbol|ticket|position|parameter|argument|fill|expiration|request)|market (?:is )?closed|disabled|not allowed|prohibited|rejected|is not available|unknown tool|not found|no changes|must be/i, UNCLEAR = /time[d ]?.?out|connection|network|may have|unknown (?:error|outcome)/i;
+const RET_NO = new Set([10006, 10007, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10022, 10025, 10026, 10027, 10030, 10033, 10034, 10035, 10036, 10038, 10040, 10042, 10043, 10044, 10045, 10046]);
+const lines = hide => JSON.stringify({ mcpServers: { metatrader5: { command: "npx", args: ["-y", "mcp-remote@0.18.3", "http://127.0.0.1:22346/mcp", "--header", "Authorization:${MT5_KEY}", ...[...hide, ...OTHER].flatMap(x => ["--ignore-tool", x])], env: { MT5_KEY: "Bearer PUT-YOUR-KEY-HERE" } } } }, null, 2);
+const LOOK = lines(["trade_*"]), PRACTISE = lines(["trade_send_pending_order", "trade_close_by_position"]);
 
 CX.plugs = CX.plugs || {};
 CX.plugs.mt5 = function mt5(mcp) {
@@ -843,18 +870,37 @@ CX.plugs.mt5 = function mt5(mcp) {
   const range = async (tool, back, extra, key) => { const c = await clock(), ask = to => read(tool, { ...extra, datetime_from: iso(to - back), datetime_to: iso(to) }); let p; try { p = await ask(c.now + c.gap); } catch (e) { if (!(c.gap > 0) || !/datetime|range/i.test(e.said || "")) throw e; p = await ask(c.now); } return { list: rows(p, key), at: v => { const t = stamp(v); return t ? t - c.gap : 0; } }; };
   // what one whole step in price is worth in the account's own money, for this many lots
   const worth = (m, lots) => { const v = n(m?.tick_value), s = n(m?.tick_size); return v > 0 && s > 0 && lots > 0 ? v / s * lots : null; };
-  return {
-    id: "mt5", name: "MetaTrader 5", server: SERVER, looks: true, copy: CONFIG,
-    how: { intro: "Carcass can look at your MetaTrader 5 account through the MetaTrader program on your own computer. It can't place trades there yet. Your password and key never leave that computer.",
+  // Can it place here? Works it out from a fresh answer and keeps the reason in plain words.
+  const judge = p => {
+    const a = K.obj(p?.account) || {}, t = K.obj(p?.terminal) || {}, demo = /^(demo|contest)$/i.test(String(a.type || ""));
+    const why = !demo ? "real" : a.read_only === true ? "readonly" : t.mcp_trade_allowed !== true || !me.takesOrders ? "off" : "";
+    me.why = why; me.looks = !!why; return why;
+  };
+  const NO = { real: "This isn't a practice account, so nothing was sent. Placing here works on practice accounts only for now.", readonly: "This sign-in can only look, so nothing was sent.", off: "Placing isn't switched on in MetaTrader, so nothing was sent." };
+  const guard = async () => { let p; try { p = await once("get_trading_account_info"); } catch (e) { throw { say: `Your account couldn't be read, so nothing was sent. ${e.say || ""}`.trim(), ran: "no" }; } const why = judge(p); if (why) throw { say: NO[why], ran: "no" }; };
+  const write = async (tool, input) => {
+    await guard(); for (const k of Object.keys(held)) delete held[k];
+    let r; try { r = await mcp.callTool(SERVER, tool, input, { cache: false }); } catch (e) { const m = K.str(e?.message, 240), no = AWAY.has(e?.code) || ["approval_required", "blocked_by_policy", "bad_request"].includes(e?.code) || (e?.code === "tool_error" && SAID_NO.test(m) && !UNCLEAR.test(m)); throw { code: e?.code || "", say: say(e?.code, m), ran: no ? "no" : "unknown" }; }
+    let p = r?.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch { /* plain words */ } }
+    const code = K.obj(p) ? pick(p, "retcode", "result_retcode", "code") : null, bad = r?.isError || (K.obj(p) && (p.ok === false || p.error)) || RET_NO.has(code), m = K.str(p?.error?.message || p?.error || p?.message || p?.comment || (typeof p === "string" ? p : ""), 240);
+    if (bad) throw { code: "tool_error", say: m || "MetaTrader said no.", ran: RET_NO.has(code) || (SAID_NO.test(m) && !UNCLEAR.test(m)) ? "no" : "unknown" };
+    return p;
+  };
+  const ticket = id => { const v = Number(id); if (!Number.isSafeInteger(v) || v <= 0) throw { say: "This page can't name that trade safely. Use MetaTrader itself.", ran: "no" }; return v; };
+  const row = async (id, list, what) => { let p; try { p = rows(await once("get_trading_open_positions"), list); } catch (e) { throw { say: e.say, ran: "no" }; } const x = p.find(x => String(x.position_id != null && list === "positions" ? x.position_id : x.order_id ?? x.ticket ?? "") === id); if (!x) throw { say: `That ${what} isn't there any more.`, ran: "no" }; return x; };
+  let boxes = false; const findBoxes = async () => { try { const p = (await mcp.describeTool(SERVER, TRADE[0]))?.inputSchema?.properties; boxes = !!p && ["symbol", "type", "volume", "sl", "tp", "comment"].every(k => k in p); } catch { boxes = false; } me.takesOrders = boxes; };
+  const me = {
+    id: "mt5", name: "MetaTrader 5", server: SERVER, lots: true, looks: true, why: "off", takesOrders: false, copy: LOOK, copyPractice: PRACTISE,
+    how: { intro: "Carcass can look at your MetaTrader 5 account through the MetaTrader program on your own computer. It can place trades on a practice account, never on a real one for now. Your password and key never leave that computer.",
       steps: ["In MetaTrader 5, sign in to a demo account to begin with.", "Open Tools, Options, AI Assistant, and set Trading to Disabled.", "Open Tools, Options, MCP. Tick Enable internal server and make an API key. Then close MetaTrader and open it again.", "Install Node from nodejs.org if this computer doesn't have it. The small bridge between the two programs needs it.", "In the Claude desktop app, open Settings, Developer, Edit Config, and add the lines below with your own key in them. Don't paste the key here or in a chat.", "Restart the Claude desktop app and open this page in it."],
       after: "This only works in the Claude desktop app on the computer MetaTrader runs on, not in a web browser or on a phone. The lines below also keep MetaTrader's order buttons locked away from Claude." },
-    async status() { const p = await money(); if (p.terminal?.server_connected === false) throw { say: "MetaTrader is open, but it isn't signed in to your broker.", ran: "no" }; return { connected: true, canTrade: false, currency: K.str(p.account?.currency, 6) }; },
+    async status() { const [p] = await Promise.all([money(), findBoxes()]); if (p.terminal?.server_connected === false) throw { say: "MetaTrader is open, but it isn't signed in to your broker.", ran: "no" }; judge(p); return { connected: true, canTrade: !me.looks, currency: K.str(p.account?.currency, 6) }; },
     async account() {
-      const p = await money(), a = K.obj(p.account); if (!a) throw { code: "shape", say: "MetaTrader answered in a way this page doesn't know.", ran: "no" };
+      const p = await money(), a = K.obj(p.account); judge(p); if (!a) throw { code: "shape", say: "MetaTrader answered in a way this page doesn't know.", ran: "no" };
       const equity = n(a.equity), used = n(a.margin), type = String(a.type || "").toLowerCase();
       return { equity, cash: n(a.balance), free: pick(a, "margin_free", "free_margin", "margin_available") ?? (equity != null && used != null ? equity - used : null), pnl: n(a.profit), currency: K.str(a.currency, 6), halted: false, demo: /demo|contest/.test(type) };
     },
-    async markets() { return (await watch()).map(m => ({ symbol: K.str(m.symbol, 32), name: K.str(m.description, 60) || K.str(m.symbol, 32), kind: K.str(m.currency_profit, 6), open: !/disabled|close only/i.test(`${m.trade_mode_name ?? ""} ${m.trade_mode ?? ""}`) && n(m.trade_mode) !== 0, maxLeverage: null, minMargin: null, maxMargin: null })).filter(m => m.symbol); },
+    async markets() { return (await watch()).map(m => ({ symbol: K.str(m.symbol, 32), name: K.str(m.description, 60) || K.str(m.symbol, 32), kind: K.str(m.currency_profit, 6), open: !/disabled|close only/i.test(`${m.trade_mode_name ?? ""} ${m.trade_mode ?? ""}`) && n(m.trade_mode) !== 0, maxLeverage: null, minMargin: null, maxMargin: null, perLot: worth(m, 1), minLots: n(m.volume_min), maxLots: n(m.volume_max), stepLots: n(m.volume_step), gap: (n(m.trade_stops_level) || 0) * (n(m.point) || 0) })).filter(m => m.symbol); },
     async quote(symbol) { const m = (await watch()).find(x => x.symbol === symbol), v = n(m?.bid) || n(m?.last); if (!(v > 0)) throw { code: "no_price", say: `MetaTrader has no price for ${symbol}. Add it to Market Watch.`, ran: "no" }; return { price: v, ask: n(m.ask), change: null, high: null, low: null, at: 0 }; },
     async candles(symbol, interval, limit = 120) { const [period, ms] = PERIOD[interval] || PERIOD["1h"], r = await range("get_chart_history", limit * ms * 2.5, { symbol, period, limit: Math.ceil(limit * 3) }, "history"); return r.list.map(x => ({ t: r.at(x.time), o: n(x.open), h: n(x.high), l: n(x.low), c: n(x.close) })).filter(x => x.t && x.c > 0).sort((a, b) => a.t - b.t).slice(-limit); },
     async positions() {
@@ -864,7 +910,7 @@ CX.plugs.mt5 = function mt5(mcp) {
         let per = worth(w.find(m => m.symbol === x.symbol), lots); const should = per && entry && price ? (sd === "sell" ? -1 : 1) * (price - entry) * per : null;
         if (should != null && profit != null && Math.abs(should - profit) > Math.max(1, Math.abs(profit) * 0.25)) per = null;   // the sum doesn't match MetaTrader's own, so don't show ours
         const pos = v => v > 0 ? v : null;
-        return { id: String(x.position_id ?? x.ticket ?? ""), symbol: K.str(x.symbol, 32), side: sd, lots, margin: null, leverage: null, entry, price, liq: null, stop: pos(pick(x, "sl", "stop_loss")), target: pos(pick(x, "tp", "take_profit")), stopUnknown: !["sl", "stop_loss"].some(k => k in x), perPoint: per, pnl: profit, openedAt: t ? t - c.gap : 0 };
+        return { id: String(x.position_id ?? x.ticket ?? ""), symbol: K.str(x.symbol, 32), side: sd, lots, margin: null, leverage: null, entry, price, liq: null, stop: pos(pick(x, "sl", "stop_loss")), target: pos(pick(x, "tp", "take_profit")), stopUnknown: !["sl", "stop_loss"].some(k => k in x), perPoint: per, pnl: profit, openedAt: t && c.sure ? t - c.gap : 0 };
       });
     },
     async orders() { return rows(await live(), "orders").map(x => ({ id: String(x.order_id ?? x.ticket ?? ""), symbol: K.str(x.symbol, 32), side: side(x.type), type: K.str(x.type, 24), price: pick(x, "price_open", "open_price"), lots: pick(x, "volume_current", "volume_initial"), margin: null, leverage: null, status: K.str(x.state, 20) })); },
@@ -872,16 +918,23 @@ CX.plugs.mt5 = function mt5(mcp) {
       const get = days => range("get_trading_history_positions", days * 864e5, { limit: 1000 }, "positions"); let r = await get(30); if (r.list.length >= 1000) r = await get(2); if (r.list.length >= 1000) throw { say: "Too many past trades to read at once.", ran: "no" };
       return r.list.map(x => ({ id: String(x.position_id ?? ""), symbol: K.str(x.symbol, 32), side: side(x.type), lots: pick(x, "close_volume", "open_volume"), margin: null, leverage: null, entry: n(x.open_price), exit: n(x.close_price), pnl: n(x.profit) == null ? null : n(x.profit) + (pick(x, "swap", "swaps") || 0) + (pick(x, "commission", "commissions") || 0), openedAt: r.at(x.open_time), closedAt: r.at(x.close_time), reason: K.str(x.close_reason, 30) })).filter(x => x.closedAt).sort((a, b) => b.closedAt - a.closedAt).slice(0, limit);
     },
+    // ---- orders, on practice accounts only. Called only from a tap (62-trade-ui.js). No agent has a way in.
+    open: async (t, key) => { if (!(t.lots > 0) || !(t.stop > 0)) throw { say: "A trade here needs lots and a stop.", ran: "no" }; return write("trade_send_market_order", { symbol: t.symbol, type: t.side === "sell" ? "sell" : "buy", volume: t.lots, sl: t.stop, ...(t.target ? { tp: t.target } : {}), comment: String(key || "").slice(0, 31) }); },
+    close: async id => { const x = await row(id, "positions", "trade"); return write("trade_close_single_position", { symbol: x.symbol, position_ticket: ticket(id) }); },
+    // MetaTrader refuses a value that is already set, so only what changed is sent
+    protect: async (id, stop, target) => { const x = await row(id, "positions", "trade"), was = (a, b) => pick(x, a, b) || 0, off = (v, w) => v > 0 && Math.abs(v - w) > Math.abs(w) * 1e-7, out = { ...(off(stop, was("sl", "stop_loss")) ? { sl: stop } : {}), ...(off(target, was("tp", "take_profit")) ? { tp: target } : {}) }; if (!Object.keys(out).length) throw { say: "Those are the same as before, so there was nothing to change.", ran: "no" }; return write("trade_modify_sl_tp", { symbol: x.symbol, position_ticket: ticket(id), ...out }); },
+    cancel: async id => { const x = await row(id, "orders", "order"); return write("trade_delete_order", { symbol: x.symbol, order_ticket: ticket(id) }); },
     // Names only: which buttons this MetaTrader has, what each asks for and what it calls its answers. No values are kept.
     async check() {
       const out = { inputs: {}, answers: {} }, names = (v, d = 0) => Array.isArray(v) ? [v.length ? names(v[0], d + 1) : "empty"] : K.obj(v) && d < 5 ? Object.fromEntries(Object.keys(v).slice(0, 80).map(k => [k, names(v[k], d + 1)])) : v === null ? "null" : typeof v;
-      for (const t of [...CX.plugs.mt5.tools]) { try { out.inputs[t] = (await mcp.describeTool(SERVER, t))?.inputSchema || null; } catch (e) { out.inputs[t] = "not shown: " + K.str(e?.code, 40); } }
+      for (const t of CX.plugs.mt5.tools) { try { out.inputs[t] = (await mcp.describeTool(SERVER, t))?.inputSchema || null; } catch (e) { out.inputs[t] = "not shown: " + K.str(e?.code, 40); } }
       for (const [k, f] of [["account", money], ["markets", watch], ["open", live], ["time", () => read("get_time_information")]]) { try { out.answers[k] = names(await f()); } catch (e) { out.answers[k] = "no answer: " + K.str(e?.code, 40); } }
       return out;
     },
   };
+  return me;
 };
-CX.plugs.mt5.tools = ["get_trading_account_info", "get_trading_open_positions", "get_trading_history_positions", "get_marketwatch_symbols", "get_chart_history", "get_time_information"];
+CX.plugs.mt5.tools = ["get_trading_account_info", "get_trading_open_positions", "get_trading_history_positions", "get_marketwatch_symbols", "get_chart_history", "get_time_information", ...TRADE];
 } catch (e) { console.warn("CX module 43-plug-mt5.js failed to load", e); } })();
 /* 50-floor.js */
 ;(function () { try {
@@ -1007,7 +1060,7 @@ A.go = async function go() {
 A.fresh = async () => (await A.db.collection("jobs").get()).docs.map(d => ({ id: d.id, ...d.data() }));
 A.env = j => ({ sample: A.sample, files: A.files, web: F.web(A.mcp), signal: A.ctl.signal, live: t => { A.live = t; const el = $("#live"); if (el) el.textContent = clip(t.slice(-220), 220); },
   lab: (kind, src, test, seconds) => F.run({ kind, src, test, seconds: Math.min(20, Math.max(3, Number(seconds) || 5)) }),
-  trade: (job, on) => CX.tradeUI ? CX.traderTools(CX.tradeUI.plug(), CX.tradeUI.box, job, on) : null,
+  trade: (job, on) => CX.tradeUI ? CX.tradeUI.ready().then(p => CX.traderTools(p, CX.tradeUI.box, job, on)) : null,
   put: p => A.db.doc("jobs/" + j.id).update(p),
   info: () => ({ files: files(), remember: A.team.remember || [], talk: j.day ? [] : A.talk.filter(m => m.at <= j.createdAt).slice(-6) }) });
 
@@ -1155,11 +1208,11 @@ A.start = async function start() {
 const CX = window.CX = window.CX || {};
 const K = CX.core, TR = CX.trade, T = CX.team, { H, price, ago, num } = K, U = CX.tradeUI = {};
 let A, plug, $, put, uid = "", timer, S = { state: "", say: "", acct: null, pos: [], ord: [], closed: null, markets: [], sym: "", quote: null, candles: [], tf: "1h", all: [], tickets: [], limits: { ...TR.LIMITS }, from: null, at: 0, busy: "" };
-U.S = S; U.plug = () => plug; U.on = () => S.state === "on" || S.state === "read";
+U.S = S; U.plug = () => plug; U.ready = async () => { /* whether it may place is known only after a look */ const p = plug; if (p?.looks !== undefined) await p.status().catch(() => {}); return p; }; U.on = () => S.state === "on" || S.state === "read";
 const root = () => uid ? "data/users/" + uid : "mytrading", doc = id => A.db.doc(`${root()}/${id}`);
 U.box = { limits: async () => S.limits, async addTicket(t) { const id = "t-" + K.id(); await doc(id).set({ plat: plug.id, ...t, kind: "ticket", status: "prepared", createdAt: Date.now() }); return id; } };
 const PLUGS = [["vembit", "Vembit"], ["mt5", "MetaTrader 5"]];
-const usd = v => { const c = S.acct?.currency; return !c || /^USD/.test(c) ? K.usd(v) : v == null ? "–" : `${K.usd(v).replace("$", "")} ${c}`; };   // the account's own money
+const usd = v => TR.money(S.acct?.currency)(v);   // the account's own money
 const mine = () => S.tickets = S.all.filter(t => (t.plat || "vembit") === plug.id), stake = x => x.lots != null ? `${x.lots} ${x.lots === 1 ? "lot" : "lots"}` : `${usd(x.margin)} put up, ${x.leverage} times borrowed`;
 // Move to another platform. Nothing read from one is ever shown under the other.
 U.use = function use(id, keep) {
@@ -1170,18 +1223,18 @@ U.use = function use(id, keep) {
 };
 
 /* ---------- reading ---------- */
-const val = id => $("#" + id).value, form = () => ({ symbol: S.sym, side: $("#side-sell").checked ? "sell" : "buy", margin: val("t-margin"), leverage: val("t-lev"), stop: val("t-stop"), target: val("t-target") });
+const val = id => $("#" + id).value, form = () => ({ symbol: S.sym, side: $("#side-sell").checked ? "sell" : "buy", ...(plug.lots ? { lots: val("t-margin") } : { margin: val("t-margin"), leverage: val("t-lev") }), stop: val("t-stop"), target: val("t-target") });
 const market = () => S.markets.find(m => m.symbol === S.sym), nameOf = s => S.markets.find(m => m.symbol === s)?.name || s;
 const open = () => S.tickets.filter(t => ["placing", "unsure"].includes(t.status) && Date.now() - (t.sentAt || 0) > (S.busy ? 9e9 : 0));
-const checked = () => TR.check(form(), { market: market(), price: S.quote?.price, account: S.acct, positions: S.pos, limits: S.limits, lostToday: TR.lostToday(S.closed, S.pos) });
+const checked = () => TR.check(form(), { market: market(), price: TR.at(S.quote, form().side), account: S.acct, positions: S.pos, limits: S.limits, lostToday: TR.lostToday(S.closed, S.pos) });
 U.refresh = async function refresh() {
   const p0 = plug; if (S.reading === p0) return; S.reading = p0;
   try {
     if (!U.on()) { const s = await p0.status(); if (plug !== p0) return; if (!s.connected) throw { off: true, say: `${p0.name} isn't connected yet.` }; S.state = s.canTrade ? "on" : "read"; S.ending = s.ending; }
     const [a, p, o, c] = await Promise.all([p0.account(), p0.positions(), p0.orders().catch(() => S.ord), p0.closed(100).catch(() => null)]); if (plug !== p0) return;
-    S.acct = a; S.pos = p; S.ord = o; S.closed = c; S.at = Date.now(); S.say = ""; if (!S.markets.length) { const m = await p0.markets(); if (plug !== p0) return; S.markets = m; }
+    if (p0.looks !== undefined) S.state = p0.looks ? "read" : "on"; S.acct = a; S.pos = p; S.ord = o; S.closed = c; S.at = Date.now(); S.say = ""; if (!S.markets.length) { const m = await p0.markets(); if (plug !== p0) return; S.markets = m; }
     if (!S.sym && S.markets.length) await U.pick((S.markets.find(m => m.open && m.symbol === "BTCUSD") || S.markets.find(m => m.open) || S.markets[0]).symbol, true);
-  } catch (e) { if (plug !== p0) return; S.say = e?.say || `${p0.name} didn't answer.`; if (e?.off) S.state = "off"; else if (!S.state) S.state = "error"; }
+  } catch (e) { if (plug !== p0) return; if (e instanceof Error) console.error(e); S.say = e?.say || `${p0.name} didn't answer.`; if (e?.off) S.state = "off"; else if (!S.state) S.state = "error"; }
   finally { if (S.reading === p0) S.reading = null; } if (A.view === "trading") U.draw();
 };
 U.pick = async function pick(sym, keep) {
@@ -1214,10 +1267,11 @@ U.draw = function draw() {
   if (!A) return; const on = U.on(); $("#desk").hidden = !on; $("#join").hidden = on;
   put($("#plats"), PLUGS.map(([id, name]) => `<button data-do="plat" data-id="${id}" aria-pressed="${id === plug.id}">${name}</button>`).join(""));
   const h = plug.how; if (!on) return put($("#join"), S.state === "off" ? `<h2>Connect ${H(plug.name)}</h2><p>${H(h.intro)}</p><ol>${h.steps.map(x => `<li>${H(x)}</li>`).join("")}</ol>${h.after ? `<p>${H(h.after)}</p>` : ""}${plug.copy ? `<details><summary>The lines to add</summary><p class="small">If the file already has an mcpServers part, add metatrader5 inside it and keep what's there.</p><pre class="lines">${H(plug.copy)}</pre><button data-do="tradeCopy">Copy the lines</button></details>` : ""}<p class="small">${H(S.say)}</p><button class="go" data-do="tradeTry">I've connected it</button>` : S.state === "error" ? `<h2>${H(plug.name)} didn't answer</h2><p>${H(S.say)}</p><button class="go" data-do="tradeTry">Try again</button>` : `<p class="idle" role="status">Reading your ${H(plug.name)} account</p>`);
-  $("#slip").hidden = !!plug.looks; $("#looks").hidden = !plug.looks; put($("#looks"), plug.looks ? `<h2>Looking only, for now</h2><p>You can watch your balance, prices and trades here, and Trader can explain them. To place or change a trade, use ${H(plug.name)} itself.</p><p>If something here is empty or looks wrong, press this. It writes down what your version of ${H(plug.name)} calls things, so the page can be fixed. No balances, trades or keys are kept.</p><button data-do="tradeCheck">Check ${H(plug.name.split(" ")[0])}</button><p class="small">${S.checkedAt ? `Last checked ${ago(S.checkedAt)}.` : "Not checked yet."}</p>` : "");
+  $("#slip").hidden = !!plug.looks; $("#looks").hidden = !plug.looks; $("#sizeWord").textContent = plug.lots ? "Size, in lots" : "You put up, $"; $("#levBox").hidden = !!plug.lots;
+  put($("#looks"), plug.looks ? `<h2>Looking only</h2><p>You can watch your balance, prices and trades here, and Trader can explain them.</p>${plug.why === "off" ? `<p>This is a practice account, so you can also place practice trades from here once you switch that on.</p><details><summary>Switch on practice trades</summary><ol><li>Stay signed in to the practice account.</li><li>In ${H(plug.name)}, open Tools, Options, AI Assistant, and set Trading to Enabled.</li><li>Swap the lines in the Claude desktop app's settings file for the ones below, with your own key in them.</li><li>Restart both programs and open this page again.</li></ol><p><b>While this is on, any chat in your Claude desktop app could place orders too.</b> Set Trading back to Disabled before you sign in to a real account.</p><pre class="lines">${H(plug.copyPractice)}</pre><button data-do="tradeCopy" data-id="practice">Copy the lines</button></details>` : `<p>To place or change a trade, use ${H(plug.name)} itself. From here it works on practice accounts only, until it has been proven there.</p>`}<p>If something here is empty or looks wrong, press this. It writes down what your version of ${H(plug.name)} calls things, so the page can be fixed. No balances, trades or keys are kept.</p><button data-do="tradeCheck">Check ${H(plug.name.split(" ")[0])}</button><p class="small">${S.checkedAt ? `Last checked ${ago(S.checkedAt)}.` : "Not checked yet."}</p>` : "");
   const a = S.acct, m = market(), q = S.quote, lost = TR.lostToday(S.closed, S.pos);
   put($("#acct"), `<dl><div class="big"><dt>Your account</dt><dd>${usd(a?.equity)}</dd></div><div><dt>Free to trade</dt><dd>${usd(a?.free)}</dd></div><div><dt>Open trades</dt><dd>${S.pos.length ? pl(a?.pnl ?? S.pos.reduce((n, x) => n + (x.pnl || 0), 0)) || "–" : "None"}</dd></div><div><dt>Lost today</dt><dd>${lost == null ? "–" : usd(lost)}</dd></div></dl><p class="small">${S.say ? `<b>${H(S.say)}</b> These numbers are from ${ago(S.at)}. ` : ""}${a?.demo ? "Practice money, in your" : "Real money, in your own"} ${H(plug.name)} account. ${plug.looks ? "" : `<button class="link" data-do="limits">Your limits: ${S.limits.lossPct}% a trade, ${S.limits.dayLossPct}% a day, ${S.limits.maxLeverage} times borrowed</button>`}</p>${a && a.equity === 0 ? `<p class="note">There's no money in this account yet. Add some at ${H(plug.name)} before you can trade.</p>` : ""}${S.state === "read" && !plug.looks ? `<p class="note">This connection can only look. To place trades, reconnect ${H(plug.name)} and allow trading.</p>` : ""}`);
-  put($("#unsure"), open().map(t => `<div class="note bad" role="alert"><p><b>Your ${sideWord(t.side).toLowerCase()} of ${H(nameOf(t.symbol))} may or may not have gone through.</b> ${usd(t.margin)}, ${ago(t.sentAt)}. Don't place it again until you know.</p><div class="row"><button class="go" data-do="tradeAgain" data-id="${H(t.id)}">Check my account</button><button data-do="tradeGone" data-id="${H(t.id)}">I looked, it isn't there</button></div></div>`).join(""));
+  put($("#unsure"), open().map(t => `<div class="note bad" role="alert"><p><b>Your ${sideWord(t.side).toLowerCase()} of ${H(nameOf(t.symbol))} may or may not have gone through.</b> ${stake(t)}, ${ago(t.sentAt)}. Don't place it again until you know.</p><div class="row"><button class="go" data-do="tradeAgain" data-id="${H(t.id)}">Check my account</button><button data-do="tradeGone" data-id="${H(t.id)}">I looked, it isn't there</button></div></div>`).join(""));
   put($("#ready"), S.tickets.filter(t => t.status === "prepared" && t.by && Date.now() - t.createdAt < 864e5).sort((x, y) => y.createdAt - x.createdAt).slice(0, 3).map(t => `<div class="note"><p><b>Trader prepared a trade: ${sideWord(t.side)} ${H(nameOf(t.symbol))}</b>, ${ago(t.createdAt)}</p><p>For it: ${H(t.why)}</p><p>Against it: ${H(t.against)}</p><div class="row"><button class="go" data-do="tradeLoad" data-id="${H(t.id)}">Put it on the ticket</button><button data-do="tradeNo" data-id="${H(t.id)}">No thanks</button></div></div>`).join(""));
   put($("#head"), m ? `<h2>${H(m.name)}</h2><p><b>${price(q?.price)}</b>${q?.change != null ? ` <span>${q.change >= 0 ? "up" : "down"} ${Math.abs(q.change).toFixed(2)}% today</span>` : ""}${m.open ? "" : " <span>closed right now</span>"}</p>` : "<h2>Pick a market</h2>"); $("#go").textContent = `Look over this ${$("#side-sell").checked ? "sell" : "buy"}`;
   U.chart(); U.ticket();
@@ -1230,12 +1284,12 @@ U.ticket = () => { const c = checked(), any = val("t-margin") || val("t-stop"); 
 /* ---------- tapping: each of these needs a real press by a person ---------- */
 const ask = (html, yes, act) => { put($("#sureBody"), html); const b = $("#sureYes"); b.textContent = yes; b.hidden = !act; b.disabled = false; U.act = act; $("#sureNo").textContent = act ? "Not now" : "Close"; if (!$("#sure").open) $("#sure").showModal(); };
 U.press = async e => { if (!e.isTrusted || !U.act || S.busy) return; const act = U.act; U.act = null; $("#sureYes").disabled = true; S.busy = "1"; try { await act(); } catch (x) { ask(`<h2>That didn't go through</h2><p>${H(x?.say || x?.message || `${plug.name} didn't answer.`)}</p>`, "", null); } S.busy = ""; await U.refresh(); U.draw(); };
-const RESULT = { placed: r => `<h2>Your trade is open</h2><p>${sideWord(r.row.side)} ${H(nameOf(r.row.symbol))} at ${price(r.row.entry)}.</p><p>${H(TR.risk(r.row))}</p>`, closed: r => `<h2>It opened and closed already</h2><p>${pl(r.row.pnl)}</p>`, refused: r => `<h2>${H(plug.name)} said no</h2><p>${H(r.say)}</p><p>Nothing was placed.</p>`, blocked: r => `<h2>Not placed</h2>${r.problems.map(p => `<p>${H(p)}</p>`).join("")}`,
+const RESULT = { placed: r => `<h2>Your trade is open</h2><p>${sideWord(r.row.side)} ${H(nameOf(r.row.symbol))} at ${price(r.row.entry)}.</p><p>${H(TR.risk(r.row, usd))}</p>`, closed: r => `<h2>It opened and closed already</h2><p>${pl(r.row.pnl)}</p>`, refused: r => `<h2>${H(plug.name)} said no</h2><p>${H(r.say)}</p><p>Nothing was placed.</p>`, blocked: r => `<h2>Not placed</h2>${r.problems.map(p => `<p>${H(p)}</p>`).join("")}`,
   unsure: r => `<h2>Don't tap again yet</h2><p>${H(plug.name)} didn't confirm it, and ${r.read ? "it isn't showing in your account so far" : "your account can't be read right now"}. It may still have gone through. Use Check my account, or look in ${H(plug.name)} itself, before you try again.</p>${r.say ? `<p class="small">${H(plug.name)}'s answer: ${H(r.say)}</p>` : ""}` };
 U.review = function review(fresh) {
   if (plug.looks) return;
   const c = checked(); if (!c.ok) return ask(`<h2>Not yet</h2>${c.problems.map(p => `<p class="no">${H(p)}</p>`).join("")}`, "", null);
-  const t = c.t, seen = c.price; ask(`${fresh ? `<p class="warn">The price moved. This is the new one.</p>` : ""}<h2>${sideWord(t.side)} ${H(c.market.name)} at about ${price(seen)}</h2>${U.words(c)}<p class="small">This uses real money. The decision is yours: Carcass and its agents don't know what the price will do.</p>`, `Place this ${t.side}`, async () => {
+  const t = c.t, seen = c.price; ask(`${fresh ? `<p class="warn">The price moved. This is the new one.</p>` : ""}<h2>${sideWord(t.side)} ${H(c.market.name)} at about ${price(seen)}</h2>${U.words(c)}<p class="small">${S.acct?.demo ? "This is practice money." : "This uses real money."} The decision is yours: Carcass and its agents don't know what the price will do.</p>`, `Place this ${t.side}`, async () => {
     ask(`<h2>Placing it</h2><p role="status">Sending it once, then checking your account. Don't close this page.</p>`, "", null);
     const id = S.from || await U.box.addTicket({ ...t, by: "" }); S.from = null; const save = p => doc(id).update({ ...p, ...(p.status === "placing" ? { ...t, by: "" } : {}) });
     const r = await TR.place({ plug, ticket: t, seen, limits: S.limits, save, wait: U.wait });
@@ -1248,10 +1302,10 @@ U.review = function review(fresh) {
 const once = async (send, seen, good) => { let err; try { await send(); } catch (e) { err = e; } if (err?.ran === "no") throw err; for (let i = 0; i < 3; i++) { await K.sleep(U.wait ?? 1200); try { if (await seen()) return ask(`<h2>${good}</h2>`, "", null); } catch { /* look again */ } } ask(`<h2>Not confirmed yet</h2><p>${H(plug.name)} hasn't shown the change. Check your open trades below, or ${H(plug.name)} itself, before you do it again.</p>`, "", null); };
 const posBy = id => S.pos.find(x => x.id === id), same = (a, b) => (!a && !b) || (a && b && Math.abs(a - b) <= Math.abs(b) * 1e-4);
 const BTN = {
-  plat: id => U.use(id), tradeCopy: async () => { try { await navigator.clipboard.writeText(plug.copy); A.toast("Copied. Put your own key in before you save the file."); } catch { A.toast("Copying didn't work here. Select the lines and copy them."); } },
+  plat: id => U.use(id), tradeCopy: async w => { try { await navigator.clipboard.writeText(w === "practice" ? plug.copyPractice : plug.copy); A.toast("Copied. Put your own key in before you save the file."); } catch { A.toast("Copying didn't work here. Select the lines and copy them."); } },
   tradeCheck: async () => { const p = plug; A.toast("Checking. This takes a few seconds."); const r = await p.check(); await doc("check-" + p.id).set({ kind: "check", at: Date.now(), report: JSON.stringify(r).slice(0, 200000) }); A.toast("Checked and written down. Nothing about your money was kept."); },
   tradeTry: () => { S.state = ""; S.say = ""; U.draw(); return U.refresh(); }, pick: s => U.pick(s), tf: async (v, el) => { S.tf = v; for (const b of el.parentElement.children) b.setAttribute("aria-pressed", b === el); await U.pick(S.sym, true); },
-  review: () => U.review(), fit: () => { const c = checked(); if (c.loss > 0 && c.most > 0) { $("#t-margin").value = Math.max(0, Math.floor(c.t.margin * Math.min(1, c.most / c.loss, (S.acct?.free || 0) / c.t.margin) * 99) / 100); U.draw(); } },
+  review: () => U.review(), fit: () => { const c = checked(); if (c.lots && c.loss > 0 && c.most > 0) { const st = c.market.stepLots || 0.01, d = (String(st).split(".")[1] || "").length; $("#t-margin").value = Math.max(0, Math.floor(c.t.lots * Math.min(1, c.most / c.loss) / st + 1e-9) * st).toFixed(d); U.draw(); } else if (c.loss > 0 && c.most > 0) { $("#t-margin").value = Math.max(0, Math.floor(c.t.margin * Math.min(1, c.most / c.loss, (S.acct?.free || 0) / c.t.margin) * 99) / 100); U.draw(); } },
   tradeLoad: id => U.load(id), tradeNo: id => doc(id).update({ status: "declined" }), tradeGone: id => doc(id).update({ status: "gone" }),
   tradeAgain: async id => { const t = S.tickets.find(x => x.id === id), r = await TR.again({ plug, saved: t, save: p => doc(id).update(p), wait: U.wait }); A.toast(r.state === "placed" ? "It did go through. It's in your open trades." : r.state === "closed" ? "It went through and has already closed." : r.read ? "It isn't in your account so far." : "Your account can't be read right now."); await U.refresh(); },
   closeAsk: id => { const x = posBy(id); if (x) ask(`<h2>Close your ${sideWord(x.side).toLowerCase()} of ${H(nameOf(x.symbol))}?</h2><p>It closes at the price right now. ${x.pnl == null ? "" : `You're ${x.pnl < 0 ? "down" : "up"} about ${usd(Math.abs(x.pnl))}.`}</p>`, "Close this trade", () => once(() => plug.close(id), async () => !(await plug.positions()).some(p => p.id === id), "Closed")); },
@@ -1262,7 +1316,7 @@ const BTN = {
   limits: () => { const L = S.limits; ask(`<h2>Your limits</h2><p>Carcass won't let a trade through that breaks these. Trades you place in ${H(plug.name)} itself aren't stopped by them.</p><label>The most to lose on one trade, % of your account<input id="l-loss" inputmode="decimal" value="${L.lossPct}"></label><label>The most to lose in a day, % of your account<input id="l-day" inputmode="decimal" value="${L.dayLossPct}"></label><label>The most to borrow, times what you put up<input id="l-lev" inputmode="decimal" value="${L.maxLeverage}"></label>`, "Save my limits", async () => {
     const v = { lossPct: num(val("l-loss")), dayLossPct: num(val("l-day")), maxLeverage: num(val("l-lev")) }; if (Object.values(v).some(x => !(x > 0)) || v.lossPct > 100 || v.dayLossPct > 100) throw { say: "Each limit needs a number above 0, and percentages stop at 100." }; await doc("limits").set({ kind: "limits", ...v }); S.limits = TR.limits(v); $("#sure").close(); }); },
 };
-U.load = id => { const t = S.all.find(x => x.id === id); if (t) { U.use(t.plat || "vembit"); if ((t.plat || "vembit") !== plug.id) return; } if (!t || t.status !== "prepared") return A.toast("That ticket has already been dealt with."); $("#side-sell").checked = t.side === "sell"; $("#side-buy").checked = t.side !== "sell"; for (const [i, k] of [["t-margin", "margin"], ["t-lev", "leverage"], ["t-stop", "stop"], ["t-target", "target"]]) $("#" + i).value = t[k] ?? ""; S.from = id; U.pick(t.symbol, true); $("#slip").scrollIntoView({ block: "center" }); };
+U.load = id => { const t = S.all.find(x => x.id === id); if (t) { U.use(t.plat || "vembit"); if ((t.plat || "vembit") !== plug.id) return; } if (!t || t.status !== "prepared") return A.toast("That ticket has already been dealt with."); $("#side-sell").checked = t.side === "sell"; $("#side-buy").checked = t.side !== "sell"; for (const [i, k] of [["t-margin", plug.lots ? "lots" : "margin"], ["t-lev", "leverage"], ["t-stop", "stop"], ["t-target", "target"]]) $("#" + i).value = t[k] ?? ""; S.from = id; U.pick(t.symbol, true); $("#slip").scrollIntoView({ block: "center" }); };
 U.start = async function start(app) {
   A = app; $ = A.$; put = A.put; plug = CX.plugs[PLUGS[0][0]](A.mcp); Object.assign(A.do, BTN); let first = false;
   try { uid = A.user?.id ? String(await A.user.id() || "").replace(/[^\w-]/g, "") : ""; } catch { uid = ""; }

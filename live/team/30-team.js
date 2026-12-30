@@ -179,7 +179,7 @@ T.run = async function run(job, env) {
   const { sample, files, put } = env, made = new Set(job.files || []), state = { said: "", asked: "", ticket: job.ticket || "" };
   let last = 0; const live = t => { const n = Date.now(); if (n - last > 20000) { last = n; put({ beatAt: n }).catch(() => {}); } env.live?.(t); };
   const ctx = { files, web: env.web, lab: env.lab, made, state, trade: null, note: (t, f) => put({ note: t, beatAt: Date.now(), ...(f ? { files: f } : {}) }), sayBack: (understood, question) => put({ understood, beatAt: Date.now(), ...(question ? { question } : {}) }) };
-  if (job.who === "trader" && env.trade) ctx.trade = env.trade(job, id => { state.ticket = id; });
+  if (job.who === "trader" && env.trade) ctx.trade = await env.trade(job, id => { state.ticket = id; });
   const go = async extra => {
     const r = { text: "", cut: false };
     try { const a = await sample(T.workAsk(job, { ...env.info(), extra }), { tools: T.tools(job, ctx), signal: env.signal, modelTier: job.who === "builder" ? "complex" : "default", effort: job.who === "builder" ? "high" : "medium", cache: false, onText: ({ text: t }) => live(t) }); r.text = a.text || ""; r.cut = !!a.truncated; }
