@@ -428,7 +428,7 @@ def candles(env, query="symbol=BTCUSD&interval=1d&limit=4000", headers=OWNER):
 def test_daily_prices_come_whole_and_in_the_page_s_own_shape(env):
     got = candles(env)
     today = env.source.now() // DAY * DAY
-    ready = env.source.now() - today >= 40 * 60_000
+    ready = env.source.now() - today >= 35 * 60_000
     assert got[0]["t"] == FIRST and got[-1]["t"] == today - (1 if ready else 2) * DAY
     assert [b["t"] for b in got] == list(range(FIRST, got[-1]["t"] + DAY, DAY))        # every day, once, oldest first
     assert set(got[0]) == set("tohlc") and got[500]["c"] == close("bitcoin", got[500]["t"])

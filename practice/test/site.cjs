@@ -82,15 +82,19 @@ async function customer(browser) {
   assert.equal(await p.page.locator(".run").count(), 1, "still in practice after a reload");
   for (const [k, v] of Object.entries(await p.store())) assert.ok(!/days/.test(k) && v.length < 5000, `prices stay on the server, not on the phone (${k})`);
 
-  // The owner pauses the plan while the page is open.
+  // The owner pauses the plan while the page is open. The box comes up as soon as the page next asks the server, so it may take either click.
   await hold(true);
-  await p.page.locator("#t-test").click(); await p.page.locator("#t-practice").click();
+  for (const tab of ["#t-test", "#t-practice"]) {
+    if (!(await p.box.count())) await p.page.locator(tab).click({ timeout: 5000 }).catch(async (e) => { if (!(await p.box.count())) throw e; });
+  }
   await p.says(p.box, /plan is paused.*Paused by the owner/s);
   await p.shot("4-paused"); await p.fits("the paused box");
   const again = p.box.getByRole("button", { name: "Check again" });
   await again.click(); await p.says(p.box, /still paused/i);
   await hold(false);
-  await again.click();
+  const afresh = p.page.waitForEvent("load");
+  await again.click(); await afresh; // it reloads by itself, on whichever tab it was
+  await p.page.locator("#t-practice").click();
   await p.says(p.page.locator("#liveAt"), /Live prices checked/);
   assert.equal(await p.box.count(), 0);
   assert.equal(await p.page.locator(".run").count(), 1, "a pause loses nothing");
