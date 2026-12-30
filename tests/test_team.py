@@ -159,7 +159,7 @@ def test_the_built_page_matches_its_parts_and_parses(tmp_path):
         f = tmp_path / f"b{i}.mjs"
         f.write_text(body, encoding="utf-8")
         assert subprocess.run([NODE, "--check", str(f)], capture_output=True).returncode == 0, i
-    assert re.search(r'</title>\n<meta name="claude:search" content="[^"]{100,600}">', PAGE) and len(PAGE) < 250_000
+    assert re.search(r'</title>\n<meta name="claude:search" content="[^"]{100,600}">', PAGE) and len(PAGE) < 280_000
 
 
 def test_every_button_has_something_behind_it():

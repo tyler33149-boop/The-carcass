@@ -99,7 +99,7 @@ CX.plugs.mt5 = function mt5(mcp) {
     cancel: async id => { const x = await row(id, "orders", "order"); return write("trade_delete_order", { symbol: x.symbol, order_ticket: ticket(id) }); },
     // Names only: which buttons this MetaTrader has, what each asks for and what it calls its answers. No values are kept.
     async check() {
-      const out = { inputs: {}, answers: {} }, names = (v, d = 0) => Array.isArray(v) ? [v.length ? names(v[0], d + 1) : "empty"] : K.obj(v) && d < 5 ? Object.fromEntries(Object.keys(v).slice(0, 80).map(k => [k, names(v[k], d + 1)])) : v === null ? "null" : typeof v;
+      const out = { inputs: {}, answers: {} }, { names } = CX.plugKit;
       for (const t of CX.plugs.mt5.tools) { try { out.inputs[t] = (await mcp.describeTool(SERVER, t))?.inputSchema || null; } catch (e) { out.inputs[t] = "not shown: " + K.str(e?.code, 40); } }
       for (const [k, f] of [["account", money], ["markets", watch], ["open", live], ["time", () => read("get_time_information")]]) { try { out.answers[k] = names(await f()); } catch (e) { out.answers[k] = "no answer: " + K.str(e?.code, 40); } }
       return out;

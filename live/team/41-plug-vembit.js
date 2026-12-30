@@ -15,6 +15,8 @@ const say = e => { const c = e?.code; return CONNECT.has(c) ? "Vembit isn't conn
   : c === "not_in_manifest" || c === "blocked_by_policy" ? "This page isn't allowed to do that with Vembit." : c === "approval_required" ? "You didn't allow it, so nothing was sent." : c === "rate_limited" ? "Vembit is busy. Wait a minute."
   : K.str(e?.message, 240) || "Vembit didn't answer."; };
 CX.plugs = CX.plugs || {};
+// Shared by the plugs. names(): what an answer calls its boxes, never what is in them; a key that looks like a holding is hidden too.
+CX.plugKit = { NEVER_RAN, CONNECT, names: (v, d = 0) => Array.isArray(v) ? [v.length ? CX.plugKit.names(v[0], d + 1) : "empty"] : K.obj(v) && d < 5 ? Object.fromEntries(Object.keys(v).slice(0, 80).map(k => [/^[A-Z.]{1,6}$|\d{4}/.test(k) ? "(hidden)" : k, CX.plugKit.names(v[k], d + 1)])) : v === null ? "null" : typeof v };
 CX.plugs.vembit = function vembit(mcp) {
   const wrap = (e, write) => ({ code: e?.code || "", say: say(e), off: CONNECT.has(e?.code) || e?.code === "needs_reauth", retry: !!e?.retryable, wait: e?.retryAfterMs, ran: write ? (NEVER_RAN.has(e?.code) || (e?.code === "tool_error" && refused(String(e?.message || ""))) ? "no" : "unknown") : "no" });
   const send = async (tool, input, write) => {
