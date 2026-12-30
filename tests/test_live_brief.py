@@ -189,3 +189,19 @@ def test_jobs_without_a_brief_cost_no_extra_call():
 
 def test_the_page_uses_it():
     assert "brief?.after" in PAGE
+
+
+def test_an_answer_that_could_mean_two_things_gets_one_question():
+    out = run("""globalThis.S = { ops: {} }; const q = { q: 'Which game?', choices: ['Bounce Bank', 'Sky Farm'] };
+      reply.push('{"clear":false,"question":"Two games at once, or one?","choices":["Both games","One game, two teams"]}', '{"clear":true}', new Error('down'));
+      const a = await B.unclear(q, 'Split the team in two'), n = calls.length;
+      return [a, await B.unclear(q, 'bounce bank'), await B.unclear({ ...q, more: {} }, 'x'), await B.unclear(q, 'You decide'), calls.length === n, await B.unclear(q, 'the farm one'), await B.unclear(q, 'whatever is best')];""")
+    assert out[0] == {"q": "Two games at once, or one?", "choices": ["Both games", "One game, two teams"]}
+    assert out[1:] == [None, None, None, True, None, None]
+
+
+def test_order_is_a_leads_call_but_money_is_not():
+    a = PAGE.index("const OWNER_ONLY = "); b = PAGE.index("\n", PAGE.index("const ownerOnly = "))
+    js = PAGE[a:b] + """
+      process.stdout.write(JSON.stringify(['Mission first or backlog first for Bounce Bank?', 'Do you want the levels or the shop first?', 'Would you prefer blue or green?', 'Should we publish first or test first?', 'Which bank account gets the money?', 'Which costs come first in the budget?'].map(ownerOnly)));"""
+    assert json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout) == [False, False, True, True, True, True]

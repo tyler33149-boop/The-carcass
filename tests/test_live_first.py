@@ -37,8 +37,8 @@ def test_a_job_is_the_owners_when_it_traces_back_to_them():
 def test_what_a_job_was_marked_with_wins_and_a_follow_up_takes_its_parents_mark():
     out = run(TASKS + """return [F.mine({ source: 'agent:Atlas', forOwner: false, createdAt: 15 }, T), F.mine({ source: 'relay', forOwner: true }, T),
       F.from('agent:Nova', { source: 'owner' }, T, 99), F.from('agent:Atlas', { source: 'trends' }, T, 99), F.from('recipe', null, T, 99), F.from('schedule', null, T, 99),
-      F.from('studio', null, T, 99), F.from('chain', null, T, 99)];""")
-    assert out == [False, True, True, False, True, True, False, True]
+      F.from('studio', null, T, 99), F.from('chain', null, T, 99), F.from('chain', { source: 'owner' }, T, 99), F.from('lead:answer', { source: 'trends' }, T, 99), F.from('lead:answer', { source: 'owner:week' }, T, 99)];""")
+    assert out == [False, True, True, False, True, True, False, False, True, False, True]   # a lead's decision follows the job the question came from
 
 
 def test_two_agents_briefing_each_other_does_not_loop():
@@ -51,10 +51,12 @@ def test_answers_then_owner_work_then_the_apps_own_jobs():
 
 
 def test_the_apps_own_jobs_wait_while_owner_work_runs_or_is_ready():
-    pick = "const p = (run, ok) => (F.next(T, { ready: ok || (t => t.status === 'queued'), prio: () => 0, running: run || {} }) || {}).id || null;"
+    pick = "const p = (run, ok) => (F.next(T, { ready: ok || (t => t.status === 'queued'), prio: () => 0, running: run || {}, now: 1e9 }) || {}).id || null;"
     # the owner's job is running and only the app's own jobs could start: they wait
     assert run(TASKS + pick + "T[0].status = 'running'; return p({ atlas: true }, t => t.id === 'kit');") is None
-    # a job left marked "running" by a closed page holds nothing up
+    # a page that closed minutes ago left the job marked "running": the app's own jobs wait until it is back in line
+    assert run(TASKS + pick + "T[0].status = 'running'; T[0].beatAt = 1e9 - 5 * 60e3; return p({}, t => t.id === 'kit');") is None
+    # one with no sign of life for half an hour holds nothing up
     assert run(TASKS + pick + "T[0].status = 'running'; return p({}, t => t.id === 'kit');") == "kit"
     # owner work that is itself waiting on an app job doesn't lock the line
     assert run(TASKS + pick + "return p({}, t => t.id === 'kit');") == "kit"
@@ -75,6 +77,12 @@ def test_files_a_job_was_told_to_save():
     assert out == [["web-design-notes.md"], ["bounce-bank.html"], [], [], ["notes.md"], [], [], ["notes.md"]]
 
 
+def test_a_file_to_build_is_a_file_to_save_and_documents_wait_for_it():
+    out = run("""const t = { source: 'owner', status: 'running', createdAt: 1, prompt: 'Read spec.md. Build bounce-bank.html: ONE file.' }, b = (x, idx) => F.building([{ ...t, ...x }], idx || {}, 9);
+      return [F.owed(t.prompt), F.owed('Make sure index.html loads'), F.owed('Cobalt builds game.html'), b({}), b({}, { a: { name: 'Bounce-Bank.html' } }), b({ source: 'studio' }), b({ status: 'done' })];""")
+    assert out == [["bounce-bank.html"], [], [], True, False, False, False]
+
+
 def test_a_job_that_waited_is_told_a_teammate_already_saved_its_file():
     out = run("""const idx = { a: { name: 'game.html', agent: 'Atlas', createdAt: 50 } };
       const n = (t) => F.waitNote({ prompt: 'Save game.html', agent: 'Cobalt', source: 'agent:Atlas', createdAt: 10, ...t }, idx);
@@ -87,3 +95,17 @@ def test_the_page_uses_it():
     assert "window.CX.first.next(" in PAGE
     assert "forOwner" in PAGE
     assert "first?.unsaved?.(" in PAGE and ".waitNote" in PAGE
+
+
+def test_a_job_that_arrives_as_the_working_lane_ends_is_still_done():
+    flow = PAGE[PAGE.index("function flow(budget = 12)"):]
+    flow = flow[:flow.index("\n}\n") + 3]
+    js = """globalThis.window = { CX: { first: { next: (t, h) => t.find(h.ready) || null, holding: () => false } } };
+      const RUN = { budget: 0, active: null, lanesMax: 3, paused: '' }, LANES = 3, S = { tasks: [{ id: 'a', status: 'queued', agentId: 'x' }], running: {}, agents: [] }, AUTO = {}, ran = [];
+      let factoryRunning, clock = 0; const waits = [];
+      const sleep = ms => new Promise(r => waits.push([clock + ms, r])), now = () => clock, render = () => {}, laneCap = () => 1, prioOf = () => 0, held = () => false, ready = t => t.status === 'queued' && !S.running[t.agentId];
+      const canRun = () => RUN.budget > 0, spend = () => RUN.budget--, refund = () => {}, nudgeAtlas = async () => false, staleReason = () => null, commandHold = () => null, mixNow = () => 0, mixIsCmdId = 0, repeatCheck = () => null;
+      const runTask = async id => { const t = S.tasks.find(x => x.id === id); t.status = 'running'; await sleep(500); t.status = 'done'; ran.push(id); };
+      """ + flow + """
+      flow(8); setImmediate(async function go() { for (let i = 0; i < 400 && waits.length; i++) { waits.sort((a, b) => a[0] - b[0]); const [at, r] = waits.shift(); clock = at; if (clock > 1200 && S.tasks.length === 1) S.tasks.push({ id: 'b', status: 'queued', agentId: 'x' }); r(); await new Promise(setImmediate); } process.stdout.write(JSON.stringify([ran, !!RUN.active])); process.exit(0); });"""
+    assert json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout) == [["a", "b"], False]

@@ -6,7 +6,7 @@
 const CX = window.CX = window.CX || {};
 const K = CX.steady = CX.steady || {};
 const MIN = 60e3, HOUR = 3600e3;
-K.BEAT = 30e3; K.LOST = 4 * MIN; K.LOST_OLD = 15 * MIN; K.MAX_CUTS = 4;
+K.BEAT = 30e3; K.LOST = 4 * MIN; K.LOST_OLD = 15 * MIN; K.MAX_CUTS = 4; K.MAX_ALL = 12;
 const WAITS = [1 * MIN, 3 * MIN, 8 * MIN];
 // Work that is only worth doing near the time it was asked for.
 const TIMELY = /^(trends|curiosity|wander|expedition|autopilot|avenues|schedule|studio)/;
@@ -24,9 +24,10 @@ K.orphan = function orphan(t, now) {
   return beat ? now - beat > K.LOST : now - began > K.LOST_OLD;
 };
 K.requeue = function requeue(t, why, now) {
-  const n = (Number(t && t.resumeN) || 0) + 1;
-  if (n >= K.MAX_CUTS) return { status: "error", resumeN: n, finishedAt: now, result: `[This job was cut off ${n} times, so it stopped. What it saved is kept. Try it again as smaller jobs.]` };
-  return { status: "queued", resumeN: n, note: `interrupted (${why}), will continue where it stopped` };
+  const o = t || {}, saves = Number(o.saves) || 0, grew = saves > (Number(o.cutSaves) || 0);   // it saved something since the last cut: that is progress, so the count starts again
+  const n = grew ? 1 : (Number(o.resumeN) || 0) + 1, cuts = (Number(o.cuts) || Number(o.resumeN) || 0) + 1;
+  if (n >= K.MAX_CUTS || cuts >= K.MAX_ALL) return { status: "error", resumeN: n, cuts, finishedAt: now, result: `[This job was cut off ${cuts} times, so it stopped. What it saved is kept. Try it again as smaller jobs.]` };
+  return { status: "queued", resumeN: n, cuts, cutSaves: saves, note: `interrupted (${why}), will continue where it stopped` };
 };
 K.addStep = function addStep(trail, step) {
   const s = String(step || "").replace(/\s+/g, " ").trim().slice(0, 160), list = [...(trail || [])];
@@ -38,17 +39,28 @@ K.resumeNote = function resumeNote(t) {
   return `YOU ALREADY STARTED THIS JOB and were cut off. Don't start over.\n${steps ? `Steps you finished:\n${steps}\n` : ""}${t.partial ? `The end of what you had written:\n${t.partial}\n` : ""}Open any file you saved, check it, then do only what is left.\n\n`;
 };
 
+// A long build is saved rough first, so a cut-off run costs minutes. owed = the files the job was told to save (CX.first.owed)
+const MADE = /\.(html?|js|py|gd|tscn)$/i, BUILD = /\b(build|make|create|code|program|develop)\b[^.\n]{0,80}\b(game|app|web ?site|web ?page|landing page|calculator|prototype|tool)\b/i;
+K.draftNote = function draftNote(t, owed) {
+  if (!t || t.fixOf || t.chain || /^(qa|qa-fix|chain|lead|owner:answer|relay|autopilot|curiosity|wander|expedition)/.test(String(t.source || ""))) return "";
+  const file = (owed || []).find(n => MADE.test(n)), p = String(t.prompt || ""); if (!file && !BUILD.test(p)) return "";
+  return `SAVE A ROUGH VERSION FIRST. A run can be cut off at any time, and only saved files survive.
+1. Your first save is a small version of ${file || "it"} that already works, under about 250 lines. Make it before any research or notes this job doesn't need.
+2. Then improve it in steps with edit_file, one part at a time. Every saved version must work.
+Never write the whole thing in one go.\n\n`;
+};
+
 /* ---------- glue ---------- */
 const runs = {};   // taskId -> { trail, text, sent, at }
-K.begin = function begin(t) { runs[t.id] = { trail: [...(t.trail || [])], text: "", sent: "", at: 0 }; K.beat(t.id, true); };
-K.step = function step(id, s) { const r = runs[id]; if (!r) return; r.trail = K.addStep(r.trail, s); if (/^(saved|edited|delivered)/i.test(s)) K.beat(id, true); };
+K.begin = function begin(t) { runs[t.id] = { trail: [...(t.trail || [])], text: "", sent: "", at: 0, saves: Number(t.saves) || 0 }; K.beat(t.id, true); };
+K.step = function step(id, s) { const r = runs[id]; if (!r) return; r.trail = K.addStep(r.trail, s); if (/^(saved|edited|delivered)/i.test(s) && !/^saved a memory/i.test(s)) r.saves++; if (/^(saved|edited|delivered)/i.test(s)) K.beat(id, true); };
 K.text = (id, s) => { if (runs[id]) runs[id].text = String(s || ""); };
 K.end = id => { delete runs[id]; };
 K.beat = function beat(id, force) {
   const r = runs[id]; if (!r) return; const now = Date.now();
   if (!force && now - r.at < K.BEAT) return;
   r.at = now;
-  try { db.doc("tasks/" + id).update({ beatAt: now, trail: r.trail, partial: r.text.slice(-1200) }).catch(() => {}); } catch {}
+  try { db.doc("tasks/" + id).update({ beatAt: now, trail: r.trail, saves: r.saves, partial: r.text.slice(-1200) }).catch(() => {}); } catch {}
 };
 K.sweep = async function sweep() {
   let st = null, base = null; try { st = S; base = db; } catch { return 0; }

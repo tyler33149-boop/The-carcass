@@ -108,3 +108,15 @@ Not tested yet: nobody has started a request on Home, so the new questions haven
 3. Fix the two "owner's work first" bugs from check 3.
 4. Check unclear answers with the owner before acting on them.
 5. Cut the talk: fewer rounds of checks on documents while the main product isn't built.
+
+## What was done about it (30 December, private preview)
+
+- Long builds save a small working version first, then improve it. A cut after new saved work no longer counts toward the four.
+- A lead's decision takes its place in line from the job the question was asked in, and a job left "running" by a closed page holds the app's own ideas back until it is in line again.
+- An owner's answer that could mean two things gets one follow-up question before it becomes work.
+- What comes first is a lead's call. "Mission first or backlog first?" was refused because the game is called Bounce Bank and "bank" counted as a money word.
+- Documents get one quality check instead of three, and none start while the main thing isn't built.
+- Found on the way: when the working lane ended just before a new job arrived, the spare lanes waited forever and the line stood still. Fixed, with a test that fails on the old runner.
+- New: the first-week setup (`live/src/99-week.js`), tried with three made-up buyers (gamer, tradesperson, parent at home).
+
+Not proven yet: all checks use a stand-in for Claude, so the quality of the real questions and plans is still to be seen. The crew still works only while a page is open.

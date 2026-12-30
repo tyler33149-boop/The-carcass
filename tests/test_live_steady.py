@@ -47,6 +47,18 @@ def test_a_cut_off_job_is_requeued_with_its_count_and_stops_after_four():
     assert last["status"] == "error" and "4 times" in last["result"] and last["finishedAt"] == 1.8e12
 
 
+def test_a_cut_after_new_saved_work_starts_the_count_again_up_to_a_limit():
+    out = run("[K.requeue({ resumeN: 3, cuts: 3, saves: 2, cutSaves: 1 }, 'x', NOW), K.requeue({ resumeN: 3, cuts: 3, saves: 1, cutSaves: 1 }, 'x', NOW), K.requeue({ resumeN: 1, cuts: 11, saves: 9, cutSaves: 1 }, 'x', NOW)]")
+    assert [x["status"] for x in out] == ["queued", "error", "error"] and out[0]["resumeN"] == 1 and out[0]["cutSaves"] == 2
+
+
+def test_a_long_build_is_told_to_save_a_rough_version_first():
+    out = run("""[K.draftNote({ source: 'agent:Atlas', prompt: 'Build it' }, ['notes.md', 'game.html']), K.draftNote({ source: 'owner', prompt: 'Make me a small quiz game' }, []),
+      K.draftNote({ source: 'owner', prompt: 'Write a price sheet' }, ['prices.md']), K.draftNote({ source: 'qa:Forge', prompt: 'x' }, ['game.html']), K.draftNote({ source: 'owner:fix', fixOf: 'a', prompt: 'x' }, ['game.html'])]""")
+    assert "small version of game.html" in out[0] and "edit_file" in out[0] and out[1] and out[2:] == ["", "", ""]
+    assert "steady?.draftNote?.(" in PAGE
+
+
 def test_resume_note_lists_what_was_done_and_is_empty_on_a_first_run():
     assert run("K.resumeNote({ trail: ['saved a.md'] })") == ""
     note = run("K.resumeNote({ resumeN: 1, trail: ['read b.md', 'saved a.md'], partial: 'Half the guide' })")

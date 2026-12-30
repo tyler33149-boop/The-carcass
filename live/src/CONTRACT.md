@@ -149,6 +149,21 @@ then their work, then the crew's own ideas, which wait while any owner work runs
 app's own, call `spare(tasks, now)`, and `fits(kind, mission)` if it only suits some companies. `unsaved` and `waitNote` know
 which files a job was told to save.
 
+## CX.week: the first week (99-week.js, v63)
+Setup conversation, one seven-day plan, one yes, then a day at a time. Pure: `ask`, `parse`, `nextQ`, `planAsk`, `parsePlan`, `day`, `due`, `job`, `dayState`,
+`summary`, `jobText`, `parts`, `noteFor`, `facts`, `reviewAsk`, `parseReview`, `view`. `state` is the conversation (kept in localStorage `carcass.week`);
+`doc` is the running week, shared through `settings/week` (`status` on, review or ended; `startedAt`, `ahead`, `paused`, `released`, `parts`, `talk`, `plan`, `review`).
+`start()` is the only place a plan becomes work. `tick()` (every 20 s) puts the next day in line when its date has come and the day before is finished, with fixed task ids
+so two devices can't do it twice, starts the runner for the owner's work (at most `CAP` runs a day) and writes the review after day 7. Jobs have source `owner:week` and a brief,
+so CX.brief checks them. `note()` puts the owner's limits in every job's prompt; it never approves anything. Home draws it in `#tdWeek` through `paint(waits)`.
+
+## v63 rules elsewhere
+- `CX.first`: `chain` and `lead:` jobs take the mark of the job the question was asked in (pass it as `from` to addTask). `holding(tasks, running, now)` also counts a job left running by a page that just closed. `building(tasks, idx)` is true while a page, game or program the owner asked for isn't saved.
+- `CX.steady.draftNote(t, owed)`: long builds save a rough version first. A cut after new saved work starts the count again (`saves`, `cutSaves`, `cuts`; at most `MAX_ALL`).
+- `CX.brief.unclear(q, answer)`: one follow-up question when an owner's answer could mean two things; the page keeps it in `question.more`.
+- `CX.myc.roundsFor(files)`: documents get one quality check, pages and code three. No document checks start while `CX.first.building()`.
+- `flow()`: a lane that ends frees its place, so a spare lane takes over.
+
 ## CX.brief: listening to the owner (95-brief.js)
 A conversation: `submit(text)` -> one question at a time (at most `MAXQ`), `submit(text, { q, a })` answers it, `{ fix: true }`
 corrects what was played back; a big request then waits at `phase: "confirm"` until `confirm(drop)`. Only confirm sets the

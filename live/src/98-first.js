@@ -9,7 +9,7 @@
 const CX = window.CX = window.CX || {};
 const F = CX.first = CX.first || {};
 const src = t => String((t && t.source) || "");
-const DIRECT = /^(owner|recipe|schedule|chain|lead:)/;          // chain and lead: settle a question that holds work up
+const DIRECT = /^(owner|recipe|schedule)/;                      // a question a lead settles (chain, lead:) follows the job it was asked in, so it has no mark of its own
 const PASSED = /^(?:agent|team|qa|qa-fix|myc):(.+)$/;           // handed over by a named agent
 
 // The job a named agent was on when they handed this one over: running at that moment, or else their latest before it.
@@ -37,8 +37,11 @@ F.order = function order(list, tasks, prio) {
 F.next = function next(tasks, how) {
   const top = F.order((tasks || []).filter(how.ready), tasks, how.prio)[0]; if (!top) return null;
   if (F.rank(top, tasks) < 2) return top;
-  return (tasks || []).some(t => t.status === "running" && how.running[t.agentId] && F.mine(t, tasks)) ? null : top;
+  return F.holding(tasks, how.running, how.now) ? null : top;
 };
+// The owner's work is running, here or on a page that closed. A closed page's job holds the app's ideas back until
+// CX.steady puts it back in line (4 to 15 minutes); after 30 minutes without a sign of life it holds nothing.
+F.holding = (tasks, running, now) => (tasks || []).some(t => t && t.status === "running" && ((running || {})[t.agentId] || (now || Date.now()) - Math.max(t.beatAt || 0, t.startedAt || 0) < 30 * 60e3) && F.mine(t, tasks));
 // Time for the app's own ideas? Owner work stuck in line for over half a day (someone is paused) no longer blocks them.
 F.spare = (tasks, now) => !(tasks || []).some(t => t && (t.status === "queued" || t.status === "running") && now - (t.createdAt || 0) < 12 * 3600e3 && F.mine(t, tasks));
 const FITS = { trends: /\b(art|prints?|etsy|posters?|wall|crafts?|shopify|wallpapers?)\b/i, webscout: /\b(web|web ?sites?|sites?|landing|pages?)\b/i };
@@ -46,13 +49,18 @@ F.fits = (kind, mission) => !String(mission || "").trim() || !FITS[kind] || FITS
 
 /* ---------- the files a job was told to save ---------- */
 const NAMED = /\b(?:save(?:_file)?|deliverable)\b:?[^.\n]{0,60}?\b([\w-]+\.(?:md|html?|js|json|csv|svg|txt|py|gd|tscn))\b/gi;
-F.owed = prompt => [...new Set([...String(prompt || "").matchAll(NAMED)].map(m => m[1].toLowerCase()))].slice(0, 6);
+const BUILT = /\b(?:build|make(?! sure)|create|code|develop)\b[^.\n]{0,40}?\b([\w-]+\.(?:html?|js|py|gd|tscn))\b/gi;   // "Build bounce-bank.html: ..."
+F.owed = prompt => [...new Set([NAMED, BUILT].flatMap(re => [...String(prompt || "").matchAll(re)]).map(m => m[1].toLowerCase()))].slice(0, 6);
 const entries = idx => Object.values(idx || {}).filter(e => e && e.name);
 F.unsaved = function unsaved(t, made, idx) {   // told to save, but not saved since the run began
   const have = new Set([...(made || [])].map(n => String(n).toLowerCase()));
   for (const e of entries(idx)) if ((e.createdAt || 0) >= (t.startedAt || t.createdAt || 0)) have.add(e.name.toLowerCase());
   return F.owed(t.prompt).filter(n => !have.has(n));
 };
+// Something the owner asked for has to be built (a page, a game, a program) and isn't saved yet: documents can wait for their check.
+const CODE = /\.(html?|js|py|gd|tscn)$/i;
+F.building = (tasks, idx, now) => { const have = new Set(entries(idx).map(e => e.name.toLowerCase()));
+  return (tasks || []).some(t => t && (t.status === "queued" || t.status === "running") && (now || Date.now()) - (t.createdAt || 0) < 12 * 3600e3 && F.mine(t, tasks) && F.owed(t.prompt).some(n => CODE.test(n) && !have.has(n))); };
 F.waitNote = function waitNote(t, idx) {   // a teammate saved this job's file while it waited in line
   if (!t || t.cont || t.fixOf || /^(owner:fix|qa)/.test(src(t))) return "";
   const own = F.owed(t.prompt), hit = entries(idx).filter(e => own.includes(e.name.toLowerCase()) && e.agent && e.agent !== t.agent && (e.createdAt || 0) > (t.createdAt || 0));

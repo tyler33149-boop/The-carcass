@@ -29,7 +29,7 @@ T.waits = function waits(S, questions, now) {
   for (const q of questions || []) {
     if (!q) continue;
     const r = ((S && S.reports) || []).find(x => x && x.id === q.reportId);
-    out.push({ type: "question", id: q.reportId + ":" + q.i, label: "Question", who: q.agent || "", text: q.q || q.text || "A question for you", detail: "", at: (r && r.createdAt) || 0, quick: false, go: "inbox" });
+    out.push({ type: "question", id: q.reportId + ":" + q.i, label: "Question", who: q.agent || "", text: q.more?.q || q.q || q.text || "A question for you", detail: "", at: (r && r.createdAt) || 0, quick: false, go: "inbox" });
   }
   for (const o of (S && S.orders) || []) {
     if (!o || o.status !== "awaiting_owner") continue;
@@ -178,12 +178,12 @@ T.render = function render(force) {
   if (root.hidden) return;
   if (!st || !st.loaded) { if (!built) root.innerHTML = `<div class="td"><p class="muted">Loading your crew…</p></div>`; return; }
   if (!document.getElementById("tdMain")) {   // the box is drawn once, so a refresh never touches what the owner is typing
-    root.innerHTML = `<div class="td"><h2 class="td-sum" id="tdSum"></h2>${askShell()}<div id="tdMain"></div></div>`; lastHtml = saidKey = ""; built = true;
+    root.innerHTML = `<div class="td"><h2 class="td-sum" id="tdSum"></h2><div id="tdWeek"></div>${askShell()}<div id="tdMain"></div></div>`; lastHtml = saidKey = ""; built = true;
   }
   const d = T.day(st, now), conn = connRows(), bench = T.bench(st, now, st.logs), line = T.line(st), log = T.log(st, now, 40).filter(t => !t.fixOf && !/^(curiosity|wander|expedition)/.test(t.source || "")).slice(0, 6);
   const isMine = t => !CX.first || CX.first.mine(t, st.tasks), mine = line.filter(isMine).length, held = (st.tasks || []).some(t => t.status === "running" && isMine(t));
   const sum = document.getElementById("tdSum"), head = T.summary(waits.length, d); if (sum.dataset.s !== head) { sum.dataset.s = head; sum.innerHTML = head.split(/(?<=\.) /).map(x => `<span>${H(x)}</span>`).join(" "); }
-  paintAsk();
+  paintAsk(); CX.week?.paint?.(waits.length);
   let lines = []; try { lines = window.CX?.lines?.stats?.(st, now) || []; } catch {}
   let paused = ""; try { paused = RUN.paused || ""; } catch {}
   const live = canWrite(st) ? "" : "disabled", broken = conn.rows.filter(r => r.cls === "bad");

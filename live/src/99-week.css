@@ -1,0 +1,31 @@
+/* 99-week.css: the first week on Home (99-week.js). Same surfaces and type as 87-today.css; the seven days are the one
+   thing drawn differently, because they are a real sequence. */
+#tdWeek:empty{display:none}
+#tdAsk[hidden]{display:none}
+.wk-box{display:grid;gap:12px;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line-2)}
+.wk-box :is(p,ul,ol){margin:0;max-width:70ch;line-height:1.5}.wk-box ul{padding-left:18px}
+.wk-box h4{margin:8px 0 -6px;font:600 14px/1.3 var(--body);color:var(--muted)}
+.wk-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.wk-last{color:var(--muted);font-size:14.5px}
+.wk-box .wk-q{font:600 21px/1.35 var(--display);max-width:46ch;text-wrap:pretty}
+.wk-box textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:64px;padding:12px 14px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);font:400 16px/1.5 var(--body)}
+.wk-box textarea::placeholder{color:var(--faint)}
+.wk-box button.act{min-height:44px;padding:0 20px;font-size:15px}
+.wk-invite{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px;border-radius:16px;border:1px solid var(--line-2)}
+.wk-invite>div{flex:1 1 300px}.wk-invite b{font:600 17px/1.3 var(--display)}.wk-invite p{color:var(--muted);font-size:14.5px;line-height:1.45}.wk-invite button{min-height:44px;padding:0 18px}
+.wk-box .wk-plan{list-style:none;padding:0;counter-reset:d;max-width:none}
+.wk-plan li{counter-increment:d;display:grid;grid-template-columns:44px minmax(0,1fr);padding:12px 0;border-top:1px solid var(--line)}
+.wk-plan li::before{content:counter(d);grid-row:1/span 3;font:600 26px/1 var(--display);color:var(--accent)}
+.wk-plan li>*{grid-column:2}.wk-plan p{color:var(--muted)}.wk-plan .wk-you,.wk-you{color:var(--text);font-size:14.5px}
+.wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wk-d{appearance:none;display:grid;gap:2px;justify-items:start;min-height:56px;padding:8px 10px;border:0;border-top:4px solid var(--line-2);border-radius:0 0 8px 8px;background:none;color:var(--muted);font:400 13px/1.3 var(--body);cursor:pointer;text-align:left}
+.wk-d b{font:600 19px/1.1 var(--display);color:var(--text)}
+.wk-d.s-done{border-top-color:var(--ok)}.wk-d:is(.s-working,.s-waiting){border-top-color:var(--accent)}.wk-d.s-short{border-top-color:var(--bad)}
+.wk-d[aria-pressed="true"]{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}
+.wk-day{display:grid;gap:8px;padding-top:4px}.wk-day>b{font-size:16.5px;font-weight:600}
+.wk-box .wk-js{list-style:none;padding:0;max-width:none}
+.wk-js li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto);gap:14px;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:14.5px}
+.wk-js .linkish{overflow-wrap:anywhere;min-height:40px}.wk-js span{color:var(--muted)}.wk-js em{text-align:right}
+@media (max-width:899.98px){.wk-box{padding:16px}.wk-box .wk-q{font-size:19px}.wk-yes,.wk-box [data-wkown],.wk-invite button{width:100%}
+  .wk-d{padding:8px 4px;justify-items:center}.wk-d span{display:none}.wk-js li{grid-template-columns:minmax(0,1fr) auto}.wk-js span{display:none}.wk-plan li{grid-template-columns:34px minmax(0,1fr)}
+  .wk-box .linkish{min-height:44px}}

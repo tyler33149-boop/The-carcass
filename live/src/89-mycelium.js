@@ -289,7 +289,9 @@ M.route = async function route() {
 // lead). The tester opens the files, clicks through any page with test_page, and gives a verdict. "Fix" sends a
 // numbered list back to the maker; the maker's fix is checked again, up to M.QA_ROUNDS rounds. Nothing here ever
 // publishes or contacts anyone; a check is an ordinary job, so the work log and the daily limits still apply.
-M.QA_ROUNDS = 3;
+M.QA_ROUNDS = 3;          // for pages, games and code. A document gets one check and one fix
+const MAKES = /\.(html?|js|mjs|py|gd|cs|lua|json|svg|css)$/i;
+M.roundsFor = files => (files || []).some(f => MAKES.test(f)) ? M.QA_ROUNDS : 1;
 M.QA_DAILY = 10;          // checks a day, so quality checks never eat the crew's runs
 const QA_EXT = /\.(md|txt|html?|json|csv|js|mjs|py|gd|cs|lua|svg|srt|css)$/i;
 const CHECKERS = ["checker", "qa-engineer", "code-reviewer", "game-tester"];
@@ -316,7 +318,7 @@ M.qaWanted = function qaWanted(t, status, files, unfinished, qas, now, on) {
   return !day.some(q => q.makerId === t.agentId && ["checking", "fixing"].includes(q.status) && f.some(n => (q.files || []).includes(n)));
 };
 M.qaPrompt = function qaPrompt(q) {
-  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}, for ${q.maker}'s work.
+  return `QUALITY CHECKS, round ${q.round}/${M.roundsFor(q.files)}, for ${q.maker}'s work.
 The brief was: ${clip(q.brief, 700)}
 Files to check: ${(q.files || []).join(", ")}
 ${q.round > 1 && q.fixes ? `Last round you asked for these fixes. Check each one was done:\n${clip(q.fixes, 1500)}\n` : ""}1. Open every file with read_file. Check it does what the brief asked, is complete (no placeholders), and that facts, numbers and prices are right or marked "needs checking".
@@ -325,7 +327,7 @@ ${q.round > 1 && q.fixes ? `Last round you asked for these fixes. Check each one
 Then report_to_owner in one or two sentences.`;
 };
 M.fixPrompt = function fixPrompt(q, checker, fixes) {
-  return `QUALITY CHECKS, round ${q.round}/${M.QA_ROUNDS}: ${checker} checked your work and found things to fix.
+  return `QUALITY CHECKS, round ${q.round}/${M.roundsFor(q.files)}: ${checker} checked your work and found things to fix.
 Files: ${(q.files || []).join(", ")}
 Fix exactly these, save the files again (edit_file for small changes), and for an .html page run test_page once to see it works:
 ${clip(fixes, 2000)}
@@ -366,17 +368,19 @@ M.qaVerdict = async function qaVerdict(agent, t, pass, fixes, notes) {
     return `Passed in round ${q.round}. ${q.maker}'s work is ready.`;
   }
   const fx = clip(fixes, 2000); if (fx.length < 10) throw new Error("List the exact fixes (numbered) so the maker can do them.");
-  if (q.round >= M.QA_ROUNDS) {
+  const rounds = M.roundsFor(q.files);
+  if (rounds > 1 && q.round >= rounds) {
     await db.doc("mycelium/" + q.id).update({ status: "failed", fixes: fx, doneAt: nowMs(), updatedAt: nowMs() });
-    try { await post(agent.name, `Quality checks: ${q.maker}'s ${(q.files || []).join(", ")} still needs work after ${M.QA_ROUNDS} rounds.\n${fx}`, "status"); } catch {}
-    return `That was the last round (${M.QA_ROUNDS}). It's flagged on the board as needing work; don't queue more checks.`;
+    try { await post(agent.name, `Quality checks: ${q.maker}'s ${(q.files || []).join(", ")} still needs work after ${rounds} rounds.\n${fx}`, "status"); } catch {}
+    return `That was the last round (${rounds}). It's flagged on the board as needing work; don't queue more checks.`;
   }
   const maker = st.agents.find(a => a.id === q.makerId); if (!maker) throw new Error(q.maker + " isn't in the crew any more.");
   const tid = await addTask(maker, M.fixPrompt(q, agent.name, fx), "qa-fix:" + agent.name, 1);
   await db.doc("tasks/" + tid).update({ qaId: q.id });
   await db.doc("mycelium/" + q.id).update({ status: "fixing", fixes: fx, fixTask: tid, updatedAt: nowMs() });
   M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
-  return `Sent ${q.maker} your fixes. Their fix gets checked again in round ${q.round + 1}/${M.QA_ROUNDS}.`;
+  if (rounds === 1) return `Sent ${q.maker} your fixes. A document gets one check, so it's ready once they're in.`;
+  return `Sent ${q.maker} your fixes. Their fix gets checked again in round ${q.round + 1}/${rounds}.`;
 };
 M.testCode = (agent, t, files) => { const code = (files || []).filter(f => /\.(html?|js|mjs|py|gd|cs|lua|json|svg)$/i.test(f)); return code.length ? qaAfter(agent, t, "done", code, false) : null; };
 async function qaAfter(agent, t, status, files, unfinished) {   // the quality-check part of a finished job
@@ -386,6 +390,7 @@ async function qaAfter(agent, t, status, files, unfinished) {   // the quality-c
     if (status !== "done" || unfinished) return;
     const snap = await db.doc("mycelium/" + t.qaId).get(); const q = snap.exists ? { id: snap.id, ...snap.data() } : null;
     const checker = q && st.agents.find(a => a.id === q.checkerId);
+    if (q && q.status === "fixing" && M.roundsFor(q.files) === 1) { await db.doc("mycelium/" + q.id).update({ status: "fixed", doneAt: nowMs(), updatedAt: nowMs() }); return; }   // a document isn't checked again
     if (q && q.status === "fixing" && checker) await qaCheck(q, checker, (q.round || 1) + 1);
     return;
   }
@@ -395,6 +400,7 @@ async function qaAfter(agent, t, status, files, unfinished) {   // the quality-c
     M.flash = { text: "The tester finished this round", ok: false, at: nowMs() };
     return;
   }
+  if (M.roundsFor(files) === 1 && CX.first?.building?.(st.tasks, st.fileIdx)) return;   // while the owner's main thing isn't built, documents aren't passed round
   let on = true; try { on = (st.mycCfg || {}).qa !== false; } catch {}
   if (M.qaWanted(t, status, files, unfinished, qas, nowMs(), on)) await M.qaStart(agent, t, files);
 }
@@ -595,7 +601,7 @@ function screen(c) {
 function card(c, now) {
   const sc = screen(c), v = c.v || {}, q = c.qa;
   const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Job";
-  const round = q && c.qaKind ? `Round ${q.round || 1}/${M.QA_ROUNDS}` : "";
+  const round = q && c.qaKind ? `Round ${q.round || 1}/${M.roundsFor(q.files)}` : "";
   const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Turn " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
   const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
   return `<div class="lv-card" style="--who:${H(c.colour)}">
@@ -642,7 +648,7 @@ function feedHtml(st, now) {
   const QS = { checking: "Checking", fixing: "Fixing", passed: "All checks passed", failed: "Needs work", unclear: "No verdict" };
   return `<ol class="lv-feed">${items.map(m => m.kind === "qa"
     ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
-        <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.QA_ROUNDS}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
+        <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.roundsFor(m.files)}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
     : m.kind === "spore"
     ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> passed a job to <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
         <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`

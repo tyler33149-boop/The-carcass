@@ -149,7 +149,7 @@ def test_only_finished_jobs_with_files_get_checked_and_never_in_a_loop():
 
 @needs_node
 def test_each_round_reads_as_a_different_job_to_the_work_log():
-    out = run("""[1, 2, 3].map(r => CX.myc.qaPrompt({ maker: "Forge", round: r, brief: "Write the guide", files: ["guide.md"], fixes: "1. Fix the price" }))""")
+    out = run("""[1, 2, 3].map(r => CX.myc.qaPrompt({ maker: "Forge", round: r, brief: "Write the guide", files: ["guide.html"], fixes: "1. Fix the price" }))""")
     assert "round 1/3" in out[0] and "round 2/3" in out[1] and "round 3/3" in out[2]
     assert "Last round you asked" not in out[0] and "1. Fix the price" in out[1]
     assert all("test_page" in p and "mycelium action verdict" in p for p in out)
@@ -166,12 +166,12 @@ def test_quality_rounds_send_fixes_back_then_check_again_then_pass():
       globalThis.deptOf = () => "product"; globalThis.unavailable = () => ""; globalThis.isLead = () => false; globalThis.post = async () => {};
       globalThis.needsFollowUp = () => false; globalThis.addTask = async (a, p, src) => { const id = "t" + tasks.length; tasks.push({ id, agentId: a.id, agent: a.name, prompt: p, source: src }); return id; };
       const M = CX.myc, forge = S.agents[0], gauge = S.agents[1];
-      await M.finish(forge, { id: "job", agentId: "m", source: "agent:Atlas", prompt: "Brief from Atlas: write guide.md" }, "done", "Saved it.", ["guide.md"]);
+      await M.finish(forge, { id: "job", agentId: "m", source: "agent:Atlas", prompt: "Brief from Atlas: write guide.html" }, "done", "Saved it.", ["guide.html"]);
       const qa = Object.keys(docs).find(k => docs[k].kind === "qa"), check1 = tasks[0];
       const r1 = await M.qaVerdict(gauge, check1, false, "1. Price says $0; use $18.");
       const fix = tasks[1];
       S.myc = Object.entries(docs).map(([id, d]) => ({ id, ...d }));
-      await M.finish(forge, fix, "done", "Fixed.", ["guide.md"]);
+      await M.finish(forge, fix, "done", "Fixed.", ["guide.html"]);
       const check2 = tasks[2];
       const r2 = await M.qaVerdict(gauge, check2, true, "", "Looks right");
       const again = await M.qaVerdict(gauge, check2, true);
@@ -182,6 +182,12 @@ def test_quality_rounds_send_fixes_back_then_check_again_then_pass():
     assert out["rounds"] == [True, True] and out["fixHas"] and out["qaIds"]
     assert out["status"] == "passed" and out["round"] == 2 and out["flash"] == "All checks passed"
     assert "round 2/3" in out["r1"] and "already has a verdict" in out["again"]
+
+
+@needs_node
+def test_a_document_gets_one_check_and_a_page_three():
+    out = run("""[CX.myc.roundsFor(["plan.md", "prices.csv"]), CX.myc.roundsFor(["plan.md", "game.html"]), CX.myc.qaPrompt({ maker: "Forge", round: 1, brief: "x", files: ["guide.md"] }).includes("round 1/1")]""")
+    assert out == [1, 3, True]
 
 
 @needs_node
