@@ -81,6 +81,15 @@ def test_a_page_that_still_breaks_is_not_called_good():
     assert "still has errors" in go("return T.checkWords({ state: 'short', errors: 2, fixes: [] });")
 
 
+def test_it_only_says_it_does_what_you_asked_when_every_point_was_confirmed():
+    two = "{ ...JOB, done: ['It plays', 'It keeps score'] }"
+    o = go(f"return work({two}, [make, () => okCheck]);")
+    assert o["state"]["check"]["state"] == "partly" and "couldn't confirm" in go("return T.checkWords({ state: 'partly', ran: true });")
+    no = "JSON.stringify({ points: [{ point: 'It plays', ok: 'no', why: 'the button does nothing' }], fixes: [], say: '' })"
+    o = go(f"return work(JOB, [make, () => {no}, () => 'The button works now.']);")
+    assert "the button does nothing" in o["prompts"][2]
+
+
 def test_if_checker_cannot_be_reached_it_says_it_was_not_checked():
     o = go("return work(JOB, [make, () => fail('upstream_error')]);")
     assert o["r"]["status"] == "done" and o["state"]["check"]["state"] == "unread" and "Not checked" in go("return T.checkWords({ state: 'unread', ran: true });")

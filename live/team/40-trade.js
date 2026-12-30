@@ -110,7 +110,7 @@ TR.place = async function place({ plug, ticket, seen, limits, save, wait }) {
     const r = await TR.look(plug, t, before, since, 4, wait);
     const state = r.found === "open" ? "placed" : r.found === "closed" ? "closed" : "unsure";
     await save({ status: state, posId: r.row?.id || "", entry: r.row?.entry || null, doneAt: Date.now() }).catch(() => {});
-    return { state, row: r.row || null, read: !!r.read };
+    return { state, row: r.row || null, read: !!r.read, ...(state === "unsure" && err?.say ? { say: err.say } : {}) };
   } finally { busy = false; }
 };
 // A ticket whose answer got lost, looked at again. Reading only.

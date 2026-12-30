@@ -48,7 +48,7 @@ dl{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0;align-items:end}dt{color:v
 .trade{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px}#head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}#head b{font:700 28px var(--display);font-variant-numeric:tabular-nums}
 #pickbox{position:relative;margin-bottom:14px}#found{position:absolute;z-index:5;inset:100% 0 auto;max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px #0003}#found button{display:flex;justify-content:space-between;width:100%;border:0;border-radius:0}#found span{color:var(--muted)}
 #chart{position:relative;touch-action:pan-y;height:260px}#chart svg{display:block}#chart text{font-size:13px;fill:var(--muted);font-variant-numeric:tabular-nums}#chart .tag{fill:var(--ink);font-weight:600}.grid{stroke:var(--line)}.line{fill:none;stroke:var(--chart);stroke-width:2;stroke-linejoin:round}.ref{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4}.dot{fill:var(--chart);stroke:var(--bg);stroke-width:2}.cross{stroke:var(--muted)}#tip{position:absolute;top:0;background:var(--ink);color:var(--bg);padding:3px 8px;border-radius:6px;font-size:13px;pointer-events:none;white-space:nowrap}
-.tfs{display:flex;gap:6px;margin-top:10px}.tfs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tfs{display:flex;gap:6px;margin-top:10px}.tfs button{padding:8px 11px;white-space:nowrap}.tfs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #slip{background:var(--soft);border-radius:12px;padding:20px}.sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:0;padding:0;margin:0}.sides label{margin:0;display:grid;place-items:center;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600}.sides input{position:absolute;opacity:0;width:1px;min-height:0;height:1px}.sides label:has(:checked){background:var(--ink);color:var(--bg)}.sides label:has(:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#slip .go{width:100%;margin-top:12px}.rows li{padding:12px 0;border-bottom:1px solid var(--line)}.rows li>span{display:block;color:var(--muted);font-size:15px}.rows li>.warn{color:var(--bad)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:right;padding:6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
@@ -475,14 +475,17 @@ T.test = async function test(job, env, names, put, fix) {
     let ran = await page(); const bodies = []; let room = 150000;
     for (const n of names.slice(0, 6)) { const t = CX.files.plain(await env.files.read(n)), cut = t.slice(0, room); room -= cut.length; bodies.push(`=== ${n}${cut.length < t.length ? ` (first ${cut.length} of ${t.length} characters; the rest was not read)` : ""}\n${cut}`); }
     let c = null; try { c = T.parseCheck((await env.sample(T.checkAsk(job, bodies.join("\n\n"), ran.report), { signal: env.signal, modelTier: "default", effort: "medium", cache: false })).text); } catch (e) { if (e?.code === "cancelled" || HALT.has(e?.code)) throw e; }
-    const fixes = [...(ran.errors ? [`It has errors when it runs:\n${ran.report.slice(0, 1500)}`] : []), ...(c?.fixes || [])].slice(0, 5);
-    if (!fixes.length) return { state: c ? "passed" : "unread", ran: ran.ran, errors: 0, points: c?.points || [], say: c?.say || "" };
+    const fixes = [...(ran.errors ? [`It has errors when it runs:\n${ran.report.slice(0, 1500)}`] : []), ...(c?.fixes.length ? c.fixes : (c?.points || []).filter(p => p.ok === "no").map(p => `Not done yet: ${p.point}. ${p.why}`.trim()))].slice(0, 5);
+    // "It does what you asked" needs a yes on every point that was agreed, not just no complaints.
+    const all = c && c.points.length >= Math.max(1, (job.done || []).length) && c.points.every(p => p.ok === "yes");
+    if (!fixes.length) return { state: !c ? "unread" : all ? "passed" : "partly", ran: ran.ran, errors: 0, points: c?.points || [], say: c?.say || "" };
     await put({ status: "working", note: `Fixing ${fixes.length === 1 ? "one thing" : fixes.length + " things"} Checker found`, beatAt: Date.now() });
     const done = await fix(fixes); ran = await page();
     return { state: done && !ran.errors ? "fixed" : "short", ran: ran.ran, errors: ran.errors, fixes: c?.fixes || [], points: c?.points || [], say: c?.say || "" };
   } catch (e) { if (e?.code === "cancelled" || HALT.has(e?.code)) throw e; return { state: "unread", ran: false, errors: 0, points: [], say: "" }; }
 };
 T.checkWords = c => !c ? "" : c.state === "passed" ? `Checked${c.ran ? " and run" : ""}: it does what you asked.` : c.state === "fixed" ? `Checker found ${c.fixes.length || 1} thing${c.fixes.length === 1 ? "" : "s"} to fix. ${c.fixes.length === 1 ? "It was" : "They were"} sent back and changed${c.ran ? ", and it runs without errors" : ""}. Have a look yourself.`
+  : c.state === "partly" ? `Checker found nothing wrong${c.ran ? " and it runs" : ""}, but couldn't confirm every point. Look it over.`
   : c.state === "short" ? (c.errors ? "It still has errors when it runs. Ask for a fix before you use it." : "The fixes may not be finished. Look it over before you use it.") : `Not checked${c.ran ? " beyond opening it" : ""}. Look it over before you use it.`;
 
 /* ---------- picking up what the old crew never finished ---------- */
@@ -673,7 +676,7 @@ TR.place = async function place({ plug, ticket, seen, limits, save, wait }) {
     const r = await TR.look(plug, t, before, since, 4, wait);
     const state = r.found === "open" ? "placed" : r.found === "closed" ? "closed" : "unsure";
     await save({ status: state, posId: r.row?.id || "", entry: r.row?.entry || null, doneAt: Date.now() }).catch(() => {});
-    return { state, row: r.row || null, read: !!r.read };
+    return { state, row: r.row || null, read: !!r.read, ...(state === "unsure" && err?.say ? { say: err.say } : {}) };
   } finally { busy = false; }
 };
 // A ticket whose answer got lost, looked at again. Reading only.
@@ -703,21 +706,24 @@ const CX = window.CX = window.CX || {};
 const K = CX.core, n = K.num, SERVER = "Vembit";
 const side = s => /^(short|sell)$/i.test(String(s)) ? "sell" : "buy", when = v => typeof v === "number" ? v : v ? Date.parse(v) || 0 : 0;
 const pick = (o, ...ks) => { for (const k of ks) { const v = n(o?.[k]); if (v != null) return v; } return null; };
-// These refusals happen before the platform is asked, or are the platform's own no. Anything else might have gone through.
+// These refusals happen before the platform is asked. Anything else might have gone through, a tool error included:
+// a gateway failure comes back as one too, so only wording that is plainly the platform's own no counts as "never ran".
+const SAID_NO = /insufficient|not enough|minimum|at least|maximum|at most|exceed|market (?:is )?closed|halted|invalid|must be|unknown symbol|not (?:supported|allowed)|no longer offers/i, UNCLEAR = /unknown outcome|outcome unknown|time[d ]? ?out|gateway|cloudflare|\b5\d\d\b|may have|network|connection/i;
+const refused = m => SAID_NO.test(m) && !UNCLEAR.test(m);
 const NEVER_RAN = new Set(["needs_reauth", "server_not_connected", "selection_required", "server_not_found", "not_in_manifest", "blocked_by_policy", "self_only", "approval_required", "bad_request", "not_granted",
-  "capability_disabled", "capability_removed", "transform_error", "consent_required", "held_export", "tool_error", "no_mcp"]);
+  "capability_disabled", "capability_removed", "consent_required", "no_mcp"]);
 const CONNECT = new Set(["server_not_connected", "server_not_found", "selection_required", "no_mcp", "not_granted", "consent_required", "capability_disabled", "capability_removed"]);
 const say = e => { const c = e?.code; return CONNECT.has(c) ? "Vembit isn't connected yet." : c === "needs_reauth" ? "Vembit needs you to sign in again: claude.ai, Settings, Connectors."
   : c === "not_in_manifest" || c === "blocked_by_policy" ? "This page isn't allowed to do that with Vembit." : c === "approval_required" ? "You didn't allow it, so nothing was sent." : c === "rate_limited" ? "Vembit is busy. Wait a minute."
   : K.str(e?.message, 240) || "Vembit didn't answer."; };
 CX.plugs = CX.plugs || {};
 CX.plugs.vembit = function vembit(mcp) {
-  const wrap = (e, write) => ({ code: e?.code || "", say: say(e), off: CONNECT.has(e?.code) || e?.code === "needs_reauth", retry: !!e?.retryable, wait: e?.retryAfterMs, ran: write ? (NEVER_RAN.has(e?.code) ? "no" : "unknown") : "no" });
+  const wrap = (e, write) => ({ code: e?.code || "", say: say(e), off: CONNECT.has(e?.code) || e?.code === "needs_reauth", retry: !!e?.retryable, wait: e?.retryAfterMs, ran: write ? (NEVER_RAN.has(e?.code) || (e?.code === "tool_error" && refused(String(e?.message || ""))) ? "no" : "unknown") : "no" });
   const send = async (tool, input, write) => {
     if (!mcp) throw wrap({ code: "no_mcp" }, write);
     let r; try { r = await mcp.callTool(SERVER, tool, input || {}, { cache: false }); } catch (e) { throw wrap(e, write); }
     let p = r?.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch { /* plain words */ } }
-    if (r?.isError || (K.obj(p) && (p.error || p.ok === false))) throw { code: "tool_error", say: K.str(p?.message || p?.error?.message || p?.error || p, 240) || "Vembit said no.", ran: "no" };
+    if (r?.isError || (K.obj(p) && (p.error || p.ok === false))) { const said = K.str(p?.message || p?.error?.message || p?.error || p, 240); throw { code: "tool_error", say: said || "Vembit gave an error.", ran: !write || refused(said) ? "no" : "unknown" }; }
     return p;
   };
   const read = async (tool, input) => { try { return await send(tool, input, false); } catch (e) { if (!e.retry) throw e; await K.sleep(Math.min(e.wait || 1200, 5000)); return send(tool, input, false); } };
@@ -886,7 +892,7 @@ const STATE = { waiting: "Waiting", working: "Being made", checking: "Being chec
 function drawWork() {
   const q = $("#find").value.toLowerCase(), jobs = [...A.jobs].sort((a, b) => (b.finishedAt || b.order || 0) - (a.finishedAt || a.order || 0)), fs = files().filter(f => !q || f.name.toLowerCase().includes(q));
   put($("#jobs"), jobs.length ? jobs.slice(0, 60).map(j => `<details data-job="${H(j.id)}" ${A.open.has(j.id) ? "open" : ""}><summary><b>${j.day ? `Day ${j.day}: ` : ""}${H(j.title)}</b><span class="tag ${j.status}">${STATE[j.status] || H(j.status)}</span></summary><div class="in">
-    <h4>Your words</h4><p class="pre">${H(j.words)}</p>${j.understood ? `<h4>${T.CREW[j.who]?.name} understood</h4><p>${H(j.understood)}</p>` : ""}<h4>Agreed</h4><p>${H(j.brief)}</p><ul>${(j.done || []).map(d => { const p = (j.check?.points || []).find(x => T.said(x.point, d) || T.said(d, x.point)); return `<li>${H(d)}${p ? ` <span class="tag ${p.ok === "yes" ? "done" : p.ok === "no" ? "stuck" : ""}">${p.ok === "yes" ? "Yes" : p.ok === "no" ? "No" : "Couldn't tell"}</span>` : ""}</li>`; }).join("")}</ul>
+    <h4>Your words</h4><p class="pre">${H(j.words)}</p>${j.understood ? `<h4>${T.CREW[j.who]?.name} understood</h4><p>${H(j.understood)}</p>` : ""}<h4>Agreed</h4><p>${H(j.brief)}</p><ul>${(j.done || []).map(d => { const p = (j.check?.points || []).find(x => T.said(x.point, d) || T.said(d, x.point)); return `<li>${H(d)}${p ? ` <span class="tag ${p.ok === "yes" ? "done" : p.ok === "no" && j.check.state !== "fixed" ? "stuck" : ""}">${p.ok === "yes" ? "Yes" : p.ok === "no" ? (j.check.state === "fixed" ? "Missing at first, changed since" : "No") : "Couldn't tell"}</span>` : ""}</li>`; }).join("")}</ul>
     ${j.check ? `<p>${H(T.checkWords(j.check))}</p>` : ""}${j.problem && j.status === "stuck" ? `<p>${H(j.problem)}</p>` : ""}<div class="row">${fileBtns(j.files)}${["stuck", "stopped"].includes(j.status) ? `<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button>` : ""}${j.status === "done" ? `<button data-do="tweak" data-id="${H(j.id)}">Change something</button>` : ""}${j.status === "waiting" ? `<button data-do="drop" data-id="${H(j.id)}">Remove</button>` : ""}</div></div></details>`).join("") : `<p class="idle">No jobs yet. Tell Atlas what you need on Home.</p>`);
   put($("#files"), fs.length ? `<ul class="files">${fs.slice(0, 200).map(f => `<li><button class="link" data-do="file" data-id="${H(f.name)}">${H(f.name)}</button><span>${H(f.agent)}, ${ago(f.createdAt)}</span><button data-do="save" data-id="${H(f.name)}">Download</button></li>`).join("")}</ul>` : `<p class="idle">${q ? "No file by that name." : "Finished work shows up here."}</p>`);
 }
@@ -1012,14 +1018,14 @@ U.enter = () => { U.refresh(); clearInterval(timer); let n = 0; timer = setInter
 
 /* ---------- the chart: one line, with the trade's own prices on it ---------- */
 U.chart = function chart() {
-  const el = $("#chart"), c = S.candles, w = el.clientWidth || 600, h = 260, R = 86, B = 22, t = TR.ticket(form()), q = S.quote?.price;
+  const el = $("#chart"), c = S.candles, w = el.clientWidth || 600, h = 260, R = 104, short = v => price(v).replace(/\.00$/, ""), round = v => short(v >= 1000 ? Math.round(v) : v), B = 22, t = TR.ticket(form()), q = S.quote?.price;
   if (c.length < 2) { put(el, `<p class="idle">${S.sym ? H(S.chartSay || "Loading the price history") : "Pick a market."}</p>`); put($("#bars"), ""); return; }
   const marks = [["Stop", t.stop, "bad"], ["Target", t.target, "good"]].filter(m => m[1] > 0), ys = [...c.map(x => x.c), ...(q ? [q] : [])]; let lo = Math.min(...ys), hi = Math.max(...ys); const sp = hi - lo || hi * 0.01;
   for (const m of marks) if (m[1] > lo - sp * 1.5 && m[1] < hi + sp * 1.5) { lo = Math.min(lo, m[1]); hi = Math.max(hi, m[1]); }
   lo -= sp * 0.06; hi += sp * 0.06; const X = i => i / (c.length - 1) * (w - R), Y = v => 8 + (hi - v) / (hi - lo) * (h - B - 16), grid = [0.15, 0.5, 0.85].map(f => hi - (hi - lo) * f), day = x => new Date(x).toLocaleString([], S.tf === "1d" ? { month: "short", day: "numeric" } : { weekday: "short", hour: "numeric" });
   const last = q || c[c.length - 1].c, tags = [["Now", last, "now"], ...marks.filter(m => m[1] >= lo && m[1] <= hi)].map(m => ({ n: m[0], v: m[1], k: m[2], y: Y(m[1]) })).sort((a, b) => a.y - b.y); tags.forEach((g, i) => g.ly = Math.max(12, i ? Math.max(g.y, tags[i - 1].ly + 15) : g.y));
-  put(el, `<svg width="${w}" height="${h}" role="img" aria-label="${H(nameOf(S.sym))}, ${c.length} prices, from ${price(c[0].c)} to ${price(last)}">${grid.map(v => `<line class="grid" x1="0" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}"/>${tags.every(g => Math.abs(g.ly - Y(v)) > 14) ? `<text x="${w - R + 8}" y="${Y(v) + 4}">${price(v)}</text>` : ""}`).join("")}
-    <path class="line" d="M${c.map((x, i) => `${X(i).toFixed(1)},${Y(x.c).toFixed(1)}`).join("L")}"/>${tags.map(g => `<line class="ref ${g.k}" x1="${g.k === "now" ? w - R - 6 : 0}" x2="${w - R}" y1="${g.y}" y2="${g.y}"/><text class="tag" x="${w - R + 8}" y="${g.ly + 4}">${g.n} ${price(g.v)}</text>`).join("")}<circle class="dot" cx="${w - R}" cy="${Y(last)}" r="4.5"/>
+  put(el, `<svg width="${w}" height="${h}" role="img" aria-label="${H(nameOf(S.sym))}, ${c.length} prices, from ${price(c[0].c)} to ${price(last)}">${grid.map(v => `<line class="grid" x1="0" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}"/>${tags.every(g => Math.abs(g.ly - Y(v)) > 14) ? `<text x="${w - R + 8}" y="${Y(v) + 4}">${round(v)}</text>` : ""}`).join("")}
+    <path class="line" d="M${c.map((x, i) => `${X(i).toFixed(1)},${Y(x.c).toFixed(1)}`).join("L")}"/>${tags.map(g => `<line class="ref ${g.k}" x1="${g.k === "now" ? w - R - 6 : 0}" x2="${w - R}" y1="${g.y}" y2="${g.y}"/><text class="tag" x="${w - R + 8}" y="${g.ly + 4}">${g.n} ${short(g.v)}</text>`).join("")}<circle class="dot" cx="${w - R}" cy="${Y(last)}" r="4.5"/>
     <text x="0" y="${h - 4}">${H(day(c[0].t))}</text><text x="${w - R}" y="${h - 4}" text-anchor="end">${H(day(c[c.length - 1].t))}</text><g id="cross" hidden><line class="cross" y1="4" y2="${h - B}"/><circle class="dot" r="4"/></g></svg><div id="tip" hidden></div>`);
   U.hover = x => { const i = Math.max(0, Math.min(c.length - 1, Math.round(x / (w - R) * (c.length - 1)))), p = c[i], g = $("#cross"), tip = $("#tip"); if (!g) return; g.removeAttribute("hidden"); g.children[0].setAttribute("x1", X(i)); g.children[0].setAttribute("x2", X(i)); g.children[1].setAttribute("cx", X(i)); g.children[1].setAttribute("cy", Y(p.c)); tip.hidden = false; tip.textContent = `${price(p.c)}  ${day(p.t)}`; tip.style.left = Math.min(X(i) + 8, w - R - 130) + "px"; };
   put($("#bars"), `<table><thead><tr><th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${c.slice(-24).reverse().map(x => `<tr><td>${H(day(x.t))}</td><td>${price(x.o)}</td><td>${price(x.h)}</td><td>${price(x.l)}</td><td>${price(x.c)}</td></tr>`).join("")}</tbody></table>`);
@@ -1047,7 +1053,7 @@ U.ticket = () => { const c = checked(), any = val("t-margin") || val("t-stop"); 
 const ask = (html, yes, act) => { put($("#sureBody"), html); const b = $("#sureYes"); b.textContent = yes; b.hidden = !act; b.disabled = false; U.act = act; $("#sureNo").textContent = act ? "Not now" : "Close"; if (!$("#sure").open) $("#sure").showModal(); };
 U.press = async e => { if (!e.isTrusted || !U.act || S.busy) return; const act = U.act; U.act = null; $("#sureYes").disabled = true; S.busy = "1"; try { await act(); } catch (x) { ask(`<h2>That didn't go through</h2><p>${H(x?.say || x?.message || "Vembit didn't answer.")}</p>`, "", null); } S.busy = ""; await U.refresh(); U.draw(); };
 const RESULT = { placed: r => `<h2>Your trade is open</h2><p>${sideWord(r.row.side)} ${H(nameOf(r.row.symbol))} at ${price(r.row.entry)}.</p><p>${H(TR.risk(r.row))}</p>`, closed: r => `<h2>It opened and closed already</h2><p>${pl(r.row.pnl)}</p>`, refused: r => `<h2>Vembit said no</h2><p>${H(r.say)}</p><p>Nothing was placed.</p>`, blocked: r => `<h2>Not placed</h2>${r.problems.map(p => `<p>${H(p)}</p>`).join("")}`,
-  unsure: r => `<h2>Don't tap again yet</h2><p>Vembit didn't confirm it, and ${r.read ? "it isn't showing in your account so far" : "your account can't be read right now"}. It may still have gone through. Use Check my account, or look in Vembit itself, before you try again.</p>` };
+  unsure: r => `<h2>Don't tap again yet</h2><p>Vembit didn't confirm it, and ${r.read ? "it isn't showing in your account so far" : "your account can't be read right now"}. It may still have gone through. Use Check my account, or look in Vembit itself, before you try again.</p>${r.say ? `<p class="small">Vembit's answer: ${H(r.say)}</p>` : ""}` };
 U.review = function review(fresh) {
   const c = checked(); if (!c.ok) return ask(`<h2>Not yet</h2>${c.problems.map(p => `<p class="no">${H(p)}</p>`).join("")}`, "", null);
   const t = c.t, seen = c.price; ask(`${fresh ? `<p class="warn">The price moved. This is the new one.</p>` : ""}<h2>${sideWord(t.side)} ${H(c.market.name)} at about ${price(seen)}</h2>${U.words(c)}<p class="small">This uses real money. The decision is yours: Carcass and its agents don't know what the price will do.</p>`, `Place this ${t.side}`, async () => {

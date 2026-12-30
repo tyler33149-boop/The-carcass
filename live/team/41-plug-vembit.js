@@ -4,21 +4,24 @@ const CX = window.CX = window.CX || {};
 const K = CX.core, n = K.num, SERVER = "Vembit";
 const side = s => /^(short|sell)$/i.test(String(s)) ? "sell" : "buy", when = v => typeof v === "number" ? v : v ? Date.parse(v) || 0 : 0;
 const pick = (o, ...ks) => { for (const k of ks) { const v = n(o?.[k]); if (v != null) return v; } return null; };
-// These refusals happen before the platform is asked, or are the platform's own no. Anything else might have gone through.
+// These refusals happen before the platform is asked. Anything else might have gone through, a tool error included:
+// a gateway failure comes back as one too, so only wording that is plainly the platform's own no counts as "never ran".
+const SAID_NO = /insufficient|not enough|minimum|at least|maximum|at most|exceed|market (?:is )?closed|halted|invalid|must be|unknown symbol|not (?:supported|allowed)|no longer offers/i, UNCLEAR = /unknown outcome|outcome unknown|time[d ]? ?out|gateway|cloudflare|\b5\d\d\b|may have|network|connection/i;
+const refused = m => SAID_NO.test(m) && !UNCLEAR.test(m);
 const NEVER_RAN = new Set(["needs_reauth", "server_not_connected", "selection_required", "server_not_found", "not_in_manifest", "blocked_by_policy", "self_only", "approval_required", "bad_request", "not_granted",
-  "capability_disabled", "capability_removed", "transform_error", "consent_required", "held_export", "tool_error", "no_mcp"]);
+  "capability_disabled", "capability_removed", "consent_required", "no_mcp"]);
 const CONNECT = new Set(["server_not_connected", "server_not_found", "selection_required", "no_mcp", "not_granted", "consent_required", "capability_disabled", "capability_removed"]);
 const say = e => { const c = e?.code; return CONNECT.has(c) ? "Vembit isn't connected yet." : c === "needs_reauth" ? "Vembit needs you to sign in again: claude.ai, Settings, Connectors."
   : c === "not_in_manifest" || c === "blocked_by_policy" ? "This page isn't allowed to do that with Vembit." : c === "approval_required" ? "You didn't allow it, so nothing was sent." : c === "rate_limited" ? "Vembit is busy. Wait a minute."
   : K.str(e?.message, 240) || "Vembit didn't answer."; };
 CX.plugs = CX.plugs || {};
 CX.plugs.vembit = function vembit(mcp) {
-  const wrap = (e, write) => ({ code: e?.code || "", say: say(e), off: CONNECT.has(e?.code) || e?.code === "needs_reauth", retry: !!e?.retryable, wait: e?.retryAfterMs, ran: write ? (NEVER_RAN.has(e?.code) ? "no" : "unknown") : "no" });
+  const wrap = (e, write) => ({ code: e?.code || "", say: say(e), off: CONNECT.has(e?.code) || e?.code === "needs_reauth", retry: !!e?.retryable, wait: e?.retryAfterMs, ran: write ? (NEVER_RAN.has(e?.code) || (e?.code === "tool_error" && refused(String(e?.message || ""))) ? "no" : "unknown") : "no" });
   const send = async (tool, input, write) => {
     if (!mcp) throw wrap({ code: "no_mcp" }, write);
     let r; try { r = await mcp.callTool(SERVER, tool, input || {}, { cache: false }); } catch (e) { throw wrap(e, write); }
     let p = r?.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch { /* plain words */ } }
-    if (r?.isError || (K.obj(p) && (p.error || p.ok === false))) throw { code: "tool_error", say: K.str(p?.message || p?.error?.message || p?.error || p, 240) || "Vembit said no.", ran: "no" };
+    if (r?.isError || (K.obj(p) && (p.error || p.ok === false))) { const said = K.str(p?.message || p?.error?.message || p?.error || p, 240); throw { code: "tool_error", say: said || "Vembit gave an error.", ran: !write || refused(said) ? "no" : "unknown" }; }
     return p;
   };
   const read = async (tool, input) => { try { return await send(tool, input, false); } catch (e) { if (!e.retry) throw e; await K.sleep(Math.min(e.wait || 1200, 5000)); return send(tool, input, false); } };

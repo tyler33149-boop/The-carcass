@@ -218,14 +218,17 @@ T.test = async function test(job, env, names, put, fix) {
     let ran = await page(); const bodies = []; let room = 150000;
     for (const n of names.slice(0, 6)) { const t = CX.files.plain(await env.files.read(n)), cut = t.slice(0, room); room -= cut.length; bodies.push(`=== ${n}${cut.length < t.length ? ` (first ${cut.length} of ${t.length} characters; the rest was not read)` : ""}\n${cut}`); }
     let c = null; try { c = T.parseCheck((await env.sample(T.checkAsk(job, bodies.join("\n\n"), ran.report), { signal: env.signal, modelTier: "default", effort: "medium", cache: false })).text); } catch (e) { if (e?.code === "cancelled" || HALT.has(e?.code)) throw e; }
-    const fixes = [...(ran.errors ? [`It has errors when it runs:\n${ran.report.slice(0, 1500)}`] : []), ...(c?.fixes || [])].slice(0, 5);
-    if (!fixes.length) return { state: c ? "passed" : "unread", ran: ran.ran, errors: 0, points: c?.points || [], say: c?.say || "" };
+    const fixes = [...(ran.errors ? [`It has errors when it runs:\n${ran.report.slice(0, 1500)}`] : []), ...(c?.fixes.length ? c.fixes : (c?.points || []).filter(p => p.ok === "no").map(p => `Not done yet: ${p.point}. ${p.why}`.trim()))].slice(0, 5);
+    // "It does what you asked" needs a yes on every point that was agreed, not just no complaints.
+    const all = c && c.points.length >= Math.max(1, (job.done || []).length) && c.points.every(p => p.ok === "yes");
+    if (!fixes.length) return { state: !c ? "unread" : all ? "passed" : "partly", ran: ran.ran, errors: 0, points: c?.points || [], say: c?.say || "" };
     await put({ status: "working", note: `Fixing ${fixes.length === 1 ? "one thing" : fixes.length + " things"} Checker found`, beatAt: Date.now() });
     const done = await fix(fixes); ran = await page();
     return { state: done && !ran.errors ? "fixed" : "short", ran: ran.ran, errors: ran.errors, fixes: c?.fixes || [], points: c?.points || [], say: c?.say || "" };
   } catch (e) { if (e?.code === "cancelled" || HALT.has(e?.code)) throw e; return { state: "unread", ran: false, errors: 0, points: [], say: "" }; }
 };
 T.checkWords = c => !c ? "" : c.state === "passed" ? `Checked${c.ran ? " and run" : ""}: it does what you asked.` : c.state === "fixed" ? `Checker found ${c.fixes.length || 1} thing${c.fixes.length === 1 ? "" : "s"} to fix. ${c.fixes.length === 1 ? "It was" : "They were"} sent back and changed${c.ran ? ", and it runs without errors" : ""}. Have a look yourself.`
+  : c.state === "partly" ? `Checker found nothing wrong${c.ran ? " and it runs" : ""}, but couldn't confirm every point. Look it over.`
   : c.state === "short" ? (c.errors ? "It still has errors when it runs. Ask for a fix before you use it." : "The fixes may not be finished. Look it over before you use it.") : `Not checked${c.ran ? " beyond opening it" : ""}. Look it over before you use it.`;
 
 /* ---------- picking up what the old crew never finished ---------- */

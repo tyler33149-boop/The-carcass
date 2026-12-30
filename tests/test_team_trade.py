@@ -71,9 +71,18 @@ def test_a_lost_answer_is_never_sent_again(how, state):
     assert o["r"]["state"] == state and len(o["opens"]) == 1
 
 
+@pytest.mark.parametrize("message, ran", [
+    ("Not enough margin", "no"), ("Minimum margin is 5", "no"), ("Error 502: Bad gateway, outcome unknown", "unknown"),
+    ("Request timed out", "unknown"), ("Something went wrong", "unknown"), ("Invalid response from gateway", "unknown"), ("", "unknown"),
+])
+def test_only_a_plain_no_counts_as_never_placed(message, ran):
+    for how in ("throw Object.assign(new Error(M), { code: 'tool_error' })", "return { isError: true, payload: { error: M } }"):
+        assert run(f"const M = {message!r}; return CX.plugs.vembit({{ callTool: async () => {{ {how}; }} }}).close('p1').catch(e => e.ran);") == ran
+
+
 def test_when_the_account_cannot_be_read_afterwards_it_says_it_does_not_know():
     o = run("const v = vembit('dropped'); const send = v.mcp.callTool; v.mcp.callTool = async (s, t, i) => { const r = send(s, t, i); if (t === 'open_position') v.blind = true; return r; }; return place(v);")
-    assert o["r"] == {"state": "unsure", "row": None, "read": False} and len(o["opens"]) == 1
+    assert o["r"]["state"] == "unsure" and o["r"]["read"] is False and len(o["opens"]) == 1
 
 
 def test_nothing_is_sent_when_it_cannot_be_checked_or_written_down():
