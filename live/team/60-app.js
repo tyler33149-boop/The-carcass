@@ -1,0 +1,198 @@
+// 60-app.js: the page. Loads the data, runs the line, and draws Home, Work and Money. Trading draws itself (62-trade-ui.js).
+// Everything that came from a person, a file, Claude or a connector goes through H() before it becomes markup.
+const CX = window.CX = window.CX || {};
+const K = CX.core, T = CX.team, W = CX.week, F = CX.files, { H, clip, usd, ago } = K;
+const $ = s => document.querySelector(s), put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+const A = CX.app = { jobs: [], talk: [], team: {}, sales: [], costs: [], old: [], got: new Set(), view: "home", live: "", busy: "", err: null, reply: null, open: new Set(), tab: K.id(), looping: false, week: null, H, $, put };
+const VIEWS = ["home", "work", "trading", "money"], TEAM = "settings/team";
+A.toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(A.tt); A.tt = setTimeout(() => el.hidden = true, 5200); };
+A.fail = e => { console.warn(e); A.toast(T.why(e) === "The connection dropped." ? K.str(e?.message, 160) || "That didn't save. Try again." : T.why(e)); };
+A.saveTeam = patch => A.db.doc(TEAM).set({ ...A.team, ...patch, updatedAt: Date.now() });
+const files = () => A.files ? A.files.list() : [], jobBy = id => A.jobs.find(j => j.id === id);
+
+/* ---------- talking to Atlas ---------- */
+// The owner's own words since something was last settled: a question or an offer keeps the earlier words in play.
+A.pending = (extra = "") => { const out = extra ? [extra] : []; for (let i = A.talk.length - 1; i >= 0; i--) { const m = A.talk[i]; if (m.who === "you") { if (m.text !== extra) out.unshift(m.text); } else if (!(m.question || m.state === "offer")) break; } return out.join("\n\n"); };
+A.say = m => A.db.collection("talk").add({ at: Date.now(), ...m });
+A.send = async function send(words, retry) {
+  if (A.busy) return; if (!A.sample) return A.toast("Claude isn't available in this view. Open the page on claude.ai.");
+  A.busy = "Atlas is reading what you wrote"; A.err = null; A.draw();
+  try {
+    if (!retry) await A.say({ who: "you", text: words });
+    const all = A.pending(words), base = { words: all, talk: A.talk.filter(m => m.text !== words), remember: A.team.remember || [], files: files(), jobs: T.sort(A.jobs), trading: CX.tradeUI?.on() };
+    let r = null, fix = "";
+    for (let i = 0; i < 2; i++) { const a = await A.sample(T.atlasAsk({ ...base, fix }), { modelTier: "complex", effort: "medium", cache: false }); r = T.parse(a.text, all); if (!r.bad) break; fix = r.bad; }
+    if (!r.say && !r.jobs?.length) throw Object.assign(new Error("Atlas's answer didn't come through. Try again."), { code: "" });
+    const straight = T.straight(r), m = { who: "atlas", text: r.say, words: all, heard: r.heard, assumed: r.assumed, question: r.question, jobs: r.question ? [] : r.jobs, state: r.question || !r.jobs.length ? "" : straight ? "started" : "offer" };
+    const ref = await A.say(m); if (r.remember.length) await A.saveTeam({ remember: [...new Set([...(A.team.remember || []), ...r.remember])].slice(-30) });
+    if (straight) { await A.make(m.jobs, m, ref.id); A.go(); }
+  } catch (e) { A.err = { words, why: e?.code ? T.why(e) : e?.message || "The connection dropped." }; }
+  A.busy = ""; A.draw();
+};
+A.make = async (jobs, m, from = "") => { const now = Date.now(); for (const [i, j] of jobs.entries()) await A.db.collection("jobs").add({ assumed: m.assumed || [], words: m.words || "", from, order: now + i, ...j, status: "waiting", createdAt: now + i, files: [] }); };
+
+/* ---------- the line: one job at a time, started by a tap ---------- */
+const LEASE = "settings/teamRun";
+async function mine() {   // only one open copy of this page works at a time
+  const ref = A.db.doc(LEASE), cur = (await ref.get()), d = cur.exists ? cur.data() : null; if (d && d.tab !== A.tab && d.until > Date.now()) return false;
+  await ref.set({ tab: A.tab, until: Date.now() + 90e3 }); await K.sleep(A.leaseWait ?? 700); const s = await ref.get(); return s.exists && s.data().tab === A.tab;
+}
+A.go = async function go() {
+  if (A.looping) return; if (!A.sample) return A.toast("Claude isn't available in this view. Open the page on claude.ai.");
+  A.looping = true; let beat;
+  try {
+    if (A.team.paused) await A.saveTeam({ paused: false, why: "" });
+    if (!await mine()) { A.toast("The team is already working in another window."); return; }
+    beat = setInterval(() => { A.db.doc(LEASE).set({ tab: A.tab, until: Date.now() + 90e3 }).catch(() => {}); if (A.job) A.db.doc("jobs/" + A.job).update({ beatAt: Date.now() }).catch(() => {}); }, 40e3);
+    for (const j of T.dropped(A.jobs)) await A.db.doc("jobs/" + j.id).update({ status: "waiting", note: "" });
+    for (let j; !A.stopAll && (j = T.next(await A.fresh())); ) {
+      A.job = j.id; A.live = ""; A.ctl = new AbortController(); A.draw(); let r;
+      try { r = await T.run(j, A.env(j)); } finally { A.job = null; A.ctl = null; }
+      if (r.halt) { await A.saveTeam({ paused: true, why: r.halt }); break; }
+    }
+  } catch (e) { A.fail(e); }
+  finally { clearInterval(beat); A.looping = false; A.stopAll = false; A.db.doc(LEASE).set({ tab: "", until: 0 }).catch(() => {}); A.draw(); }
+};
+A.fresh = async () => (await A.db.collection("jobs").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+A.env = j => ({ sample: A.sample, files: A.files, web: F.web(A.mcp), signal: A.ctl.signal, live: t => { A.live = t; const el = $("#live"); if (el) el.textContent = clip(t.slice(-220), 220); },
+  lab: (kind, src, test, seconds) => F.run({ kind, src, test, seconds: Math.min(20, Math.max(3, Number(seconds) || 5)) }),
+  trade: (job, on) => CX.tradeUI ? CX.traderTools(CX.tradeUI.plug(), CX.tradeUI.box, job, on) : null,
+  put: p => A.db.doc("jobs/" + j.id).update(p),
+  info: () => ({ files: files(), remember: A.team.remember || [], talk: j.day ? [] : A.talk.filter(m => m.at <= j.createdAt).slice(-6) }) });
+
+/* ---------- drawing ---------- */
+const STEPS = ["Heard", "Making", "Checking", "Ready"];
+const track = j => { const n = Math.max(1, T.step(j)); return `<ol class="track" aria-label="${STEPS[Math.min(3, n - 1)]}">${STEPS.map((s, i) => `<li class="${i < n - (j.status === "done" ? 0 : 1) ? "past" : i === n - 1 ? "now" : ""}">${s}</li>`).join("")}</ol>`; };
+const fileBtns = names => (names || []).slice(0, 5).map(n => `<button class="file" data-do="file" data-id="${H(n)}">${/\.html?$/i.test(n) ? "Open" : "Read"} ${H(n)}</button>`).join("");
+const heard = m => (m.heard || []).length ? `<ul class="heard">${m.heard.map(h => `<li><q>${H(h.words)}</q><span>${H(h.means)}${h.how === "cannot" ? " <b>Can't do this one.</b>" : ""}</span></li>`).join("")}</ul>` : "";
+const jobLine = j => `<li><b>${H(j.title)}</b><span>${T.CREW[j.who]?.name || "Builder"}${(j.done || []).length ? `. Done when: ${j.done.map(H).join("; ")}` : ""}</span></li>`;
+function msg(m, last) {
+  if (m.who === "you") return `<div class="me"><p>${H(m.text)}</p></div>`;
+  const offer = m.state === "offer", card = (m.jobs || []).length;
+  return `<div class="it"><p class="by">Atlas</p><p>${H(m.text)}</p>${card || m.question ? heard(m) : ""}${card ? `<ul class="plan">${m.jobs.map(jobLine).join("")}</ul>` : ""}${card && (m.assumed || []).length ? `<p class="small">I decided for you: ${m.assumed.map(H).join("; ")}</p>` : ""}
+    ${m.question && last ? `<p class="ask">${H(m.question.text)}</p><div class="row">${m.question.choices.map(c => `<button data-do="choose" data-id="${H(c)}">${H(c)}</button>`).join("")}</div>` : ""}
+    ${offer && last ? `<div class="row"><button class="go" data-do="yes" data-id="${H(m.id)}">Yes, that's right</button><button data-do="change">Not quite</button></div>` : m.state === "started" ? `<p class="small">Started.</p>` : ""}</div>`;
+}
+function doneCard(j) {
+  const by = T.CREW[j.who]?.name || "Builder";
+  if (j.status === "asking") return `<div class="it"><p class="by">${by} needs an answer</p><p>${H(j.question)}</p><div class="row"><button class="go" data-do="answer" data-id="${H(j.id)}">Answer</button></div></div>`;
+  if (j.status === "stuck") return `<div class="it bad"><p class="by">${by} got stuck on ${H(j.title)}</p><p>${H(j.problem)}</p><div class="row">${fileBtns(j.files)}<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button><button data-do="drop" data-id="${H(j.id)}">Leave it</button></div></div>`;
+  return `<div class="it done"><p class="by">${by} finished</p><h3>${H(j.title)}</h3><p class="pre">${H(j.result || "")}</p>${j.unfinished ? `<p class="small">It was cut off near the end, so look it over.</p>` : ""}${j.check ? `<p class="small">${H(T.checkWords(j.check))}</p>` : ""}<div class="row">${fileBtns(j.files)}${j.ticket ? `<button class="go" data-do="ticket" data-id="${H(j.ticket)}">Look over the trade</button>` : ""}</div></div>`;
+}
+A.feed = () => [...A.talk.map(m => ({ at: m.at, m })), ...A.jobs.filter(j => ["done", "stuck", "asking"].includes(j.status)).map(j => ({ at: j.finishedAt || j.beatAt || j.createdAt, j }))].sort((a, b) => a.at - b.at).slice(-60);
+function drawHome() {
+  const f = A.feed(), lastTalk = A.talk[A.talk.length - 1], left = !A.team.leftDone && T.leftover(A.old, files(), A.jobs), box = $("#feed"), low = box.scrollHeight - box.scrollTop - box.clientHeight < 140, was = box._h, wk = A.week;
+  const hello = !f.length && !wk ? `<div class="hello"><h1>What do you need done?</h1><p>Say it any way you like. I'll tell you what I heard before anything gets made.</p><div class="row"><button class="go" data-do="week">Plan my first week</button><button data-do="focus">I know what I want</button></div></div>` : "";
+  const pick = left ? `<div class="it"><p class="by">Left unfinished by the old crew</p><h3>${H(left.name)}</h3><p>The game was designed but never built. Builder can make it now, from your words: <q>${H(clip(left.words, 240))}</q></p><div class="row"><button class="go" data-do="left">Build it</button><button data-do="leftno">No thanks</button></div></div>` : "";
+  const week = !wk ? "" : wk.plan ? `<div class="it"><p class="by">Your first seven days</p><p>${H(wk.plan.heard)}</p><h3>${H(wk.plan.goal)}</h3><ol class="days">${wk.plan.days.map(d => `<li><b>${H(d.title)}</b><span>${H(d.done.join("; "))}${d.you ? `<br>You: ${H(d.you)}` : ""}</span></li>`).join("")}</ol>${wk.plan.assumed.length ? `<p class="small">I decided for you: ${wk.plan.assumed.map(H).join("; ")}</p>` : ""}<p class="small">Each day starts with one tap when you open this page.</p><div class="row"><button class="go" data-do="weekyes">Yes, start day 1</button><button data-do="weekchange">Change something</button><button data-do="weekno">Not now</button></div></div>`
+    : `${wk.talk.map(x => `<div class="it"><p class="by">Atlas</p><p>${H(x.q)}</p></div><div class="me"><p>${H(x.a)}</p></div>`).join("")}${wk.q ? `<div class="it"><p class="by">Atlas</p><p class="ask">${H(wk.q.text)}</p><div class="row">${wk.q.choices.map(c => `<button data-do="choose" data-id="${H(c)}">${H(c)}</button>`).join("")}<button data-do="weekno">Stop this</button></div></div>` : ""}`;
+  const rev = !wk && !A.team.reviewed && W.reviewText(A.jobs);
+  put(box, hello + f.map(x => x.m ? msg(x.m, x.m === lastTalk) : doneCard(x.j)).join("") + pick + week + (rev ? `<div class="it"><p class="by">Atlas</p><p>${H(rev)}</p><div class="row"><button class="go" data-do="week2">Plan the next week</button><button data-do="revno">Not now</button></div></div>` : "")
+    + (A.busy ? `<div class="it wait" role="status"><p>${H(A.busy)}<i></i><i></i><i></i></p></div>` : "") + (A.err ? `<div class="it bad" role="alert"><p>${H(A.err.why)}</p><div class="row"><button class="go" data-do="retry">Try again</button></div></div>` : ""));
+  if (box._h !== was && (low || !was)) box.scrollTop = box.scrollHeight;
+  $("#mode").hidden = !A.reply; if (A.reply) $("#modeText").textContent = `Answering ${T.CREW[jobBy(A.reply)?.who]?.name || "the team"}`;
+  $("#send").disabled = !!A.busy; drawBench();
+}
+function drawBench() {
+  const now = Date.now(), jobs = T.sort(A.jobs), cur = jobs.find(j => (j.status === "working" || j.status === "checking") && now - (j.beatAt || 0) < T.STALE), line = jobs.filter(j => j.status === "waiting" || T.dropped([j], now).length), ready = line.filter(j => (j.due || 0) <= now), later = line.filter(j => (j.due || 0) > now), fin = jobs.filter(j => j.status === "done").sort((a, b) => b.finishedAt - a.finishedAt);
+  put($("#bench"), `<h2>On the bench</h2>${cur ? `<div class="cur"><h3>${H(cur.title)}</h3>${track(cur)}<p><b>${T.CREW[cur.status === "checking" ? "checker" : cur.who].name}:</b> ${H(cur.note || "Working on it")}</p>${cur.understood ? `<p class="small">Understood as: ${H(cur.understood)}</p>` : ""}<p id="live" class="live"></p><button data-do="stop" data-id="${H(cur.id)}">Stop this job</button></div>`
+    : A.team.paused && ready.length ? `<div class="cur"><h3>The team is waiting</h3><p>${H(A.team.why || "You paused it.")}</p><button class="go" data-do="go">Carry on</button></div>`
+    : ready.length ? `<div class="cur"><h3>${ready[0].day ? `Day ${ready[0].day}: ${H(ready[0].title)}` : H(ready[0].title)}</h3><p>${ready.length === 1 ? "Ready to start." : `${ready.length} jobs are ready to start.`}</p><button class="go" data-do="go">Start</button></div>`
+    : `<p class="idle">Nothing being made right now.${later.length ? ` Day ${later[0].day} opens ${new Date(later[0].due).toLocaleDateString([], { weekday: "long" })}.` : " Tell Atlas what you need."}</p>`}
+    ${ready.filter(j => j !== cur && (cur || j !== ready[0])).length ? `<h4>Next</h4><ul class="next">${ready.filter(j => cur || j !== ready[0]).slice(0, 4).map(j => `<li>${H(j.title)}<button class="x" data-do="drop" data-id="${H(j.id)}" aria-label="Remove ${H(j.title)}">Remove</button></li>`).join("")}</ul>` : ""}
+    ${fin.length ? `<h4>Last finished</h4><ul class="next">${fin.slice(0, 3).map(j => `<li><button class="link" data-do="${j.files?.[0] ? "file" : "work"}" data-id="${H(j.files?.[0] || "")}">${H(j.title)}</button></li>`).join("")}</ul>` : ""}
+    <p class="small foot">The team works while this page is open. ${cur ? "Close it and the job waits for you." : ""}</p>`);
+  document.body.classList.toggle("busy", !!cur || !!ready.length); if (cur && A.live) { const el = $("#live"); if (el) el.textContent = clip(A.live.slice(-220), 220); }
+}
+const STATE = { waiting: "Waiting", working: "Being made", checking: "Being checked", asking: "Needs your answer", stuck: "Stuck", stopped: "Stopped", done: "Done" };
+function drawWork() {
+  const q = $("#find").value.toLowerCase(), jobs = [...A.jobs].sort((a, b) => (b.finishedAt || b.order || 0) - (a.finishedAt || a.order || 0)), fs = files().filter(f => !q || f.name.toLowerCase().includes(q));
+  put($("#jobs"), jobs.length ? jobs.slice(0, 60).map(j => `<details data-job="${H(j.id)}" ${A.open.has(j.id) ? "open" : ""}><summary><b>${j.day ? `Day ${j.day}: ` : ""}${H(j.title)}</b><span class="tag ${j.status}">${STATE[j.status] || H(j.status)}</span></summary><div class="in">
+    <h4>Your words</h4><p class="pre">${H(j.words)}</p>${j.understood ? `<h4>${T.CREW[j.who]?.name} understood</h4><p>${H(j.understood)}</p>` : ""}<h4>Agreed</h4><p>${H(j.brief)}</p><ul>${(j.done || []).map(d => { const p = (j.check?.points || []).find(x => T.said(x.point, d) || T.said(d, x.point)); return `<li>${H(d)}${p ? ` <span class="tag ${p.ok === "yes" ? "done" : p.ok === "no" ? "stuck" : ""}">${p.ok === "yes" ? "Yes" : p.ok === "no" ? "No" : "Couldn't tell"}</span>` : ""}</li>`; }).join("")}</ul>
+    ${j.check ? `<p>${H(T.checkWords(j.check))}</p>` : ""}${j.problem && j.status === "stuck" ? `<p>${H(j.problem)}</p>` : ""}<div class="row">${fileBtns(j.files)}${["stuck", "stopped"].includes(j.status) ? `<button class="go" data-do="again" data-id="${H(j.id)}">Try again</button>` : ""}${j.status === "done" ? `<button data-do="tweak" data-id="${H(j.id)}">Change something</button>` : ""}${j.status === "waiting" ? `<button data-do="drop" data-id="${H(j.id)}">Remove</button>` : ""}</div></div></details>`).join("") : `<p class="idle">No jobs yet. Tell Atlas what you need on Home.</p>`);
+  put($("#files"), fs.length ? `<ul class="files">${fs.slice(0, 200).map(f => `<li><button class="link" data-do="file" data-id="${H(f.name)}">${H(f.name)}</button><span>${H(f.agent)}, ${ago(f.createdAt)}</span><button data-do="save" data-id="${H(f.name)}">Download</button></li>`).join("")}</ul>` : `<p class="idle">${q ? "No file by that name." : "Finished work shows up here."}</p>`);
+}
+function drawMoney() {
+  const all = [...A.sales.map(x => ({ ...x, in: true, c: "sales" })), ...A.costs.map(x => ({ ...x, in: false, c: "costs" }))].filter(x => K.num(x.amount) != null).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), mon = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }, cur = mon(Date.now());
+  const sum = (f, i) => all.filter(x => x.in === i && f(x)).reduce((n, x) => n + K.num(x.amount), 0), now = x => mon(x.createdAt) === cur, i = sum(now, true), o = sum(now, false), months = [...new Set(all.map(x => mon(x.createdAt)))].slice(0, 6), top = Math.max(1, ...months.flatMap(m => [sum(x => mon(x.createdAt) === m, true), sum(x => mon(x.createdAt) === m, false)]));
+  put($("#sums"), `<dl><div class="big"><dt>Left this month</dt><dd>${usd(i - o)}</dd></div><div><dt>Came in</dt><dd>${usd(i)}</dd></div><div><dt>Went out</dt><dd>${usd(o)}</dd></div></dl>`);
+  put($("#months"), months.length > 1 ? `<h3>By month</h3>${months.map(m => { const a = sum(x => mon(x.createdAt) === m, true), b = sum(x => mon(x.createdAt) === m, false); return `<div class="mon"><b>${new Date(m + "-02T12:00").toLocaleDateString([], { month: "short", year: "numeric" })}</b><div><i style="width:${a / top * 100}%"></i><span>in ${usd(a)}</span></div><div><i class="out" style="width:${b / top * 100}%"></i><span>out ${usd(b)}</span></div></div>`; }).join("")}` : "");
+  put($("#ledger"), all.length ? `<ul class="files">${all.slice(0, 200).map(x => `<li><b>${x.in ? "In" : "Out"} ${usd(x.amount)}</b><span>${H(x.note || x.line || "")}, ${new Date(x.createdAt).toLocaleDateString()}</span><button data-do="unmoney" data-c="${x.c}" data-id="${H(x.id)}">Remove</button></li>`).join("")}</ul>` : `<p class="idle">Nothing written down yet. Add the first sale or cost above.</p>`);
+}
+A.draw = () => { if (!A.ready) return; ({ home: drawHome, work: drawWork, money: drawMoney, trading: () => CX.tradeUI?.draw() })[A.view]?.(); put($("#knows"), (A.team.remember || []).map((x, i) => `<li>${H(x)}<button class="x" data-do="forget" data-id="${i}">Remove</button></li>`).join("") || `<li class="idle">Nothing yet. Atlas adds things as you talk.</li>`); };
+A.show = v => { A.view = VIEWS.includes(v) ? v : "home"; for (const x of VIEWS) { $("#v-" + x).hidden = x !== A.view; const a = $(`nav a[href="#${x}"]`); x === A.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); } A.draw(); if (A.view === "trading") CX.tradeUI?.enter(); };
+
+/* ---------- opening a file ---------- */
+const md = s => { let list = false; const inl = t => H(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return s.split("\n").map(l => { const h = /^(#{1,4})\s+(.*)/.exec(l), b = /^\s*(?:[-*]|\d+[.)])\s+(.*)/.exec(l); let o = ""; if (!b && list) { o = "</ul>"; list = false; } if (h) return o + `<h${h[1].length + 1}>${inl(h[2])}</h${h[1].length + 1}>`; if (b) { if (!list) { o = "<ul>"; list = true; } return o + `<li>${inl(b[1])}</li>`; } return o + (l.trim() ? `<p>${inl(l)}</p>` : ""); }).join("") + (list ? "</ul>" : ""); };
+const SHIM = "<script>try{localStorage.getItem('x')}catch{const m=new Map(),s={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}};for(const n of ['localStorage','sessionStorage'])try{Object.defineProperty(window,n,{value:s})}catch{}}<\/script>";
+A.openFile = async name => {
+  const d = await A.files.read(name), box = $("#sheetBody"); $("#sheetName").textContent = d.name; A.sheet = d.name; box._h = null; box.replaceChildren();
+  if (/\.html?$/i.test(d.name)) { const f = document.createElement("iframe"); f.title = d.name; f.setAttribute("sandbox", "allow-scripts allow-pointer-lock"); f.srcdoc = /<head[^>]*>/i.test(d.content) ? d.content.replace(/<head[^>]*>/i, m => m + SHIM) : SHIM + d.content; box.append(f); setTimeout(() => f.focus(), 200); }
+  else if (/\.md$/i.test(d.name) || d.format === "docx") { const el = document.createElement("article"); el.innerHTML = md(F.plain(d)); box.append(el); }
+  else { const el = document.createElement("pre"); el.textContent = F.plain(d).slice(0, 200000); box.append(el); }
+  $("#sheet").showModal();
+};
+A.download = async name => { const d = await A.files.read(name), b = await F.blob(d); if (!A.downloads) return A.toast("Downloads aren't available in this view."); await A.downloads.save({ filename: d.name, data: b, mimeType: b.type }); };
+
+/* ---------- the first week ---------- */
+A.weekStep = async answer => {
+  const w = A.week; if (!w) return; if (answer) { w.talk.push({ topic: w.q?.topic || "want", q: w.q?.text || "", a: answer }); w.q = null; }
+  A.busy = w.talk.length ? "Atlas is thinking about that" : ""; A.draw(); let r = null;
+  if (w.talk.length && A.sample) try { r = W.parse((await A.sample(W.ask(w.talk, W.MAXQ - w.talk.length), { modelTier: "default", effort: "low", cache: false })).text); } catch { /* the page asks its own */ }
+  if (A.week !== w) { A.busy = ""; return A.draw(); }
+  w.q = W.next(r, w.talk); A.busy = ""; if (!w.q) return A.weekPlan(); A.keepWeek(); A.draw();
+};
+A.weekPlan = async note => {
+  const w = A.week; A.busy = "Atlas is planning your week"; A.err = null; A.draw(); if (note) w.talk.push({ topic: "change", q: "What should change in the plan?", a: note });
+  try { let p, fix = ""; for (let i = 0; i < 2; i++) { p = W.parsePlan((await A.sample(W.planAsk(w.talk, files(), fix), { modelTier: "complex", effort: "medium", cache: false })).text); if (!p.bad) break; fix = p.bad; } if (p.bad) throw new Error("The plan didn't come out right. Try again."); if (A.week === w) w.plan = p; }
+  catch (e) { A.err = { week: true, why: e?.code ? T.why(e) : e.message }; }
+  A.busy = ""; A.keepWeek(); A.draw();
+};
+A.keepWeek = () => { try { A.week ? localStorage.setItem("cx.week", JSON.stringify(A.week)) : localStorage.removeItem("cx.week"); } catch { /* fine without it */ } };
+
+/* ---------- buttons ---------- */
+const DO = {
+  focus: () => $("#words").focus(), change: () => { $("#words").focus(); $("#words").placeholder = "Tell Atlas what's different"; }, choose: v => A.week ? A.weekStep(v) : A.send(v),
+  yes: async id => { const m = A.talk.find(x => x.id === id); if (!m || m.state !== "offer") return; await A.db.doc("talk/" + id).update({ state: "started" }); await A.make(m.jobs, m, id); A.go(); },
+  retry: () => A.err?.week ? A.weekPlan() : A.send(A.err.words, true), go: () => A.go(),
+  stop: async id => { if (A.job === id && A.ctl) { A.ctl.abort(); return; } await A.db.doc("jobs/" + id).update({ status: "stopped", note: "" }); },
+  again: async id => { const j = jobBy(id); await A.db.doc("jobs/" + id).update({ status: "waiting", problem: "", order: Date.now(), due: 0 }); A.toast(`${j?.title || "It"} is back in line.`); A.go(); },
+  drop: id => A.db.doc("jobs/" + id).update({ status: "stopped", note: "" }), answer: id => { A.reply = id; A.draw(); $("#words").focus(); }, unreply: () => { A.reply = null; A.draw(); },
+  tweak: id => { const j = jobBy(id); location.hash = "home"; $("#words").value = `About "${j.title}"${j.files?.[0] ? ` (${j.files[0]})` : ""}: `; setTimeout(() => $("#words").focus(), 50); },
+  file: n => A.openFile(n), save: n => A.download(n), work: () => { location.hash = "work"; }, sheetSave: () => A.download(A.sheet), ticket: id => { location.hash = "trading"; setTimeout(() => CX.tradeUI?.load(id), 60); },
+  left: async () => { const l = T.leftover(A.old, files(), A.jobs); if (!l) return; await A.make([{ who: "builder", title: `${l.name}, ready to play`, file: l.file, brief: `Build the game that was designed but never made. The earlier plan for it, from the old crew, is below; the owner's words win.\nRead these first: ${l.notes.join(", ") || "none"}.\n\n${l.brief}`, done: ["It opens and plays on a phone and a computer", "The first minute is fun without reading instructions", "You earn coins and level up, and it remembers your progress"] }], { words: l.words }); await A.saveTeam({ leftDone: true }); A.go(); },
+  leftno: () => A.saveTeam({ leftDone: true }),
+  week: () => { A.week = { talk: [] }; A.weekStep(); }, week2: async () => { await A.saveTeam({ reviewed: true }); DO.week(); }, revno: () => A.saveTeam({ reviewed: true }), weekno: () => { A.week = null; A.err = null; A.keepWeek(); A.draw(); },
+  weekchange: () => { A.week.change = true; $("#words").placeholder = "What should change?"; $("#words").focus(); },
+  weekyes: async () => { const w = A.week; if (!w?.plan || w.sent) return; w.sent = true; for (const j of W.jobs(w.plan, w.talk)) await A.db.collection("jobs").add({ ...j, status: "waiting", createdAt: j.order, files: [] }); A.week = null; A.keepWeek(); await A.saveTeam({ reviewed: false }); A.go(); },
+  forget: i => A.saveTeam({ remember: (A.team.remember || []).filter((_, n) => n !== +i) }), about: () => $("#about").showModal(), pause: async () => { A.stopAll = true; await A.saveTeam({ paused: true, why: "You paused it." }); A.toast("The team stops after this job."); },
+  unmoney: (id, el) => A.db.doc(`${el.dataset.c}/${id}`).delete(), close: (_, el) => el.closest("dialog").close(),
+};
+A.do = DO;
+
+/* ---------- starting up ---------- */
+A.start = async function start() {
+  document.addEventListener("click", e => { const el = e.target.closest("[data-do]"); if (!el || el.disabled) return; const f = DO[el.dataset.do]; if (f) Promise.resolve().then(() => f(el.dataset.id, el, e)).catch(A.fail); });
+  document.addEventListener("toggle", e => { const d = e.target.closest?.("details[data-job]"); if (d) d.open ? A.open.add(d.dataset.job) : A.open.delete(d.dataset.job); }, true);
+  $("#sheet").addEventListener("close", () => $("#sheetBody").replaceChildren());
+  const box = $("#words"); box.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("#talk").requestSubmit(); } });
+  $("#talk").addEventListener("submit", async e => { e.preventDefault(); const t = box.value.trim(); if (!t || A.busy) return; box.value = ""; box.placeholder = "Tell Atlas what you need";
+    try { if (A.reply) { const id = A.reply; A.reply = null; await A.db.doc("jobs/" + id).update({ answer: t, status: "waiting", note: "" }); return A.go(); } if (A.week?.plan) { A.week.plan = null; return A.weekPlan(t); } if (A.week) return A.weekStep(t); await A.send(t); } catch (x) { box.value = t; A.fail(x); } });
+  $("#find").addEventListener("input", drawWork);
+  $("#cash").addEventListener("submit", async e => { e.preventDefault(); const n = K.num($("#amount").value), out = $("#way").value === "out"; if (!(n > 0)) return A.toast("Type an amount, such as 25."); try { await A.db.collection(out ? "costs" : "sales").add({ amount: n, note: K.str($("#what").value, 160), createdAt: Date.now() }); $("#amount").value = ""; $("#what").value = ""; } catch (x) { A.fail(x); } });
+  $("#know").addEventListener("submit", async e => { e.preventDefault(); const t = K.str($("#fact").value, 240); if (!t) return; try { await A.saveTeam({ remember: [...(A.team.remember || []), t].slice(-30) }); $("#fact").value = ""; } catch (x) { A.fail(x); } });
+  addEventListener("hashchange", () => A.show(location.hash.slice(1)));
+  const slow = setTimeout(() => { if (!A.ready) $("#boot").textContent = "Still loading your work. If this stays here, reload the page."; }, 10000);
+  const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+  A.db = await use("db"); if (!A.db) { clearTimeout(slow); $("#boot").textContent = "This page keeps its work in claude.ai. Open it there, signed in, to use it."; return; }
+  A.files = F.open(A.db); const need = ["jobs", "talk", "team", "files"];
+  const got = k => { A.got.add(k); if (!A.ready && need.every(x => A.got.has(x))) { A.ready = true; clearTimeout(slow); $("#boot").hidden = true; $("#app").hidden = false; A.show(location.hash.slice(1)); } A.draw(); };
+  const col = (name, key, sort) => A.db.collection(name).onSnapshot(s => { A[key] = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a[sort] || 0) - (b[sort] || 0)); got(key); }, e => { console.warn(name, e); got(key); });
+  col("jobs", "jobs", "order"); col("talk", "talk", "at"); col("sales", "sales", "createdAt"); col("costs", "costs", "createdAt"); A.files.watch(() => got("files"));
+  A.db.doc(TEAM).onSnapshot(s => { A.team = s.exists ? s.data() : {}; got("team"); }, () => got("team"));
+  A.db.collection("tasks").orderBy("createdAt", "desc").limit(60).get().then(s => { A.old = s.docs.map(d => ({ id: d.id, ...d.data() })); A.draw(); }).catch(() => {});
+  try { A.week = JSON.parse(localStorage.getItem("cx.week") || "null"); } catch { A.week = null; }
+  [A.sample, A.mcp, A.downloads, A.user] = await Promise.all(["sample", "mcp", "downloads", "user"].map(use));
+  await CX.tradeUI?.start(A); setInterval(() => { if (!document.hidden) A.draw(); }, 30e3); A.draw();
+};
