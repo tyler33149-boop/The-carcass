@@ -57,5 +57,5 @@ W.parsePlan = reply => {
   if (days.some(d => !d.done.length)) return { bad: "Every day needs a done list." };
   return { heard: str(o.heard, 500), goal: str(o.goal, 400), assumed: list(o.assumed, 5, 300), days };
 };
-W.jobs = (plan, talk, now = Date.now()) => plan.days.map((d, i) => ({ who: d.who, title: d.title, brief: d.brief, file: d.file, done: d.done, you: d.you, assumed: plan.assumed, words: W.words(talk), day: i + 1, due: i ? K.dayStart(now + i * DAY) : 0, order: now + i }));
+W.jobs = (plan, talk, now = Date.now()) => plan.days.map((d, i) => ({ who: d.who, title: d.title, brief: d.brief, file: d.file, done: d.done, you: d.you, assumed: plan.assumed, words: W.words(talk), team: "Your first week", from: "week-" + now, day: i + 1, due: i ? K.dayStart(now + i * DAY) : 0, order: now + i }));
 W.reviewText = jobs => { const w = jobs.filter(j => j.day), d = w.filter(j => j.status === "done"); return w.length && w.every(j => !T.OPEN.includes(j.status) && j.status !== "asking") ? `Your first week is over: ${d.length} of ${w.length} things finished. Tell me what was worth it and what wasn't, and I'll plan the next one around that.` : ""; };

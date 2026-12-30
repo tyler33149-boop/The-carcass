@@ -101,7 +101,7 @@ def test_a_usage_limit_keeps_the_job_and_stops_the_team():
     assert go("return work(JOB, [async t => { await make(t); fail('cancelled'); }]);")["state"]["status"] == "stopped"
 
 
-def test_one_job_at_a_time_in_order_and_only_when_its_day_has_come():
+def test_jobs_start_in_order_and_only_when_their_day_has_come():
     o = go("return [T.next([{ id: 'b', status: 'waiting', order: 2 }, { id: 'a', status: 'waiting', order: 1 }, { id: 'z', status: 'done', order: 0 }]).id, T.next([{ id: 'c', status: 'waiting', due: NOW + 9e6 }]), T.dropped([{ id: 'x', status: 'working', beatAt: NOW - 9e5 }, { id: 'y', status: 'working', beatAt: NOW }]).map(j => j.id)];")
     assert o == ["a", None, ["x"]]
 
@@ -117,8 +117,8 @@ def test_what_atlas_says_it_heard_must_be_what_the_owner_really_wrote():
 
 
 def test_only_one_small_clear_job_starts_without_a_yes():
-    o = go(HEARD + "const s = x => T.straight(T.parse(ans(x), words)); return [s({}), s({ sure: false }), s({ assumed: ['Cedar'] }), s({ question: { text: 'Which?', choices: [] } }), s({ jobs: [1, 2].map(n => ({ who: 'builder', title: 'Job ' + n })) }), T.parse(ans({ jobs: [1, 2, 3, 4, 5].map(n => ({ who: 'Marketing', title: 'Job ' + n })) }), words).jobs.map(j => j.who)];")
-    assert o == [True, False, False, False, False, ["builder"] * 3]
+    o = go(HEARD + "const s = x => T.straight(T.parse(ans(x), words)); return [s({}), s({ sure: false }), s({ assumed: ['Cedar'] }), s({ question: { text: 'Which?', choices: [] } }), s({ jobs: [1, 2].map(n => ({ who: 'builder', title: 'Job ' + n })) }), T.parse(ans({ jobs: Array.from({ length: 15 }, (_, i) => i).map(n => ({ who: 'Marketing', title: 'Job ' + n })) }), words).jobs.map(j => j.who)];")
+    assert o == [True, False, False, False, False, ["builder"] * 12]
 
 
 def test_the_owners_earlier_words_stay_in_play_until_something_is_settled():
@@ -163,7 +163,7 @@ def test_the_built_page_matches_its_parts_and_parses(tmp_path):
 
 
 def test_every_button_has_something_behind_it():
-    code = "\n".join(p.read_text(encoding="utf-8") for p in SRC.glob("6*.js"))
+    code = "\n".join(p.read_text(encoding="utf-8") for p in [*SRC.glob("6*.js"), SRC / "52-map.js"])
     names = set(re.findall(r'data-do="(\w+)"', PAGE))
     missing = [n for n in names if not re.search(rf"(?:^|[\s{{,(]){n}: ", code)]
     assert not missing
