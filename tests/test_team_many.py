@@ -72,13 +72,13 @@ def test_a_note_that_comes_after_the_last_step_is_still_done():
 
 def test_the_log_says_who_passed_what_to_whom():
     bad = "JSON.stringify({ points: [{ point: 'It plays', ok: 'no', why: 'no frogs' }], fixes: ['There are no frogs in it'], say: '' })"
-    o = go(f"return (await work(JOB, [make, () => {bad}, () => 'Frogs are in.'])).state.log.filter(l => l.to).map(l => [l.who, l.to]);")
-    assert o == [["atlas", "builder"], ["builder", "you"], ["builder", "checker"], ["checker", "builder"], ["checker", "atlas"]]
+    o = go(f"return (await work(JOB, [make, () => {bad}, () => 'Frogs are in.', () => okCheck])).state.log.filter(l => l.to).map(l => [l.who, l.to]);")
+    assert o == [["atlas", "builder"], ["builder", "you"], ["builder", "checker"], ["checker", "builder"], ["builder", "checker"], ["checker", "atlas"]]
 
 
 def test_the_plan_can_say_which_job_builds_on_which_but_only_an_earlier_one():
     o = go("const p = T.parse(JSON.stringify({ say: 'x', heard: [{ words: 'a shop', means: 'm', how: 'job' }], project: 'Card shop', jobs: [{ title: 'A', after: 2 }, { title: 'B', after: 1 }, { title: 'C', after: 'x' }] }), 'a shop'); return [p.project, p.jobs.map(j => j.after)];")
-    assert o == ["Card shop", [0, 1, 0]]
+    assert o == ["Card shop", [[], [1], []]]
 
 
 def test_two_jobs_for_one_agent_run_one_after_the_other():

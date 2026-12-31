@@ -90,7 +90,7 @@ function labHarness(id) {   // runs first inside the frame: reports console outp
   return `<script>(()=>{const id=${JSON.stringify(id)},send=(k,v)=>{try{parent.postMessage({lab:id,k,v},"*")}catch{}};
 const fmt=a=>a.map(x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch{return String(x)}}).join(" ");
 for(const m of ["log","info","warn","error","debug"]){const o=console[m];console[m]=(...a)=>{send("console",{m,t:fmt(a).slice(0,2000)});try{o.apply(console,a)}catch{}}}
-addEventListener("error",e=>{const el=e.target;if(el&&el!==window&&(el.src||el.href)){send("error",{t:"Couldn't load "+(el.src||el.href)});return}send("error",{t:String(e.message||"Error")+(e.lineno?" (line "+e.lineno+":"+e.colno+")":""),s:e.error&&e.error.stack?String(e.error.stack).slice(0,1500):""})},true);
+addEventListener("error",e=>{const el=e.target;if(el&&el!==window&&(el.src||el.href)){send("error",{t:"Couldn't load "+(el.src||el.href)});return}send("error",{t:String(e.message||"Error")+(e.lineno?" (line "+e.lineno+":"+e.colno+(/^[\\w. -]+$/.test(e.filename||"")?" of "+e.filename:"")+")":""),s:e.error&&e.error.stack?String(e.error.stack).slice(0,1500):""})},true);
 addEventListener("unhandledrejection",e=>send("error",{t:"Unhandled promise rejection: "+(e.reason&&(e.reason.stack||e.reason.message)||String(e.reason))}));
 try{localStorage.getItem("x")}catch{const m=new Map(),st={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}};
 for(const n of ["localStorage","sessionStorage"])try{Object.defineProperty(window,n,{value:st,configurable:true})}catch{}}
@@ -101,6 +101,27 @@ addEventListener("message",e=>{if(e.data==="lab-probe")probe()});
 window.__lab={send,probe,done:v=>send("done",{v:v===undefined?undefined:fmt([v]).slice(0,6000)})};window.assert=(c,m)=>send("assert",{ok:!!c,m:String(m||"").slice(0,300)});window.done=v=>window.__lab.done(v);
 addEventListener("load",()=>send("load",{}));})();<\/script>`;
 }
+// Something big is made as several files at once. The main page names its parts (<script src="levels.js">) and they are put inside it
+// whenever it is run, opened or downloaded, so agents never have to copy each other's work.
+const PART = /<script\b([^>]*?)\bsrc=["'](?:\.\/)?([\w.\- ]+\.js)["']([^>]*)>\s*<\/script>|<link\b[^>]*?\bhref=["'](?:\.\/)?([\w.\- ]+\.css)["'][^>]*>/gi;
+F.partsOf = html => [...new Set([...String(html).matchAll(PART)].map(m => m[2] || m[4]))];
+F.join = async (html, read) => {
+  const got = new Map(), lost = []; for (const n of F.partsOf(html)) try { got.set(n, String((await read(n)).content)); } catch { lost.push(n); }
+  return { lost, html: String(html).replace(PART, (_, a, js, b, css) => !got.has(js || css) ? "" : css ? `<style>${got.get(css).replace(/<\/style/gi, "<\\/style")}</style>` : `<script${(a + b).replace(/\s*\b(defer|async)\b(=["'][^"']*["'])?/gi, "").replace(/\s+$/, "")}>${labSafe(got.get(js))}\n//# sourceURL=${js}\n<\/script>`) };
+};
+// Names the page looks up that nothing on it has: a button or screen that was never made. Quiet when names are put together as it runs.
+F.noId = html => {
+  const s = String(html); if (/\bid\s*[:=]\s*\\?["'`][^"'`\s>]*(\$\{|["'`]\s*\+)/.test(s)) return [];
+  const has = new Set([...s.matchAll(/\bid["']?\s*[:=,]\s*\\?["'`]?([\w-]+)/g)].map(m => m[1])), short = (/([$\w]+)\s*=\s*\(?\w+\)?\s*=>\s*document\.getElementById\(/.exec(s) || /function\s+([$\w]+)\(\w+\)\s*\{\s*return\s+document\.getElementById\(/.exec(s) || [])[1];
+  const ask = [...s.matchAll(/getElementById\(\s*["'`]([\w-]+)["'`]\s*\)/g), ...(short ? s.matchAll(new RegExp(`(?<![\\w$.])${short.replace(/\$/g, "\\$")}\\(\\s*["'\`]([\\w-]+)["'\`]\\s*\\)`, "g")) : [])].map(m => m[1]);
+  return [...new Set(ask)].filter(x => !has.has(x)).slice(0, 20);
+};
+// Open a page with its parts in, or a part by itself on an empty page, and say what happened. problems: how many things are plainly wrong.
+F.tryOut = async (files, name, lab, steps = "", seconds = 5, early = false) => {
+  const d = await files.read(name), js = /\.js$/i.test(d.name), j = await F.join(js ? `<!doctype html><html><head><title>${d.name}</title></head><body><canvas id="c" width="480" height="720"></canvas><script src="${d.name}"><\/script></body></html>` : d.content, files.read);
+  const gone = js ? [] : F.noId(j.html), r = await lab("html", j.html, steps, seconds), failed = (r.asserts || []).filter(a => !a.ok).length;
+  return { problems: r.errors.length + failed + (r.probe ? 0 : 1) + (early ? 0 : j.lost.length) + (gone.length ? 1 : 0), report: [F.report("html", d.name, r), ...(j.lost.length ? [early ? `Not made yet by your teammates, which is fine: ${j.lost.join(", ")}` : `PARTS THAT ARE NAMED BUT NOT THERE: ${j.lost.join(", ")}`] : []), ...(gone.length ? [`NOT ON THE PAGE: the code looks for ${gone.join(", ")} and nothing has that id, so those buttons or screens don't exist. Make them. Hiding the error isn't a fix.`] : [])].join("\n\n") };
+};
 function labFilesScript(files) {   // defines FILES and readFile(name) inside the sandbox; nothing else of the station goes in
   const json = JSON.stringify(files || {}).replace(/</g, "\\u003c");
   return `<script>window.FILES=Object.freeze(${json});window.readFile=n=>{if(!Object.prototype.hasOwnProperty.call(FILES,n))throw new Error("No input file "+n+". Inputs: "+(Object.keys(FILES).join(", ")||"none (pass inputs to run_code)"));return FILES[n]}<\/script>`;

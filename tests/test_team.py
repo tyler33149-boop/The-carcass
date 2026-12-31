@@ -69,15 +69,16 @@ def test_a_cut_off_job_carries_on_from_what_was_saved():
     assert o["r"]["status"] == "done" and "Saved so far: frogs.html" in o["prompts"][1]
 
 
-def test_checker_sends_work_back_once_and_only_once():
+def test_every_fix_is_checked_again_before_it_counts():
     bad = "JSON.stringify({ points: [{ point: 'It plays', ok: 'no', why: 'no frogs' }], fixes: ['There are no frogs in it'], say: 'Not yet.' })"
-    o = go(f"return work(JOB, [make, () => {bad}, async t => {{ await t.edit_file({{ name: 'frogs.html', find: 'Play</button>', replace: 'Hop</button>' }}); return 'Frogs are in.'; }}]);")
-    assert len(o["prompts"]) == 3 and "There are no frogs in it" in o["prompts"][2] and o["state"]["check"]["state"] == "fixed" and o["r"]["status"] == "done"
+    o = go(f"return work(JOB, [make, () => {bad}, async t => {{ await t.edit_file({{ name: 'frogs.html', find: 'Play</button>', replace: 'Hop</button>' }}); return 'Frogs are in the game now, hopping on cars.'; }}, () => okCheck]);")
+    assert len(o["prompts"]) == 4 and "There are no frogs in it" in o["prompts"][2] and "LAST TIME YOU SENT THESE BACK" in o["prompts"][3] and "There are no frogs in it" in o["prompts"][3]
+    assert o["state"]["check"]["state"] == "fixed" and o["r"]["status"] == "done" and o["state"]["result"].startswith("Frogs are in")
 
 
 def test_a_page_that_still_breaks_is_not_called_good():
     o = go("return work(JOB, [make, () => okCheck, () => 'fixed'], { errors: () => [{ t: 'x is not defined' }] });")
-    assert o["state"]["check"]["state"] == "short" and o["state"]["check"]["errors"]
+    assert o["state"]["check"]["state"] == "short" and o["state"]["check"]["errors"] and o["r"]["status"] == "stuck" and "Not right yet" in o["state"]["problem"]
     assert "still has errors" in go("return T.checkWords({ state: 'short', errors: 2, fixes: [] });")
 
 
@@ -159,7 +160,7 @@ def test_the_built_page_matches_its_parts_and_parses(tmp_path):
         f = tmp_path / f"b{i}.mjs"
         f.write_text(body, encoding="utf-8")
         assert subprocess.run([NODE, "--check", str(f)], capture_output=True).returncode == 0, i
-    assert re.search(r'</title>\n<meta name="claude:search" content="[^"]{100,600}">', PAGE) and len(PAGE) < 280_000
+    assert re.search(r'</title>\n<meta name="claude:search" content="[^"]{100,600}">', PAGE) and len(PAGE) < 320_000
 
 
 def test_every_button_has_something_behind_it():

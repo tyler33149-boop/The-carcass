@@ -71,5 +71,6 @@ T.agentOf = j => T.agent(j?.agent) || (() => { const kind = T.who(j?.who), of = 
 T.nameOf = j => T.agentOf(j).name;
 T.leadOf = j => T.squad(T.agentOf(j).team).lead;
 // Two jobs that should run side by side need two agents: a second one for the same agent goes to a free teammate of the same kind.
-T.spread = jobs => { const used = new Set(); return jobs.map(j => { let a = T.agentOf(j); if (used.has(a.id)) a = T.AGENTS.find(x => x.team === a.team && x.kind === a.kind && !used.has(x.id)) || a; used.add(a.id); return { ...j, agent: a.id, who: a.kind }; }); };
+// A job that comes after one of the agent's own (joining up what it started) stays with that agent.
+T.spread = jobs => { const used = new Set(), out = []; for (const j of jobs) { let a = T.agentOf(j); if (used.has(a.id) && !(j.after || []).some(n => out[n - 1]?.agent === a.id)) a = T.AGENTS.find(x => x.team === a.team && x.kind === a.kind && !used.has(x.id)) || a; used.add(a.id); out.push({ ...j, agent: a.id, who: a.kind }); } return out; };
 T.roster = () => T.FLEET.map(t => `${t.name}: ${t.agents.map(a => `${a.id} (${a.name})`).join(", ")}`).join("\n");
