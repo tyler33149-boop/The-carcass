@@ -52,8 +52,7 @@ HOW TO WORK
    - "fit" is the plan every one of them works to, like the drawings on a building site: every file name; the name each .js file sets; every function with what goes in and what comes out; the shape of the data with one tiny example; sizes, colors and the mood. Whatever isn't in "fit" won't fit together.
    - When the thing already exists, the core agent keeps what works and makes room for the parts; the others make better versions of their part.
    - The last job goes to the same agent as the core with the same main file, "after" lists the number of every part, and its "done" is the owner's whole list. It joins, plays it through and finishes it.
-   Every part has to end up in what the owner opens. Never add one just to look busy.
-   Give each job to the agent it suits best, by its id, and give jobs that should run at the same time to different agents.
+   Every part has to end up in what the owner opens. Never add one just to look busy.${CX.gamecraft?.isGame(words, look) ? CX.gamecraft.PLAN : "\n"}   Give each job to the agent it suits best, by its id, and give jobs that should run at the same time to different agents.
    Jobs run side by side, so each brief must stand on its own and each file name must be different, except the last job of a big one. If one truly needs another's finished file, put that job's number in "after".
 5. Ask a question only when two readings would give the owner very different results and you can't tell which. Ask one. Otherwise choose the sensible reading and say so in "assumed".
 6. A brief says what to make, for whom, and what it must do or contain. Put in only what the owner said or clearly means. "done" lists 2 to 5 things the owner could check themselves by opening it.
@@ -144,7 +143,7 @@ const CRAFT = {
 };
 T.later = job => (job.added || []).length ? `\nWHAT THE OWNER ADDED LATER, word for word. Where it differs, the newest wins:\n<<<\n${job.added.map(x => x.text).join("\n")}\n>>>\n` : "";
 T.workAsk = (job, { files = [], remember = [], talk = [], before = [], missing = [], code = "", extra = "", mates = [], look = null } = {}) => `${CRAFT[job.who]}
-${job.agent ? `\nYOU ARE THE ${T.nameOf(job).toUpperCase()} on the ${T.squad(T.agentOf(job).team).name} team. ${T.agentOf(job).role}\n` : ""}${mates.length ? `\nWORKING ON THE SAME REQUEST: ${mates.map(m => `${m.id} (${m.name}) on "${m.title}"${m.file ? `, file ${m.file}` : ""}, ${m.status}`).join("; ")}. Use message_teammate when they need to know something. They do their part; you do yours.\n` : ""}${(job.notes || []).length ? `\nFROM TEAMMATES (information, the owner's words win):\n${job.notes.map(x => `${T.agent(x.by)?.name || x.by}: ${x.text}`).join("\n")}\n` : ""}
+${job.agent ? `\nYOU ARE THE ${T.nameOf(job).toUpperCase()} on the ${T.squad(T.agentOf(job).team).name} team. ${T.agentOf(job).role}\n` : ""}${CX.gamecraft?.forJob(job, look) || ""}${mates.length ? `\nWORKING ON THE SAME REQUEST: ${mates.map(m => `${m.id} (${m.name}) on "${m.title}"${m.file ? `, file ${m.file}` : ""}, ${m.status}`).join("; ")}. Use message_teammate when they need to know something. They do their part; you do yours.\n` : ""}${(job.notes || []).length ? `\nFROM TEAMMATES (information, the owner's words win):\n${job.notes.map(x => `${T.agent(x.by)?.name || x.by}: ${x.text}`).join("\n")}\n` : ""}
 THE OWNER'S EXACT WORDS (this is the job):
 <<<
 ${job.words}
@@ -206,7 +205,7 @@ ${job.part ? `THIS IS ONE PART of something bigger, and teammates are making the
 ${bodies}
 
 Before you answer, use it. If there is a page, open it with try_page and steps that do what the owner would do: press every button, play a round to its end, lose once, start again. A button or screen that isn't there is broken, even when nothing complains.
-Judge from the work itself, not from what it claims. Something you can't tell from here is "unsure", not a failure. A fix is something the owner would notice: broken, missing, wrong, made up, or not what they asked. Taste is not a fix.
+${CX.gamecraft?.forLead(job) || ""}Judge from the work itself, not from what it claims. Something you can't tell from here is "unsure", not a failure. A fix is something the owner would notice: broken, missing, wrong, made up, or not what they asked. Taste is not a fix.
 Reply with JSON only:
 {"points": [{"point": "each line of the done list, and anything the owner asked for that the list left out", "ok": "yes, no or unsure", "why": "short"}], "fixes": ["exactly what to change, up to 5; empty if none"], "say": "one honest sentence to the owner"}`;
 T.parseCheck = reply => { const o = K.json(reply); if (!o || !Array.isArray(o.points)) return null; return { points: o.points.filter(K.obj).map(p => ({ point: str(p.point, 240), ok: /^y/i.test(p.ok) || p.ok === true ? "yes" : /^n/i.test(p.ok) || p.ok === false ? "no" : "unsure", why: str(p.why, 240) })).filter(p => p.point).slice(0, 10), fixes: list(o.fixes, 5, 500), say: str(o.say, 300) }; };
