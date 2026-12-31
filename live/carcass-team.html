@@ -205,6 +205,8 @@ F.web = function web(mcp) {
     catch (e) { if (e?.retryable) { await K.sleep(1500); return (await mcp.callTool("TinyFish", tool, input, { cache: false })).payload; } throw new Error(/not_connected|not_granted|consent|selection/.test(e?.code) ? "Web lookup isn't connected. Say which facts still need checking." : "Web lookup failed: " + K.str(e?.message, 160)); } };
   const rows = p => Array.isArray(p) ? p : p?.results || p?.data || p?.items || p?.pages || [];
   return {
+    // The same search as rows, for the news room
+    async list(q) { return rows(await call("search", { query: K.str(q, 300), purpose: "Read-only research" })).map(x => ({ title: K.str(x.title || x.name, 160), url: String(x.url || x.link || ""), text: K.str(x.snippet || x.description || x.text, 220), when: K.str(x.date || x.published || x.published_date, 40) })).filter(x => x.title && /^https?:\/\//i.test(x.url)).slice(0, 8); },
     async search(q) { const r = rows(await call("search", { query: K.str(q, 300), purpose: "Read-only research" })).slice(0, 8); return r.length ? r.map((x, i) => `${i + 1}. ${K.str(x.title || x.name, 160)}\n   ${x.url || x.link || ""}\n   ${K.str(x.snippet || x.description || x.text, 300)}`).join("\n") : "Nothing found. Try other words."; },
     async page(url, part = 1) {
       let u; try { u = new URL(url); } catch { throw new Error("Give a full https:// address."); }
@@ -447,7 +449,8 @@ const CRAFT = {
   trader: `YOU ARE TRADER. You read markets and the owner's account and explain them in plain words.
 - Look at the real numbers with your tools every time. Never guess a price or a balance.
 - If you have prepare_trade, it fills in a ticket. If you don't, this platform can only be looked at: explain what you see, and say the trade has to be placed in the platform itself. The owner looks it over and decides. You cannot place, change or close anything, and never say you did.
-- Prepare one only if the owner asked for a trade or for ideas. Every ticket has a stop. Give the reason and, just as clearly, the case against it.
+- When they want to try a strategy, use try_strategy and give the bad with the good: what holding would have made, the deepest fall, and whether there are enough trades to mean anything. A test is what happened, never what will happen.
+- Prepare one only if the owner asked for a trade or for ideas. Run simulate_trade on it first and say what it showed. Every ticket has a stop. Give the reason and, just as clearly, the case against it.
 - Never promise or suggest a likely profit. Say it when the honest answer is to do nothing. Most people who trade with borrowed money lose.
 - No file is needed unless the owner asked for one.`,
 };
@@ -698,7 +701,7 @@ T.FLEET = [
     ["lessons", "Learning Helper", B, "You make lessons, quizzes and practice sheets that suit the age and make people want to do another.", /lesson|quiz|homework|learn|teach|worksheet/],
     ["fixit", "Fix-It Guide", R, "You find out how to repair or build something, step by step, with tools, parts, prices and the point where a professional should be called.", /repair|\bdiy\b|deck|install|leak|build a/],
   ] },
-  { id: "trading", name: "Trading desk", lead: "Desk Lead", agents: [
+  { id: "trading", name: "Trading desk", lead: "Head Trader", agents: [
     ["charts", "Chart Reader", D, "You read price history and say what it shows, what it doesn't, and where the obvious levels are.", /chart|price of|bitcoin|gold|stock/],
     ["account", "Account Watcher", D, "You look at the owner's own account and open trades and explain in plain words where they stand and what could hurt them.", /my account|my trades|positions?|balance/],
     ["risk", "Risk Checker", D, "You work out what a trade could lose, how that compares with the whole account, and argue against it as hard as you honestly can.", /risk|stop loss|how much could i lose/],
@@ -1006,7 +1009,9 @@ CX.plugs.vembit = function vembit(mcp) {
     async markets() { if (list && Date.now() - listAt < 300e3) return list; const p = must(await read("list_markets"), "markets"); listAt = Date.now();
       return list = p.map(m => ({ symbol: K.str(m.symbol || m.slug, 24), name: K.str(m.name, 60) || K.str(m.symbol, 24), kind: K.str(m.class, 20), open: m.open !== false, maxLeverage: n(m.maxLeverage), minMargin: n(m.minMargin), maxMargin: n(m.maxMargin) })).filter(m => m.symbol); },
     async quote(symbol) { symbol = String(symbol).toUpperCase(); const p = must(await read("get_ticker", { symbols: symbol }), "tickers"), q = p.find(x => (x.symbol || x.slug) === symbol), v = n(q?.price); if (!(v > 0)) throw { code: "no_price", say: `Vembit has no price for ${symbol} right now.`, ran: "no" }; return { price: v, change: n(q.change24h), high: n(q.high24h), low: n(q.low24h), at: when(q.at) }; },
-    async candles(symbol, interval, limit) { const p = must(await read("get_candles", { symbol, interval, limit: Math.min(500, limit || 120) }), "candles"); return p.map(x => ({ t: when(x.t ?? x.time), o: n(x.o ?? x.open), h: n(x.h ?? x.high), l: n(x.l ?? x.low), c: n(x.c ?? x.close) })).filter(x => x.t && x.c > 0).sort((a, b) => a.t - b.t); },
+    async candles(symbol, interval, limit, end) { const p = must(await read("get_candles", { symbol, interval, limit: Math.min(500, limit || 120), ...(end ? { end } : {}) }), "candles"); return p.map(x => ({ t: when(x.t ?? x.time), o: n(x.o ?? x.open), h: n(x.h ?? x.high), l: n(x.l ?? x.low), c: n(x.c ?? x.close) })).filter(x => x.t && x.c > 0).sort((a, b) => a.t - b.t); },
+    // Years of days, 500 at a time and one page after another: Vembit asks for no side-by-side history reads.
+    async history(symbol, from, tell) { let out = [], end; for (let i = 0; i < 12; i++) { let p; try { p = await this.candles(symbol, "1d", 500, end); } catch (e) { if (out.length < 500) throw e; break; } p = p.filter(x => !out.length || x.t < out[0].t); if (!p.length) break; out = [...p, ...out]; tell?.(out.length); if (out[0].t <= from) break; end = out[0].t; } return out; },
     async positions() { return must(await read("list_positions"), "positions").map(x => ({ id: String(x.id), symbol: K.str(x.symbol || x.slug, 24), side: side(x.side), margin: n(x.margin), leverage: n(x.leverage), entry: pick(x, "entry", "entryPrice"), price: pick(x, "price", "mark", "markPrice", "currentPrice"), liq: pick(x, "liq", "liquidationPrice"), stop: pick(x, "sl", "stopLoss"), target: pick(x, "tp", "takeProfit"), pnl: pick(x, "pnl", "unrealizedPnl", "unrealisedPnl"), openedAt: when(x.openTime ?? x.openedAt) })); },
     async orders() { return must(await read("list_pending_orders", { limit: 20 }), "orders").map(x => ({ id: String(x.id), symbol: K.str(x.symbol || x.slug, 24), side: side(x.side), type: K.str(x.type, 12), price: n(x.triggerPrice), margin: n(x.margin), leverage: n(x.leverage), status: K.str(x.status, 20) })); },
     async closed(limit) { return must(await read("get_history", { limit: Math.min(100, limit || 30) }), "trades").map(x => ({ id: String(x.id), symbol: K.str(x.symbol || x.slug, 24), side: side(x.side), margin: n(x.margin), leverage: n(x.leverage), entry: n(x.entry), exit: n(x.exit), pnl: n(x.pnl), openedAt: when(x.openTime), closedAt: when(x.closeTime), reason: K.str(x.reason, 30) })); },
@@ -1034,6 +1039,9 @@ CX.traderTools = (plug, box, job, onTicket) => ({ tools: first => {
     { name: "read_market", description: "The live price and recent movement of one market, in numbers.", inputSchema: P({ symbol: S("exact symbol from find_market"), interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] } }), execute: a => ask(async () => { const [q, c] = await Promise.all([plug.quote(str(a.symbol, 24)), plug.candles(str(a.symbol, 24), a.interval || "1h", 200)]); return { now: q, candles: TR.read(c) }; }) },
     { name: "my_account", description: "The owner's balance, open trades, waiting orders and own limits.", inputSchema: P({}), execute: () => ask(async () => { const [account, open, waiting, limits] = await Promise.all([plug.account(), plug.positions(), plug.orders().catch(() => "couldn't be read"), box.limits()]); return { account, open, waiting, ownLimits: limits }; }) },
     { name: "my_past_trades", description: "The owner's last closed trades.", inputSchema: P({ how_many: N("up to 100") }, []), execute: a => ask(() => plug.closed(Math.min(100, Math.max(1, Number(a.how_many) || 30)))) },
+    { name: "try_strategy", description: "Test one plain rule on up to ten years of this market's real days. breakout: above the 20-day high. pullback: a dip in a rising market. reversion: far under the average. Says what holding would have made too.", inputSchema: P({ symbol: S("exact symbol from find_market"), rule: { type: "string", enum: Object.keys(CX.lab.RULES) } }), execute: a => ask(async () => { const s = str(a.symbol, 32), c = await CX.lab.history(plug, s), r = CX.lab.backtest(c, a.rule); if (!r) return { tested: false, why: "Not enough price history." }; const { curve, ...x } = r; return { tested: true, rule: CX.lab.RULES[a.rule].rule, ...x, from: new Date(r.from).toDateString(), to: new Date(r.to).toDateString(), inWords: CX.lab.verdict(r, s) }; }) },
+    { name: "simulate_trade", description: "10,000 tries of one trade idea, using how far this market has really moved and no guess about direction. Gives the chance of the stop or the target being hit first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: ["buy", "sell"] }, stop: N("stop price"), target: N("target price"), days: N("trading days to look ahead, up to 90") }, ["symbol", "side", "stop"]), execute: a => ask(async () => { const s = str(a.symbol, 32), [c, q] = await Promise.all([CX.lab.history(plug, s), plug.quote(s)]), up = a.side !== "sell"; if (!(a.stop > 0) || (up ? a.stop >= q.price : a.stop <= q.price)) throw new Error(`The stop has to be ${up ? "below" : "above"} the price now, ${q.price}.`); if (a.target != null && (up ? a.target <= q.price : !(a.target > 0) || a.target >= q.price)) throw new Error(`The target has to be ${up ? "above" : "below"} the price now, ${q.price}.`);
+      const r = CX.lab.simulate(c, { price: q.price, side: a.side, stop: a.stop, target: a.target, days: Math.min(90, Math.max(5, Math.round(a.days) || 40)) }); if (!r) return { simulated: false, why: "Not enough price history." }; const x = r.step().sum(); return { simulated: true, tries: x.runs, days: x.days, priceNow: q.price, hitStopPct: +x.stopPct.toFixed(1), hitTargetPct: +x.winPct.toFixed(1), stillOpenPct: +x.openPct.toFixed(1), averageExitPrice: x.average, note: "No trend is assumed, so this can't say the trade is a good idea. Real life can be worse." }; }) },
     ...(plug?.looks ? [] : [{ name: "prepare_trade", description: "Fill in a ticket for the owner to look over. This does not place anything. It is checked against their account and limits first.", inputSchema: P({ symbol: S("exact symbol"), side: { type: "string", enum: plug?.drafts ? ["buy"] : ["buy", "sell"] }, ...(plug?.lots ? { lots: N(plug.unit ? "how many whole shares" : "size in lots") } : { margin: N("dollars they put up"), leverage: N("whole number") }), stop: N("price where it closes if wrong"), target: N("price where it closes if right"), why: S("the reason, in plain words"), against: S("the case against it, in plain words") }, ["symbol", "side", ...(plug?.lots ? ["lots"] : ["margin", "leverage"]), "stop", "why", "against"]),
       execute: a => ask(async () => { first(); if (text(a.against).length < 15) throw new Error("Give the case against it too.");
         const t = TR.ticket(a), [markets, q0, account, positions, closed, limits] = await Promise.all([plug.markets(), plug.quote(t.symbol), plug.account(), plug.positions(), plug.closed(100), box.limits()]);
@@ -1241,6 +1249,78 @@ CX.plugs.ibkr = function ibkr(mcp) {
 };
 CX.plugs.ibkr.tools = Object.values(TOOL).flat();
 } catch (e) { console.warn("CX module 44-plug-ibkr.js failed to load", e); } })();
+/* 45-lab.js */
+;(function () { try {
+// 45-lab.js: the sums behind Backtesting and Simulation. Real daily prices from the owner's own platform go in; what happened,
+// or what could happen, comes out. Nothing here talks to Claude, and nothing here can place a trade.
+const CX = window.CX = window.CX || {};
+const K = CX.core, TR = CX.trade, L = CX.lab = {}, DAY = 864e5, kept = new Map();
+// Up to ten years of finished days, oldest first. Today's bar isn't finished, so it's left out.
+L.history = async function history(plug, symbol, years = 10, tell) {
+  const key = `${plug.id}|${symbol}|${years}`, had = kept.get(key); if (had && Date.now() - had.at < 36e5) return had.c;
+  const from = Date.now() - years * 365.25 * DAY, raw = plug.history ? await plug.history(symbol, from, tell) : await plug.candles(symbol, "1d", Math.ceil(years * 366));
+  const c = (raw || []).filter(x => x.t >= from && x.o > 0 && x.h > 0 && x.l > 0 && x.c > 0 && x.t + DAY <= Date.now()); kept.set(key, { at: Date.now(), c }); return c;
+};
+L.forget = () => kept.clear();
+
+/* ---------- three plain rules, each decided on a day's close and acted on at the next day's open ---------- */
+const mean = (c, i, n) => { let s = 0; for (let k = i - n + 1; k <= i; k++) s += c[k].c; return s / n; };
+const wide = (c, i, n) => { const m = mean(c, i, n); let s = 0; for (let k = i - n + 1; k <= i; k++) s += (c[k].c - m) ** 2; return Math.sqrt(s / n); };
+const top = (c, i, n) => { let v = -Infinity; for (let k = i - n; k < i; k++) v = Math.max(v, c[k].h); return v; }, low = (c, i, n) => { let v = Infinity; for (let k = i - n; k < i; k++) v = Math.min(v, c[k].l); return v; };
+L.usual = (c, i = c.length - 1, n = 14) => { let s = 0; for (let k = i - n + 1; k <= i; k++) s += Math.max(c[k].h - c[k].l, Math.abs(c[k].h - c[k - 1].c), Math.abs(c[k].l - c[k - 1].c)); return s / n; };   // a usual day's move
+L.RULES = {
+  breakout: { name: "Breakout", rule: "Buy when the price closes above its highest point of the last 20 days. Get out when it closes under its lowest point of the last 10.", now: "closed above its 20-day high", stop: 2, enter: (c, i) => c[i].c > top(c, i, 20), leave: (c, i) => c[i].c < low(c, i, 10) },
+  pullback: { name: "Pullback", rule: "In a rising market, wait for a dip under the 20-day average and buy when it climbs back over. Get out at twice the risk, or if the 50-day average breaks.", now: "dipped in a rising market and climbed back", stop: 2, reward: 2, enter: (c, i) => mean(c, i, 20) > mean(c, i, 50) && c[i - 1].c < mean(c, i - 1, 20) && c[i].c > mean(c, i, 20), leave: (c, i) => c[i].c < mean(c, i, 50) },
+  reversion: { name: "Back to average", rule: "Buy when the price has fallen unusually far under its 20-day average. Get out when it's back at the average.", now: "fell unusually far under its average", stop: 3, enter: (c, i) => c[i].c < mean(c, i, 20) - 2 * wide(c, i, 20), leave: (c, i) => c[i].c >= mean(c, i, 20) },
+};
+L.rule = s => { s = String(s || "").toLowerCase(); return L.RULES[s] ? s : /break ?-?out/.test(s) ? "breakout" : /pull ?-?back|buy the dip/.test(s) ? "pullback" : /revers|back to (the )?average/.test(s) ? "reversion" : null; };
+L.setups = c => c.length < 60 ? [] : Object.keys(L.RULES).filter(k => L.RULES[k].enter(c, c.length - 1));
+const START = 60;
+L.backtest = function backtest(c, id) {
+  const R = L.RULES[id]; if (!R) throw new Error("There's no rule by that name."); if (c.length < START + 120) return null;
+  const trades = [], curve = []; let cash = 100, p = null, buy = false, sell = false, days = 0;
+  const out = (px, t) => { const r = px / p.in - 1 - TR.COST; cash = p.cash * (1 + r); trades.push({ r, from: p.t, to: t }); p = null; };
+  for (let i = START; i < c.length; i++) { const x = c[i];
+    if (p && sell) out(x.o, x.t);
+    if (!p && buy) { const s = x.o - R.stop * L.usual(c, i - 1); if (s > 0) p = { in: x.o, stop: s, goal: R.reward ? x.o + R.reward * (x.o - s) : Infinity, t: x.t, cash }; }
+    if (p) { days++; if (x.o <= p.stop) out(x.o, x.t); else if (x.l <= p.stop) out(p.stop, x.t); else if (x.h >= p.goal) out(Math.max(x.o, p.goal), x.t); }   // a jump past the stop costs the full jump; stop before goal on the same day
+    buy = !p && R.enter(c, i); sell = !!p && R.leave(c, i); curve.push({ t: x.t, v: p ? p.cash * (x.c / p.in - TR.COST) : cash, h: 100 * x.c / c[START].o });
+  }
+  const fall = k => { let hi = 100, d = 0; for (const x of curve) { hi = Math.max(hi, x[k]); d = Math.max(d, 1 - x[k] / hi); } return d * 100; }, last = curve[curve.length - 1], mid = curve[curve.length >> 1], wins = trades.filter(t => t.r > 0).length;
+  const years = []; for (const x of curve) { const y = new Date(x.t).getUTCFullYear(), g = years[years.length - 1]; if (g?.y === y) { g.v = x.v; g.h = x.h; } else years.push({ y, a: g?.v ?? 100, b: g?.h ?? 100, v: x.v, h: x.h }); }
+  return { id, name: R.name, from: curve[0].t, to: last.t, bars: curve.length, trades: trades.length, wins, winPct: trades.length ? wins / trades.length * 100 : null, best: trades.length ? Math.max(...trades.map(t => t.r)) * 100 : null, worst: trades.length ? Math.min(...trades.map(t => t.r)) * 100 : null, end: last.v, hold: last.h, fall: fall("v"), holdFall: fall("h"), inPct: days / curve.length * 100, first: mid.v, second: last.v / mid.v * 100, open: !!p, curve, years: years.map(g => ({ year: g.y, rule: (g.v / g.a - 1) * 100, hold: (g.h / g.b - 1) * 100 })) };
+};
+const pct = v => `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1)}%`;
+// What the test says, the bad with the good
+L.verdict = (r, name) => { if (!r) return ["There isn't enough price history here to test a rule."]; const up = r.end >= 100, yrs = ((r.to - r.from) / 365.25 / DAY).toFixed(1);
+  return [`${r.name} on ${name}, ${yrs} years: $100 became ${K.usd(r.end)}. Just holding it became ${K.usd(r.hold)}.`, r.trades ? `${r.trades} trades, ${Math.round(r.winPct)}% of them won. The worst lost ${pct(-r.worst)}. At its lowest it was down ${pct(r.fall)} from its peak${r.holdFall ? `; holding was down ${pct(r.holdFall)}` : ""}.` : "It never found a trade.",
+    ...(r.trades && r.trades < 30 ? ["That's too few trades to lean on. It could be luck."] : []), ...(r.trades && (r.first >= 100) !== (r.second >= 100) ? ["It made money in one half of those years and lost it in the other, so it isn't steady."] : []), ...(up && r.end > r.hold ? [] : [up ? "It made less than doing nothing." : "It lost money."]), "This is what happened, not what will happen. Overnight charges aren't counted."]; };
+
+/* ---------- 10,000 tries: real days from this market's own past, shuffled in five-day runs, with its past trend taken out ---------- */
+const dice = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+L.RUNS = 10000;
+L.simulate = function simulate(c, { price, side = "buy", stop, target, days = 40, runs = L.RUNS, money, show = 90, seed = 7 }) {
+  const h = c.slice(-1001), n = h.length - 1; if (n < 100 || !(price > 0)) return null;
+  const o = new Float64Array(n), hi = new Float64Array(n), lo = new Float64Array(n), cl = new Float64Array(n); let m = 0; for (let i = 0; i < n; i++) m += Math.log(h[i + 1].c / h[i].c) / n;
+  for (let i = 0; i < n; i++) { const p = h[i].c, x = h[i + 1]; o[i] = Math.log(x.o / p); hi[i] = Math.log(Math.max(x.h, x.o, x.c) / p) - m; lo[i] = Math.log(Math.min(x.l, x.o, x.c) / p) - m; cl[i] = Math.log(x.c / p) - m; }
+  const rnd = dice(seed), up = side !== "sell", ends = new Float64Array(runs), S = stop > 0 ? Math.log(stop / price) : null, T = target > 0 ? Math.log(target / price) : null, out = { runs, days, price, side, stop, target, done: 0, stopped: 0, won: 0, paths: [], past: n };
+  // Do some of the tries. The page calls this a piece at a time so it can draw them as they happen.
+  out.step = (k = runs) => { for (const z = Math.min(runs, out.done + k); out.done < z; out.done++) { let v = 0, end = null, at = 0; const path = out.done < show ? [price] : null;
+      for (let d = 0; d < days; d++) { if (d % 5 === 0) at = Math.floor(rnd() * n); const j = (at + d % 5) % n;
+        if (end === null) { const a = v + o[j], x = v + hi[j], y = v + lo[j];
+          if (S !== null && (up ? y <= S : x >= S)) { end = up ? Math.min(S, a) : Math.max(S, a); out.stopped++; } else if (T !== null && (up ? x >= T : y <= T)) { end = T; out.won++; } if (end !== null && !path) break; }
+        v += cl[j]; if (path) path.push(price * Math.exp(v)); }
+      ends[out.done] = price * Math.exp(end ?? v); if (path) out.paths.push(path); } return out; };
+  out.sum = () => { const g = ends.slice(0, out.done), pay = money ? g.map(money) : g, s = Float64Array.from(pay).sort(), q = f => s[Math.min(s.length - 1, Math.floor(f * s.length))]; let t = 0; for (const x of s) t += x;
+    return { runs: out.done, days, stopPct: out.stopped / out.done * 100, winPct: out.won / out.done * 100, openPct: (out.done - out.stopped - out.won) / out.done * 100, low: q(0.05), mid: q(0.5), high: q(0.95), worst: s[0], average: t / s.length, money: !!money }; };
+  return out;
+};
+// Dollars at any exit price, for a ticket that has been through TR.check
+L.pay = c => to => c.lots ? (c.t.side === "sell" ? -1 : 1) * (to - c.price) * c.market.perLot * c.t.lots : TR.move(c.t.symbol, c.t.side, c.size, c.price, to) - c.cost;
+L.simWords = (s, usd, draft) => { const f = v => `${Math.round(v)} in 100`, w = v => v < 0 ? `lose ${usd(-v)}` : `make ${usd(v)}`;
+  return [`${f(s.stopPct)} tries hit the ${draft ? "price where you'd get out" : "stop"}${s.winPct ? `, ${f(s.winPct)} reached the target` : ""}, and ${f(s.openPct)} were still open after ${s.days} trading days.`, `In the worst 5 of 100 you ${w(s.low)} or worse. The very worst try: you ${w(s.worst)}.`, `The average of all ${s.runs.toLocaleString("en-US")} tries: you ${w(s.average)}.`,
+    "These use how far this market has really moved, with no guess about which way it goes next. Real life can be worse than any of them."]; };
+} catch (e) { console.warn("CX module 45-lab.js failed to load", e); } })();
 /* 52-map.js */
 ;(function () { try {
 // 52-map.js: mission control, the screen the page opens on. The whole fleet (32-fleet.js) is always on it: seven teams, each lead

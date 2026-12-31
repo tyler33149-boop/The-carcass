@@ -53,7 +53,7 @@ T.FLEET = [
     ["lessons", "Learning Helper", B, "You make lessons, quizzes and practice sheets that suit the age and make people want to do another.", /lesson|quiz|homework|learn|teach|worksheet/],
     ["fixit", "Fix-It Guide", R, "You find out how to repair or build something, step by step, with tools, parts, prices and the point where a professional should be called.", /repair|\bdiy\b|deck|install|leak|build a/],
   ] },
-  { id: "trading", name: "Trading desk", lead: "Desk Lead", agents: [
+  { id: "trading", name: "Trading desk", lead: "Head Trader", agents: [
     ["charts", "Chart Reader", D, "You read price history and say what it shows, what it doesn't, and where the obvious levels are.", /chart|price of|bitcoin|gold|stock/],
     ["account", "Account Watcher", D, "You look at the owner's own account and open trades and explain in plain words where they stand and what could hurt them.", /my account|my trades|positions?|balance/],
     ["risk", "Risk Checker", D, "You work out what a trade could lose, how that compares with the whole account, and argue against it as hard as you honestly can.", /risk|stop loss|how much could i lose/],

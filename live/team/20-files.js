@@ -70,6 +70,8 @@ F.web = function web(mcp) {
     catch (e) { if (e?.retryable) { await K.sleep(1500); return (await mcp.callTool("TinyFish", tool, input, { cache: false })).payload; } throw new Error(/not_connected|not_granted|consent|selection/.test(e?.code) ? "Web lookup isn't connected. Say which facts still need checking." : "Web lookup failed: " + K.str(e?.message, 160)); } };
   const rows = p => Array.isArray(p) ? p : p?.results || p?.data || p?.items || p?.pages || [];
   return {
+    // The same search as rows, for the news room
+    async list(q) { return rows(await call("search", { query: K.str(q, 300), purpose: "Read-only research" })).map(x => ({ title: K.str(x.title || x.name, 160), url: String(x.url || x.link || ""), text: K.str(x.snippet || x.description || x.text, 220), when: K.str(x.date || x.published || x.published_date, 40) })).filter(x => x.title && /^https?:\/\//i.test(x.url)).slice(0, 8); },
     async search(q) { const r = rows(await call("search", { query: K.str(q, 300), purpose: "Read-only research" })).slice(0, 8); return r.length ? r.map((x, i) => `${i + 1}. ${K.str(x.title || x.name, 160)}\n   ${x.url || x.link || ""}\n   ${K.str(x.snippet || x.description || x.text, 300)}`).join("\n") : "Nothing found. Try other words."; },
     async page(url, part = 1) {
       let u; try { u = new URL(url); } catch { throw new Error("Give a full https:// address."); }

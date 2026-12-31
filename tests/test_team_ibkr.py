@@ -144,7 +144,7 @@ def test_not_connected_is_said_plainly_and_an_unknown_answer_is_not_an_empty_acc
 def test_trader_can_prepare_a_buy_and_nothing_more():
     o = go("const s = ib(); await s.plug.status(); let t; const T0 = CX.traderTools(s.plug, { limits: async () => ({}), addTicket: async x => { t = x; return 'k'; } }, { id: 'j' }, () => {}).tools(() => {}); const P = T0.find(x => x.name === 'prepare_trade'); await T0.find(x => x.name === 'find_market').execute({ search: 'apple' }); const r = JSON.parse(await P.execute({ ...buy, why: 'because', against: 'it could easily fall instead' })); return { r, t, sides: P.inputSchema.properties.side.enum, names: T0.map(x => x.name), sent: s.sent() };")
     assert o["r"]["prepared"] and o["t"]["plat"] == "ibkr" and o["sides"] == ["buy"] and not o["sent"]
-    assert o["names"] == ["find_market", "read_market", "my_account", "my_past_trades", "prepare_trade"]
+    assert o["names"] == ["find_market", "read_market", "my_account", "my_past_trades", "try_strategy", "simulate_trade", "prepare_trade"]
 
 
 def test_the_check_keeps_names_and_no_values():
