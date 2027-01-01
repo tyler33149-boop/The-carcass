@@ -596,9 +596,10 @@ async function wipeAll(progress) {
 
 /* ---------- 8 Welcome tour ---------- */
 const TOUR = [
-  { t: "Welcome to Carcass", b: "Type what you want done here. The crew writes a short brief, does the job and checks it. If something important is missing, it asks you first.", el: "#tdText" },
-  { t: "Your yes comes first", b: "Nothing is spent, posted or sent to anyone until you approve it. Those requests wait on Home, under Needs your yes.", el: ".td-need" },
-  { t: "The menu", b: "Home, Crew, Work, Money and World hold everything. Every job is listed under Work, and the city is under World.", el: ".cx-menu, #nav" },
+  { t: "Welcome to Carcass", b: "Type what you want done here. If something important is missing, the crew asks you first. A big job goes to the whole crew at once.", el: "#tdText" },
+  { t: "Your yes comes first", b: "Nothing is spent, posted or sent to anyone until you approve it. Those requests wait here.", el: ".td-wait" },
+  { t: "The menu", b: "Today, Crew, Work, Money and World hold every part of the station. Sections with more than one page show sub-tabs.", el: ".cx-menu, #nav" },
+  { t: "The city", b: "Your crew lives and works under World. Tap a person to see what they're doing.", el: null },
   { t: "Find anything", b: "Search (the magnifier, Ctrl/⌘ K or /) jumps to agents, files and sections, and holds actions like Playbooks, Schedules and Backup.", el: "#cxfSearch" },
 ];
 function clearSpot() { document.querySelectorAll(".cxf-spot").forEach(e => e.classList.remove("cxf-spot")); }

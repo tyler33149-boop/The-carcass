@@ -328,7 +328,7 @@ B.panel = function panel(st, now) {
   const chip = r => r.state === "fired" ? "Fired" : r.state === "benched" ? "Benched" : r.strikes ? `Strike ${r.strikes}` : r.shipped ? "Good" : r.ran ? "No output" : "Idle";
   const line = !cfg.on ? "I'm off. The crew runs without me." : out ? `${out} agent${out === 1 ? " is" : "s are"} out of the rota. Ship, or you're next.`
     : ran && !shipped ? `${ran} jobs, nothing shipped. That ends now.` : shipped ? `${shipped} shipped this shift. Keep it coming.` : "Waiting for the crew to ship something.";
-  return `<div class="fm-in"><div class="fm-who"><span class="fm-por">${por}</span><div><p class="fm-kick">Ranks above Atlas</p><h3>The Foreman</h3><p class="fm-line">“${H(line)}”</p>
+  return `<div class="fm-in"><div class="fm-who"><span class="fm-por">${por}</span><div><p class="fm-kick">◆ Ranks above Atlas</p><h3>The Foreman</h3><p class="fm-line">“${H(line)}”</p>
       <p class="fm-stat">Last 6 hours: <b>${shipped}</b> shipped of <b>${ran}</b> jobs</p></div>
       <div class="fm-ctl"><button class="lv-full" data-fm="on" ${can ? "" : "disabled"} aria-pressed="${cfg.on ? "true" : "false"}">${cfg.on ? "Foreman: on" : "Foreman: off"}</button>
         <button class="lv-full" data-fm="fire" ${can && cfg.on ? "" : "disabled"} aria-pressed="${cfg.fire ? "true" : "false"}">${cfg.fire ? "Firing: on" : "Firing: off (bench only)"}</button></div></div>

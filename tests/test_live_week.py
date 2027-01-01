@@ -104,4 +104,4 @@ def test_the_timer_does_not_write_over_a_tap_made_at_the_same_moment():
 
 
 def test_the_page_uses_it():
-    assert 'id="tdWeek"' in PAGE and "CX?.week?.note?.()" in PAGE and "CX.week?.paint?.(" in PAGE
+    assert 'id="tdWeek"' in PAGE and "CX?.week?.note?.()" in PAGE and "CX?.week?.paint?.(" in PAGE

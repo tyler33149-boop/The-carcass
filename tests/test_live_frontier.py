@@ -23,7 +23,7 @@ def test_page_has_the_frontier_tab():
     assert "CX.frontier = CX.frontier || {}" in PAGE  # inlined by tools/build_live.py
     assert '<button role="tab" data-tab="frontier"' in PAGE and '<section id="frontier" hidden></section>' in PAGE
     assert "frontier: () => { try { window.CX?.frontier?.render?.(); }" in PAGE
-    assert '["frontier", "Frontier", "more"]' in MENU and '["frontier", "Frontier", "more"]' in PAGE
+    assert '["frontier", "Frontier"]' in MENU and '["frontier", "Frontier"]' in PAGE
     # a job keeps the tools its own task names, so breaks can still save_knowledge and save_memory when the A team has every ability
     assert 'offered.filter(x => new RegExp("\\\\b" + x.name + "\\\\b").test(String(t?.prompt || ""))).map(x => x.name).slice(0, 10)' in PAGE
 

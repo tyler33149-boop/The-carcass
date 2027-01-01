@@ -1,4 +1,4 @@
-"""Home and the menu (live/src/87-today.js, 60-ui-menu.js, inlined into live/carcass-live.html)."""
+"""Today, its request box and the menu (live/src/87-today.js, 87-ask.js, 60-ui-menu.js, inlined into live/carcass-live.html)."""
 import json
 import pathlib
 import re
@@ -10,6 +10,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "live" / "carcass-live.html"
 TODAY = ROOT / "live" / "src" / "87-today.js"
+ASK = ROOT / "live" / "src" / "87-ask.js"
 MENU = ROOT / "live" / "src" / "60-ui-menu.js"
 NODE = shutil.which("node")
 NOW = 1_800_000_000_000
@@ -18,7 +19,7 @@ H = 3_600_000
 
 def run(expr: str):
     js = ("globalThis.window = {}; globalThis.document = { readyState: 'loading', addEventListener() {} };\n"
-          + "(function () {\n" + TODAY.read_text() + "\n})();" + f"\nconst CX = window.CX, NOW = {NOW}, H = {H};\nprocess.stdout.write(JSON.stringify({expr}));")
+          + "(function () {\n" + ASK.read_text() + "\n})();\n(function () {\n" + TODAY.read_text() + "\n})();" + f"\nconst CX = window.CX, NOW = {NOW}, H = {H};\nprocess.stdout.write(JSON.stringify({expr}));")
     return json.loads(subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout)
 
 
@@ -69,15 +70,10 @@ def test_log_is_finished_jobs_newest_first_and_capped():
 
 @needs_node
 def test_summary_sentence():
-    out = run("""[CX.today.summary(0, { running: 0, done: 0 }), CX.today.summary(1, { running: 1, done: 4 }), CX.today.summary(3, { running: 0, done: 7 })]""")
-    assert out == ["Nothing needs you. The crew is free.", "1 thing needs you. 1 agent is working.", "3 things need you. 7 jobs finished since yesterday."]
-
-
-@needs_node
-def test_bench_shows_who_is_working_and_their_latest_step():
-    out = run("""CX.today.bench({ tasks: [{ id: "a", status: "running", agentId: "n", agent: "Nova", startedAt: NOW - 5 * 60e3, prompt: "Write it", trail: ["old"] },
-        { id: "b", status: "running", agentId: "m", agent: "Muse", startedAt: NOW - 9 * 60e3, brief: { goal: "A logo" } }, { id: "c", status: "queued" }] }, NOW, { n: ["read x", "saved y.md"] })""")
-    assert [(b["agent"], b["job"], b["step"], b["mins"]) for b in out] == [("Muse", "A logo", "Reading the job", 9), ("Nova", "Write it", "saved y.md", 5)]
+    out = run("""[CX.today.summary(0, { moneyIn: 0, done: 0 }), CX.today.summary(1, { moneyIn: 12, done: 1 }), CX.today.summary(3, { moneyIn: 0, done: 7 })]""")
+    assert out == ["Nothing needs you right now. $0 came in and 0 jobs finished in the last 24 hours.",
+                   "1 thing needs you. $12 came in and 1 job finished in the last 24 hours.",
+                   "3 things need you. $0 came in and 7 jobs finished in the last 24 hours."]
 
 
 @needs_node
@@ -122,8 +118,7 @@ def test_page_has_the_today_section_badge_and_module():
 def test_the_welcome_tour_describes_the_menu_as_it_is():
     page = PAGE.read_text() if hasattr(PAGE, "read_text") else PAGE
     tour = page.split("const TOUR = [", 1)[1].split("];", 1)[0]
-    assert "Home, Crew, Work, Money and World" in tour and "#tdText" in tour
-    assert "Launch" not in tour and "lives and works in this city" not in tour
+    assert "Today, Crew, Work, Money and World" in tour and "#tdText" in tour and "Launch" not in tour
 
 
 @needs_node

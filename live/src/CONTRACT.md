@@ -128,14 +128,12 @@ about r 250. Camera: fov 42-55, far plane 900, starts at (0, 120, 170) looking a
   discover "Discoveries", frontier "Frontier"]. World is set apart (`.cx-world`). The Home badge is #todayBadge, kept by
   87-today.js. `tools/qa/shoot.js` has the same map: change both.
 
-## CX.today: Home (87-today.js, 87-today.css)
-One sentence on how things stand, the box where the owner says what they want, Needs your yes (approvals, questions, trade
-orders; one-tap Approve/Deny for the kinds in `CX.today.QUICK` through the page's own `data-ap`/`data-d` buttons), On the bench
-(running jobs with their latest step, and the line), Finished, this month's money, the cloud card. Tool trouble shows only when
-there is some. Pure helpers: `.waits(S, questions, now)`, `.day(S, now)`, `.log(S, now, n)`, `.bench(S, now, steps)`,
-`.title(task)`, `.checked(task)`, `.summary(n, day)`, `.say(briefState)`. The box is drawn once; only `#tdMain` refreshes, so
-typing is never interrupted. The app opens on Home unless the owner picked City (`localStorage` "carcass.home"), the page is in
-display mode, or the URL has `?world=`. It never writes to the database itself.
+## CX.today: Today (87-today.js, 87-today.css, 87-ask.js, 87-ask.css)
+- The first screen: what waits for the owner, the money lines, the last 24 hours, what is connected and the agent log. It never
+  writes to the database.
+- 87-ask.js adds the request box and the crew card. Both are drawn once (`T.askTop`) and painted on their own (`T.askPaint`), so a
+  refresh never touches what the owner is typing. `T.say(state)` draws what CX.brief answers, `T.crewCard(board)` the crew at work,
+  `T.title(task)` a job's name and `T.checked(task)` the check's badge. Outside text is always escaped.
 
 ## CX.steady: runs that survive (94-steady.js)
 Task fields: `beatAt`, `trail` (last 20 steps), `partial` (end of the text), `resumeN`, `retries`. `runTask` calls `begin`,
@@ -176,6 +174,18 @@ owner's words), `brief` { goal, steps, done }, `check` { state: ok | short | fix
 ## CX.lean: focused instructions (96-lean.js)
 `focused(task)` is false for free time and city jobs, which keep the full RULES. `rules(ctx)`, `skills(rows, prompt, canOpen)`,
 `tools(rows, task, dept)`. The approval, honesty and secrets rules are sent whatever tools a run has (tests pin this).
+
+## CX.crew: many agents on one big request (97-crew.js, 97-gamecraft.js)
+- `CX.crew.start(words, brief, extra)` runs after the owner's "Yes, start" on a big brief. One plan makes 3 to 9 parts, each with its
+  own agent and file, plus one joining job. Jobs carry `crew: { id, kind: "part" | "join", n, title, file, final, goal, of }`.
+- The runner (`flow` in the page) has 12 lines. A line that stopped starts again with the next `flow()`. Crew jobs use no allowance,
+  because the owner said yes to them. `ready()` holds the joining job while `CX.crew.waiting()` is true.
+- `join_parts` (only on the joining job) puts the .js and .css files inside the page, opens it and says what is broken. The check in
+  CX.brief opens the finished page too: a page that is broken, or has a part nobody made (`unmade`), is never called ready.
+  Up to three fix rounds, then the owner sees what still isn't right.
+- A failed part goes to another agent once (`after`). Work whose agent can't take it moves (`sweep`, every 12 s).
+- "Too many requests at once" puts that one job back for 15 to 40 s and runs fewer side by side. A used-up plan still pauses.
+- Nothing here approves, spends, posts or publishes.
 
 ## CX.jobs: the Jobs list (97-jobs.js, 97-jobs.css)
 `open(id)` jumps to a job. Writes only "Try again" (`retry`) and "Take out of line".

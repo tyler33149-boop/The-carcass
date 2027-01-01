@@ -20,7 +20,7 @@ globalThis.RUN = { paused: false, active: null }; globalThis.LISTINGS = { w: { t
 globalThis.unavailable = a => a.off || ''; globalThis.deptOf = () => 'x'; globalThis.isLead = () => false;
 globalThis.flow = n => calls.push('flow' + n); globalThis.runTask = async id => { calls.push('run ' + id); return 'done'; };
 globalThis.setOps = async p => { calls.push(['ops', p]); };
-globalThis.addTask = async (a, p, s) => { calls.push(['add', a.name, s, p]); return 't' + calls.length; };
+globalThis.addTask = async (a, p, s, d, from, more) => { calls.push(['add', a.name, s, p, more || null]); return 't' + calls.length; };
 globalThis.findFile = async n => ({ name: n, content: 'body of ' + n });
 globalThis.sample = async p => { calls.push(['ask', p]); const r = reply.shift(); if (r instanceof Error) throw r; return { text: r }; };
 """
@@ -160,7 +160,7 @@ def test_the_check_passes_fixes_once_then_tells_the_owner():
     fix = run(JOB + f"reply = [{bad}]; return [await B.after(a, t, 'r', [], 0), writes, calls];")
     add = next(c for c in fix[2] if c[0] == "add")
     assert fix[0] == "fixing" and add[2] == "owner:fix" and "two (no price)" in add[3] and "- one" not in add[3].split("THE JOB")[0]
-    assert fix[1][-1][1]["fixOf"] == "j"
+    assert add[4]["fixOf"] == "j" and add[4]["fixN"] == 1   # saved with the job in one go, so no line can take it half written
     short = run(JOB + f"t.fixN = 1; t.fixOf = 'orig'; reply = [{bad}]; return [await B.after(a, t, 'r', [], 0), writes, calls.filter(c => c[0] === 'add').length];")
     assert short[0] == "short" and short[2] == 0 and [w[0] for w in short[1]] == ["tasks/j", "tasks/orig"]
 

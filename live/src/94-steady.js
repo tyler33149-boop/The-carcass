@@ -18,9 +18,12 @@ K.staleWhy = function staleWhy(t, hrs) {
 };
 // How long to wait before trying again after a dropped connection, or null when it has had its three tries.
 K.retryIn = t => { const n = Number(t && t.retries) || (t && t.retried ? 1 : 0); return n < WAITS.length ? WAITS[n] : null; };
-K.orphan = function orphan(t, now) {
+// left: what this browser wrote down when its page closed or was put away: { at, ids, hard }. A closed page isn't coming back, so
+// its jobs carry on at once. One that was only put away may still be working: its next heartbeat says so.
+K.orphan = function orphan(t, now, left) {
   if (!t || t.status !== "running") return false;
   const began = t.startedAt || t.createdAt || 0, beat = (t.beatAt || 0) >= began ? t.beatAt : 0;   // an older run's heartbeat doesn't count
+  for (const l of left || []) if ((l.ids || []).includes(t.id) && Math.max(began, beat) <= l.at + 1500 && now - l.at > (l.hard ? 0 : 75e3)) return true;
   return beat ? now - beat > K.LOST : now - began > K.LOST_OLD;
 };
 K.requeue = function requeue(t, why, now) {
@@ -51,6 +54,13 @@ Never write the whole thing in one go.\n\n`;
 };
 
 /* ---------- glue ---------- */
+const LEFT = "carcass.left.v1", ME = Math.random().toString(36).slice(2, 10);
+const leftAll = () => { try { return JSON.parse(localStorage.getItem(LEFT)) || {}; } catch { return {}; } };
+K.leave = function leave(hard) {   // closing, or put away. hard = null: back again
+  try { const all = leftAll(), ids = Object.keys(runs), day = Date.now() - 24 * HOUR; for (const k of Object.keys(all)) if (!(all[k].at > day)) delete all[k];
+    if (hard === null || !ids.length) delete all[ME]; else if (!(all[ME] && all[ME].hard)) all[ME] = { at: Date.now(), ids, hard: !!hard };   // a closing page is also hidden right after
+    localStorage.setItem(LEFT, JSON.stringify(all)); } catch {}
+};
 const runs = {};   // taskId -> { trail, text, sent, at }
 K.begin = function begin(t) { runs[t.id] = { trail: [...(t.trail || [])], text: "", sent: "", at: 0, saves: Number(t.saves) || 0 }; K.beat(t.id, true); };
 K.step = function step(id, s) { const r = runs[id]; if (!r) return; r.trail = K.addStep(r.trail, s); if (/^(saved|edited|delivered)/i.test(s) && !/^saved a memory/i.test(s)) r.saves++; if (/^(saved|edited|delivered)/i.test(s)) K.beat(id, true); };
@@ -65,13 +75,13 @@ K.beat = function beat(id, force) {
 K.sweep = async function sweep() {
   let st = null, base = null; try { st = S; base = db; } catch { return 0; }
   if (!st || !base || !st.loaded || st.canWrite === false) return 0;
-  let n = 0; const now = Date.now();
+  let n = 0; const now = Date.now(), all = leftAll(), left = Object.keys(all).filter(k => k !== ME).map(k => all[k]);
   for (const t of st.tasks || []) {
-    if (runs[t.id] || !K.orphan(t, now)) continue;
+    if (runs[t.id] || !K.orphan(t, now, left)) continue;
     try { if (CX.cloud && CX.cloud.cloudHeld && CX.cloud.cloudHeld(t, now)) continue; } catch {}   // the cloud shift is working on it
     try {
       const fresh = await base.doc("tasks/" + t.id).get(); const cur = fresh.exists ? { id: t.id, ...fresh.data() } : null;
-      if (!K.orphan(cur, now)) continue;   // another page took it, or it finished
+      if (!K.orphan(cur, now, left)) continue;   // another page took it, or it finished
       await base.doc("tasks/" + t.id).update(K.requeue(cur, "the page closed", now)); n++;
     } catch {}
   }
@@ -80,5 +90,7 @@ K.sweep = async function sweep() {
 };
 K.start = function start() {
   if (K._timer) return;
-  K.sweep(); setInterval(() => { for (const id of Object.keys(runs)) K.beat(id); }, 10e3); K._timer = setInterval(() => K.sweep(), MIN);
+  K.sweep(); setInterval(() => { for (const id of Object.keys(runs)) K.beat(id); }, 10e3); K._timer = setInterval(() => K.sweep(), 15e3);
+  addEventListener("pagehide", e => K.leave(!e.persisted)); addEventListener("pageshow", () => K.leave(null));
+  document.addEventListener("visibilitychange", () => K.leave(document.visibilityState === "hidden" ? false : null));
 };

@@ -185,7 +185,7 @@ M.finish = async function finish(agent, t, status, result, files) {
     taskId: t.id, goal: clip(core(t.prompt), 240), did: clip(text.replace(/\[[^\]]{0,300}\]/g, ""), 320), files: (files || []).slice(0, 6), next: clip(next, 200), status, createdAt: nowMs() }).catch(() => {});
   let unfinished = false; try { unfinished = !!needsFollowUp(status, result, t.contN); } catch {}
   // a job with a brief is checked against it first (CX.brief), and only then goes to a tester, so two fixes never run at once
-  try { if (!t.brief) await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
+  try { if (!t.brief && !t.crew) await qaAfter(agent, t, status, files, unfinished); } catch (e) { console.warn("CX mycelium quality check", e); }
   // a handoff this job took on is done, or open again if the job failed
   for (const m of (st.myc || [])) if (m && m.kind === "spore" && m.status === "taken" && m.taskId === t.id)
     await db.doc("mycelium/" + m.id).update(status === "done" ? { status: "done", doneAt: nowMs() } : { status: "open", takenBy: "", taskId: "", tries: (m.tries || 0) + 1 }).catch(() => {});
@@ -600,12 +600,12 @@ function screen(c) {
 
 function card(c, now) {
   const sc = screen(c), v = c.v || {}, q = c.qa;
-  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Job";
+  const kick = c.qaKind === "check" ? "Quality check" : c.qaKind === "fix" ? "Fixes" : "Quest";
   const round = q && c.qaKind ? `Round ${q.round || 1}/${M.roundsFor(q.files)}` : "";
   const right = [round, v.brain ? (BRAIN[v.brain] || v.brain) : "", !round && v.step ? "Turn " + v.step : "", !v.step && c.working ? "Starting" : ""].filter(Boolean).join(" · ");
   const pill = c.working ? `<span class="lv-livepill on">● Live</span>` : `<span class="lv-livepill">Finished</span>`;
   return `<div class="lv-card" style="--who:${H(c.colour)}">
-    <div class="lv-ch"><span class="lv-kick">${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
+    <div class="lv-ch"><span class="lv-kick">◆ ${H(kick)}</span><b>${H(clip(v.task || (c.last && core(c.last.prompt)) || "No job right now", 90))}</b>
       ${sc.code ? `<button class="lv-full" data-lvcode="${H(c.id)}">View code</button>` : ""}<button class="lv-full" data-screen="${H(c.id)}" title="Open ${H(c.name)}'s full screen in the city">Full screen</button><span class="lv-step">${H(right)}</span></div>
     <div class="lv-scr app-${H(sc.app)}"><div class="lv-bar">${pill}${sc.out ? `<span class="lv-addr lv-outside">🌐 Outside your station · ${H(host(c.v.target))}</span>` : `<span class="lv-addr">${H(clip(sc.addr, 90))}</span>`}
       ${!c.working && c.last ? `<button class="lv-details" data-goto="inbox">View details ›</button>` : `<span class="lv-appn">${H(APPN[sc.app] || "")}</span>`}</div>
@@ -615,14 +615,14 @@ function card(c, now) {
 function filesCard(st, now) {
   const b = M.board(st.tasks, st.files, (st.myc || []).filter(m => m && m.kind === "qa"), now);
   const label = { working: "Working", queued: "Queued", checking: "Being checked", fixing: "Fixing", "needs work": "Needs work", ready: "Ready", checked: "Checked ✓" };
-  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">Files</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
+  return `<div class="lv-card lv-files"><div class="lv-ch"><span class="lv-kick">◆ Inventory</span><b>Work in progress: ${b.ready} of ${b.total} ready</b><span class="lv-step">last 6 hours</span></div>
     <div class="lv-scr"><div class="lv-view">${b.items.length ? `<ol class="lv-fl">${b.items.map((x, i) => `<li class="s-${H(x.state.replace(" ", "-"))}${x.job ? " job" : ""}"${i === 0 ? " data-focus" : ""}><span class="lv-fn${x.job ? " job" : ""}">${H(x.name)}</span><small>${H(x.who)}</small><em>${H(label[x.state])}${x.round && x.state !== "ready" ? " · " + x.round + "/" + M.QA_ROUNDS : ""}</em></li>`).join("")}</ol>`
       : `<div class="lv-think"><p data-focus>Nothing in progress. Files the crew makes show up here, then go through quality checks.</p></div>`}</div></div></div>`;
 }
 
 function node(c, size, sel) {
   const st = c.working ? "working" : c.waiting ? "waiting" : c.queued ? "queued" : "idle";
-  const tip = `${c.name}, ${c.working ? "Working" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
+  const tip = `${c.name} · Lv ${c.lv ? c.lv.lvl : 1} ${c.cls || ""} · ${c.working ? "On a quest" : c.waiting ? "Waiting for you" : c.queued ? "In line" : "Free"}`;
   return `<button class="lv-node ${size} ${st}${sel ? " sel" : ""}" data-lvsel="${H(c.id)}" style="--who:${H(c.colour)}" title="${H(tip)}" aria-label="${H(tip)}">
     <span class="lv-bot">${M.sprite(c.cls, c.colour, c.name)}<em class="lv-lvl">${c.lv ? c.lv.lvl : 1}</em></span>${size !== "small" ? `<span class="lv-nm">${H(c.name)}</span>` : ""}${c.working ? `<span class="lv-dots3"><i></i><i></i><i></i></span>` : ""}
     ${""/* v54.2: the text box under the screen names the selected agent, so no tip here */}
@@ -650,9 +650,9 @@ function feedHtml(st, now) {
     ? `<li class="qa ${H(m.status)}"><div><b>${H(m.checker || "Tester")}</b> checking <b>${H(m.maker)}’s</b> work<span class="lv-pill">${H(QS[m.status] || m.status)}</span></div>
         <p>${H((m.files || []).join(", "))}</p><small>Quality check · round ${H(m.round || 1)}/${M.roundsFor(m.files)}${m.status === "fixing" && m.fixes ? " · " + H(clip(m.fixes, 90)) : ""} · ${H(ago(m.updatedAt || m.createdAt, now))}</small></li>`
     : m.kind === "spore"
-    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> passed a job to <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
+    ? `<li class="sp ${H(m.needsOwner ? "owner" : m.status)}"><div><b>${H(m.from)}</b> posted a quest for <b>${H(m.to || (m.dept ? deptName(m.dept) : "anyone free"))}</b><span class="lv-pill">${H(m.needsOwner ? "Needs you" : m.status === "taken" ? "Accepted by " + m.takenBy : m.status === "done" ? "Done" : m.status === "dropped" ? "Dropped" : "Open")}</span></div>
         <p>${H(clip(m.goal, 120))}</p><small>Next: ${H(clip(m.next, 120))} · ${H(ago(m.createdAt, now))}</small></li>`
-    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "finished a job" : "left work behind"}<span class="lv-pill">${H(m.status === "done" ? "Done" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
+    : `<li class="tr ${H(m.status)}"><div><b>${H(m.agent)}</b> ${m.status === "done" ? "completed a quest" : "left a trail"}<span class="lv-pill">${H(m.status === "done" ? "+1 XP" : m.status === "error" ? "Failed" : m.status)}</span></div><p>${H(clip(m.did || m.goal, 140))}</p>
         <small>${m.files?.length ? H("Files: " + m.files.slice(0, 3).join(", ")) + " · " : ""}${H(ago(m.createdAt, now))}</small></li>`).join("")}</ol>`;
 }
 
@@ -683,7 +683,7 @@ M.render = function render(force) {
   const queued = (st.tasks || []).filter(x => x.status === "queued").length, open = (st.myc || []).filter(m => m && m.kind === "spore" && m.status === "open").length;
   const qaOn = (st.mycCfg || {}).qa !== false;
   if (!V.built || force) {
-    root.innerHTML = `<div class="lv"><div class="lv-head"><div><h2>What the crew is doing</h2><p class="lv-sum" id="lvSum"></p></div>
+    root.innerHTML = `<div class="lv"><div class="lv-head"><div><p class="lv-date">Live · Guild hall</p><h2>Your crew on their quests</h2><p class="lv-sum" id="lvSum"></p></div>
       <button class="lv-qa" id="lvQa" aria-pressed="true"></button></div>
       <section class="lv-boss" id="lvBoss" aria-label="The Foreman"></section>
       <div class="lv-grid"><section class="lv-stage" aria-label="What the crew is doing"><div id="lvCard"></div>
@@ -692,17 +692,17 @@ M.render = function render(force) {
         <div class="lv-dlg" id="lvDlg" hidden><span class="lv-dpor" id="lvDpor"></span><div class="lv-dbody"><div class="lv-np" id="lvNp"></div><p class="lv-line" id="lvLine" aria-live="polite"></p><i class="lv-more" aria-hidden="true">▼</i></div></div>
         <div class="lv-nav"><div id="lvDots" class="lv-pips"></div><button class="lv-pause" id="lvPause" aria-label="Pause"></button></div></section>
       <section class="lv-org" aria-label="The crew"><div id="lvTree"></div></section>
-      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Passed along</h3><span>Finished work and handoffs between agents</span></div><div id="lvFeed"></div></section></div>
+      <section class="lv-myc" aria-labelledby="lvMycH"><div class="lv-mh"><h3 id="lvMycH">Quest log</h3><span>Mycelium: how work flows between the crew</span></div><div id="lvFeed"></div></section></div>
       <div class="lv-sheet" id="lvSheet" hidden></div></div>`;
     V.built = true; V.keys = {};
   }
   const set = (id, key, html) => { if (V.keys[id] === key) return false; V.keys[id] = key; const el = document.getElementById(id); if (el) el.innerHTML = html; return true; };
-  const sum = `${working.length} working, ${queued} in line, ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? ". Something waits for you on Home" : ""}`;
+  const sum = `${working.length} on a quest · ${queued} in line · ${open} handoff${open === 1 ? "" : "s"} open${(st.approvals || []).some(a => a.status === "pending") ? " · something waits for you in Today" : ""}`;
   set("lvSum", sum, H(sum));
   const qb = document.getElementById("lvQa"); if (qb) { const t = qaOn ? "Quality checks: on" : "Quality checks: off"; if (qb.textContent !== t) qb.textContent = t; qb.setAttribute("aria-pressed", String(qaOn)); qb.classList.toggle("off", !qaOn); qb.disabled = st.canWrite === false; }
   const cardHtml = cur ? card(cur, now) : filesCard(st, now);
   const moved = set("lvCard", V.sel + "|" + cardHtml.length + "|" + cardHtml.slice(0, 400) + cardHtml.slice(-2000), cardHtml);
-  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new job") : "";
+  const line = cur ? (cur.working ? (cur.v?.say || "Thinking") : cur.bubble ? cur.bubble : cur.waiting ? "Waiting for you" : "Free for a new quest") : "";
   const say = cur ? cur.name : "";
   const sEl = document.getElementById("lvSay"); if (sEl && sEl.textContent !== say) sEl.textContent = say;
   dialogue(cur, line);
@@ -720,9 +720,10 @@ M.render = function render(force) {
   const lastQa = (st.myc || []).filter(m => m && m.kind === "qa" && now - (m.updatedAt || 0) < 6000).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   const flash = M.flash && now - M.flash.at < 6000 ? M.flash : lastQa ? { text: lastQa.status === "passed" ? "All checks passed" : "The tester finished this round", ok: lastQa.status === "passed" } : null;
   V.lv = V.lv || {};
+  for (const c of crew) { const was = V.lv[c.id]; V.lv[c.id] = c.lv.lvl; if (was && c.lv.lvl > was) M.flash = { text: `Level up! ${c.name} reached Lv ${c.lv.lvl}`, ok: true, at: now, up: true }; }
   const fin = crew.filter(c => M.done[c.id] && now - M.done[c.id].at < 4500).sort((a, b) => M.done[b.id].at - M.done[a.id].at)[0];
   const tEl = document.getElementById("lvToast");
-  if (tEl) { const txt = flash ? flash.text : fin ? `${fin.name} finished` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
+  if (tEl) { const txt = flash ? flash.text : fin ? `Quest complete: ${fin.name}` : ""; if (tEl.textContent !== txt) tEl.innerHTML = flash && flash.ok ? `<b>✓</b> ${H(txt)}` : H(txt); tEl.hidden = !txt; tEl.classList.toggle("ok", !!(flash && flash.ok)); tEl.classList.toggle("up", !!(flash && flash.up)); }
 };
 
 function dialogue(cur, line) {   // the RPG text box under the screen: portrait, name plate with level and XP, and the line typed out
@@ -731,7 +732,7 @@ function dialogue(cur, line) {   // the RPG text box under the screen: portrait,
   box.style.setProperty("--who", cur.colour);
   const pk = cur.id + cur.cls + cur.colour;
   if (V.dpor !== pk) { V.dpor = pk; const p = document.getElementById("lvDpor"); if (p) p.innerHTML = M.sprite(cur.cls, cur.colour, cur.name); }
-  const np = `<b>${H(cur.name)}</b><span>${H(cur.dname || "")}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
+  const np = `<b>${H(cur.name)}</b><span>Lv ${cur.lv.lvl} ${H(cur.cls)}${cur.dname ? " · " + H(cur.dname) : ""}</span><span class="lv-xp" title="${H(cur.jobs + " jobs done · " + cur.lv.toNext + " to the next level")}"><i style="width:${cur.lv.pct}%"></i></span><small>${cur.jobs} XP</small>`;
   const n = document.getElementById("lvNp"); if (n && V.np !== np) { V.np = np; n.innerHTML = np; }
   box.classList.toggle("on", !!cur.working);
   const el = document.getElementById("lvLine"); if (!el || V.line === cur.id + "|" + line) return;

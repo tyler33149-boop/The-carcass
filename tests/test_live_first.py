@@ -101,10 +101,10 @@ def test_a_job_that_arrives_as_the_working_lane_ends_is_still_done():
     flow = PAGE[PAGE.index("function flow(budget = 12)"):]
     flow = flow[:flow.index("\n}\n") + 3]
     js = """globalThis.window = { CX: { first: { next: (t, h) => t.find(h.ready) || null, holding: () => false } } };
-      const RUN = { budget: 0, active: null, lanesMax: 3, paused: '' }, LANES = 3, S = { tasks: [{ id: 'a', status: 'queued', agentId: 'x' }], running: {}, agents: [] }, AUTO = {}, ran = [];
+      const RUN = { budget: 0, active: null, lanes: new Set(), taken: new Set(), lanesMax: 3, paused: '' }, LANES = 3, S = { tasks: [{ id: 'a', status: 'queued', agentId: 'x' }], running: {}, agents: [] }, AUTO = {}, ran = [];
       let factoryRunning, clock = 0; const waits = [];
       const sleep = ms => new Promise(r => waits.push([clock + ms, r])), now = () => clock, render = () => {}, laneCap = () => 1, prioOf = () => 0, held = () => false, ready = t => t.status === 'queued' && !S.running[t.agentId];
-      const canRun = () => RUN.budget > 0, spend = () => RUN.budget--, refund = () => {}, nudgeAtlas = async () => false, staleReason = () => null, commandHold = () => null, mixNow = () => 0, mixIsCmdId = 0, repeatCheck = () => null;
+      const crewOn = () => false, paidFor = () => RUN.budget > 0, canRun = paidFor, clip = s => s, db = {}, controllers = {}, maybeAskForRuns = async () => {}, spend = () => RUN.budget--, refund = () => {}, nudgeAtlas = async () => false, staleReason = () => null, commandHold = () => null, mixNow = () => 0, mixIsCmdId = 0, repeatCheck = () => null;
       const runTask = async id => { const t = S.tasks.find(x => x.id === id); t.status = 'running'; await sleep(500); t.status = 'done'; ran.push(id); };
       """ + flow + """
       flow(8); setImmediate(async function go() { for (let i = 0; i < 400 && waits.length; i++) { waits.sort((a, b) => a[0] - b[0]); const [at, r] = waits.shift(); clock = at; if (clock > 1200 && S.tasks.length === 1) S.tasks.push({ id: 'b', status: 'queued', agentId: 'x' }); r(); await new Promise(setImmediate); } process.stdout.write(JSON.stringify([ran, !!RUN.active])); process.exit(0); });"""
