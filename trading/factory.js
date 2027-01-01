@@ -26,7 +26,7 @@
     // paper trials: with five bots allowed to run, one place stays the owner's
     maxPaper: 4, maxPaperPerMarket: 2, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
     // real money. Vembit's smallest trade is $5, and $6 leaves enough to keep trading right down to the loss limit.
-    maxLive: 1, minTradeUsd: 6, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
+    maxLive: 1, vembitMinUsd: 5, minTradeUsd: 6, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
     // Vembit's caps, with one bot slot left for the owner
     maxBots: 19, maxRunning: 5,
     // Tuned ideas are found and shown every night, but they only practise. Replayed every three weeks from June 2024 to November 2026, the ones
@@ -158,10 +158,15 @@
 
   const livePnl = (b) => (b.live ? (+b.live.realised || 0) + (+b.live.unrealised || 0) : 0);
 
+  // Both loss limits are a share of the balance, but never of less than the smallest one a bot can go live with.
+  // An empty account isn't the factory's loss, and a bot stopped for it would have to start over with a new trial.
+  const minBalance = (R = RULES) => (R.minTradeUsd * 100) / R.pct;
+  const liveLimit = (equity, R = RULES) => (Math.max(equity, minBalance(R)) * R.liveMaxLossPct) / 100;
+
   function judgeLive(bot, equity, R = RULES) {
     const pnl = livePnl(bot), trades = (bot.live && bot.live.trades) || 0;
     const why = `${usd(pnl)} over ${many(trades, "trade")}`;
-    if (pnl <= -(equity * R.liveMaxLossPct) / 100) return { verdict: "retire", why };
+    if (pnl <= -liveLimit(equity, R)) return { verdict: "retire", why };
     if (trades >= R.liveReviewTrades && pnl <= 0) return { verdict: "retire", why };
     return { verdict: "keep", why };
   }
@@ -169,7 +174,7 @@
   // Total real money the factory has made or lost. Past the limit it stops trading for good until the owner steps in.
   function factoryTripped(bots, equity, R = RULES) {
     const pnl = bots.filter((b) => isFactory(b) && b.mode === "live").reduce((s, b) => s + livePnl(b), 0);
-    const limit = ((equity - pnl) * R.factoryMaxLossPct) / 100;
+    const limit = (Math.max(equity - pnl, minBalance(R)) * R.factoryMaxLossPct) / 100;
     return { pnl: round2(pnl), limit, tripped: pnl < 0 && -pnl >= limit };
   }
 
@@ -385,7 +390,7 @@
   }
 
   const Factory = { RULES, PREFIX, FULL, isFactory, isRunning, isLive, isTrial, strategy, signature, limits, costs, weakness, passes, nudges, findCandidates, setup, testFixed, net, tolls, closedTrades,
-    trial, stopAll, spot, losing, judgePaper, livePnl, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
+    trial, stopAll, spot, losing, judgePaper, livePnl, minBalance, liveLimit, judgeLive, factoryTripped, liveBlock, afterStopping, riskMismatch, botRisk, run };
   if (inNode) module.exports = Factory;
   else root.Factory = Factory;
 })(typeof self !== "undefined" ? self : this);

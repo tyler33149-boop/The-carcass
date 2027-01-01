@@ -183,7 +183,7 @@
 
   function liveCard(row, s) {
     const d = s.details[row.id], b = full(row, d), pnl = F.livePnl(b), n = (b.live && b.live.trades) || 0, trades = F.closedTrades(b);
-    const limit = s.account ? (s.account.equity * R.liveMaxLossPct) / 100 : null, hold = holding(b, d, s.now), down = Math.max(0, -pnl);
+    const limit = s.account ? F.liveLimit(s.account.equity) : null, hold = holding(b, d, s.now), down = Math.max(0, -pnl);
     return `<article class="bot">
       <header><div><h3>${esc(agent(b))}</h3><p class="mute">${esc(where(b))}</p></div>${chip("good", "Real money")}</header>
       <p class="res"><b class="${tone(pnl)}">${esc(gain(pnl))}</b> <span>after fees, over ${esc(many(n, "trade"))}</span></p>
@@ -222,6 +222,7 @@
       const pnl = F.livePnl(live[0]);
       title = `${agent(live[0])} is trading real money`;
       lines.push(`It's ${tidy(pnl, 2) < 0 ? "down" : "up"} ${money(Math.abs(pnl))} on ${market(live[0].slug)}.${trials.length ? ` ${many(trials.length, "more bot")} on paper trial.` : ""}`);
+      if (s.account && (s.account.equity * R.pct) / 100 < R.vembitMinUsd) warn.push(`Your balance is too small for its next trade. It needs ${money((R.vembitMinUsd * 100) / R.pct)} or more.`);
       if (s.paperOnly) warn.push("You asked for everything to run on paper, and this bot doesn't. Stop it at vembit.com/bots.");
     } else if (trials.length && s.paperOnly) {
       title = `${many(trials.length, "bot")} running on pretend money`;
@@ -344,7 +345,7 @@
   // ---------------------------------------------------------------- the hourly watch and the stop switch
   function hourly(s) {
     const w = s.watch, on = !!(s.halt && s.halt.on), late = w && s.now - w.at > 150 * MIN, btn = (d, text, kind = "") => `<button class="${kind}" data-halt="${d}">${esc(text)}</button>`;
-    const said = !w ? "The hourly check hasn't reported yet." : late ? `The last hourly check was ${when(w.at, s.now)}, so it's overdue. Ask Claude to look at it.` : `Last checked ${when(w.at, s.now)}. ${w.live + w.paper ? `${many(w.live + w.paper, "bot")} running, ${w.live ? `${w.live} with real money` : "none with real money"}.` : "No factory bots running."}`;
+    const said = !w ? "The hourly check hasn't reported yet." : late ? `The last hourly check was ${when(w.at, s.now)}, so it's overdue. Ask Claude to look at it.` : `${dot(`Last checked ${when(w.at, s.now)}`)} ${w.live + w.paper ? `${many(w.live + w.paper, "bot")} running, ${w.live ? `${w.live} with real money` : "none with real money"}.` : "No factory bots running."}`;
     const list = ((w && w.practice) || []).filter((p) => !Fast.of(p)), tried = list.filter((p) => p.trades), quiet = list.length - tried.length;
     const row = (p) => `<tr><td>${esc(agent(p))}<br><span class="mute">${esc(where(p))}</span></td><td class="${tone(p.returnPct)}">${esc(pct(p.returnPct))}</td><td>${esc(p.trades)}</td><td>${esc(Math.floor(p.days || 0))}</td></tr>`;
     const table = (rows) => `<div class="scroll"><table><thead><tr><th>Idea</th><th>Result</th><th>Trades</th><th>Days</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
@@ -390,7 +391,7 @@
       ["Tuned ideas", `Every night it also tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw. ${R.tunedBots ? `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test, and then ${R.paperDays} days and ${R.paperTrades} trades on trial.` : "They only practise on live prices, with no bot."}`],
     ].concat(s.paperOnly ? [["Real money", "Off for now, because you asked for paper only. A bot that passes stays on pretend money until you ask Claude to change that."]] : [
       ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade: a slow bot at ${slow.leverage}x with its stop ${slow.slPct}% away, the others at ${R.leverage}x with theirs ${R.slPct}% away. All stop for the day after losing ${R.dailyLossPct}%. Never on a market where one of your own bots is live.`],
-      ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money.`],
+      ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money. Both limits count from at least ${money(F.minBalance())}.`],
     ]);
     return `<section><h2>${s.paperOnly ? "How a bot passes its trial" : "How a bot earns real money"}</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
       <p class="note">The search runs once a night. The stop rules are checked every hour, so a loss can go a little past them in between. To pause one bot, open <a href="https://vembit.com/bots" target="_blank" rel="noopener">vembit.com/bots</a>.</p>

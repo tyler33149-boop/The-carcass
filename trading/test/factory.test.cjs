@@ -88,6 +88,13 @@ test("past the total loss limit everything factory-made stops and nothing new go
   assert.equal(went(api), 0);
 });
 
+test("an empty account isn't the factory's loss: both limits count from at least $30", async () => {
+  const at = async (equity, ...bots) => { const api = fake(bots, { account: { equity } }); await go(api); return api.calls; }, lost = (realised) => liveBot({ live: { realised, trades: 5 } });
+  for (const equity of [0, 0.3, 12]) assert.deepEqual(await at(equity, lost(-0.1)), [], `$${equity}`);
+  assert.deepEqual(await at(0, lost(-2.9)), []); assert.deepEqual(await at(0, lost(-3)), [["stop", "l1", true]], "10% of $30");
+  assert.equal(F.factoryTripped([lost(-7.4)], 0).tripped, false); assert.equal(F.factoryTripped([lost(-7.5)], 0).tripped, true, "25% of $30");
+});
+
 test("a trading halt on Vembit stops the run", async () => {
   const api = fake([paper()], { account: { tradingHalted: true } }); await go(api); assert.equal(api.calls.length, 0);
 });

@@ -19,6 +19,10 @@ test("a live factory bot past its loss limit is stopped and closed; healthy, pap
   assert.deepEqual(api.calls, [["l", true]]);
   assert.equal(r.doc.live, 1); assert.equal(r.doc.paper, 1); assert.equal(r.doc.events[0].id, "l");
 });
+test("the hourly check leaves a live bot alone when the account is empty and the bot hasn't lost its share", async () => {
+  const at = async (realised) => { const api = fake([live({ live: { realised, trades: 3 } })]); api.account = async () => ({ equity: 0 }); await W.watch(api, { act: true }, NOW); return api.calls; };
+  assert.deepEqual(await at(-0.1), []); assert.deepEqual(await at(-3), [["l", true]]);
+});
 test("without --go nothing is stopped and nothing is recorded as stopped", async () => {
   const api = fake([live({ live: { realised: -50, trades: 3 } })]), r = await W.watch(api, { halted: true }, NOW);
   assert.deepEqual(api.calls, []); assert.deepEqual(r.doc.events, []); assert.equal(r.doc.live, 1);

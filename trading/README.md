@@ -149,7 +149,8 @@ to pass its trial first. Every limit is in `RULES` at the top of `factory.js`; n
    trades a day, and never on a market where one of the owner's own bots is live. 20% of the balance has to be $6 or
    more, because Vembit's smallest trade is $5.
 5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
-   profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
+   profit after 20 trades. If the factory's bots together lose 25%, it stops using real money. Both limits count from
+   at least $30, so an empty account doesn't read as the factory's loss.
 
 Limits are checked every night and by the hourly watch; in between, only Vembit's own stop and daily limit
 protect the balance.

@@ -16,7 +16,7 @@ const traded = (pnls, o = {}) => { const sum = pnls.reduce((a, b) => a + b, 0); 
 const stat = (returnPct, o = {}) => Object.assign({ returnPct, trades: 60, maxDrawdownPct: 7, profitFactor: 1.4 }, o);
 const idea = (o = {}) => Object.assign({ templateId: "psar-trend", symbol: "BTCUSD", timeframe: "1h", params: { a: 1 }, unseen: stat(20), unseenDays: 54, nudgeWins: 1, score: 2, status: "trial", vembit: stat(15, { trades: 90 }) }, o);
 const run = (o = {}) => Object.assign({ at: V.nextRun(NOW - DAY, schedule), mode: "live", tested: 72, heldUp: 1, checked: 1, passed: 1, skipped: [], started: [], wentLive: [], stopped: [], board: [idea()], log: ["Tuned and tested 72."], error: null }, o);
-const state = (o = {}) => Object.assign({ now: NOW, account: { equity: 20 }, bots: [bot()], details: {}, detailError: null, readAt: NOW, error: null, runs: [run()], runsNote: "", schedule, money: { paperOnly: false } }, o);
+const state = (o = {}) => Object.assign({ now: NOW, account: { equity: 50 }, bots: [bot()], details: {}, detailError: null, readAt: NOW, error: null, runs: [run()], runsNote: "", schedule, money: { paperOnly: false } }, o);
 const detail = (b, history) => ({ [b.id]: { bot: b, positions: [], history } });
 
 // every section as plain words, after checking nothing broken leaked into it
@@ -119,7 +119,7 @@ test("the balance line starts at the start and ends at the balance now", () => {
 
 test("a live bot shows its result and how close it is to the loss limit", () => {
   const t = read(state({ bots: [live(), bot({ id: "p2", slug: "SOLUSD" })] }));
-  assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /-\$0\.40 after fees, over 3 trades/); assert.match(t, /Loss limit \$0\.40 of \$2\.00/);
+  assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /-\$0\.40 after fees, over 3 trades/); assert.match(t, /Loss limit \$0\.40 of \$5\.00/);
 });
 
 test("on paper only, the tab says so and never talks of going live", () => {
@@ -148,8 +148,15 @@ test("on paper only, a factory bot that uses real money anyway is pointed out", 
   assert.match(t, /Parabolic SAR is trading real money/); assert.match(t, /You asked for everything to run on paper, and this bot doesn't\. Stop it at vembit\.com\/bots\./);
 });
 
+test("with an empty account the tab says the balance is too small, and doesn't blame the factory", () => {
+  const broke = { account: { equity: 0 } }, over = live({ id: "old", status: "stopped", live: { realised: -0.1, trades: 4 } });
+  const t = read(state(Object.assign({ bots: [bot(), over] }, broke))); assert.doesNotMatch(t, /stopped using real money/); assert.match(t, /it couldn't go live: the balance is too small for a 20% trade\./);
+  const on = read(state(Object.assign({ bots: [live()] }, broke))); assert.match(on, /Your balance is too small for its next trade\. It needs \$25\.00 or more\./); assert.match(on, /Loss limit \$0\.40 of \$3\.00/);
+  assert.doesNotMatch(read(state({ account: { equity: 25 }, bots: [live()] })), /too small/); assert.match(t, /Both limits count from at least \$30\.00\./);
+});
+
 test("past the total loss limit the tab says real money is off", () => {
-  assert.match(read(state({ bots: [live({ status: "paused", live: { realised: -9, trades: 9 } }), bot()] })), /The factory has stopped using real money/);
+  assert.match(read(state({ bots: [live({ status: "paused", live: { realised: -20, trades: 9 } }), bot()] })), /The factory has stopped using real money/);
 });
 
 test("finished bots say why they stopped", () => {
@@ -217,4 +224,12 @@ test("the rules on the page come from the factory's rules", () => {
 test("nothing on the page paints a background on the leaderboard table", () => {
   const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8").match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.ok(!/(^|[}\s,])\.lb\{[^}]*background/.test(css));
+});
+
+test("a Canadian phone writes p.m. with dots, and no sentence ends with two", () => {
+  const was = Date.prototype.toLocaleTimeString; Date.prototype.toLocaleTimeString = () => "10:11 p.m.";
+  try {
+    for (const at of [NOW - HOUR / 2, NOW - 9 * HOUR]) assert.doesNotMatch(read(state({ watch: { at, live: 0, paper: 1, events: [], practice: [] } })), /\.\./);
+    assert.doesNotMatch(read(state({ bots: [], runs: [], error: "Vembit didn't answer" })), /\.\./);
+  } finally { Date.prototype.toLocaleTimeString = was; }
 });
