@@ -25,8 +25,8 @@
     shortlist: 6, checkDays: 90,
     // paper trials: with five bots allowed to run, one place stays the owner's
     maxPaper: 4, maxPaperPerMarket: 2, paperCash: 1000, paperDays: 14, paperTrades: 15, paperGiveUpDays: 30, paperMaxLossPct: 10,
-    // real money
-    maxLive: 1, minTradeUsd: 1.2, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
+    // real money. Vembit's smallest trade is $5, and $6 leaves enough to keep trading right down to the loss limit.
+    maxLive: 1, minTradeUsd: 6, liveMaxLossPct: 10, liveReviewTrades: 20, factoryMaxLossPct: 25,
     // Vembit's caps, with one bot slot left for the owner
     maxBots: 19, maxRunning: 5,
     // Tuned ideas are found and shown every night, but they only practise. Replayed every three weeks from June 2024 to November 2026, the ones

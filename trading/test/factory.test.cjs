@@ -15,7 +15,7 @@ function fake(bots, o = {}) {
   const calls = [];
   const list = bots.slice();
   return { calls, list,
-    account: async () => Object.assign({ equity: 12.53 }, o.account),
+    account: async () => Object.assign({ equity: 100 }, o.account),
     bots: async () => list.slice(), bot: async (id) => list.find((b) => b.id === id),
     candles: async () => o.bars || [], backtest: async () => ({ stats: o.stats }),
     draft: async (d) => { calls.push(["draft", d]); const b = { id: "n" + calls.length, name: d.name, templateId: d.templateId, slug: d.symbol, timeframe: d.timeframe, params: d.params, status: "draft", risk: Object.assign({}, d.risk, o.savedRisk) }; list.push(b); return b; },
@@ -26,7 +26,7 @@ const went = (api) => api.calls.filter((c) => c[0] === "start" && c[2] === "live
 const go = (api, opts = { act: true, live: true }) => F.run(api, opts, R, NOW);
 
 test("a dry run changes nothing, even with a bot ready to promote", async () => {
-  const api = fake([paper(), liveBot({ live: { realised: -9, trades: 5 } })]);
+  const api = fake([paper(), liveBot({ live: { realised: -11, trades: 5 } })]);
   await go(api, {});
   await go(api, { live: true });
   assert.deepEqual(api.calls, []);
@@ -43,7 +43,7 @@ test("a passing paper bot goes live with sizes that fit the balance", async () =
   await go(api);
   const d = api.calls.find((c) => c[0] === "draft")[1];
   assert.equal(d.risk.leverage, 3); assert.equal(d.risk.amount, 20);
-  assert.equal(d.risk.dailyLossLimitUsd, 1);
+  assert.equal(d.risk.dailyLossLimitUsd, 8);
   assert.equal(went(api), 1);
 });
 
@@ -71,18 +71,18 @@ test("only one factory bot is live, and never on the owner's live market", async
   const other = fake([paper(), liveBot({ name: "My bot" })]); await go(other); assert.equal(went(other), 1);
 });
 
-test("too small a balance blocks real money", async () => {
-  const api = fake([paper()], { account: { equity: 5 } }); await go(api); assert.equal(went(api), 0);
+test("real money waits until a 20% trade clears Vembit's $5 smallest one, with a little to spare", async () => {
+  for (const [equity, n] of [[5, 0], [29, 0], [30, 1]]) { const api = fake([paper()], { account: { equity } }); await go(api); assert.equal(went(api), n, `$${equity}`); }
 });
 
 test("a losing live bot is stopped and its position closed; the owner's bots are never touched", async () => {
-  const api = fake([liveBot({ live: { realised: -1, unrealised: -0.5, trades: 5 } }), liveBot({ id: "mine", name: "My bot", live: { realised: -9, trades: 50 } })]);
+  const api = fake([liveBot({ live: { realised: -8, unrealised: -2.5, trades: 5 } }), liveBot({ id: "mine", name: "My bot", live: { realised: -9, trades: 50 } })]);
   await go(api);
   assert.deepEqual(api.calls, [["stop", "l1", true]]);
 });
 
 test("past the total loss limit everything factory-made stops and nothing new goes live", async () => {
-  const api = fake([paper(), liveBot({ status: "stopped", live: { realised: -7, trades: 9 } }), liveBot({ id: "l2", live: { realised: 1, trades: 2 } })]);
+  const api = fake([paper(), liveBot({ status: "stopped", live: { realised: -40, trades: 9 } }), liveBot({ id: "l2", live: { realised: 1, trades: 2 } })]);
   await go(api);
   assert.ok(api.calls.some((c) => c[0] === "stop" && c[1] === "l2" && c[2] === true));
   assert.equal(went(api), 0);

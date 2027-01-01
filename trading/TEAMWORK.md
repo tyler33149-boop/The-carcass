@@ -25,7 +25,8 @@ Files on the Trading Desk page:
 ## Rules both keep
 
 1. **Paper only**, until the owner asks for real money in the chat that would act on it. Neither places, closes or
-   changes a real-money trade on its own.
+   changes a real-money trade on its own. The owner asked Claude Code for it on 2027-01-01, for the factory: its
+   nightly run may put one bot that passed its trial on real money, by its own fixed rules. Nothing else changed.
 2. **Vembit has 20 places for bots, and 5 can run at once.** Count them before asking for a new one. The bots
    can't be deleted from here, only by the owner on Vembit.
 3. **One writer per file.** Read the page's version first, send only the files you changed, and stop if the version

@@ -161,7 +161,7 @@
     const good = t.returnPct > 0 && t.profitFactor !== null && t.profitFactor >= R.minProfitFactor;
     const opens = opensAt(b.slug, s.now), judged = decisionAt(b, s.schedule);
     const state = !t.trades ? opens ? ["", "Market closed"] : ["good", "Running"] : !d || leaving(b) ? ["", "On trial"] : good ? ["good", "Passing so far"] : ["bad", "Not passing so far"];
-    const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock || s.paperOnly ? null : blockOf(b, s);
+    const how = pace(s, b), hold = holding(b, d, s.now), block = s.sharedBlock || s.paperOnly || leaving(b) ? null : blockOf(b, s);
     if (hold) notes.push(hold);
     if (opens) notes.push(dot(`${market(b.slug)} is closed for the weekend. The bot looks for trades once it opens, ${when(opens, s.now)}`));
     if (!t.trades) notes.push(`${hold ? "No trade has closed yet." : "It hasn't traded yet."}${how ? ` In ${Fast.of(b) ? "tests" : "Vembit's test"} it traded ${how}.` : ""}`);
@@ -229,8 +229,8 @@
       if (first.length && first.length === able.length) lines.push(`The first can pass ${when(first[0], s.now)} at the earliest, with ${needs} trades and a profit.`);
     } else if (trials.length) {
       title = `${many(trials.length, "bot")} on paper trial, none live yet`;
-      lines.push(first.length === trials.length ? `The first can go live ${when(first[0], s.now)} at the earliest, if it has made ${needs} trades and a profit by then.` : "At least one has done its time. The next nightly run decides on it.");
-      if (s.sharedBlock) warn.push(`As things stand, ${trials.length === 1 ? "it couldn't" : "none of them could"} go live: ${s.sharedBlock}.`);
+      lines.push(!able.length ? "None of these can go live, because tuned ideas only practise now." : first.length === able.length ? `The first can go live ${when(first[0], s.now)} at the earliest, if it has made ${needs} trades and a profit by then.` : "At least one has done its time. The next nightly run decides on it.");
+      if (s.sharedBlock) warn.push(`As things stand, ${["", "it couldn't", "neither could"][able.length] || "none of them could"} go live: ${s.sharedBlock}.`);
     } else {
       title = "No factory bots running right now";
       if (next) lines.push(dot(`The next run looks for new ones ${when(next, s.now)}`));
@@ -389,7 +389,7 @@
       ["Trial", `Up to ${R.maxPaper} bots trade pretend money: ${slow.maxPaper} slow and ${quick.maxPaper} fast, no more than ${R.maxPaperPerMarket} on one market. A slow one needs ${term(slow)}. A fast one needs ${term(quick)}. Both have to be in profit.`],
       ["Tuned ideas", `Every night it also tunes ${agents} strategies on ${places.join(", ")} and the ${last}, then tests them on the newest 30% of prices, which the tuning never saw. ${R.tunedBots ? `The best ${R.shortlist} new ones also have to pass Vembit's own ${R.checkDays}-day test, and then ${R.paperDays} days and ${R.paperTrades} trades on trial.` : "They only practise on live prices, with no bot."}`],
     ].concat(s.paperOnly ? [["Real money", "Off for now, because you asked for paper only. A bot that passes stays on pretend money until you ask Claude to change that."]] : [
-      ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade: a slow bot at ${slow.leverage}x with a ${slow.slPct}% stop, the others at ${R.leverage}x with a ${R.slPct}% stop. All stop for the day after losing ${R.dailyLossPct}%. Never on a market where one of your own bots is live.`],
+      ["Go live", `One bot at a time, with ${R.pct}% of your balance in each trade: a slow bot at ${slow.leverage}x with its stop ${slow.slPct}% away, the others at ${R.leverage}x with theirs ${R.slPct}% away. All stop for the day after losing ${R.dailyLossPct}%. Never on a market where one of your own bots is live.`],
       ["Stop", `A live bot is stopped once it has lost ${R.liveMaxLossPct}% of your balance, or if it isn't in profit after ${R.liveReviewTrades} trades. If factory bots lose ${R.factoryMaxLossPct}% in total, the factory stops using real money.`],
     ]);
     return `<section><h2>${s.paperOnly ? "How a bot passes its trial" : "How a bot earns real money"}</h2><ol class="rules">${steps.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ol>
@@ -404,7 +404,7 @@
     const s = Object.assign({ now: Date.now(), details: {}, runs: null }, state), mine = (s.bots || []).filter(F.isFactory);
     Object.assign(s, { mine, paperOnly: !(s.money && s.money.paperOnly === false), live: mine.filter(F.isLive), trials: mine.filter(F.isTrial), done: mine.filter((b) => !F.isRunning(b)),
       trip: s.account && s.bots ? F.factoryTripped(s.bots, s.account.equity) : null });
-    const blocks = s.live.length || s.paperOnly ? [] : s.trials.map((b) => blockOf(b, s));
+    const blocks = s.live.length || s.paperOnly ? [] : s.trials.filter((b) => !leaving(b)).map((b) => blockOf(b, s));
     s.sharedBlock = blocks[0] && blocks.every((w) => w === blocks[0]) ? blocks[0] : null; // said once at the top, not on every card
     return { fHead: safe(head, s), fWatch: safe(hourly, s), fBots: safe(bots, s) + safe((x) => lane("slow", x), s) + safe((x) => lane("fast", x), s), fBoard: safe(board, s), fNights: safe(nights, s), fRules: safe(rules, s) };
   }

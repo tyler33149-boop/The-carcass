@@ -3,7 +3,8 @@
 A day-trading desk for Carcass that runs on a phone. A crew of strategy agents reads live Vembit
 prices, votes long, short or flat, and a risk manager checks every setting before anything goes
 near real money. Winners are handed to Vembit as **stopped** bot drafts, which only the owner starts,
-at vembit.com/bots. Everything runs on paper for now (see "Bot factory").
+at vembit.com/bots. Only the bot factory can trade real money by itself, and only with a bot that has
+passed its paper trial (see "Bot factory").
 
 | File | What |
 |---|---|
@@ -134,8 +135,8 @@ Haul (`../haul`) and the real-time price window (`../haul/prices`) are on the ta
 
 `node trading/factory-run.cjs` is a dry run. `--go` creates bots and trials them on paper. Real money takes two
 keys: the `--live` flag, and `settings/money` in the page's database saying `{paperOnly: false}`. Anything else,
-or no answer, means paper. The owner asked for paper only on 2026-12-24, so both are off until the owner asks for
-real money again. Every limit is in `RULES` at the top of `factory.js`; no AI makes a trading decision.
+or no answer, means paper. Both have been on since 2027-01-01, when the owner asked for real money. A bot still has
+to pass its trial first. Every limit is in `RULES` at the top of `factory.js`; no AI makes a trading decision.
 
 1. **Test:** the bots follow fixed rules (`fast.js`) in two lanes, slow and fast. Every night each rule is run over
    the last 180 days of prices, at the size its bot would trade. It has to have made money after costs.
@@ -145,7 +146,8 @@ real money again. Every limit is in `RULES` at the top of `factory.js`; no AI ma
    losing in the hourly watch's practice trials doesn't get a place.
 4. **Go live:** only with real money on; until then a bot that passes stays on paper. One live factory bot at a
    time, 20% of the balance per trade (slow: 2x with an 8% stop, fast: 3x with a 5% stop), 8% daily loss limit, 6
-   trades a day, and never on a market where one of the owner's own bots is live.
+   trades a day, and never on a market where one of the owner's own bots is live. 20% of the balance has to be $6 or
+   more, because Vembit's smallest trade is $5.
 5. **Retire:** a live bot stops, and its position closes, once it has lost 10% of the balance or is not in
    profit after 20 trades. If the factory's bots together lose 25%, it stops using real money.
 

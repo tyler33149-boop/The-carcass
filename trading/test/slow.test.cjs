@@ -138,3 +138,26 @@ test("when a bot has passed and only a full list keeps it waiting, the top of th
   const done = Object.assign(tuned("t9", "BTCUSD", 990), { status: "stopped" }); assert.match(head([...many, done]), /Delete the finished bots listed under Paper trials at vembit\.com\/bots, and the next nightly run starts them\./);
   assert.match(head([...many, fixed(btc)]), /Slow trend on BTC\/USD passed and can't start/, "there's only room for one more beside it"); assert.doesNotMatch(head(many.slice(0, 5)), /can't start/);
 });
+
+test("a slow bot that passes goes live word for word, at its own size, and its paper bot makes way", async () => {
+  const passed = fixed(btc, { startedAt: NOW - 95 * DAY, paper: { startCash: 1000, totals: { trades: 14 }, history: [{ pnl: 60 }, { pnl: -30 }] }, live: { equity: 1030 } }), api = fake([passed]);
+  api.account = async () => ({ equity: 100 }); api.draft = async (d) => { api.calls.push(["draft", d]); return { id: "real", name: d.name, risk: d.risk }; };
+  const { report } = await go(api, { act: true, live: true }), [[, d]] = did(api, "draft");
+  assert.equal(d.name, "Factory LIVE · slow-trend · BTCUSD 4h"); assert.equal(d.templateId, "custom-rules"); assert.deepEqual(d.params, btc.params);
+  assert.deepEqual(d.risk, { mode: "percent", amount: 20, leverage: 2, tpPct: 0, slPct: 8, maxOpen: 1, side: "both", dailyLossLimitUsd: 8, maxTradesPerDay: 6 });
+  assert.deepEqual(did(api, "stop"), [["stop", passed.id, false]]); assert.deepEqual(did(api, "start")[0], ["start", "real", "live"]); assert.equal(report.wentLive.length, 1);
+});
+
+test("with real money on, the top of the tab gives the day the first bot that can pass gets judged, and doesn't count tuned trials", () => {
+  const head = (bots) => words(V.sections(state({ bots, account: { equity: 100 }, money: { paperOnly: false } })).fHead), two = [tuned("a", "BTCUSD", 1020), tuned("b", "SOLUSD", 990)];
+  assert.match(head([...two, fixed(gold)]), /3 bots on paper trial, none live yet The first can go live [^.]+ at the earliest, if it has made 40 trades and a profit by then\./);
+  assert.match(head(two), /None of these can go live, because tuned ideas only practise now\./); assert.doesNotMatch(head(two) + head([...two, fixed(gold)]), /has done its time/);
+  assert.match(head([...two, fixed(gold, { startedAt: NOW - 60 * DAY })]), /At least one has done its time\. The next nightly run decides on it\./);
+});
+
+test("with real money on, a tuned trial doesn't say what keeps it from going live, and the rules read properly", () => {
+  const old = Array.from({ length: 19 }, (_, i) => ({ id: "x" + i, name: "Old", status: "stopped" })), tab = (bots) => { const s = V.sections(state({ bots: [...old, ...bots], account: { equity: 100 }, money: { paperOnly: false } })); return words(s.fHead + s.fBots + s.fRules); };
+  const two = [tuned("a", "BTCUSD", 1020), tuned("b", "SOLUSD", 990)]; assert.doesNotMatch(tab(two), /As things stand/);
+  assert.match(tab([...two, fixed(gold)]), /As things stand, it couldn't go live: Vembit's bot list is nearly full\./); assert.equal(tab([...two, fixed(gold)]).match(/As things stand/g).length, 1, "said once");
+  assert.match(tab([fixed(btc), fixed(gold)]), /As things stand, neither could go live: Vembit's bot list is nearly full\./); assert.match(tab(two), /a slow bot at 2x with its stop 8% away, the others at 3x with theirs 5% away/);
+});
